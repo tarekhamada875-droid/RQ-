@@ -5,13 +5,30 @@
  * session 30s TTL, bounded+pruning, iat in key); keep the useGarageSession.ts
  * auth-timeout fallback".
  *
+ * 2026-11-29 update (owner-approved): session TTL raised 30s → 5 min and
+ * both cache capacities raised 100 → 2000; see the tradeoff note below.
+ * The supervisor's structure is unchanged: two bounded LRU caches keyed
+ * by iat, no KV, client fallback untouched.
+ *
  * Two caches:
  *   - roleCache: keyed by `${uid}:${iat}` (token issue time, so token
  *     rotation invalidates). Stores { role, garageId, entityId }.
- *     TTL: 5 minutes. Max size: 100 (LRU eviction when full).
+ *     TTL: 5 minutes. Max size: 2000 (LRU eviction when full).
  *   - sessionCache: keyed by `${uid}:${sessionId}:${iat}`. Stores the
  *     full WorkerUser plus the resolvedAt timestamp.
- *     TTL: 30 seconds. Max size: 100 (LRU eviction when full).
+ *     TTL: 5 minutes (was 30s; owner-approved tradeoff, 2026-11-29).
+ *     Max size: 2000 (LRU eviction when full).
+ *
+ * Owner-approved tradeoff (2026-11-29): with a 5-minute session TTL, a
+ * device whose session is revoked (kicked) can keep passing cached auth
+ * for up to 5 minutes instead of 30 seconds. This matches the role-cache
+ * window that already existed since PR-F (role/garage changes also
+ * propagate within 5 minutes), so no new exposure class is introduced.
+ * In exchange, every authenticated request after the first within the
+ * TTL window costs 0 session-resolution reads.
+ *
+ * Memory: both caches together hold at most 4000 small entries (a few MB
+ * worst case per isolate) — far inside the 128 MB Worker memory limit.
  *
  * "iat in key" requirement: the cache key includes the token's `iat`
  * (issued-at, Unix seconds) claim. When a client rotates their token
@@ -20,7 +37,7 @@
  * value is role/session info that doesn't change with token rotation,
  * but the key includes iat as a defensive invalidation boundary.
  *
- * "Bounded + pruning": both caches enforce a max size of 100 entries.
+ * "Bounded + pruning": both caches enforce a max size of 2000 entries.
  * When full, the least-recently-used entry is evicted before insertion.
  * Periodic pruning of expired entries happens lazily on read/insert.
  *
@@ -42,9 +59,9 @@ import type { WorkerUser } from './cloudflareWorker';
 
 // ── Constants ──────────────────────────────────────────────────────────
 const ROLE_CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
-const SESSION_CACHE_TTL_MS = 30 * 1000; // 30 seconds
-const ROLE_CACHE_MAX_SIZE = 100;
-const SESSION_CACHE_MAX_SIZE = 100;
+const SESSION_CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes (was 30s; owner-approved 2026-11-29)
+const ROLE_CACHE_MAX_SIZE = 2000;
+const SESSION_CACHE_MAX_SIZE = 2000;
 
 // ── Role cache ─────────────────────────────────────────────────────────
 interface RoleCacheEntry {
@@ -152,11 +169,15 @@ export function __authCacheStatsForTests(): {
   sessionCacheSize: number;
   roleCacheTtlMs: number;
   sessionCacheTtlMs: number;
+  roleCacheMaxSize: number;
+  sessionCacheMaxSize: number;
 } {
   return {
     roleCacheSize: roleCache.size,
     sessionCacheSize: sessionCache.size,
     roleCacheTtlMs: ROLE_CACHE_TTL_MS,
     sessionCacheTtlMs: SESSION_CACHE_TTL_MS,
+    roleCacheMaxSize: ROLE_CACHE_MAX_SIZE,
+    sessionCacheMaxSize: SESSION_CACHE_MAX_SIZE,
   };
 }

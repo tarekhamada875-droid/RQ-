@@ -73,23 +73,24 @@ describe('PR-F: auth cache — role cache', () => {
     }
   });
 
-  it('evicts the LRU entry when at capacity (100 entries)', () => {
+  it('evicts the LRU entry when at capacity', () => {
+    const capacity = __authCacheStatsForTests().roleCacheMaxSize;
     // Fill to capacity
-    for (let i = 0; i < 100; i++) {
+    for (let i = 0; i < capacity; i++) {
       setCachedRole({ uid: `user-${i}`, iat: 1000 }, { role: 'garage', garageId: `g${i}`, entityId: `g${i}` });
     }
-    expect(roleCacheSize()).toBe(100);
+    expect(roleCacheSize()).toBe(capacity);
     // Access entry 0 (makes it most-recently-used)
     expect(getCachedRole({ uid: 'user-0', iat: 1000 })).not.toBeNull();
     // Insert one more → should evict user-1 (now least-recently-used)
-    setCachedRole({ uid: 'user-100', iat: 1000 }, { role: 'garage', garageId: 'g100', entityId: 'g100' });
-    expect(roleCacheSize()).toBe(100);
+    setCachedRole({ uid: `user-${capacity}`, iat: 1000 }, { role: 'garage', garageId: `g${capacity}`, entityId: `g${capacity}` });
+    expect(roleCacheSize()).toBe(capacity);
     // user-1 evicted
     expect(getCachedRole({ uid: 'user-1', iat: 1000 })).toBeNull();
     // user-0 still cached (was accessed recently)
     expect(getCachedRole({ uid: 'user-0', iat: 1000 })).not.toBeNull();
-    // user-100 newly cached
-    expect(getCachedRole({ uid: 'user-100', iat: 1000 })!.entityId).toBe('g100');
+    // newest entry cached
+    expect(getCachedRole({ uid: `user-${capacity}`, iat: 1000 })!.entityId).toBe(`g${capacity}`);
   });
 });
 
@@ -129,7 +130,7 @@ describe('PR-F: auth cache — session cache', () => {
     expect(getCachedSession({ uid: 'user-1', sessionId: 'sess-1', iat: 2000 })).toBeNull();
   });
 
-  it('expires entries after the 30-second TTL', () => {
+  it('expires entries after the 5-minute TTL', () => {
     vi.useFakeTimers();
     try {
       const now = Date.now();
@@ -137,30 +138,31 @@ describe('PR-F: auth cache — session cache', () => {
       const user: WorkerUser = { uid: 'user-1', role: 'garage', garageId: 'g1', entityId: 'g1' };
       setCachedSession({ uid: 'user-1', sessionId: 'sess-1', iat: 1000 }, user);
       // Within TTL
-      vi.setSystemTime(now + 29 * 1000); // 29 seconds
+      vi.setSystemTime(now + 4 * 60 * 1000); // 4 minutes
       expect(getCachedSession({ uid: 'user-1', sessionId: 'sess-1', iat: 1000 })).not.toBeNull();
       // Past TTL
-      vi.setSystemTime(now + 30 * 1000 + 1); // 30 seconds + 1ms
+      vi.setSystemTime(now + 5 * 60 * 1000 + 1); // 5 minutes + 1ms
       expect(getCachedSession({ uid: 'user-1', sessionId: 'sess-1', iat: 1000 })).toBeNull();
     } finally {
       vi.useRealTimers();
     }
   });
 
-  it('evicts the LRU entry when at capacity (100 entries)', () => {
+  it('evicts the LRU entry when at capacity', () => {
+    const capacity = __authCacheStatsForTests().sessionCacheMaxSize;
     const baseUser: WorkerUser = { uid: '', role: 'garage', garageId: '', entityId: '' };
-    for (let i = 0; i < 100; i++) {
+    for (let i = 0; i < capacity; i++) {
       setCachedSession({ uid: `user-${i}`, sessionId: `sess-${i}`, iat: 1000 }, { ...baseUser, uid: `user-${i}`, entityId: `e${i}` });
     }
-    expect(sessionCacheSize()).toBe(100);
+    expect(sessionCacheSize()).toBe(capacity);
     // Access entry 0 → makes it most-recently-used
     expect(getCachedSession({ uid: 'user-0', sessionId: 'sess-0', iat: 1000 })).not.toBeNull();
     // Insert one more → evicts user-1 (now LRU)
-    setCachedSession({ uid: 'user-100', sessionId: 'sess-100', iat: 1000 }, { ...baseUser, uid: 'user-100', entityId: 'e100' });
-    expect(sessionCacheSize()).toBe(100);
+    setCachedSession({ uid: `user-${capacity}`, sessionId: `sess-${capacity}`, iat: 1000 }, { ...baseUser, uid: `user-${capacity}`, entityId: `e${capacity}` });
+    expect(sessionCacheSize()).toBe(capacity);
     expect(getCachedSession({ uid: 'user-1', sessionId: 'sess-1', iat: 1000 })).toBeNull();
     expect(getCachedSession({ uid: 'user-0', sessionId: 'sess-0', iat: 1000 })).not.toBeNull();
-    expect(getCachedSession({ uid: 'user-100', sessionId: 'sess-100', iat: 1000 })!.user.entityId).toBe('e100');
+    expect(getCachedSession({ uid: `user-${capacity}`, sessionId: `sess-${capacity}`, iat: 1000 })!.user.entityId).toBe(`e${capacity}`);
   });
 });
 
@@ -169,11 +171,13 @@ describe('PR-F: auth cache — stats helper', () => {
     __resetAllAuthCachesForTests();
   });
 
-  it('reports cache sizes and TTLs', () => {
+  it('reports cache sizes, TTLs, and capacities', () => {
     const stats = __authCacheStatsForTests();
     expect(stats.roleCacheSize).toBe(0);
     expect(stats.sessionCacheSize).toBe(0);
     expect(stats.roleCacheTtlMs).toBe(5 * 60 * 1000);
-    expect(stats.sessionCacheTtlMs).toBe(30 * 1000);
+    expect(stats.sessionCacheTtlMs).toBe(5 * 60 * 1000);
+    expect(stats.roleCacheMaxSize).toBe(2000);
+    expect(stats.sessionCacheMaxSize).toBe(2000);
   });
 });
