@@ -338,9 +338,11 @@ export const requireWorkerAuth: WorkerAuthMiddleware = async function requireWor
       if (!adminDb) return c.json({ success: false, error: 'SESSION_VALIDATION_UNAVAILABLE' }, 503);
       // PR-F: check the session cache before doing up to 3 Firestore reads.
       // Cache hit → 0 Firestore reads for session resolution. The cached
-      // WorkerUser is returned directly (no entity-doc re-validation) — this
-      // is acceptable because the cache TTL is only 30s, and session
-      // revocation is eventually-consistent within that window.
+      // WorkerUser is returned directly (no entity-doc re-validation) —
+      // session revocation is eventually-consistent within the 5-minute
+      // cache TTL (owner-approved tradeoff, 2026-11-29: a kicked device can
+      // pass cached auth for up to 5 minutes; the role cache has had the
+      // same 5-minute window since PR-F).
       const cachedSession = getCachedSession({ uid: decodedUid, sessionId, iat });
       if (cachedSession) {
         c.set('user', cachedSession.user);
