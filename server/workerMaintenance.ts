@@ -34,9 +34,13 @@ export function maintainedAdminSummaryRef(): any {
   return adminDb?.doc('admin_summary/global');
 }
 
-export function maintainedSubscriberSummaryRef(): any {
-  return adminDb?.doc('subscriber_summary/global');
-}
+// The global subscriber_summary/global doc was retired on 2026-11-29:
+// it had 4 write sites (subscriber add/renew/update/delete) and 0 readers,
+// so every subscriber mutation paid one extra document write for nothing.
+// The helpers that maintained it were removed; only the per-garage
+// maintained_summary counters and the admin_summary (still read by the
+// admin income view) are kept. The stale production doc, if any, can be
+// deleted manually in the Firestore console.
 
 export function writeMaintainedSummaryDelta(transaction: any, ref: any, delta: Record<string, number>, metadata: Record<string, any> = {}): void {
   if (!ref) return;
@@ -63,10 +67,6 @@ export function writeMaintainedGarageDailyDelta(transaction: any, garageId: stri
 
 export function writeMaintainedAdminDelta(transaction: any, delta: Record<string, number>): void {
   writeMaintainedSummaryDelta(transaction, maintainedAdminSummaryRef(), delta, { summaryScope: 'admin' });
-}
-
-export function writeMaintainedSubscriberDelta(transaction: any, delta: Record<string, number>): void {
-  writeMaintainedSummaryDelta(transaction, maintainedSubscriberSummaryRef(), delta, { summaryScope: 'subscribers' });
 }
 
 export function isUsableMaintainedSummary(value: any, requiredFields: string[] = []): boolean {
