@@ -138,7 +138,18 @@ async function resolveWorkerSessionUser(
       && indexData.entityId.length > 0;
 
     if (indexMatches) {
-      const indexedDeviceSnap = await adminDb.doc(`${indexedDefinition.sessions}/${uid}/sessions/${sessionId}`).get();
+      // The device-doc read and the entity read both derive their paths from
+      // the session_index doc alone (never from each other), so they are
+      // issued together instead of serially. This removes one serial
+      // Firestore round-trip from every cache-miss auth. On rare failure
+      // paths (revoked/expired session) the entity read is wasted —
+      // accepted: the hot path is what matters, and the failure path aborts
+      // right after anyway.
+      const entityId = indexedRole === 'admin' ? 'auth_pin' : indexData.entityId;
+      const [indexedDeviceSnap, entitySnap] = await Promise.all([
+        adminDb.doc(`${indexedDefinition.sessions}/${uid}/sessions/${sessionId}`).get(),
+        adminDb.doc(`${indexedDefinition.entity}/${entityId}`).get()
+      ]);
       if (indexedDeviceSnap.exists) {
         const sessionData = indexedDeviceSnap.data() || {};
         const sessionRoleMatches = sessionData.role ? sessionData.role === indexedRole : true;
@@ -152,8 +163,6 @@ async function resolveWorkerSessionUser(
             return { error: 'SESSION_EXPIRED' };
           }
 
-          const entityId = indexedRole === 'admin' ? 'auth_pin' : indexData.entityId;
-          const entitySnap = await adminDb.doc(`${indexedDefinition.entity}/${entityId}`).get();
           // Device-doc authority (2026-11-13 incident): the per-device session
           // doc above is the authentication record — it is Worker-written and
           // has no shared-doc contention. The entity doc's activeSessionIds
