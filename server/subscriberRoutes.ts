@@ -9,7 +9,7 @@ import { canManageGarageScopedData as decideGarageScope } from './domain/authori
 import { decideSubscriberAdd, decideSubscriberDelete, decideSubscriberRenew, decideSubscriberUpdate } from './domain/subscriberLifecycle';
 import { debitSubscriberRenewal, materializeCreditLedgerEntry } from './domain/prepaidCreditLedger';
 import { addRequestToCommand, lifecycleErrorToLegacyError, subscriberDocumentToState, transitionToFirestoreUpdate, updateRequestToCommand } from './adapters/subscriberLifecycleAdapter';
-import { maintainedGarageSummaryRef, writeMaintainedGarageDailyDelta, writeMaintainedGarageDelta, writeMaintainedSubscriberDelta } from './workerMaintenance';
+import { writeMaintainedGarageDailyDelta, writeMaintainedGarageDelta } from './workerMaintenance';
 import { lookupSubscriber, safeDateMillis } from './workerReadHelpers';
 import { getCairoDateKey } from './projections';
 import { addMoneyRounded } from './money';
@@ -70,8 +70,8 @@ app.post('/api/subscribers/add', requireWorkerAuth, async (c) => {
       if (existingSubscriber) {
         throw new Error('SUBSCRIBER_ALREADY_EXISTS');
       }
-      const maintainedGarageSnap = await t.get(maintainedGarageSummaryRef(validatedGarageId));
-      const maintainedGarage = maintainedGarageSnap.exists ? maintainedGarageSnap.data() || {} : {};
+      // Note: the global subscriber_summary/global doc was retired (4 writers,
+      // 0 readers). Only the per-garage summary counters are maintained now.
       const activeSubscriber = safeDateMillis(dates.endDate) === 0 || safeDateMillis(dates.endDate) >= Date.now();
       const garageDelta = {
         totalSubscribersCount: 1,
@@ -79,12 +79,6 @@ app.post('/api/subscribers/add', requireWorkerAuth, async (c) => {
         expiredSubscribersCount: activeSubscriber ? 0 : 1
       };
       writeMaintainedGarageDelta(t, validatedGarageId, garageDelta, { garageId: validatedGarageId });
-      writeMaintainedSubscriberDelta(t, {
-        totalSubscribers: 1,
-        activeSubscribers: activeSubscriber ? 1 : 0,
-        expiredSubscribers: activeSubscriber ? 0 : 1,
-        garagesCount: Number(maintainedGarage.totalSubscribersCount || 0) === 0 ? 1 : 0
-      });
       const decision = decideSubscriberAdd(null, addRequestToCommand(subscriberData, { plateNumber, plateRaw }, dates));
       if (decision.ok === false) throw lifecycleErrorToLegacyError(decision.error);
       t.set(docRef, {
@@ -237,10 +231,6 @@ app.post('/api/subscribers/renew', requireWorkerAuth, async (c) => {
         activeSubscribersCount: activityDelta.activeSubscribersCount,
         expiredSubscribersCount: activityDelta.expiredSubscribersCount
       }, { garageId: validatedGarageId });
-      writeMaintainedSubscriberDelta(t, {
-        activeSubscribers: activityDelta.activeSubscribers,
-        expiredSubscribers: activityDelta.expiredSubscribers
-      });
       t.update(subscriberRef, {
         startDate: decision.value.state?.startDate,
         endDate: decision.value.state?.endDate
@@ -339,10 +329,6 @@ app.post('/api/subscribers/update', requireWorkerAuth, async (c) => {
         activeSubscribersCount: activityDelta.activeSubscribersCount,
         expiredSubscribersCount: activityDelta.expiredSubscribersCount
       }, { garageId: validatedGarageId });
-      writeMaintainedSubscriberDelta(t, {
-        activeSubscribers: activityDelta.activeSubscribers,
-        expiredSubscribers: activityDelta.expiredSubscribers
-      });
       t.update(subscriberRef, transitionToFirestoreUpdate(decision.value));
       recordDomainEventInTransaction(t, adminDb, {
         garageId: validatedGarageId,
@@ -397,21 +383,12 @@ app.post('/api/subscribers/delete', requireWorkerAuth, async (c) => {
       const currentData = currentSnap.data() || {};
       const decision = decideSubscriberDelete(subscriberDocumentToState(currentData));
       if (decision.ok === false) throw lifecycleErrorToLegacyError(decision.error);
-      const maintainedGarageSnap = await t.get(maintainedGarageSummaryRef(validatedGarageId));
-      const maintainedGarage = maintainedGarageSnap.exists ? maintainedGarageSnap.data() || {} : {};
-      const removesLastGarageSubscriber = Number(maintainedGarage.totalSubscribersCount) === 1;
       const activityDelta = subscriberActivityDelta(currentData, null);
       writeMaintainedGarageDelta(t, validatedGarageId, {
         totalSubscribersCount: -1,
         activeSubscribersCount: activityDelta.activeSubscribersCount,
         expiredSubscribersCount: activityDelta.expiredSubscribersCount
       }, { garageId: validatedGarageId });
-      writeMaintainedSubscriberDelta(t, {
-        totalSubscribers: -1,
-        activeSubscribers: activityDelta.activeSubscribers,
-        expiredSubscribers: activityDelta.expiredSubscribers,
-        garagesCount: removesLastGarageSubscriber ? -1 : 0
-      });
       t.delete(subscriberRef);
       recordDomainEventInTransaction(t, adminDb, {
         garageId: validatedGarageId,
