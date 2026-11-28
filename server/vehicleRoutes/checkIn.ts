@@ -79,21 +79,27 @@ app.post('/api/vehicles/check-in', requireWorkerAuth, async (c) => {
       const subscriberCollection = adminDb.collection(`garages/${garageId}/subscribers`);
 
       let isSubscriberAuthoritative = false;
-      try {
-        const subscriber = await lookupSubscriber(subscriberCollection, { plateRaw, plateNumber }, (target) => t.get(target));
-        const startDate = subscriber?.startDate || '';
-        const endDate = subscriber?.endDate || '';
-        isSubscriberAuthoritative = Boolean(startDate && endDate && today >= startDate && today <= endDate);
-      } catch (subErr) {
-        console.warn('[Worker Check-In] Subscriber lookup failed inside transaction:', subErr);
-        throw new Error('SUBSCRIBER_LOOKUP_UNAVAILABLE', { cause: subErr });
-      }
-
-      const [garageSnap, vehicleSnap, dailyStatsSnap] = await Promise.all([
+      // The subscriber lookup and the garage/vehicle/daily_stats batch are
+      // independent reads, so they are issued together instead of serially.
+      // This removes one serial Firestore round-trip from every check-in
+      // (~35ms intra-region). Inside a transaction every read is an
+      // independent :batchGet carrying the transaction token, and the REST
+      // translator (firebaseWorkerAdmin.ts) is read-stateless, so concurrent
+      // reads inside one transaction are safe.
+      const subscriberPromise = lookupSubscriber(subscriberCollection, { plateRaw, plateNumber }, (target) => t.get(target))
+        .catch((subErr: any) => {
+          console.warn('[Worker Check-In] Subscriber lookup failed inside transaction:', subErr);
+          throw new Error('SUBSCRIBER_LOOKUP_UNAVAILABLE', { cause: subErr });
+        });
+      const [subscriber, garageSnap, vehicleSnap, dailyStatsSnap] = await Promise.all([
+        subscriberPromise,
         t.get(garageRef),
         t.get(vehicleRef),
         t.get(dailyStatsRef)
       ]);
+      const startDate = subscriber?.startDate || '';
+      const endDate = subscriber?.endDate || '';
+      isSubscriberAuthoritative = Boolean(startDate && endDate && today >= startDate && today <= endDate);
 
       if (!garageSnap.exists) throw new Error('GARAGE_NOT_FOUND');
       const garageData = garageSnap.data() || {};
