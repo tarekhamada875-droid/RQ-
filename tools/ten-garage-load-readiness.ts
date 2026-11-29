@@ -1,5 +1,4 @@
 import { performance } from 'node:perf_hooks';
-import { aggregateProjectionBuckets } from '../server/dashboardSummary';
 import { listenerTracker } from '../src/utils/listenerTracker';
 
 // Synthetic fleet size. Default 10 = the historical readiness baseline.
@@ -17,7 +16,6 @@ const LISTENERS_PER_GARAGE = 4;
 // 200 → 50. This model now reflects the actual per-refresh fetch.
 const DAILY_ACTIVITY_LIMIT = 50;
 const SUBSCRIBER_PAGE_SIZE = 50;
-const PROJECTION_SHARDS = 8;
 
 interface SyntheticVehicle {
   totalCost: number;
@@ -29,22 +27,6 @@ function makeVehicles(count: number): SyntheticVehicle[] {
     totalCost: 12.5 + (index % 7),
     type: index % 3 === 0 ? 'overnight' : 'hourly'
   }));
-}
-
-function makeProjectionBuckets(vehicles: SyntheticVehicle[]) {
-  const perShard = Math.max(1, Math.ceil(vehicles.length / PROJECTION_SHARDS));
-  return Array.from({ length: PROJECTION_SHARDS }, (_, shard) => {
-    const slice = vehicles.slice(shard * perShard, (shard + 1) * perShard);
-    const revenue = slice.reduce((sum, vehicle) => sum + vehicle.totalCost, 0);
-    return {
-      activeVehicleCount: 0,
-      entriesToday: slice.length,
-      exitsToday: slice.length,
-      grossRevenue: revenue,
-      refundTotal: 0,
-      netRevenue: revenue
-    };
-  });
 }
 
 function measure<T>(fn: () => T, iterations = 1_000) {
@@ -83,15 +65,13 @@ function runListenerChurn() {
 
 const vehiclesPerGarage = 500;
 const vehicles = makeVehicles(vehiclesPerGarage);
-const buckets = makeProjectionBuckets(vehicles);
 const listenerTelemetry = runListenerChurn();
-const summaryTiming = measure(() => aggregateProjectionBuckets(buckets));
 const reportTiming = measure(() => vehicles.reduce((total, vehicle) => total + vehicle.totalCost, 0));
 
 const modeledReads = {
   garages: GARAGE_COUNT,
-  dashboardSummaryPerGarage: 1 + PROJECTION_SHARDS,
-  dashboardSummaryTotal: GARAGE_COUNT * (1 + PROJECTION_SHARDS),
+  dashboardSummaryPerGarage: 1,
+  dashboardSummaryTotal: GARAGE_COUNT,
   todayActivityPerGarage: DAILY_ACTIVITY_LIMIT,
   todayActivityTotal: GARAGE_COUNT * DAILY_ACTIVITY_LIMIT,
   subscriberFirstPagePerGarage: SUBSCRIBER_PAGE_SIZE + 1,
@@ -109,7 +89,6 @@ console.log(JSON.stringify({
   workload: {
     garages: GARAGE_COUNT,
     vehiclesPerGarage,
-    projectionShardsPerGarage: PROJECTION_SHARDS,
     listenersPerGarage: LISTENERS_PER_GARAGE,
     dailyActivityLimit: DAILY_ACTIVITY_LIMIT,
     subscriberPageSize: SUBSCRIBER_PAGE_SIZE
@@ -117,7 +96,6 @@ console.log(JSON.stringify({
   modeledReads,
   listenerTelemetry,
   localTimings: {
-    dashboardSummaryAggregation: summaryTiming,
     reportAggregation: reportTiming
   },
   note: 'Synthetic local CPU and document-read models only. This does not measure live Firestore billing, network latency, Cloudflare Worker CPU/memory, or production p95.'

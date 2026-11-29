@@ -36,7 +36,6 @@ export function authorizeVehicleGarageScope(
 export const ADMIN_ONLY_GARAGE_MAINTENANCE_OPERATIONS = [
   'recalculate-cars-inside',
   'reconciliation',
-  'dashboard-summary/rebuild',
   'rebuild-projections'
 ] as const;
 

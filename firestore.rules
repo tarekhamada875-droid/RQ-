@@ -239,9 +239,6 @@ service cloud.firestore {
     match /garages/{garageId}/events/{eventId} {
       allow read, write: if false;
     }
-    match /garages/{garageId}/projection_buckets/{bucketId} {
-      allow read, write: if false;
-    }
 
     // === DAILY COUNTER RULES (Phase 1) ===
     match /garages/{garageId}/daily_counts/{dateId} {
