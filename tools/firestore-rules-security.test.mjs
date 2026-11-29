@@ -4,13 +4,20 @@ import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebas
 import { collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, query, where, orderBy, limit, writeBatch, runTransaction } from 'firebase/firestore';
 
 const firestoreIndexes = JSON.parse(fs.readFileSync(new URL('../firestore.indexes.json', import.meta.url), 'utf8'));
-const staffCompositeIndex = firestoreIndexes.indexes.find((index) =>
-  index.collectionGroup === 'staff' && index.queryScope === 'COLLECTION'
+// Index pins guard live composite indexes against silent removal. The staff
+// garageId/createdAt composite was removed on 2026-11-29 after the Part 3
+// index audit verified no query uses it (staff role retired; all remaining
+// staff queries are equality-only and served by automatic single-field
+// indexes). The vehicles composite added by the same audit IS live
+// (GET /api/vehicles/inside, see server/vehicleRoutes/reads.ts) and is
+// pinned here in its place.
+const vehiclesCompositeIndex = firestoreIndexes.indexes.find((index) =>
+  index.collectionGroup === 'vehicles' && index.queryScope === 'COLLECTION'
 );
-assert.deepEqual(staffCompositeIndex?.fields, [
-  { fieldPath: 'garageId', order: 'ASCENDING' },
-  { fieldPath: 'createdAt', order: 'DESCENDING' }
-], 'firestore.indexes.json must retain the staff garageId/createdAt composite index');
+assert.deepEqual(vehiclesCompositeIndex?.fields, [
+  { fieldPath: 'status', order: 'ASCENDING' },
+  { fieldPath: 'entryTime', order: 'DESCENDING' }
+], 'firestore.indexes.json must retain the vehicles status/entryTime composite index');
 const activityLogCompositeIndex = firestoreIndexes.indexes.find((index) =>
   index.collectionGroup === 'activity_logs' && index.queryScope === 'COLLECTION' && index.fields.length === 2
 );
@@ -382,7 +389,7 @@ try {
     assert.deepEqual((await getDoc(doc(storedDb, 'supervisors/sup-1'))).data(), legacySupervisor);
   });
 
-  console.log('Firestore rules emulator matrix passed: owner/admin/staff/delegate scopes, staff/activity-log composite indexes and ordering, protected staff and garage writes, raw config-read denial, Worker-only subscriber mutations, cross-garage denials, and retired Supervisor access.');
+  console.log('Firestore rules emulator matrix passed: owner/admin/staff/delegate scopes, activity-log composite indexes and ordering, protected staff and garage writes, raw config-read denial, Worker-only subscriber mutations, cross-garage denials, and retired Supervisor access.');
 } finally {
   await env.cleanup();
 }
