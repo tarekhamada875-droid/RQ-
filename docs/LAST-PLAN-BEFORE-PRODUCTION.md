@@ -38,3 +38,34 @@ Announcements, packages/credit-bundle templates, garage-level subscription billi
 The app is live at https://rq-acg.pages.dev with the Worker at https://rq.tarekhamada875.workers.dev. Health check: `/api/health`. Version: `/api/version`.
 
 For current product rules, see `docs/PROJECT.md`. For security invariants, see `docs/SECURITY.md`.
+
+## Firestore index audit (2026-11-29, Part 3 of the cleanup plan)
+
+Every query shape in `server/` and the direct-from-client Firestore reads
+(`adminActivityService`, `vehicleService`, `GarageDailyReportModal`,
+`adminCoreService`, `adminSubscriberService`) was traced against
+`firestore.indexes.json`. Full per-query table lives in the PR that carried
+this change. Outcome:
+
+- **Added** `vehicles: status(ASC), entryTime(DES)`. Required by
+  `GET /api/vehicles/inside` since the bounded-reads fix (2026-11-21) added
+  `orderBy entryTime desc`; the composite was never declared. The garage
+  dashboard stopped calling the endpoint on 2026-11-24 (fan-out shrank to
+  `dashboard-summary`), which hid the gap; `tools/ten-garage-load-test.mjs`
+  still calls it, so the 10-garage load gate would have failed. The
+  rules-emulator test now pins this composite so it cannot silently vanish.
+- **Reviewed and kept** `staff: garageId(ASC), createdAt(DES)`. No production
+  query orders staff by `createdAt` anymore (staff routes/screens were
+  retired; remaining staff queries are equality-only). It stays because the
+  rules-emulator guard deliberately pins it and a retired collection makes
+  its write cost near zero; removal can be revisited with owner approval.
+- Everything else verified covered on current main: all declared composites
+  have live consumers (activity_logs garageId/actionType/timestamp is
+  consumed by adminActivityService + vehicleService; credit_ledger,
+  credit_requests, garages, private_pins, pin_reservations all traced);
+  single-field lookups (subscriber plates, `session_index`, `daily_stats`,
+  per-day `events` ranges) run on automatic indexes; the two-equality pin
+  lookups merge automatic indexes.
+- Deployment note: no CI workflow deploys `firestore.indexes.json`; apply
+  with `firebase deploy --only firestore:indexes`. Definitions removed from
+  the file are not deleted from the project without `--force`.

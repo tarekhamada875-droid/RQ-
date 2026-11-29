@@ -11,6 +11,16 @@ assert.deepEqual(staffCompositeIndex?.fields, [
   { fieldPath: 'garageId', order: 'ASCENDING' },
   { fieldPath: 'createdAt', order: 'DESCENDING' }
 ], 'firestore.indexes.json must retain the staff garageId/createdAt composite index');
+// Added by the Part 3 index audit (2026-11-29): GET /api/vehicles/inside runs
+// equality on status + orderBy entryTime desc, which requires this composite.
+// Pinned so the live index cannot silently disappear from the file again.
+const vehiclesCompositeIndex = firestoreIndexes.indexes.find((index) =>
+  index.collectionGroup === 'vehicles' && index.queryScope === 'COLLECTION'
+);
+assert.deepEqual(vehiclesCompositeIndex?.fields, [
+  { fieldPath: 'status', order: 'ASCENDING' },
+  { fieldPath: 'entryTime', order: 'DESCENDING' }
+], 'firestore.indexes.json must retain the vehicles status/entryTime composite index');
 const activityLogCompositeIndex = firestoreIndexes.indexes.find((index) =>
   index.collectionGroup === 'activity_logs' && index.queryScope === 'COLLECTION' && index.fields.length === 2
 );
