@@ -20,7 +20,6 @@ export interface GarageDashboardSummary {
   projectionVersion: number;
   dateId?: string;
   rebuiltAt?: string;
-  source?: 'live_projection_buckets' | 'rebuild';
   report?: {
     totalExited: number;
     hourlyExited: number;

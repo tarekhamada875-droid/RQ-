@@ -1,14 +1,4 @@
-import { DailyProjection } from './projections';
-import { addMoney, addSignedMoney, parseMoneyAmount, parseSignedMoneyAmount } from './money';
-
-export interface ProjectionBucketRecord {
-  activeVehicleCount?: number;
-  entriesToday?: number;
-  exitsToday?: number;
-  grossRevenue?: number;
-  refundTotal?: number;
-  netRevenue?: number;
-}
+import { parseMoneyAmount, parseSignedMoneyAmount } from './money';
 
 export interface DashboardSummary {
   activeVehicleCount: number;
@@ -19,15 +9,6 @@ export interface DashboardSummary {
   netRevenue: number;
   projectionVersion: 1;
 }
-
-export interface DashboardReconciliation {
-  summary: DashboardSummary;
-  eventProjection: DailyProjection;
-  differences: Record<string, number>;
-  consistent: boolean;
-}
-
-const rounded = (value: number) => Number(value.toFixed(2));
 
 export interface StoredDashboardSummary {
   dateId?: string;
@@ -62,35 +43,4 @@ export function isFreshDashboardSummary(
   if (!summary?.dateId || summary.dateId !== today || !isValidDateKey(summary.dateId)) return false;
   const rebuiltAt = Date.parse(summary.rebuiltAt || '');
   return Number.isFinite(rebuiltAt) && rebuiltAt <= now && now - rebuiltAt <= maxAgeMs;
-}
-
-export function aggregateProjectionBuckets(buckets: ProjectionBucketRecord[]): DashboardSummary {
-  const totals = buckets.reduce((result, bucket) => ({
-    activeVehicleCount: result.activeVehicleCount + Number(bucket.activeVehicleCount || 0),
-    entriesToday: result.entriesToday + Number(bucket.entriesToday || 0),
-    exitsToday: result.exitsToday + Number(bucket.exitsToday || 0),
-    grossRevenue: addMoney(result.grossRevenue, bucket.grossRevenue),
-    refundTotal: addMoney(result.refundTotal, bucket.refundTotal),
-    netRevenue: addSignedMoney(result.netRevenue, bucket.netRevenue)
-  }), { activeVehicleCount: 0, entriesToday: 0, exitsToday: 0, grossRevenue: 0, refundTotal: 0, netRevenue: 0 });
-  return {
-    activeVehicleCount: totals.activeVehicleCount,
-    entriesToday: totals.entriesToday,
-    exitsToday: totals.exitsToday,
-    grossRevenue: rounded(totals.grossRevenue),
-    refundTotal: rounded(totals.refundTotal),
-    netRevenue: rounded(totals.netRevenue),
-    projectionVersion: 1
-  };
-}
-
-export function reconcileDashboardSummary(summary: DashboardSummary, eventProjection: DailyProjection): DashboardReconciliation {
-  const differences = {
-    entriesToday: summary.entriesToday - eventProjection.count,
-    exitsToday: summary.exitsToday - eventProjection.exitsCount,
-    grossRevenue: rounded(summary.grossRevenue - eventProjection.grossRevenue),
-    refundTotal: rounded(summary.refundTotal - eventProjection.refundRevenue),
-    netRevenue: rounded(summary.netRevenue - eventProjection.netRevenue)
-  };
-  return { summary, eventProjection, differences, consistent: Object.values(differences).every(value => value === 0) };
 }

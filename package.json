@@ -13,7 +13,6 @@
     "test": "vitest run",
     "lint": "tsc --noEmit",
     "ci:check": "tsx tools/ci-check.ts",
-    "benchmark": "tsx tools/performance-benchmark.ts",
     "browser-baseline": "node tools/browser-baseline.mjs",
     "ui-fixtures:seed": "node tools/ui-fixture-seed.mjs",
     "ui-fixtures:browser-smoke": "node tools/ui-fixture-browser-smoke.mjs",

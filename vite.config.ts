@@ -20,8 +20,8 @@ export default defineConfig(() => {
         // get a refresh"). With skipWaiting:true the freshly installed worker
         // took over the LIVE page mid-session and cleanupOutdatedCaches
         // deleted the old precache while the old shell was still running —
-        // the next lazy import (CheckInModal/CheckOutModal/DeleteVehicle… are
-        // dynamic import() chunks) 404'd and lazyWithRetry/vite:preloadError
+        // the next lazy import (the modals and admin tab views are dynamic
+        // import() chunks) 404'd and lazyWithRetry/vite:preloadError
         // reloaded the page right under the user's fingers. With
         // skipWaiting:false the new worker WAITS: the running session keeps
         // its intact precache (nothing is deleted, no chunk can 404) and the

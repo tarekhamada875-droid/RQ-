@@ -8,8 +8,7 @@ const GARAGE_SUBCOLLECTIONS = [
   'subscribers',
   'daily_counts',
   'daily_stats',
-  'events',
-  'projection_buckets'
+  'events'
 ] as const;
 
 function garageOwnedQueries(adminDb: any, garageId: string): any[] {

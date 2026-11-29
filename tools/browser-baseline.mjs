@@ -122,7 +122,7 @@ async function main() {
       await page.send('Page.navigate', { url: `${baseUrl}${item.item.route}` });
       await sleep(250);
       try {
-        await evaluate(page, `localStorage.clear(); localStorage.setItem('app_version','1.0.4'); localStorage.setItem('theme',${JSON.stringify(item.theme)}); localStorage.setItem('admin_lang',${JSON.stringify(item.language)}); localStorage.setItem('app_view',${JSON.stringify(item.item.view)}); location.reload();`);
+        await evaluate(page, `localStorage.clear(); localStorage.setItem('app_version','1.0.4'); localStorage.setItem('theme',${JSON.stringify(item.theme)}); localStorage.setItem('app_view',${JSON.stringify(item.item.view)}); location.reload();`);
       } catch (error) {
         // A protected synthetic view may redirect while the previous document is
         // still settling. Re-open the origin and continue with a recorded probe.

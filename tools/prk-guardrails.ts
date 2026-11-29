@@ -60,7 +60,6 @@ function checkRouteCallers(): CheckResult {
     '/api/garages/delete-status',
     '/api/garages',
     '/api/garages/reconciliation',
-    '/api/garages/dashboard-summary/rebuild',
     '/api/garages/rebuild-projections',
     '/api/garages/recalculate-cars-inside',
     // Vehicle routes

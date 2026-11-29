@@ -51,12 +51,6 @@ jobs:
           set -eo pipefail
           npm run ten-garage:readiness 2>&1 | tee tmp/perf-results/ten-garage-readiness.txt
 
-      - name: Performance benchmark
-        shell: bash
-        run: |
-          set -eo pipefail
-          npm run benchmark 2>&1 | tee tmp/perf-results/performance-benchmark.txt
-
       - name: Financial report benchmark
         shell: bash
         run: |

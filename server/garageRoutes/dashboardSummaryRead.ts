@@ -32,7 +32,6 @@ app.get('/api/garages/:id/dashboard-summary', requireWorkerAuth, withErrorHandle
     ? dailyStatsData.report
     : undefined;
   c.header('Server-Timing', `dashboard-summary;dur=${Date.now() - startedAt}`);
-  // projection_buckets is no longer written on the hot path (efficiency fix #477).
   // The primary source is the maintained_summary daily doc; the stored rebuild
   // is a secondary safety net for older data.
   const maintainedDailyRef = adminDb.doc(`garages/${garageId}/maintained_summary/daily_${today}`);

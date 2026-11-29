@@ -72,16 +72,6 @@ async function callHonoRecalculate(token: string, body: Record<string, unknown>)
   }));
 }
 
-async function callHonoSummaryRebuild(token: string, body: unknown) {
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  if (token) headers.Authorization = `Bearer ${token}`;
-  return api.fetch(new Request('http://localhost/api/garages/dashboard-summary/rebuild', {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(body)
-  }));
-}
-
 async function callHonoProjectionRebuild(token: string, body: unknown) {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -218,107 +208,6 @@ describe('garage active-vehicle recalculation Hono contract', () => {
   });
 });
 
-describe('dashboard-summary rebuild dual-runtime characterization', () => {
-  const targetDate = '2026-09-18';
-
-  function seedSummaryRebuildFixture() {
-    const dayStart = new Date(`${targetDate}T00:00:00+03:00`);
-    const eventAt = (offset: number) => new Date(dayStart.getTime() + offset).toISOString();
-    mockDb.seed(`garages/${garageId}`, { carsInside: 2 });
-    mockDb.seed(`garages/${garageId}/daily_stats/${targetDate}`, { count: 1, revenue: 15 });
-    mockDb.seed(`garages/${garageId}/projection_buckets/shard-a`, {
-      dateId: targetDate, activeVehicleCount: 2, entriesToday: 1, exitsToday: 1,
-      grossRevenue: 20, refundTotal: 5, netRevenue: 15
-    });
-    mockDb.seed(`garages/${garageId}/projection_buckets/shard-b`, {
-      dateId: targetDate, activeVehicleCount: 1, entriesToday: 0, exitsToday: 0,
-      grossRevenue: 0, refundTotal: 0, netRevenue: 0
-    });
-    mockDb.seed(`garages/${garageId}/projection_buckets/other-day`, {
-      dateId: '2026-09-17', activeVehicleCount: 100, entriesToday: 100
-    });
-    mockDb.seed(`garages/${garageId}/events/enter`, {
-      occurredAt: eventAt(60_000), eventType: 'vehicle_entered'
-    });
-    mockDb.seed(`garages/${garageId}/events/exit`, {
-      occurredAt: eventAt(120_000), eventType: 'vehicle_exited', payload: { cost: 20 }
-    });
-    mockDb.seed(`garages/${garageId}/events/refund`, {
-      occurredAt: eventAt(180_000), eventType: 'vehicle_refunded', payload: { refundAmount: 5 }
-    });
-    mockDb.seed(`garages/${garageId}/events/before-day`, {
-      occurredAt: eventAt(-1), eventType: 'vehicle_entered'
-    });
-    mockDb.seed(`garages/${garageId}/events/next-day`, {
-      occurredAt: eventAt(24 * 60 * 60 * 1000), eventType: 'vehicle_entered'
-    });
-    mockDb.seed(`garages/${garageId}/dashboard_summary/current`, { preservedField: 'keep-on-merge' });
-  }
-
-  it('matches synthetic Admin summary, projection, boundary counts, and persisted read-model fields', async () => {
-    seedSummaryRebuildFixture();
-    const body = { garageId, date: targetDate };
-    const hono = await callHonoSummaryRebuild('valid-admin-token', body);
-    const honoBody = await hono.json() as any;
-    const persistedAfterHono = structuredClone(mockDb.records.get(`garages/${garageId}/dashboard_summary/current`));
-
-    expect(hono.status).toBe(200);
-    expect(honoBody).toMatchObject({
-      success: true,
-      data: {
-        bucketCount: 2,
-        eventCount: 3,
-        consistentWithEvents: true,
-        legacyDifferences: { activeVehicleCount: 1, entriesToday: 0, grossRevenue: 5 },
-        summary: {
-          garageId,
-          dateId: targetDate,
-          activeVehicleCount: 3,
-          entriesToday: 1,
-          exitsToday: 1,
-          grossRevenue: 20,
-          refundTotal: 5,
-          netRevenue: 15,
-          projectionVersion: 1,
-          rebuiltBy: 'admin-uid',
-          eventProjection: { count: 1, exitsCount: 1, grossRevenue: 20, refundRevenue: 5, netRevenue: 15, revenue: 15 },
-          reconciliation: { consistent: true }
-        }
-      }
-    });
-    expect(persistedAfterHono).toMatchObject(honoBody.data.summary);
-    expect(persistedAfterHono.preservedField).toBe('keep-on-merge');
-
-  });
-
-  it('denies non-Admins without writes', async () => {
-    seedSummaryRebuildFixture();
-    const recordsBefore = new Map([...mockDb.records.entries()].map(([path, data]) => [path, structuredClone(data)]));
-    const hono = await callHonoSummaryRebuild('valid-garage-token-reconciliation-test-garage', { garageId, date: targetDate });
-    expect(hono.status).toBe(403);
-    expect(await hono.json()).toMatchObject({ success: false, error: 'FORBIDDEN: Admin role required', code: 'FORBIDDEN', statusCode: 403 });
-    expect([...mockDb.records.entries()]).toEqual([...recordsBefore.entries()]);
-  });
-
-  it('denies unauthenticated Hono requests without writes', async () => {
-    seedSummaryRebuildFixture();
-    const recordsBefore = new Map([...mockDb.records.entries()].map(([path, data]) => [path, structuredClone(data)]));
-    const hono = await callHonoSummaryRebuild('', { garageId, date: targetDate });
-    expect(hono.status).toBe(401);
-    expect([...mockDb.records.entries()]).toEqual([...recordsBefore.entries()]);
-  });
-
-  it('preserves Admin malformed-input and missing-garage contracts without writing', async () => {
-    for (const [body, expectedStatus] of [[null, 400], [{}, 400], [{ garageId, date: '2026-02-30' }, 500], [{ garageId: 'missing-summary-garage', date: targetDate }, 404]] as const) {
-      const recordsBefore = new Map([...mockDb.records.entries()].map(([path, data]) => [path, structuredClone(data)]));
-      const hono = await callHonoSummaryRebuild('valid-admin-token', body);
-      expect(hono.status).toBe(expectedStatus);
-      expect((await hono.json()).success).toBe(false);
-      expect([...mockDb.records.entries()]).toEqual([...recordsBefore.entries()]);
-    }
-  });
-});
-
 describe('daily projection rebuild Hono contract', () => {
   const targetDate = '2026-09-18';
 
@@ -422,22 +311,13 @@ describe('daily projection rebuild Hono contract', () => {
 });
 
 describe('winter Cairo maintenance boundaries', () => {
-  it('selects the correct winter-day events for Hono summary and daily-projection rebuilds', async () => {
+  it('selects the correct winter-day events for the Hono daily-projection rebuild', async () => {
     const winterDate = '2026-01-15';
     seedWinterBoundaryEvents();
     mockDb.seed(`garages/${garageId}`, { carsInside: 1 });
     mockDb.seed(`garages/${garageId}/daily_stats/${winterDate}`, { count: 1, revenue: 40 });
-    mockDb.seed(`garages/${garageId}/projection_buckets/winter`, {
-      dateId: winterDate, activeVehicleCount: 1, entriesToday: 1, exitsToday: 1,
-      grossRevenue: 40, refundTotal: 0, netRevenue: 40
-    });
     const body = { garageId, date: winterDate };
 
-    const honoSummary = await callHonoSummaryRebuild('valid-admin-token', body);
-    const honoSummaryBody = await honoSummary.json() as any;
-    expect(honoSummary.status).toBe(200);
-    expect(honoSummaryBody.data.eventCount).toBe(2);
-    expect(honoSummaryBody.data.summary.eventProjection).toMatchObject({ count: 1, exitsCount: 1, grossRevenue: 40 });
     const honoProjection = await callHonoProjectionRebuild('valid-admin-token', body);
     const honoProjectionBody = await honoProjection.json() as any;
     expect(honoProjection.status).toBe(200);
@@ -873,7 +753,7 @@ describe('garage deletion Hono contract', () => {
   function seedCompleteDeletionFixture() {
     mockDb.clear();
     mockDb.seed(rootPath, { name: 'Synthetic Garage for Deletion', balance: 250, isDeleting: false });
-    for (const collection of ['vehicles', 'subscribers', 'daily_counts', 'daily_stats', 'events', 'projection_buckets']) mockDb.seed(`${rootPath}/${collection}/owned-record`, { garageId: targetId, synthetic: true });
+    for (const collection of ['vehicles', 'subscribers', 'daily_counts', 'daily_stats', 'events']) mockDb.seed(`${rootPath}/${collection}/owned-record`, { garageId: targetId, synthetic: true });
     mockDb.seed('activity_logs/old-owned-log', { garageId: targetId, actionType: 'synthetic_old' });
     mockDb.seed('activity_logs/unrelated-log', { garageId: 'other-garage', actionType: 'preserve' });
     mockDb.seed('recharge_requests/owned-request', { garageId: targetId });
@@ -902,7 +782,7 @@ describe('garage deletion Hono contract', () => {
       success: true,
       garageId: targetId,
       status: 'completed',
-      processedRecords: 11
+      processedRecords: 10
     });
     expect(remainingOwnedPaths).toEqual([]);
     expect(remainingTargetData).toEqual([]);
