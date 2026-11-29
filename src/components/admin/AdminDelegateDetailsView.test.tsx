@@ -32,14 +32,17 @@ const mockDelegate: Delegate = {
   totalCommissionEarned: 500
 };
 
-const renderDetails = (delegate: Delegate = mockDelegate) => render(
+const renderDetails = (
+  delegate: Delegate = mockDelegate,
+  removeDelegate: () => Promise<void> = vi.fn().mockResolvedValue(undefined),
+) => render(
   <ThemeProvider>
     <ToastProvider>
     <AdminDelegateDetailsView
       delegate={delegate}
       setView={vi.fn()}
       setSelectedDelegate={vi.fn()}
-      removeDelegate={vi.fn().mockResolvedValue(undefined)}
+      removeDelegate={removeDelegate}
     />
     </ToastProvider>
   </ThemeProvider>
@@ -100,5 +103,26 @@ describe('AdminDelegateDetailsView Component (redesigned)', () => {
   it('renders the phone number from the profile card', () => {
     renderDetails();
     expect(screen.getByText('01012345678')).toBeInTheDocument();
+  });
+
+  // PR B (wiring audit): settle + revoke used to fail silently — the
+  // dialog closed and the screen kept its last state as if it worked.
+  it('shows an error toast when settling the account fails', async () => {
+    serviceMocks.settleDelegateAccount.mockRejectedValueOnce(new Error('server down'));
+    renderDetails();
+    fireEvent.click(screen.getByText('صرف وتسوية العمولة'));
+    fireEvent.click(screen.getByText('تصفية الآن'));
+    expect(await screen.findByText('تعذّر تسوية الحساب. حاول مرة أخرى.')).toBeInTheDocument();
+    // The stale number stays on screen until a retry succeeds — but the
+    // failure itself is now visible.
+    expect(screen.getByText('5,000')).toBeInTheDocument();
+  });
+
+  it('shows an error toast when revoking access fails', async () => {
+    renderDetails(mockDelegate, vi.fn().mockRejectedValue(new Error('server down')));
+    const deleteButtons = screen.getAllByTitle('سحب الصلاحية');
+    fireEvent.click(deleteButtons[0]);
+    fireEvent.click(screen.getByText('تأكيد السحب'));
+    expect(await screen.findByText('تعذّر سحب الصلاحية. حاول مرة أخرى.')).toBeInTheDocument();
   });
 });
