@@ -10,6 +10,7 @@ import { Delegate } from '../../types';
 import { delegateService } from '../../services';
 import { useTheme } from '../../utils/ThemeContext';
 import { useAsyncAction } from '../../hooks/useAsyncAction';
+import { useToast } from '../../hooks/toast';
 import { formatNumberEn } from '../../utils/money';
 import { AdminDelegateProfileCard } from './delegate-details/AdminDelegateProfileCard';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
@@ -28,6 +29,7 @@ export const AdminDelegateDetailsView = memo(({
   removeDelegate,
 }: AdminDelegateDetailsViewProps) => {
   const { isLoading, run: runSettleAction } = useAsyncAction();
+  const { showToast } = useToast();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmSettle, setConfirmSettle] = useState(false);
   const [settledAtOverride, setSettledAtOverride] = useState<Date | null>(null);
@@ -46,8 +48,9 @@ export const AdminDelegateDetailsView = memo(({
 
   const handleSettleAccount = async () => {
     setConfirmSettle(false);
-    // Silent on error, exactly like the hand-rolled catch it replaces —
-    // the confirm dialog just closes and the view keeps its last state.
+    // PR B (wiring audit): a failed settle used to be silent — the dialog
+    // just closed and the stale numbers stayed on screen as if it worked.
+    // The failure now surfaces as an error toast.
     await runSettleAction(async () => {
       await delegateService.settleDelegateAccount(
         delegate.id,
@@ -56,7 +59,10 @@ export const AdminDelegateDetailsView = memo(({
       );
       setSettledAtOverride(new Date());
       setSelectedDelegate({ ...delegate, totalRechargedAmount: 0 });
-    }, () => { /* silent */ });
+    }, (err) => {
+      console.error('Failed to settle delegate account:', err);
+      showToast('تعذّر تسوية الحساب. حاول مرة أخرى.', 'error');
+    });
   };
 
   const handleDelete = async () => {
@@ -65,8 +71,12 @@ export const AdminDelegateDetailsView = memo(({
       await removeDelegate(delegate.id);
       setSelectedDelegate(null);
       setView('admin_dashboard');
-    } catch {
-      // Silent
+    } catch (err) {
+      // PR B (wiring audit): revocation failures used to be silent — the
+      // dialog closed and the delegate kept access with no signal. The
+      // failure now surfaces as an error toast.
+      console.error('Failed to revoke delegate access:', err);
+      showToast('تعذّر سحب الصلاحية. حاول مرة أخرى.', 'error');
     }
   };
 

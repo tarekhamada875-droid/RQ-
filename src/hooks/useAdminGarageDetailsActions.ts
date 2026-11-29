@@ -57,7 +57,11 @@ export function useAdminGarageDetailsActions({
   isLoading: _isLoading,
   setIsLoading: _setIsLoading,
   onRefreshAdminLists,
-  showToast: _showToast,
+  // PR B (wiring audit): mutations owned here used to fail silently —
+  // the error went to console.error only and the screen looked untouched,
+  // so the admin could believe a change was saved when it was not.
+  // Every failure path below now surfaces an error toast.
+  showToast,
 }: UseAdminGarageDetailsActionsArgs): UseAdminGarageDetailsActionsResult {
   // ── Rates ────────────────────────────────────────────────────────────
   const [hourlyRateInput, setHourlyRateInput] = useState<string>(String(garage.hourlyRate || 0));
@@ -105,6 +109,9 @@ export function useAdminGarageDetailsActions({
         lastRateChangeDate: now,
       });
       void refreshAdminListsAfterMutation();
+    }, (err) => {
+      console.error('Failed to save garage rates:', err);
+      showToast('تعذّر حفظ الأسعار. حاول مرة أخرى.', 'error');
     });
   };
 
@@ -125,7 +132,10 @@ export function useAdminGarageDetailsActions({
         isSuspended: newLocked
       });
       void refreshAdminListsAfterMutation();
-    }, (err) => console.error('Failed to toggle garage lock:', err));
+    }, (err) => {
+      console.error('Failed to toggle garage lock:', err);
+      showToast('تعذّر تغيير حالة الإغلاق. حاول مرة أخرى.', 'error');
+    });
   };
 
   // ── Monthly subscribers toggle ───────────────────────────────────────
@@ -136,7 +146,8 @@ export function useAdminGarageDetailsActions({
       setSelectedGarageForDetails({ ...garage, hasMonthlySubscribers: newState });
       void refreshAdminListsAfterMutation();
     } catch (e) {
-      console.error(e);
+      console.error('Failed to toggle monthly subscribers:', e);
+      showToast('تعذّر تحديث حالة الاشتراك الشهري. حاول مرة أخرى.', 'error');
     }
   };
 
