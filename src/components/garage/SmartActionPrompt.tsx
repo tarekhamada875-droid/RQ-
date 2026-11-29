@@ -1,9 +1,7 @@
 import React from 'react';
 import { Wallet } from 'lucide-react';
-import type { Garage } from '../../types';
 
 interface SmartActionPromptProps {
-  garage: Garage;
   paymentWalletNumber?: string;
 }
 

@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useGarageDashboardLiveData } from './useGarageDashboardLiveData';
 
 const serviceMocks = vi.hoisted(() => ({
-  subscribeToCreditGrantLogs: vi.fn(),
   subscribeToSubscribers: vi.fn(),
 }));
 
@@ -16,15 +15,6 @@ vi.mock('../services', () => ({
   authService: serviceMocks,
 }));
 
-const createRechargeLog = (id: string) => ({
-  id,
-  garageId: 'garage-1',
-  actionType: 'recharge',
-  timestamp: new Date('2026-10-16T08:00:00.000Z'),
-  amount: 100,
-  details: { packageName: `Package ${id}` },
-});
-
 const createSubscriber = (id: string) => ({
   id,
   garageId: 'garage-1',
@@ -35,15 +25,12 @@ const createSubscriber = (id: string) => ({
 const baseOptions = {
   garageId: 'garage-1',
   isAuthenticated: true,
-  isCreditGrantHistoryOpen: false,
   shouldSubscribeToSubscribers: true,
 };
 
 beforeEach(() => {
   vi.useFakeTimers();
-  serviceMocks.subscribeToCreditGrantLogs.mockReset();
   serviceMocks.subscribeToSubscribers.mockReset();
-  serviceMocks.subscribeToCreditGrantLogs.mockImplementation(() => vi.fn());
   serviceMocks.subscribeToSubscribers.mockImplementation(() => vi.fn());
 });
 
@@ -53,59 +40,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('useGarageDashboardLiveData — Option 2 (modal-only credit-grant listener)', () => {
-  it('does NOT subscribe to credit-grant logs while the history modal is closed (badge reads garage.lastCreditGrantAt instead)', () => {
-    const { result, rerender } = renderHook(
-      (options) => useGarageDashboardLiveData(options),
-      { initialProps: baseOptions },
-    );
-
-    // Subscriber listener still runs (badge reads subscriber list).
-    expect(serviceMocks.subscribeToSubscribers).toHaveBeenCalledTimes(1);
-    // Credit-grant listener does NOT run while modal is closed.
-    expect(serviceMocks.subscribeToCreditGrantLogs).not.toHaveBeenCalled();
-    expect(result.current.creditGrantLogs).toEqual([]);
-    expect(result.current.isCreditGrantLoading).toBe(false);
-
-    // Re-render with the modal still closed — still no listener.
-    rerender({ ...baseOptions, isCreditGrantHistoryOpen: false });
-    expect(serviceMocks.subscribeToCreditGrantLogs).not.toHaveBeenCalled();
-  });
-
-  it('opens a limit-50 credit-grant listener when the history modal opens, and tears it down when the modal closes', () => {
-    let rechargeCallback: ((logs: any[]) => void) | undefined;
-    const unsubscribeRecharge = vi.fn();
-    serviceMocks.subscribeToCreditGrantLogs.mockImplementation((_garageId, callback) => {
-      rechargeCallback = callback;
-      return unsubscribeRecharge;
-    });
-
-    const { result, rerender } = renderHook(
-      (options) => useGarageDashboardLiveData(options),
-      { initialProps: baseOptions },
-    );
-
-    // Initially closed — no listener.
-    expect(serviceMocks.subscribeToCreditGrantLogs).not.toHaveBeenCalled();
-
-    // Open the modal — listener starts at limit 50.
-    rerender({ ...baseOptions, isCreditGrantHistoryOpen: true });
-    expect(serviceMocks.subscribeToCreditGrantLogs).toHaveBeenCalledTimes(1);
-    expect(serviceMocks.subscribeToCreditGrantLogs).toHaveBeenLastCalledWith(
-      'garage-1', expect.any(Function), 50, expect.any(Function),
-    );
-
-    act(() => {
-      rechargeCallback?.([createRechargeLog('recent')]);
-    });
-    expect(result.current.creditGrantLogs).toEqual([createRechargeLog('recent')]);
-
-    // Close the modal — listener tears down, logs cleared.
-    rerender({ ...baseOptions, isCreditGrantHistoryOpen: false });
-    expect(unsubscribeRecharge).toHaveBeenCalledTimes(1);
-    expect(result.current.creditGrantLogs).toEqual([]);
-  });
-
+describe('useGarageDashboardLiveData (on-demand subscriber listener)', () => {
   it('unsubscribes the subscriber listener when the dashboard no longer needs its badge data', () => {
     const unsubscribeSubscribers = vi.fn();
     serviceMocks.subscribeToSubscribers.mockReturnValue(unsubscribeSubscribers);
@@ -134,10 +69,7 @@ describe('useGarageDashboardLiveData — Option 2 (modal-only credit-grant liste
       { initialProps: baseOptions },
     );
 
-    // Open the modal so the credit-grant listener also runs and we exercise
-    // the garage-switch path for both listeners.
-    rerender({ ...baseOptions, isCreditGrantHistoryOpen: true });
-    rerender({ ...baseOptions, isCreditGrantHistoryOpen: true, garageId: 'garage-2' });
+    rerender({ ...baseOptions, garageId: 'garage-2' });
 
     act(() => {
       subscriberCallbacks[0]([createSubscriber('stale')], { lastDoc: { id: 'old-cursor' }, hasMore: true });

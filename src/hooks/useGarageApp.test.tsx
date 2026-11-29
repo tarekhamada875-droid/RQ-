@@ -14,7 +14,6 @@ const mocks = vi.hoisted(() => ({
   confirmCheckOut: vi.fn(),
   handleDeleteVehicle: vi.fn(),
   handleGarageLogin: vi.fn(),
-  handleDelegateLogin: vi.fn(),
   deleteGarage: vi.fn(),
   createNewGarage: vi.fn(),
   removeDelegate: vi.fn()
@@ -52,12 +51,8 @@ vi.mock('./useGarageSession', () => ({
 }));
 vi.mock('./useVehicleOperations', () => ({
   useVehicleOperations: () => ({
-    newPlateNumber: '',
-    setNewPlateNumber: vi.fn(),
     selectedVehicle: null,
     setSelectedVehicle: vi.fn(),
-    showCheckInModal: false,
-    setShowCheckInModal: vi.fn(),
     showCheckOutModal: false,
     setShowCheckOutModal: vi.fn(),
     isLoading: false,
@@ -82,7 +77,6 @@ vi.mock('./useVehicleOperations', () => ({
 vi.mock('./useAdminAndGarageManagement', () => ({
   useAdminAndGarageManagement: () => ({
     handleGarageLogin: mocks.handleGarageLogin,
-    handleDelegateLogin: mocks.handleDelegateLogin,
     createNewGarage: mocks.createNewGarage,
     deleteGarage: mocks.deleteGarage,
     removeDelegate: mocks.removeDelegate

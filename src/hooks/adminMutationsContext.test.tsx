@@ -8,7 +8,6 @@ afterEach(() => cleanup());
 
 const stubAdminMutations: AdminMutations = {
   handleGarageLogin: vi.fn().mockResolvedValue(undefined),
-  handleDelegateLogin: vi.fn().mockResolvedValue(undefined),
   createNewGarage: vi.fn().mockResolvedValue(true),
   deleteGarage: vi.fn().mockResolvedValue(undefined),
   removeDelegate: vi.fn().mockResolvedValue(undefined),

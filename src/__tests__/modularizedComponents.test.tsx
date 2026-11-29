@@ -17,11 +17,8 @@ vi.mock('../hooks/vehicleOpsContext', () => ({
   useVehicleOps: () => ({
     setSelectedVehicle: vi.fn(),
     setShowCheckOutModal: vi.fn(),
-    newPlateNumber: '',
-    setNewPlateNumber: vi.fn(),
     handleCheckIn: vi.fn(),
     isLoading: false,
-    checkoutJustSucceeded: false,
   }),
 }));
 import { LandscapeMobileView } from '../components/layout/LandscapeMobileView';

@@ -17,13 +17,10 @@ interface GarageDashboardOverlaysProps {
   isLocked: boolean;
   isSubscribersOpen: boolean;
   isCreditGrantHistoryOpen: boolean;
-  creditGrantLogs: ActivityLog[];
-  isCreditGrantLogsLoading: boolean;
   subscriberPage: SharedSubscriberPage | null;
   isReportsOpen: boolean;
   showTermsModal: boolean;
   showToast: (msg: string, type?: 'success' | 'error' | 'info') => void;
-  onToggleMenu: () => void;
   onCloseSubscribers: () => void;
   onCloseCreditGrantHistory: () => void;
   onCloseReports: () => void;
@@ -38,13 +35,10 @@ export const GarageDashboardOverlays = ({
   isLocked,
   isSubscribersOpen,
   isCreditGrantHistoryOpen,
-  creditGrantLogs,
-  isCreditGrantLogsLoading,
   subscriberPage,
   isReportsOpen,
   showTermsModal,
   showToast,
-  onToggleMenu,
   onCloseSubscribers,
   onCloseCreditGrantHistory,
   onCloseReports,
@@ -72,17 +66,16 @@ export const GarageDashboardOverlays = ({
         </div>
       )}
       {isSubscribersOpen && garage?.hasMonthlySubscribers && (
-        <SubscribersView garage={garage} onClose={onCloseSubscribers} showToast={showToast} onToggleMenu={onToggleMenu} subscriberPage={subscriberPage} />
+        <SubscribersView garage={garage} onClose={onCloseSubscribers} showToast={showToast} subscriberPage={subscriberPage} />
       )}
       {isCreditGrantHistoryOpen && (
-        <CreditGrantHistoryView garage={garage} onClose={onCloseCreditGrantHistory} showToast={showToast} onToggleMenu={onToggleMenu} sharedLogs={creditGrantLogs} sharedIsLoading={isCreditGrantLogsLoading} />
+        <CreditGrantHistoryView garage={garage} onClose={onCloseCreditGrantHistory} showToast={showToast} />
       )}
       {isReportsOpen && (
         <Suspense fallback={<DelayedFallback><PageSkeleton /></DelayedFallback>}>
           <GarageReportsLazy
             garage={garage}
             onClose={onCloseReports}
-            onToggleMenu={onToggleMenu}
             showToast={showToast}
           />
         </Suspense>

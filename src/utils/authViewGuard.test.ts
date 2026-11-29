@@ -11,7 +11,6 @@ describe('auth view guard', () => {
   it('allows public login views before a session is established', () => {
     expect(shouldWaitForSessionReady('login', false)).toBe(false);
     expect(shouldWaitForSessionReady('admin_login', false)).toBe(false);
-    expect(shouldWaitForSessionReady('delegate_login', false)).toBe(false);
   });
 
   it('allows protected views after authoritative session readiness', () => {

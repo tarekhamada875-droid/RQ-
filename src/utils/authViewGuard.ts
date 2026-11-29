@@ -1,4 +1,4 @@
-const PUBLIC_VIEWS = new Set(['login', 'admin_login', 'delegate_login']);
+const PUBLIC_VIEWS = new Set(['login', 'admin_login']);
 
 /**
  * Protected dashboard views must not render from persisted client state until

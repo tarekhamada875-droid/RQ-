@@ -4,9 +4,8 @@
  * Audit ref: Phase 7 / D4 (consolidated audit, 2026-11-06).
  *
  * Previously, the same error-string-matching logic was duplicated in:
- *   - useAdminAndGarageManagement.ts (5 copies: handleGarageLogin,
- *     handleDelegateLogin, handleAdminLogin, claimEntitySession catch,
- *     releaseEntitySession catch)
+ *   - useAdminAndGarageManagement.ts (4 copies: handleGarageLogin,
+ *     handleAdminLogin, claimEntitySession catch, releaseEntitySession catch)
  *   - useGarageSession.ts (2 copies)
  *
  * And produced the same Arabic toast messages.
