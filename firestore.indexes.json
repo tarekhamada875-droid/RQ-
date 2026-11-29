@@ -1,15 +1,15 @@
 {
   "indexes": [
     {
-      "collectionGroup": "staff",
+      "collectionGroup": "vehicles",
       "queryScope": "COLLECTION",
       "fields": [
         {
-          "fieldPath": "garageId",
+          "fieldPath": "status",
           "order": "ASCENDING"
         },
         {
-          "fieldPath": "createdAt",
+          "fieldPath": "entryTime",
           "order": "DESCENDING"
         }
       ]
