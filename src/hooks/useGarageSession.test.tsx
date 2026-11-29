@@ -64,18 +64,13 @@ const createProps = () => ({
   setGarage: vi.fn(),
   delegate: null,
   setDelegate: vi.fn(),
-  currentStaff: null,
-  setCurrentStaff: vi.fn(),
-  currentSupervisor: null,
-  setCurrentSupervisor: vi.fn(),
   showToast: vi.fn(),
 });
 
-const entitySnapshot = (activeSessionIds: string[], currentSessionId?: string) => ({
-  metadata: { fromCache: false },
-  exists: () => true,
-  data: () => ({ activeSessionIds, currentSessionId }),
-});
+// Audit F-4 (Phase 3b, 2026-11-26): the session guard no longer attaches an
+// onSnapshot for garage-owner sessions (docCollection === 'garages'). The
+// data-feed listener in useGarageSync is the single listener for that doc.
+// Staff sessions are retired (PR 2/4); all tests now use garage-owner props.
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -155,26 +150,17 @@ describe('useGarageSession Firestore listener lifecycle', () => {
     hook.unmount();
   });
 
-  it('closes the session-guard snapshot on unmount and starts cleanly after remount', async () => {
-    const firstMount = renderHook(() => useGarageSession(createProps()));
-    await waitFor(() => expect(sessionMocks.onSnapshot).toHaveBeenCalledOnce());
-    expect(listenerTracker.getActiveListenersMap()).toEqual({
-      'session_guard/garages/garage-1': 1,
-    });
-
-    firstMount.unmount();
-    expect(snapshotUnsubscribes[0]).toHaveBeenCalledOnce();
+  it('Audit F-4: does NOT attach a session-guard onSnapshot for garage-owner sessions (feed is the single listener)', async () => {
+    // The guard used to attach a second onSnapshot to garages/{id} for garage-
+    // owner sessions. F-4 consolidated: the data-feed listener in
+    // useGarageSync is now the single listener for that doc and also handles
+    // account-deletion detection. The guard must NOT attach for garage-owner
+    // sessions (docCollection === 'garages').
+    const hook = renderHook(() => useGarageSession(createProps()));
+    await waitFor(() => expect(hook.result.current.isSessionReady).toBe(true));
+    expect(sessionMocks.onSnapshot).not.toHaveBeenCalled();
     expect(listenerTracker.getActiveListenerCount()).toBe(0);
-
-    const secondMount = renderHook(() => useGarageSession(createProps()));
-    await waitFor(() => expect(sessionMocks.onSnapshot).toHaveBeenCalledTimes(2));
-    expect(listenerTracker.getActiveListenersMap()).toEqual({
-      'session_guard/garages/garage-1': 1,
-    });
-
-    secondMount.unmount();
-    expect(snapshotUnsubscribes[1]).toHaveBeenCalledOnce();
-    expect(listenerTracker.getActiveListenerCount()).toBe(0);
+    hook.unmount();
   });
 
   it('logs out promptly when the heartbeat confirms the session was revoked', async () => {
@@ -183,7 +169,7 @@ describe('useGarageSession Firestore listener lifecycle', () => {
     const intervalSpy = vi.spyOn(globalThis, 'setInterval');
 
     const hook = renderHook(() => useGarageSession(props));
-    await waitFor(() => expect(sessionMocks.onSnapshot).toHaveBeenCalledOnce());
+    await waitFor(() => expect(hook.result.current.isSessionReady).toBe(true));
 
     const heartbeat = intervalSpy.mock.calls.find(([, delay]) => delay === 60 * 60 * 1000)?.[0] as
       (() => Promise<void>) | undefined;
@@ -203,33 +189,6 @@ describe('useGarageSession Firestore listener lifecycle', () => {
 
     hook.unmount();
     intervalSpy.mockRestore();
-  });
-
-  it('does not log out or re-validate when the entity marker shows another device', async () => {
-    // 2026-11-13 incident: the entity doc's activeSessionIds array has several
-    // non-transactional Worker writers, so marker churn must not be treated as
-    // eviction. The guard ignores marker changes entirely; revocation arrives
-    // through API 401s and the validate-or-refresh heartbeat instead.
-    const props = createProps();
-    const hook = renderHook(() => useGarageSession(props));
-    await waitFor(() => expect(snapshotCallbacks).toHaveLength(1));
-
-    await act(async () => {
-      snapshotCallbacks[0](entitySnapshot(['session-lifecycle-test']));
-      snapshotCallbacks[0](entitySnapshot([], 'session-on-another-device'));
-      snapshotCallbacks[0](entitySnapshot([]));
-      await Promise.resolve();
-    });
-
-    expect(sessionMocks.validateOrRefreshSessionOnServer).not.toHaveBeenCalled();
-    expect(props.setView).not.toHaveBeenCalled();
-    expect(props.showToast).not.toHaveBeenCalled();
-    expect(sessionMocks.releaseEntitySession).not.toHaveBeenCalled();
-    expect(sessionMocks.signOut).not.toHaveBeenCalled();
-    expect(listenerTracker.getActiveListenerCount()).toBe(1);
-
-    hook.unmount();
-    expect(listenerTracker.getActiveListenerCount()).toBe(0);
   });
 
   it('does not install timers or listeners if unmounted while the session claim is pending', async () => {
@@ -264,7 +223,7 @@ describe('useGarageSession Firestore listener lifecycle', () => {
     }));
     const props = createProps();
     const hook = renderHook(() => useGarageSession(props));
-    await waitFor(() => expect(sessionMocks.onSnapshot).toHaveBeenCalledOnce());
+    await waitFor(() => expect(hook.result.current.isSessionReady).toBe(true));
 
     act(() => {
       void hook.result.current.handleLogout();
@@ -291,7 +250,7 @@ describe('useGarageSession Firestore listener lifecycle', () => {
       resolveRelease = resolve;
     }));
     const hook = renderHook(() => useGarageSession(createProps()));
-    await waitFor(() => expect(sessionMocks.onSnapshot).toHaveBeenCalledOnce());
+    await waitFor(() => expect(hook.result.current.isSessionReady).toBe(true));
 
     act(() => {
       void hook.result.current.handleLogout();
@@ -324,7 +283,7 @@ describe('useGarageSession Firestore listener lifecycle', () => {
 
     const props = createProps();
     const hook = renderHook(() => useGarageSession(props));
-    await waitFor(() => expect(sessionMocks.onSnapshot).toHaveBeenCalledOnce());
+    await waitFor(() => expect(hook.result.current.isSessionReady).toBe(true));
 
     await act(async () => {
       await hook.result.current.handleLogout();
@@ -350,7 +309,7 @@ describe('useGarageSession Firestore listener lifecycle', () => {
     });
     const props = createProps();
     const hook = renderHook(() => useGarageSession(props));
-    await waitFor(() => expect(sessionMocks.onSnapshot).toHaveBeenCalledOnce());
+    await waitFor(() => expect(hook.result.current.isSessionReady).toBe(true));
 
     await act(async () => {
       await hook.result.current.handleLogout();
@@ -358,7 +317,6 @@ describe('useGarageSession Firestore listener lifecycle', () => {
 
     expect(props.setGarage).toHaveBeenCalledWith(null);
     expect(props.setDelegate).toHaveBeenCalledWith(null);
-    expect(props.setCurrentStaff).toHaveBeenCalledWith(null);
     expect(props.setView).toHaveBeenCalledWith('login');
     // PERF (2026-11-20): no signOut on logout — anonymous account kept alive.
     expect(sessionMocks.signOut).not.toHaveBeenCalled();
@@ -379,7 +337,7 @@ describe('useGarageSession Firestore listener lifecycle', () => {
     // call returns the same user without a network round-trip.
     const props = createProps();
     const hook = renderHook(() => useGarageSession(props));
-    await waitFor(() => expect(sessionMocks.onSnapshot).toHaveBeenCalledOnce());
+    await waitFor(() => expect(hook.result.current.isSessionReady).toBe(true));
 
     // Set up an existing anonymous user (simulating a prior login).
     const existingUid = 'existing-anon-uid-123';

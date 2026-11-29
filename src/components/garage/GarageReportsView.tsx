@@ -6,7 +6,8 @@ import {
   CalendarDays,
   TrendingUp,
 } from 'lucide-react';
-import { Garage, Staff } from '../../types';
+import { FullScreenSheet } from '../ui/FullScreenSheet';
+import { Garage, StaffMember } from '../../types';
 import { garageService, vehicleService, GarageDashboardSummary, isFreshGarageDashboardSummary } from '../../services';
 import { formatArabicDigits } from '../../utils/plates';
 import { GarageReportStatCard } from './reports/GarageReportStatCard';
@@ -21,7 +22,11 @@ type ReportViewMode = 'initial' | 'daily' | 'monthly';
 
 interface GarageReportsViewProps {
   garage: Garage;
-  staffList: Staff[];
+  staffList: StaffMember[];
+  /** AUDIT F-3 (2026-11-26): lazy staff-roster loader from the sync hook.
+   *  Called once on mount — replaces the retired eager boot fetch so a
+   *  garage session pays the roster reads only when reports are opened. */
+  ensureStaffLoaded: (garageId: string) => Promise<void>;
   onClose: () => void;
   onToggleMenu?: () => void;
   showToast?: (msg: string, type?: 'success' | 'error' | 'info') => void;
@@ -30,6 +35,7 @@ interface GarageReportsViewProps {
 export const GarageReportsView = memo(({
   garage,
   staffList,
+  ensureStaffLoaded,
   onClose,
   showToast,
 }: GarageReportsViewProps) => {
@@ -54,6 +60,18 @@ export const GarageReportsView = memo(({
   useEffect(() => {
     setLocalGarage(garage);
   }, [garage]);
+
+  // AUDIT F-3 (2026-11-26): hydrate the staff roster on first mount of the
+  // reports view. Until this lands, the sync hook fetched the roster eagerly
+  // on every garage-session boot — one read per staff member per session —
+  // although only this view ever displays it. Repeat opens are free (the
+  // sync hook memoizes per garage); the fetch is discarded safely on
+  // logout/garage switch by the sync hook's owner guards.
+  useEffect(() => {
+    if (garage?.id) {
+      void ensureStaffLoaded(garage.id);
+    }
+  }, [ensureStaffLoaded, garage?.id]);
 
   // ── Daily report: start on-demand listener + fetch server summary ──
   // Only runs when viewMode === 'daily'. Stops when user navigates back.
@@ -160,7 +178,7 @@ export const GarageReportsView = memo(({
   // ────────────────────────────────────────────────────────────────────
 
   return (
-    <div className="fixed inset-0 z-[100] bg-[#faf9f6] dark:bg-slate-950 flex flex-col pt-safe px-safe overflow-hidden select-none" dir="rtl">
+    <FullScreenSheet className="select-none">
       {/* Header */}
       <header className="relative bg-[#faf9f6] dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 sm:px-6 py-3.5 z-40 w-full shrink-0">
         <div className="max-w-2xl mx-auto flex items-center gap-3 w-full">
@@ -328,6 +346,6 @@ export const GarageReportsView = memo(({
           </div>
         </>
       )}
-    </div>
+    </FullScreenSheet>
   );
 });

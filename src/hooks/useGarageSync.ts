@@ -1,5 +1,5 @@
 import { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef } from 'react';
-import { Garage, Staff } from '../types';
+import { Garage, StaffMember } from '../types';
 import { adminService, delegateService, garageService } from '../services';
 
 interface UseGarageSyncProps {
@@ -10,7 +10,6 @@ interface UseGarageSyncProps {
   garage: Garage | null;
   setGarage: React.Dispatch<React.SetStateAction<Garage | null>>;
   delegate: any | null;
-  currentStaff: Staff | null;
   setDelegate: (d: any | null) => void;
   selectedGarageForDetails: Garage | null;
   setSelectedGarageForDetails: (g: Garage | null) => void;
@@ -19,6 +18,12 @@ interface UseGarageSyncProps {
   // useGarageSession's session-guard onSnapshot, or null if no fresh snapshot
   // is available. Used to skip the duplicate delegate doc read on the Worker.
   getLatestEntitySnapshot?: () => { data: Record<string, unknown> | null; receivedAt: number } | null;
+  // Audit F-4 (Phase 3b, 2026-11-26): for garage-owner sessions, the feed is
+  // the single Firestore listener on garages/{id}. When it receives a fresh
+  // (non-cached) snapshot where the doc no longer exists, it calls this
+  // callback to trigger the same account-revoked toast + force-logout the
+  // session guard used to perform on its own (now-removed) second onSnapshot.
+  onAccountRevoked?: () => void;
 }
 
 export function useGarageSync({
@@ -29,7 +34,6 @@ export function useGarageSync({
   garage,
   setGarage,
   delegate,
-  currentStaff,
   setDelegate,
   selectedGarageForDetails,
   setSelectedGarageForDetails,
@@ -41,6 +45,7 @@ export function useGarageSync({
   // listener's error toast, which was removed when the listener became
   // on-demand. The reports view handles its own error toasts now.
   getLatestEntitySnapshot,
+  onAccountRevoked,
 }: UseGarageSyncProps) {
   const [allGarages, setAllGarages] = useState<Garage[]>([]);
   const [delegates, setDelegates] = useState<any[]>([]);
@@ -55,7 +60,7 @@ export function useGarageSync({
   const adminGarageRequestVersionRef = useRef(0);
   const adminDelegateRequestVersionRef = useRef(0);
   const adminListsLoadedRef = useRef(false);
-  const [staffList, setStaffList] = useState<Staff[]>([]);
+  const [staffList, setStaffList] = useState<StaffMember[]>([]);
   const [delegatePagination, setDelegatePagination] = useState({
     createdGarages: { hasMore: false, nextCursor: null as string | null },
     referredGarages: { hasMore: false, nextCursor: null as string | null },
@@ -73,26 +78,34 @@ export function useGarageSync({
   const delegateDashboardGenerationRef = useRef(0);
   // Packages state removed — feature retired by owner.
 
-  // ── Initial sync gate (fixes reopen-refresh race) ────────────────────
-  // The dashboard can render from persisted localStorage state as soon as
-  // `isSessionReady` flips true, but Firestore listeners have NOT yet
-  // delivered their first fresh (non-cached) snapshot. If the user starts
-  // a check-in/out during that brief window, optimistic UI writes can be
-  // clobbered by stale cached snapshots or by a queued first-snapshot
-  // that pre-dates the user's write. To kill that race entirely, we gate
-  // the dashboard on `isInitialSyncComplete`: it flips true only after
-  // `subscribeToGarage` has delivered at least one non-cached snapshot, OR
-  // after a 10-second timeout (so a flaky network cannot permanently lock
-  // the user out). Only the garage view is gated — admin/delegate views use
-  // different listeners and are not affected by the original race.
+  // ── Initial sync gate (cache-first, perf audit 2026-11-28) ──────────
+  // The dashboard renders as soon as the garage listener delivers its
+  // FIRST snapshot — cached OR fresh. IndexedDB persistence is enabled
+  // (firebase.ts persistentLocalCache), so a cached snapshot represents
+  // valid data from the user's own previous session on this device.
+  // The fresh snapshot upgrades state in the background.
   //
-  // PR2 (2026-11-23): the active-vehicles listener was retired (reads
-  // savings) — the gate now waits on the garage listener alone.
+  // History: the gate originally waited for a FRESH (non-cached) snapshot
+  // to prevent stale cached data from clobbering optimistic UI writes
+  // during the brief window between app open and first server snapshot.
+  // That race no longer exists:
+  //  1. The active-vehicles listener (with optimistic-vehicle merging) was
+  //     retired in PR2 (2026-11-23). The gate now waits on the garage
+  //     listener alone.
+  //  2. The _confirmedTransactionUntil merge rule (below, L564-610) now
+  //     protects confirmed counters from stale-snapshot overwrites for 2s
+  //     after every transaction. Cached snapshots always merge (never
+  //     full-overwrite), preserving confirmed fields indefinitely.
+  //
+  // The 10-second timeout remains as the fallback for when no cache exists
+  // and the network is slow — so a flaky network cannot permanently lock
+  // the user out. Only the garage view is gated — admin/delegate views use
+  // different listeners and are not affected.
   //
   // RESUME PERF (stale-tab reopen audit 2026-11-17): the garage-view
   // listener now attaches as soon as the identity is known (restored
   // localStorage garage + auth ready) instead of after the server session
-  // claim. On the owner's 9h-idle reopen that moved first-fresh-snapshot
+  // claim. On the owner's 9h-idle reopen that moved first-snapshot
   // delivery INTO the claim's own latency window (token refresh + validate)
   // instead of after it, so the gate is bounded by the claim alone. The
   // Firestore rules for garages/{id} are satisfied by the same
@@ -102,9 +115,15 @@ export function useGarageSync({
   // fires, and this listener is torn down by the identity change; a
   // permission-denied listener is console noise, never rendered content.
   const [isInitialSyncComplete, setIsInitialSyncComplete] = useState(false);
-  const garageFreshSnapshotReceivedRef = useRef(false);
+  const garageFirstSnapshotReceivedRef = useRef(false);
   const initialSyncTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const INITIAL_SYNC_TIMEOUT_MS = 10_000;
+
+  // Audit F-4 (Phase 3b, 2026-11-26): re-entrance guard for account-revoked
+  // eviction. Once the feed fires onAccountRevoked (fresh snapshot, doc gone),
+  // subsequent snapshots must not re-trigger the toast/logout. Reset when the
+  // subscription target changes (garageId/view) via the effect below.
+  const accountRevokedRef = useRef(false);
 
   // Keep transient garage data tied to the active role/entity (identity),
   // not the shared garage ID and NOT the session-ready phase. The phase
@@ -114,7 +133,7 @@ export function useGarageSync({
   // entity, user) still change the key and clear everything below.
   const isAdminView = view === 'admin_dashboard' || view.startsWith('admin_');
   const dataOwnerKey = (view === 'garage'
-    ? `garage:${garage?.id ?? ''}:staff:${currentStaff?.id ?? 'owner'}:user:${user?.uid ?? ''}`
+    ? `garage:${garage?.id ?? ''}:user:${user?.uid ?? ''}`
     : view === 'delegate_dashboard'
       ? `delegate:${delegate?.id ?? ''}:user:${user?.uid ?? ''}`
       : isAdminView
@@ -142,6 +161,10 @@ export function useGarageSync({
     delegatePageLoadingRef.current = { createdGarages: false, referredGarages: false };
 
     setStaffList([]);
+    staffLoadedForGarageRef.current = null; // AUDIT F-3: new owner → reports refetches its own roster
+    staffLoadGenerationRef.current += 1; // discard any in-flight roster response
+    staffLoadInFlightRef.current = null;
+    staffInFlightGarageRef.current = null;
     setAllGarages([]);
     setDelegates([]);
     setAdminGarageHasMore(false);
@@ -160,9 +183,9 @@ export function useGarageSync({
     setDelegateDashboardError(false);
 
     // Reset initial-sync gate on owner/view/garage change. The new view needs
-    // its own first-fresh-snapshot from its own listeners before it can be
+    // its own first-snapshot from its own listener before it can be
     // considered safe to interact with.
-    garageFreshSnapshotReceivedRef.current = false;
+    garageFirstSnapshotReceivedRef.current = false;
     setIsInitialSyncComplete(false);
     if (initialSyncTimeoutRef.current) {
       clearTimeout(initialSyncTimeoutRef.current);
@@ -187,39 +210,55 @@ export function useGarageSync({
   // removed entirely along with the vehicles state.
 
   const staffLoadGenerationRef = useRef(0);
-  const loadGarageData = useCallback(async (garageId: string) => {
+  // AUDIT F-3 (2026-11-26): the staff roster is fetched LAZILY, on the first
+  // reports-page open, instead of eagerly on every garage-session boot. The
+  // only garage-flow consumer of staffList is the reports view (lazy, opened
+  // on demand); at fleet scale the boot fetch burned roughly one read per
+  // staff member per session for data the first screen never displays.
+  // Single-flight + per-garage memo keeps repeat opens free, and the same
+  // generation/owner guards discard in-flight responses on switch/logout.
+  const staffLoadedForGarageRef = useRef<string | null>(null);
+  const staffLoadInFlightRef = useRef<Promise<void> | null>(null);
+  const staffInFlightGarageRef = useRef<string | null>(null);
+  const ensureStaffLoaded = useCallback((garageId: string): Promise<void> => {
+    if (staffLoadedForGarageRef.current === garageId) {
+      return staffLoadInFlightRef.current ?? Promise.resolve();
+    }
+    // Single-flight PER GARAGE: an in-flight roster for a previous garage
+    // must not swallow the new garage's request (garage switch while the
+    // reports view is open). The generation guard discards the stale response.
+    if (staffLoadInFlightRef.current && staffInFlightGarageRef.current === garageId) {
+      return staffLoadInFlightRef.current;
+    }
     const requestGeneration = ++staffLoadGenerationRef.current;
     const ownerKey = dataOwnerKey;
-    try {
-      const staff = await adminService.getStaffByGarageOnce(garageId);
-      if (
-        requestGeneration !== staffLoadGenerationRef.current ||
-        previousDataOwnerKeyRef.current !== ownerKey
-      ) return;
-      setStaffList(staff);
-    } catch (err) {
-      if (
-        requestGeneration === staffLoadGenerationRef.current &&
-        previousDataOwnerKeyRef.current === ownerKey
-      ) {
-        console.error('Failed to load garage data:', err);
+    const request = (async () => {
+      try {
+        const staff = await adminService.getStaffByGarageOnce(garageId);
+        if (
+          requestGeneration !== staffLoadGenerationRef.current ||
+          previousDataOwnerKeyRef.current !== ownerKey
+        ) return;
+        setStaffList(staff);
+        staffLoadedForGarageRef.current = garageId;
+      } catch (err) {
+        if (
+          requestGeneration === staffLoadGenerationRef.current &&
+          previousDataOwnerKeyRef.current === ownerKey
+        ) {
+          console.error('Failed to load garage staff:', err);
+        }
+      } finally {
+        if (staffLoadInFlightRef.current === request) {
+          staffLoadInFlightRef.current = null;
+          staffInFlightGarageRef.current = null;
+        }
       }
-    }
+    })();
+    staffLoadInFlightRef.current = request;
+    staffInFlightGarageRef.current = garageId;
+    return request;
   }, [dataOwnerKey, setStaffList]);
-
-  // Staff reports depend on the current garage's staff roster. Hydrate it only
-  // after the protected garage session is ready, and discard responses on switch/logout.
-  useEffect(() => {
-    if (!isSessionReady || view !== 'garage' || !garage?.id) {
-      staffLoadGenerationRef.current += 1;
-      return;
-    }
-
-    void loadGarageData(garage.id);
-    return () => {
-      staffLoadGenerationRef.current += 1;
-    };
-  }, [isSessionReady, view, garage?.id, loadGarageData]);
 
   const loadAdminGaragePage = useCallback(async (reset = false) => {
     if ((!reset && adminGarageLoadingRef.current) || (!reset && !adminGarageHasMore)) return;
@@ -488,18 +527,46 @@ export function useGarageSync({
       return;
     }
 
+    // Audit F-4 (Phase 3b, 2026-11-26): reset the account-revoked guard for
+    // each new subscription target. A fresh subscription to a different garage
+    // (or the same garage after re-login) must be able to fire onAccountRevoked
+    // again if that doc disappears.
+    accountRevokedRef.current = false;
+
     let garageSubscriptionCurrent = true;
     const subscribedGarageId = garage?.id;
     const unsubCurrentGarage = subscribedGarageId
       ? garageService.subscribeToGarage(subscribedGarageId, (updatedGarage, metadata) => {
           // A callback already queued by the old listener must not replace the
           // active garage after a switch or logout.
-          if (!garageSubscriptionCurrent || updatedGarage?.id !== subscribedGarageId) return;
+          if (!garageSubscriptionCurrent || (updatedGarage && updatedGarage.id !== subscribedGarageId)) return;
 
           const fromCache = metadata?.fromCache ?? false;
-          // Track first-fresh-snapshot delivery for the initial-sync gate.
-          if (!fromCache && !garageFreshSnapshotReceivedRef.current) {
-            garageFreshSnapshotReceivedRef.current = true;
+
+          // Audit F-4 (Phase 3b, 2026-11-26): account-deletion detection.
+          // The session guard used to detect this on a separate onSnapshot;
+          // now the feed is the single listener for garage-owner sessions and
+          // also handles this. Only act on FRESH (non-cached) non-existence —
+          // cached non-existence can be stale (the doc exists on the server
+          // but the local cache hasn't synced it). Mirrors the guard's original
+          // fromCache rule. Once fired, the re-entrance guard prevents repeat
+          // toasts/logout from subsequent snapshots during teardown.
+          if (!updatedGarage) {
+            if (!fromCache && !accountRevokedRef.current && onAccountRevoked) {
+              accountRevokedRef.current = true;
+              onAccountRevoked();
+            }
+            return;
+          }
+
+          // Cache-first gate (perf audit 2026-11-28): open the gate on the
+          // FIRST snapshot — cached OR fresh. IndexedDB persistence is enabled,
+          // so a cached snapshot is valid data from the user's own previous
+          // session. The fresh snapshot upgrades state in the background. The
+          // _confirmedTransactionUntil merge rule below protects confirmed
+          // counters from stale-snapshot overwrites during transactions.
+          if (!garageFirstSnapshotReceivedRef.current) {
+            garageFirstSnapshotReceivedRef.current = true;
             setIsInitialSyncComplete(true);
             if (initialSyncTimeoutRef.current) {
               clearTimeout(initialSyncTimeoutRef.current);
@@ -572,7 +639,7 @@ export function useGarageSync({
       garageSubscriptionCurrent = false;
       unsubCurrentGarage();
     };
-  }, [isAuthReady, view, garage?.id, setGarage]);
+  }, [isAuthReady, view, garage?.id, setGarage, onAccountRevoked]);
 
   // Load Admin specific garage details once
   useEffect(() => {
@@ -607,7 +674,7 @@ export function useGarageSync({
     return allGarages.filter(g => g.createdByDelegateId === delegate.id || g.referrerId === delegate.id);
   }, [allGarages, delegate]);
 
-  return {
+  return useMemo(() => ({
     allGarages,
     setAllGarages,
     delegates,
@@ -628,8 +695,17 @@ export function useGarageSync({
     delegateDashboardError,
     retryDelegateDashboard,
     loadMoreDelegateGarages,
-    loadGarageData,
+    ensureStaffLoaded,
     delegateGarages,
     isInitialSyncComplete,
-  };
+  // AUDIT F-1b (2026-11-26): the return object is memoized so the hook's host
+  // (useGarageApp) can spread it into the memoized GarageDataProvider bucket
+  // without busting that memo on every render. Before, every host render
+  // produced a new return object → a new context value → unnecessary
+  // re-renders of every context consumer.
+  }), [allGarages, setAllGarages, delegates, setDelegates, adminGarageHasMore, adminDelegateHasMore,
+    adminListsLoading, adminListsError, loadAdminGaragePage, loadAdminDelegatePage,
+    refreshAdminLists, staffList, setStaffList, delegatePagination, delegateListsLoading,
+    delegateListsError, delegateDashboardLoading, delegateDashboardError, retryDelegateDashboard,
+    loadMoreDelegateGarages, ensureStaffLoaded, delegateGarages, isInitialSyncComplete]);
 }

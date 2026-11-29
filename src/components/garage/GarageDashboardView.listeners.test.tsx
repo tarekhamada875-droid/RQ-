@@ -23,7 +23,6 @@ const serviceMocks = vi.hoisted(() => ({
 }));
 
 vi.mock('../../services', () => ({
-  firestoreService: serviceMocks,
   garageService: serviceMocks,
   garageDeletionService: serviceMocks,
   vehicleService: serviceMocks,
@@ -115,11 +114,11 @@ const DashboardHarness = ({ garage = makeGarage() }: { garage?: any }) => {
     <GarageInputProvider>
     <GarageDashboardView
       garage={garage}
-      currentStaff={null}
       closeKeyboard={vi.fn()}
       onLogout={vi.fn()}
       showToast={vi.fn()}
       staffList={[]}
+      ensureStaffLoaded={vi.fn().mockResolvedValue(undefined)}
       showSubscribers={showSubscribers}
       setShowSubscribers={setShowSubscribers}
     />

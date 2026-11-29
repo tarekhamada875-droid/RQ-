@@ -2,13 +2,12 @@ import React, { memo } from 'react';
 import { ChevronRight, Sun, Moon, Check } from 'lucide-react';
 import { useTheme } from '../../utils/ThemeContext';
 import { soundManager } from '../../utils/sounds';
-import { Garage, Staff } from '../../types';
+import { Garage } from '../../types';
 import { isLightColor } from '../../utils/colors';
-import { useModalA11y } from '../../hooks/useModalA11y';
+import { FullScreenSheet } from '../ui/FullScreenSheet';
 
 interface AppearanceSettingsModalProps {
   garage?: Garage | null;
-  currentStaff?: Staff | null;
   onClose: () => void;
   showToast?: (msg: string, type: 'success' | 'error') => void;
   onToggleMenu?: () => void;
@@ -25,10 +24,8 @@ export const AppearanceSettingsModal: React.FC<AppearanceSettingsModalProps> = m
 
   // Fullscreen page styled as a modal dialog: Escape closes it and
   // keyboard focus starts on the header back button.
-  const modalA11y = useModalA11y(onClose);
-
   return (
-    <div className="fixed inset-0 z-[100] bg-[#faf9f6] dark:bg-slate-950 flex flex-col pt-safe px-safe overflow-hidden " dir="rtl" {...modalA11y.containerProps}>
+    <FullScreenSheet onClose={onClose}>
       {/* Header */}
       <header className="relative bg-[#faf9f6] dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 sm:px-6 py-3.5 z-40 w-full shrink-0">
         <div className="max-w-2xl mx-auto flex items-center gap-3 w-full">
@@ -139,6 +136,6 @@ export const AppearanceSettingsModal: React.FC<AppearanceSettingsModalProps> = m
           </div>
         </div>
       </div>
-    </div>
+    </FullScreenSheet>
   );
 });

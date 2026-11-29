@@ -27,7 +27,6 @@ vi.mock('./useLocalStorage', () => ({
       app_view: 'login',
       app_garage: null,
       app_delegate: null,
-      app_staff: null,
       app_selected_garage_details: null,
       app_selected_delegate_details: null,
       app_show_subscribers: false
@@ -98,7 +97,7 @@ vi.mock('./useGarageSync', () => ({
     loadMoreAdminGarages: vi.fn(), loadMoreAdminDelegates: vi.fn(), refreshAdminLists: vi.fn()
   })
 }));
-vi.mock('../services', () => { const _svc = { subscribeToAdminPin: vi.fn(() => vi.fn()) }; return { firestoreService: _svc, garageService: _svc, garageDeletionService: _svc, vehicleService: _svc, delegateService: _svc, adminService: _svc, authService: _svc }; });
+vi.mock('../services', () => { const _svc = { subscribeToAdminPin: vi.fn(() => vi.fn()) }; return { garageService: _svc, garageDeletionService: _svc, vehicleService: _svc, delegateService: _svc, adminService: _svc, authService: _svc }; });
 
 import { useGarageApp } from './useGarageApp';
 

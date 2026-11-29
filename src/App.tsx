@@ -21,6 +21,7 @@ import { GarageDataProvider } from './hooks/garageDataContext';
 import { AdminMutationsProvider } from './hooks/adminMutationsContext';
 import { shouldWaitForSessionReady } from './utils/authViewGuard';
 import { DelayedFallback, PageSkeleton } from './components/layout/LoadingFallbacks';
+import { FullScreenStatus } from './components/layout/FullScreenStatus';
 import { AppRoutes } from './components/app/AppRoutes';
 import { AppOverlays } from './components/app/AppOverlays';
 import { useTheme } from './utils/ThemeContext';
@@ -28,10 +29,10 @@ import { useTheme } from './utils/ThemeContext';
 export default function App() {
   const app = useGarageApp();
   const { session, navigationUi, garageData, vehicleOperations, adminManagement } = app;
-  const { isAuthReady, isSessionReady, isLoggingOut, currentStaff, showLogoutConfirm, setShowLogoutConfirm } = session;
-  const { view, setView, showOfflineScreen, isLandscapeMobile, showSubscribers, setShowSubscribers, showDeleteConfirm, setShowDeleteConfirm, selectedGarageForDetails, selectedDelegateForDetails, setSelectedGarageForDetails, setSelectedDelegateForDetails } = navigationUi;
-  const { garage, delegate } = garageData;
-  const { isLoading, showCheckInModal, setShowCheckInModal, showCheckOutModal, setShowCheckOutModal, showSubscriberWarning, setShowSubscriberWarning, setSelectedVehicle, setSubscriberWarningPlate } = vehicleOperations;
+  const { isAuthReady, isSessionReady, isLoggingOut, showLogoutConfirm, setShowLogoutConfirm } = session;
+  const { view, setView, showOfflineScreen, isLandscapeMobile, showSubscribers, setShowSubscribers, showDeleteConfirm, setShowDeleteConfirm, setSelectedGarageForDetails, setSelectedDelegateForDetails } = navigationUi;
+  const { garage } = garageData;
+  const { showCheckInModal, setShowCheckInModal, showCheckOutModal, setShowCheckOutModal, showSubscriberWarning, setShowSubscriberWarning, setSelectedVehicle, setSubscriberWarningPlate } = vehicleOperations;
 
   // Force light theme when the garage view is active — garage owners always
   // see the light/day theme for maximum clarity, regardless of their phone's
@@ -45,16 +46,13 @@ export default function App() {
   const [localAdminColor] = useLocalStorageState<string>('app_admin_color', '#10b981');
   const adminColor = systemConfig?.adminColor || localAdminColor || '#10b981';
   const activeColor = (view && (view.startsWith('admin_') || view === 'admin_dashboard')) ? adminColor : (garage?.shimmerColor || '#10b981');
-  const resolvedColor = activeColor;
 
-  useEffect(() => {
-    if (!isLoading && isAuthReady) {
-      if (view === 'garage' && !garage && !currentStaff && !localStorage.getItem('app_garage') && !localStorage.getItem('app_staff')) setView('login');
-      else if (view === 'delegate_dashboard' && !delegate && !localStorage.getItem('app_delegate')) setView('login');
-      else if (view === 'admin_garage_details' && !selectedGarageForDetails) setView('admin_dashboard');
-      else if (view === 'admin_delegate_details' && !selectedDelegateForDetails) setView('admin_dashboard');
-    }
-  }, [isLoading, isAuthReady, view, garage, delegate, currentStaff, selectedGarageForDetails, selectedDelegateForDetails, setView]);
+  // Audit F-8 (Phase 3, 2026-11-26): the duplicate 4-branch view guard that
+  // lived here was deleted. The single source of truth is the router's copy in
+  // AppRoutes.tsx (useEffect ~L40), which runs on the same deps and is
+  // co-located with the view rendering it protects. Two copies invited the
+  // exact drift that produced the refresh→login regression class — a new view
+  // guarded in one file but not the other stranded the user on a blank screen.
 
   // UX-C soft loading: the FIRST gate of a page load renders immediately so
   // the handoff from main.tsx's BootSplash stays seamless. Any gate that
@@ -91,7 +89,10 @@ export default function App() {
     setSelectedDelegateForDetails,
   });
 
-  if (isLoggingOut) return <div className="w-full h-full min-h-screen bg-[#faf9f6] dark:bg-slate-950 flex flex-col items-center justify-center p-4 text-center font-sans" dir="rtl"><div className="w-12 h-12 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin mb-4" /><p className="text-slate-600 dark:text-slate-300 font-bold text-sm">جاري الخروج...</p></div>;
+  // Audit F-17 (Phase 4a, 2026-11-26): the logout and gate screens now use
+  // the shared FullScreenStatus component. The inline copies were byte-identical
+  // to main.tsx's BootSplash — one component replaces all three.
+  if (isLoggingOut) return <FullScreenStatus label="جاري الخروج..." />;
   if (isLandscapeMobile) return <LandscapeMobileView garage={view === 'garage' ? garage : null} />;
   if (showOfflineScreen) return <OfflineView />;
   // Initial-sync gate (fixes the reopen-refresh race): for the garage view
@@ -103,12 +104,12 @@ export default function App() {
   // use different listeners and were never affected by the race.
   if (isGateActive) {
     logDiagnostic(!isAuthReady ? 'APP_WAITING_FOR_AUTH_READY' : (waitingForInitialSyncEarly ? 'APP_WAITING_FOR_INITIAL_SYNC' : 'APP_WAITING_FOR_SESSION_READY'), { isAuthReady, isSessionReady, view, isInitialSyncComplete: garageData.isInitialSyncComplete });
-    const gateScreen = <div className="w-full h-full min-h-screen bg-[#faf9f6] dark:bg-slate-950 flex flex-col items-center justify-center p-4 text-center font-sans" dir="rtl"><div className="w-12 h-12 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin mb-4" /><p className="text-slate-600 dark:text-slate-300 font-bold text-sm">جاري التحميل...</p></div>;
+    const gateScreen = <FullScreenStatus label="جاري التحميل..." />;
     return hasRenderedContentRef.current ? <DelayedFallback>{gateScreen}</DelayedFallback> : gateScreen;
   }
 
   const isLoggedIn = Boolean(view && view !== 'login');
-  return <div className={`w-full h-full bg-[#faf9f6] dark:bg-transparent ${isLoggedIn ? 'theme-logged-in' : ''}`} style={{ '--theme-accent-color': resolvedColor } as React.CSSProperties}>
+  return <div className={`w-full h-full bg-[#faf9f6] dark:bg-transparent ${isLoggedIn ? 'theme-logged-in' : ''}`} style={{ '--theme-accent-color': activeColor } as React.CSSProperties}>
     <SessionProvider value={session}>
     <NavigationUiProvider value={navigationUi}>
     <GarageDataProvider value={garageData}>

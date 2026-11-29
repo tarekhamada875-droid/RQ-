@@ -28,10 +28,12 @@ const TermsAndConditionsModal = lazyWithRetry(() => import('../modals/TermsAndCo
 import { DelegateDashboardOverlays } from './DelegateDashboardOverlays';
 import { delegateService, type DelegateCreditRequest } from '../../services/delegateService';
 import { CREDIT_AMOUNT_MAX_EGP, CREDIT_AMOUNT_MIN_EGP } from '../../utils/limits';
+import { formatNumberEn } from '../../utils/money';
 import { useDelegateDashboard } from '../../hooks/delegateDashboardContext';
 import { useToast } from '../../hooks/toast';
 import { useAsyncAction } from '../../hooks/useAsyncAction';
 import { FastInput } from '../ui/FastInput';
+import { ModalShell } from '../ui/ModalShell';
 
 interface DelegateDashboardViewProps {
   delegate: Delegate;
@@ -289,7 +291,7 @@ export const DelegateDashboardView = memo(({
               </p>
               <div className="flex items-baseline justify-center gap-1 font-mono leading-none">
                 <FitText minFontSize={20}>
-                  {commissionValue.toLocaleString('en-US', { maximumFractionDigits: 1 })}
+                  {formatNumberEn(commissionValue, { maximumFractionDigits: 1 })}
                 </FitText>
                 <span className="text-sm font-black text-amber-600 dark:text-amber-400">ج.م</span>
               </div>
@@ -301,7 +303,7 @@ export const DelegateDashboardView = memo(({
               </p>
               <div className="flex items-baseline justify-center gap-1 font-mono leading-none">
                 <FitText minFontSize={20}>
-                  {unsettledCommission.toLocaleString('en-US', { maximumFractionDigits: 1 })}
+                  {formatNumberEn(unsettledCommission, { maximumFractionDigits: 1 })}
                 </FitText>
                 <span className="text-sm font-black text-emerald-600 dark:text-emerald-400">ج.م</span>
               </div>
@@ -456,13 +458,12 @@ export const DelegateDashboardView = memo(({
 
       {/* Credit Request Modal */}
       {showCreditRequestModal && creditRequestGarage && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 dark:bg-slate-950/80 overflow-y-auto" onClick={() => setShowCreditRequestModal(false)}>
-          <div
-            className="bg-white dark:bg-slate-900 w-full max-w-md rounded-2xl p-6 sm:p-8 relative my-auto border border-slate-200 dark:border-slate-800"
-            onClick={e => e.stopPropagation()}
-            onMouseDown={e => e.stopPropagation()}
-            onTouchStart={e => e.stopPropagation()}
-          >
+        <ModalShell
+          onClose={() => setShowCreditRequestModal(false)}
+          zIndex="z-50"
+          overlayClassName="overflow-y-auto"
+          panelClassName="bg-white dark:bg-slate-900 w-full max-w-md rounded-2xl p-6 sm:p-8 relative my-auto border border-slate-200 dark:border-slate-800"
+        >
             <div className="flex justify-between items-center mb-6">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 bg-amber-500/15 border border-amber-500/30 text-amber-500 dark:text-amber-400 rounded-xl flex items-center justify-center">
@@ -488,7 +489,7 @@ export const DelegateDashboardView = memo(({
 
             <form onSubmit={handleSubmitCreditRequest} className="space-y-4 text-right">
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-500 dark:text-slate-400 mr-1">المبلغ المحصل من الجراج ({CREDIT_AMOUNT_MIN_EGP} إلى {CREDIT_AMOUNT_MAX_EGP.toLocaleString('en-US')} ج.م)</label>
+                <label className="text-xs font-bold text-slate-500 dark:text-slate-400 mr-1">المبلغ المحصل من الجراج ({CREDIT_AMOUNT_MIN_EGP} إلى {formatNumberEn(CREDIT_AMOUNT_MAX_EGP)} ج.م)</label>
                 <FastInput
                   type="text"
                   inputMode="numeric"
@@ -517,8 +518,7 @@ export const DelegateDashboardView = memo(({
                 )}
               </button>
             </form>
-          </div>
-        </div>
+        </ModalShell>
       )}
     </div>
   );

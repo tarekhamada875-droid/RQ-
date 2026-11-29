@@ -8,7 +8,7 @@
 
 | ID | Decision | Status |
 |---|---|---|
-| B1 | Pricing: 1 credit per regular car check-in. Subscriber check-in is free. Subscriber renewal debits 1 credit (launch-time value was 2; owner changed it to 1, PR #725). No per-garage monthly fee. | ✅ Implemented |
+| B1 | Pricing: 1 credit per regular car check-in. Subscriber check-in is refused (subscriber cars are not recorded; correction 2026-11-27, owner decision 1B — the original "free entry" text described a retired behavior). Subscriber renewal debits 1 credit (launch-time value was 2; owner changed it to 1, PR #725). No per-garage monthly fee. | ✅ Implemented |
 | B2 | Two separate revenues: **Garage Revenue** (money collected from drivers: hourly/overnight rates at check-out, plus the subscriber-renewal debit amount recorded as renewal income) and **Admin Revenue** (EGP collected from garages for credits: 1 EGP = 1 credit, configurable via admin creditRate setting). Tracked separately on garage docs. | ✅ Implemented |
 | B3 | Role access: current server permissions are the approved matrix. Workers enforce authorization; UI hiding is not security. | ✅ Implemented |
 | B4 | Deletion: garage deletion keeps the deletion audit log (security requirement). Staff deletion removes sessions, Auth user, and activity history. | ✅ Implemented |
@@ -52,14 +52,20 @@ this change. Outcome:
   `orderBy entryTime desc`; the composite was never declared. The garage
   dashboard stopped calling the endpoint on 2026-11-24 (fan-out shrank to
   `dashboard-summary`), which hid the gap; `tools/ten-garage-load-test.mjs`
-  still calls it, so the 10-garage load gate would have failed.
-- **Removed** `staff: garageId(ASC), createdAt(DES)`. Staff role is retired;
-  every remaining staff query (server + client) is equality-only, served by
-  automatic single-field indexes. No consumer orders staff by `createdAt`.
-- Everything else verified covered: 12 remaining composites all have live
-  consumers; single-field lookups (subscriber plates, `session_index`,
-  `daily_stats`, per-day `events` ranges) run on automatic indexes; the
-  two-equality pin lookups merge automatic indexes.
+  still calls it, so the 10-garage load gate would have failed. The
+  rules-emulator test now pins this composite so it cannot silently vanish.
+- **Reviewed and kept** `staff: garageId(ASC), createdAt(DES)`. No production
+  query orders staff by `createdAt` anymore (staff routes/screens were
+  retired; remaining staff queries are equality-only). It stays because the
+  rules-emulator guard deliberately pins it and a retired collection makes
+  its write cost near zero; removal can be revisited with owner approval.
+- Everything else verified covered on current main: all declared composites
+  have live consumers (activity_logs garageId/actionType/timestamp is
+  consumed by adminActivityService + vehicleService; credit_ledger,
+  credit_requests, garages, private_pins, pin_reservations all traced);
+  single-field lookups (subscriber plates, `session_index`, `daily_stats`,
+  per-day `events` ranges) run on automatic indexes; the two-equality pin
+  lookups merge automatic indexes.
 - Deployment note: no CI workflow deploys `firestore.indexes.json`; apply
   with `firebase deploy --only firestore:indexes`. Definitions removed from
   the file are not deleted from the project without `--force`.

@@ -481,10 +481,9 @@ describe('CF6 — Cloudflare Worker Subscriber Lifecycle Routes', () => {
     expect(summaryValue(garageSummaryPath, 'totalSubscribersCount')).toBe(1);
     expect(summaryValue(garageSummaryPath, 'activeSubscribersCount')).toBe(0);
     expect(summaryValue(garageSummaryPath, 'expiredSubscribersCount')).toBe(1);
-    expect(summaryValue(subscriberSummaryPath, 'totalSubscribers')).toBe(1);
-    expect(summaryValue(subscriberSummaryPath, 'activeSubscribers')).toBe(0);
-    expect(summaryValue(subscriberSummaryPath, 'expiredSubscribers')).toBe(1);
-    expect(summaryValue(subscriberSummaryPath, 'garagesCount')).toBe(1);
+    // The global subscriber_summary/global doc is retired (4 writers, 0 readers):
+    // the Worker must never write it again.
+    expect(mockDb.records.has(subscriberSummaryPath)).toBe(false);
 
     const updateRes = await request('/api/subscribers/update', {
       garageId: testGarageId,
@@ -502,9 +501,8 @@ describe('CF6 — Cloudflare Worker Subscriber Lifecycle Routes', () => {
     expect(summaryValue(garageSummaryPath, 'totalSubscribersCount')).toBe(0);
     expect(summaryValue(garageSummaryPath, 'activeSubscribersCount')).toBe(0);
     expect(summaryValue(garageSummaryPath, 'expiredSubscribersCount')).toBe(0);
-    expect(summaryValue(subscriberSummaryPath, 'totalSubscribers')).toBe(0);
-    expect(summaryValue(subscriberSummaryPath, 'activeSubscribers')).toBe(0);
-    expect(summaryValue(subscriberSummaryPath, 'expiredSubscribers')).toBe(0);
+    // Still never written after the delete mutation.
+    expect(mockDb.records.has(subscriberSummaryPath)).toBe(false);
 
     const events = [...mockDb.records.entries()]
       .filter(([path]) => path.startsWith(`garages/${testGarageId}/events/`))

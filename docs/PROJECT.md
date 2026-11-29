@@ -8,7 +8,7 @@ Garage billing uses prepaid credits only. Admin confirms payment and grants cred
 
 Each garage has a single credit balance, stored as the `credits` field on the garage document. The previous three-bucket model (paid / referral / trial) was collapsed into this single balance on 2026-10-29 by owner decision; the *kind* of every ledger entry is still recorded for audit, but there is only one live balance number. Credits do not expire.
 
-Regular vehicle entry consumes 1 credit per car at check-in. Monthly subscriber check-in is free at check-in; subscriber renewal debits 1 credit per renewal from the single balance (owner decision, PR #725 — renewal costs the same as a regular check-in).
+Regular vehicle entry consumes 1 credit per car at check-in. Active monthly subscribers are **not checked in**: a check-in attempt on a subscriber plate is refused (client-side warning modal + error sound, and the Worker independently rejects it with `MONTHLY_SUBSCRIBER_NOT_CHECKED_IN`), the car is never recorded in the cars-inside list, and no credit is consumed. Subscriber renewal debits 1 credit per renewal from the single balance (owner decision, PR #725 — renewal costs the same as a regular check-in). The owner reaffirmed the refusal rule on 2026-11-27 (decision 1B); earlier text saying subscriber check-in was "free" described a retired behavior and must not be reintroduced.
 
 A new trial grants exactly 50 credits (added to the single balance as a `trial_grant` ledger entry; owner decision, PR #666). Trial credits are not cash revenue.
 
@@ -45,13 +45,13 @@ New writes must reject them. The server endpoints for these features no longer e
 
 The Worker is authoritative for identity, role, garage scope, financial values, subscriber eligibility, counters, reports, and mutations. The browser renders server decisions and may provide optimistic feedback, but it cannot approve money, change balances, or make final eligibility decisions. The browser performs zero direct Firestore writes.
 
-The target BFF boundary is for the browser to use the Worker for all application-data reads and writes. That migration is not yet complete: direct Firestore read listeners and one-shot reads remain in vehicle, garage, delegate, subscriber, staff, activity, and session client code. Replace them feature-by-feature with authenticated, role-scoped Worker routes, preserving current multi-device freshness; do not treat the BFF target as complete until those browser read paths are removed and verified.
+The target BFF boundary is for the browser to use the Worker for all application-data reads and writes. That migration is not yet complete: direct Firestore read listeners and one-shot reads remain in vehicle, garage, delegate, subscriber, activity, and session client code. Replace them feature-by-feature with authenticated, role-scoped Worker routes, preserving current multi-device freshness; do not treat the BFF target as complete until those browser read paths are removed and verified.
 
 For vehicle check-in and check-out, keep transaction controls visibly locked while the request is pending and for at least three seconds through the completion feedback. Do not present a vehicle, counter, credit, or revenue change as successful before Worker confirmation. After a confirmed check-in, animate the committed inside-car count first, then apply the committed credit balance so the five debit arrows follow the count motion; the full feedback sequence must finish before controls unlock. After a confirmed checkout, apply the committed vehicle removal and totals, return from the inside-vehicle list to the main dashboard, and animate the committed inside-car count downward. Realtime snapshots must not revert confirmed transaction values.
 
 Multi-document business changes use Firestore transactions. Retried intents use idempotency keys and request fingerprints. Domain events, activity records, projections, and ledgers must agree through reconciliation.
 
-Staff deletion performs full revocation: all active sessions are revoked, the session index is invalidated, the Firebase Auth user is deleted, and the staff member's activity history is removed.
+The `staff` role has been retired (PR #864–#867, 2026-11-27). The `staff` and `staff_sessions` Firestore collections are preserved for historical data but denied to all client access. Server-side cleanup (garage deletion) and PIN uniqueness checks still reference the `staff` collection via the Admin SDK, which bypasses rules. Historical vehicle records may still carry `enteredByRole: 'staff'`.
 
 Garage deletion is a multi-step process that also cleans up payment reference markers, credit ledger entries, activity logs, staff records, sessions, and private PINs.
 
@@ -63,18 +63,14 @@ Growth math at the owner's stated scale ceiling (700 garages × 1,000 cars/day):
 
 Every Worker write to `activity_logs` MUST go through `server/activityLogWriter.ts:buildActivityLogEntry()`, which attaches `expireAt: timestamp + 30 days`. The Firestore TTL policy on the `expireAt` field auto-deletes expired entries (typically within 72 hours of the expireAt timestamp, per Firestore's documentation).
 
-**STATUS (2026-11-24): PARKED — switch NOT flipped.** The owner declined to enable billing (no card on file; TTL deletes are billing-gated per Firestore's pricing docs), so the `expireAt` field is written but nothing deletes old logs yet. At current scale this is harmless — revisit the moment the project enables billing (Blaze). The two one-time commands below were verified end-to-end in Cloud Shell against the real database on 2026-11-24 (the first attempt failed NOT_FOUND because the app's Firestore is a NAMED database, not `(default)`; the second failed PERMISSION_DENIED on billing).
-
-One-time operator setup (NOT part of `firebase deploy`; TTL is managed via gcloud/Google Cloud console — there is no Firebase-console TTL UI). Project: `gen-lang-client-0091669619`; database: `ai-studio-b470b79a-6ebe-4e99-9d28-d7bc08d72759` (both pinned in `wrangler.deploy.toml`). The command (run once, ~10 min to activate):
+One-time operator setup (NOT part of `firebase deploy`): the TTL policy on the `activity_logs.expireAt` field must be configured via the gcloud CLI or Firebase console. The command (run once per database):
 ```
-gcloud firestore fields ttls update expireAt \
+gcloud firestore fields ttls update \
   --collection-group=activity_logs \
-  --project=gen-lang-client-0091669619 \
-  --database=ai-studio-b470b79a-6ebe-4e99-9d28-d7bc08d72759 \
+  --field=expireAt \
   --enable-ttl
 ```
-Verify (expect `expireAt` with state ACTIVE; `0 items` before the switch):
-`gcloud firestore fields ttls list --collection-group=activity_logs --project=gen-lang-client-0091669619 --database=ai-studio-b470b79a-6ebe-4e99-9d28-d7bc08d72759`
+Verify with `gcloud firestore fields ttls list --collection-group=activity_logs`.
 
 Entries that must NOT expire (audit logs for legal/finance records) should live in a different collection — `activity_logs` is for live + recent operational visibility only. The current `actionType` set (check_out, credit_grant, credit_correction, credit_referral_award, delete_refund, garage_delete, create) all qualify as recent operational visibility; none are legal/finance records (those live in `credit_ledger` and `admin_summary`, neither of which has a TTL).
 

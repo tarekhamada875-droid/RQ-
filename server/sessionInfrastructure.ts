@@ -30,8 +30,8 @@ export interface WorkerAuthMiddleware {
 const WORKER_SESSION_DEFINITIONS: Record<string, { sessions: string; entity: string }> = {
   admin: { sessions: 'admin_sessions', entity: 'admin_settings' },
   delegate: { sessions: 'delegate_sessions', entity: 'delegates' },
-  garage: { sessions: 'garage_sessions', entity: 'garages' },
-  staff: { sessions: 'staff_sessions', entity: 'staff' }
+  garage: { sessions: 'garage_sessions', entity: 'garages' }
+  // staff role retired (PR 3/4) — collection stays for historical data
 };
 
 function workerSessionDefinition(role: string | undefined) {
@@ -138,7 +138,18 @@ async function resolveWorkerSessionUser(
       && indexData.entityId.length > 0;
 
     if (indexMatches) {
-      const indexedDeviceSnap = await adminDb.doc(`${indexedDefinition.sessions}/${uid}/sessions/${sessionId}`).get();
+      // The device-doc read and the entity read both derive their paths from
+      // the session_index doc alone (never from each other), so they are
+      // issued together instead of serially. This removes one serial
+      // Firestore round-trip from every cache-miss auth. On rare failure
+      // paths (revoked/expired session) the entity read is wasted —
+      // accepted: the hot path is what matters, and the failure path aborts
+      // right after anyway.
+      const entityId = indexedRole === 'admin' ? 'auth_pin' : indexData.entityId;
+      const [indexedDeviceSnap, entitySnap] = await Promise.all([
+        adminDb.doc(`${indexedDefinition.sessions}/${uid}/sessions/${sessionId}`).get(),
+        adminDb.doc(`${indexedDefinition.entity}/${entityId}`).get()
+      ]);
       if (indexedDeviceSnap.exists) {
         const sessionData = indexedDeviceSnap.data() || {};
         const sessionRoleMatches = sessionData.role ? sessionData.role === indexedRole : true;
@@ -152,8 +163,6 @@ async function resolveWorkerSessionUser(
             return { error: 'SESSION_EXPIRED' };
           }
 
-          const entityId = indexedRole === 'admin' ? 'auth_pin' : indexData.entityId;
-          const entitySnap = await adminDb.doc(`${indexedDefinition.entity}/${entityId}`).get();
           // Device-doc authority (2026-11-13 incident): the per-device session
           // doc above is the authentication record — it is Worker-written and
           // has no shared-doc contention. The entity doc's activeSessionIds
@@ -166,13 +175,8 @@ async function resolveWorkerSessionUser(
           // DELETE /api/auth/sessions/:key, invalidate-all-sessions), which is
           // what the isActive check above already enforces.
           if (entitySnap.exists) {
-            const entityData = entitySnap.data() || {};
             let garageId = sessionData.garageId || indexData.garageId || (indexedRole === 'garage' ? entityId : null);
             let displayName = sessionData.displayName || indexData.displayName || '';
-            if (indexedRole === 'staff') {
-              garageId = garageId || entityData.garageId || null;
-              displayName = displayName || entityData.name || '';
-            }
             console.info('[Worker Auth] session resolution', { path: 'indexed', outcome: 'hit', role: indexedRole });
             return {
               user: {
@@ -334,9 +338,11 @@ export const requireWorkerAuth: WorkerAuthMiddleware = async function requireWor
       if (!adminDb) return c.json({ success: false, error: 'SESSION_VALIDATION_UNAVAILABLE' }, 503);
       // PR-F: check the session cache before doing up to 3 Firestore reads.
       // Cache hit → 0 Firestore reads for session resolution. The cached
-      // WorkerUser is returned directly (no entity-doc re-validation) — this
-      // is acceptable because the cache TTL is only 30s, and session
-      // revocation is eventually-consistent within that window.
+      // WorkerUser is returned directly (no entity-doc re-validation) —
+      // session revocation is eventually-consistent within the 5-minute
+      // cache TTL (owner-approved tradeoff, 2026-11-29: a kicked device can
+      // pass cached auth for up to 5 minutes; the role cache has had the
+      // same 5-minute window since PR-F).
       const cachedSession = getCachedSession({ uid: decodedUid, sessionId, iat });
       if (cachedSession) {
         c.set('user', cachedSession.user);

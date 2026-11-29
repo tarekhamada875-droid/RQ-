@@ -16,8 +16,10 @@ import { safeDate, AR_DAY } from '../../utils/dates';
 import { getCairoDayBounds } from '../../../server/projections';
 import { useToast } from '../../hooks/toast';
 import type { ActivityLog, Garage } from '../../types';
-import { useModalA11y } from '../../hooks/useModalA11y';
+import { ModalShell } from '../ui/ModalShell';
 import { useAsyncAction } from '../../hooks/useAsyncAction';
+import { isMissingActivityLogIndexError } from '../../services/activityLogShared';
+import { formatNumberAr } from '../../utils/money';
 
 interface GarageDailyReportModalProps {
   garage: Garage;
@@ -171,7 +173,7 @@ function getAmountContent(log: any): string | number {
 
 /** Arabic count of operations with proper singular/dual/plural forms. */
 function opsLabel(n: number): string {
-  const digits = n.toLocaleString('ar-EG');
+  const digits = formatNumberAr(n);
   if (n === 1) return 'عملية واحدة';
   if (n === 2) return 'عمليتان';
   if (n >= 3 && n <= 10) return `${digits} عمليات`;
@@ -343,6 +345,13 @@ export const GarageDailyReportModal = ({ garage, onClose }: GarageDailyReportMod
         ));
         return snap.docs.map(d => ({ id: d.id, ...d.data() } as ActivityLog));
       } catch (primaryErr) {
+        // Audit F-9 (Phase 3, 2026-11-26): only fall back to the garageId-only
+        // compatibility query when the failure is actually a missing composite
+        // index. The previous code fell back on ANY error, which silently
+        // degraded on unrelated failures (permission-denied, network) and hid
+        // real problems behind a client-side date filter. The shared classifier
+        // now decides; a non-index error re-throws so the caller surfaces it.
+        if (!isMissingActivityLogIndexError(primaryErr)) throw primaryErr;
         // Composite index fallback: query by garageId only, filter by date client-side.
         console.warn('[GarageDailyReportModal] activity_logs index fallback:', primaryErr);
         const fallbackSnap = await getDocs(query(
@@ -466,19 +475,14 @@ export const GarageDailyReportModal = ({ garage, onClose }: GarageDailyReportMod
     }
   }, [pickerOpen, onClose]);
 
-  const modalA11y = useModalA11y(handleRequestClose);
-
   return (
-    <div
-      className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-slate-900/60 dark:bg-slate-950/80 font-sans"
-      dir="rtl"
-      onClick={onClose}
+    <>
+    <ModalShell
+      onClose={handleRequestClose}
+      zIndex="z-[200]"
+      overlayClassName="font-sans"
+      panelClassName="bg-white dark:bg-slate-900 rounded-3xl w-full max-w-md max-h-[85vh] max-h-[85dvh] flex flex-col overflow-hidden border border-slate-200 dark:border-slate-800 shadow-2xl"
     >
-      <div
-        className="bg-white dark:bg-slate-900 rounded-3xl w-full max-w-md max-h-[85vh] max-h-[85dvh] flex flex-col overflow-hidden border border-slate-200 dark:border-slate-800 shadow-2xl "
-        onClick={(e) => e.stopPropagation()}
-        {...modalA11y.containerProps}
-      >
         {/* Header */}
         <div className="p-5 border-b border-slate-100 dark:border-slate-800/80 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3 min-w-0">
@@ -625,28 +629,23 @@ export const GarageDailyReportModal = ({ garage, onClose }: GarageDailyReportMod
             </div>
           )}
         </div>
-      </div>
+      </ModalShell>
 
       {/* Busy-day choice: latest 200 only, or every operation of that day */}
       {choiceDay && (
-        <div
-          className="fixed inset-0 z-[210] flex items-center justify-center p-4 bg-slate-900/60 dark:bg-slate-950/80 font-sans"
-          dir="rtl"
-          onClick={() => setChoiceDay(null)}
-          role="dialog"
-          aria-modal="true"
-          aria-label="اختر نطاق التحميل"
+        <ModalShell
+          onClose={() => setChoiceDay(null)}
+          zIndex="z-[210]"
+          overlayClassName="font-sans"
+          panelAriaLabel="اختر نطاق التحميل"
+          panelClassName="bg-white dark:bg-slate-900 rounded-3xl w-full max-w-sm overflow-hidden border border-slate-200 dark:border-slate-800 shadow-2xl"
         >
-          <div
-            className="bg-white dark:bg-slate-900 rounded-3xl w-full max-w-sm overflow-hidden border border-slate-200 dark:border-slate-800 shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
             <div className="p-5 border-b border-slate-100 dark:border-slate-800/80">
               <h4 className="text-base font-black text-slate-900 dark:text-white">
                 هذا اليوم فيه {opsLabel(choiceDay.count)}
               </h4>
               <p className="mt-1 text-xs font-bold text-slate-500 dark:text-slate-400 leading-relaxed">
-                التحميل السريع يشمل آخر {DAILY_REPORT_LOG_LIMIT.toLocaleString('ar-EG')} عملية فقط. اختر ما يناسبك:
+                التحميل السريع يشمل آخر {formatNumberAr(DAILY_REPORT_LOG_LIMIT)} عملية فقط. اختر ما يناسبك:
               </p>
             </div>
             <div className="p-5 space-y-2.5">
@@ -657,7 +656,7 @@ export const GarageDailyReportModal = ({ garage, onClose }: GarageDailyReportMod
                 className="w-full py-3 rounded-2xl bg-emerald-500 text-white font-black text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isExporting ? <Loader2 className="w-5 h-5 animate-spin" /> : <Download className="w-5 h-5" />}
-                <span>تحميل كل العمليات ({choiceDay.count.toLocaleString('ar-EG')})</span>
+                <span>تحميل كل العمليات ({formatNumberAr(choiceDay.count)})</span>
               </button>
               <button
                 type="button"
@@ -666,7 +665,7 @@ export const GarageDailyReportModal = ({ garage, onClose }: GarageDailyReportMod
                 className="w-full py-3 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-black text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <Download className="w-5 h-5" />
-                <span>تحميل آخر {DAILY_REPORT_LOG_LIMIT.toLocaleString('ar-EG')} عملية فقط</span>
+                <span>تحميل آخر {formatNumberAr(DAILY_REPORT_LOG_LIMIT)} عملية فقط</span>
               </button>
               <button
                 type="button"
@@ -677,9 +676,8 @@ export const GarageDailyReportModal = ({ garage, onClose }: GarageDailyReportMod
                 رجوع
               </button>
             </div>
-          </div>
-        </div>
+        </ModalShell>
       )}
-    </div>
+    </>
   );
 };

@@ -1,11 +1,12 @@
 import { auth } from '../firebase';
 import { debugRecorder, sanitizeValue } from '../debug/debugRecorder';
+import { getApiUrl } from './apiUrl';
 
 // Debug timing source: performance.now where available (monotonic),
 // Date.now fallback for exotic runtimes.
 const nowMs = (): number => (typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now());
 
-export interface ApiClientOptions {
+interface ApiClientOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH';
   body?: unknown;
   headers?: Record<string, string>;
@@ -22,7 +23,7 @@ export interface ApiClientOptions {
  * Distinct from the strict ApiErrorEnvelope in types/apiContracts.ts which
  * represents the contract the server promises to follow.
  */
-export interface ParsedApiError {
+interface ParsedApiError {
   success?: false;
   code?: string;
   error?: string;
@@ -54,23 +55,7 @@ export class ApiError extends Error {
   }
 }
 
-// Production backend API base URL.
-//
-// Audit ref: Phase 0 / N6 (consolidated audit, 2026-11-06).
-//
-// SECURITY NOTE: this default points at a personal Cloudflare Worker
-// subdomain (`rq.tarekhamada875.workers.dev`). If that account is suspended,
-// sold, or compromised, the entire production fleet stops working or could
-// be MITM'd. To migrate to a project-owned domain, set the
-// `VITE_BACKEND_API_URL` environment variable at build time (Cloudflare Pages
-// → Project → Settings → Environment variables) and rebuild — the variable
-// takes precedence over this default. See `getApiUrl()` below.
-//
-// TODO(operator): pick a project-owned domain (e.g. api.rq.app) and set
-// VITE_BACKEND_API_URL to it; remove this fallback once Pages env var is in
-// place for all environments.
-export const DEFAULT_BACKEND_API_URL = 'https://rq.tarekhamada875.workers.dev';
-export const DEFAULT_API_TIMEOUT_MS = 15000;
+const DEFAULT_API_TIMEOUT_MS = 15000;
 
 // Surface a one-time console warning in production if the default URL is
 // being used — so the operator can see the personal-account dependency
@@ -87,24 +72,6 @@ if (typeof window !== 'undefined' && typeof import.meta !== 'undefined' && impor
     'See audit Phase 0 / N6.'
   );
 }
-
-export const getApiUrl = (endpoint: string): string => {
-  if (!endpoint.startsWith('/api')) return endpoint;
-
-  if (typeof window !== 'undefined' && window.location) {
-    const currentHost = (window.location.hostname || '').toLowerCase();
-    if (currentHost === 'localhost' || currentHost === '127.0.0.1') {
-      return endpoint;
-    }
-  }
-
-  const rawBaseUrl = typeof import.meta !== 'undefined' && import.meta.env ? (import.meta.env.VITE_BACKEND_API_URL || '') : '';
-  const customBaseUrl = typeof rawBaseUrl === 'string' ? rawBaseUrl.trim().replace(/\/+$/, '') : '';
-  if (!customBaseUrl) {
-    return `${DEFAULT_BACKEND_API_URL}${endpoint}`;
-  }
-  return `${customBaseUrl}${endpoint}`;
-};
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
@@ -422,11 +389,18 @@ async function apiFetchOnce<T = Record<string, any>>(endpoint: string, options: 
 
   // DEBUG (owner audit 2026-11-17): settle the entry with timings and a
   // PII-safe structural snapshot of the response (field names + sizes only).
+  // AUDIT F-2 (2026-11-26): the response stringify + sanitize pass now runs
+  // only while recording is actually enabled (?debug=1) — on production
+  // devices these two evaluation costs per API call are pure waste.
   let dbgResBytes: number | null = null;
-  try {
-    dbgResBytes = JSON.stringify(result).length;
-  } catch {
-    dbgResBytes = null;
+  let dbgResFields: unknown = null;
+  if (debugRecorder.isEnabled) {
+    try {
+      dbgResBytes = JSON.stringify(result).length;
+    } catch {
+      dbgResBytes = null;
+    }
+    dbgResFields = sanitizeValue(result);
   }
   debugRecorder.apiEnd(dbgSeq, {
     status: response.status,
@@ -439,7 +413,7 @@ async function apiFetchOnce<T = Record<string, any>>(endpoint: string, options: 
     errorCode: null,
     errorMessage: null,
     correlationId: serverCorrelationId,
-    resFields: sanitizeValue(result),
+    resFields: dbgResFields,
   });
 
   return result as T;
