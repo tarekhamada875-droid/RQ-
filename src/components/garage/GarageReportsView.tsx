@@ -22,7 +22,6 @@ type ReportViewMode = 'initial' | 'daily' | 'monthly';
 interface GarageReportsViewProps {
   garage: Garage;
   onClose: () => void;
-  onToggleMenu?: () => void;
   showToast?: (msg: string, type?: 'success' | 'error' | 'info') => void;
 }
 

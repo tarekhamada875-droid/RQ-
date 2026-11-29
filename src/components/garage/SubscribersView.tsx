@@ -54,7 +54,6 @@ interface SubscribersViewProps {
   garage: Garage;
   onClose: () => void;
   showToast: (msg: string, type: 'success' | 'error') => void;
-  onToggleMenu?: () => void;
   subscriberPage?: SharedSubscriberPage;
 }
 

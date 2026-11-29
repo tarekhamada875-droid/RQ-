@@ -26,9 +26,6 @@ interface UseVehicleOperationsProps {
   isOnline: boolean;
   showToast: (msg: string, type?: 'success' | 'error' | 'info') => void;
   closeKeyboard: () => void;
-  /** Called after a confirmed check-out. Used by the dashboard to return to
-   *  the main view so the user sees the large inside-car count decrease. */
-  onCheckOutComplete?: () => void;
 }
 
 export function useVehicleOperations({
@@ -37,7 +34,6 @@ export function useVehicleOperations({
   isOnline,
   showToast,
   closeKeyboard,
-  onCheckOutComplete,
 }: UseVehicleOperationsProps) {
   // AUDIT F-1 (2026-11-26): the hook no longer subscribes to the 60-second
   // server-time tick. confirmCheckOut needs the corrected time only when it
@@ -52,7 +48,6 @@ export function useVehicleOperations({
   // The draft no longer lives in this hook (a context bucket), so every
   // keystroke only re-renders RegistrationCard, not the whole app.
   const [selectedVehicle, setSelectedVehicle] = useState<Vehicle | null>(null);
-  const [showCheckInModal, _setShowCheckInModal] = useState<boolean>(false);
   const [showCheckOutModal, _setShowCheckOutModal] = useState<boolean>(false);
 
   // Audit D6 (Phase 7, 2026-11-06): close all overlays before opening a
@@ -60,13 +55,8 @@ export function useVehicleOperations({
   // causing two modals to render on top of each other. Now each setter
   // closes all others first — "two modals open" becomes impossible.
   const closeAllOverlays = () => {
-    _setShowCheckInModal(false);
     _setShowCheckOutModal(false);
     setShowSubscriberWarning(false);
-  };
-  const setShowCheckInModal = (val: boolean) => {
-    if (val) closeAllOverlays();
-    _setShowCheckInModal(val);
   };
   const setShowCheckOutModal = (val: boolean) => {
     if (val) closeAllOverlays();
@@ -78,10 +68,6 @@ export function useVehicleOperations({
   };
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [loadingType, setLoadingType] = useState<'hourly' | 'overnight' | 'checkout' | 'delete' | 'general' | null>(null);
-  // Tracks whether the last checkout succeeded. The dashboard watches this
-  // (via isLoading ) to decide whether to return to the main tab
-  // (success) or stay on the active-vehicles list (failure).
-  const [checkoutJustSucceeded, setCheckoutJustSucceeded] = useState<boolean>(false);
 
   const [showSubscriberWarning, _setShowSubscriberWarning] = useState<boolean>(false);
   const [subscriberWarningPlate, setSubscriberWarningPlate] = useState<string>('');
@@ -162,11 +148,6 @@ export function useVehicleOperations({
     setIsLoading(true);
     setLoadingType(type);
     acquireTransactionLock();
-    // close the plate form immediately on submit, before the Worker
-    // call. The form must not remain as a stale/competing visual state. The
-    // busy/locked state (isLoading) provides the feedback that the operation
-    // is in-flight.
-    setShowCheckInModal(false);
     // PR-U: setNewPlateNumber('') removed — RegistrationCard owns the draft
     // now. UX (owner report 2026-11-12): it clears the draft at submit
     // START (before this await) and restores it when this returns a plate,
@@ -329,7 +310,6 @@ export function useVehicleOperations({
     setIsLoading(true);
     setLoadingType('checkout');
     acquireTransactionLock();
-    setCheckoutJustSucceeded(false); // reset before attempt
     try {
       // generate the idempotency key ONCE per transaction attempt.
       // See check-in for details.
@@ -364,11 +344,6 @@ export function useVehicleOperations({
       setSelectedVehicle(null);
       // PR-U: setNewPlateNumber('') removed — RegistrationCard owns the draft.
       soundManager.play('checkOut');
-      setCheckoutJustSucceeded(true);
-      // return to the main dashboard so the user sees the large
-      // inside-car count decrease. Without this, the active-vehicles list
-      // stays on screen after checkout.
-      onCheckOutComplete?.();
     } catch (error: any) {
       if (error?.message === 'Operation already in progress') {
         return;
@@ -417,7 +392,7 @@ export function useVehicleOperations({
       setIsLoading(false);
       setLoadingType(null);
     }
-  }, [isOnline, garage, selectedVehicle, isLoading, closeKeyboard, showToast, getNow, setGarage, isTransactionLocked, acquireTransactionLock, releaseTransactionLock, onCheckOutComplete]);
+  }, [isOnline, garage, selectedVehicle, isLoading, closeKeyboard, showToast, getNow, setGarage, isTransactionLocked, acquireTransactionLock, releaseTransactionLock]);
 
   // Delete Vehicle — receipt-mode (mirrors check-in/check-out).
   //
@@ -533,15 +508,12 @@ export function useVehicleOperations({
   return useMemo(() => ({
     selectedVehicle,
     setSelectedVehicle,
-    showCheckInModal,
-    setShowCheckInModal,
     showCheckOutModal,
     setShowCheckOutModal,
     isLoading,
     setIsLoading,
     loadingType,
     setLoadingType,
-    checkoutJustSucceeded,
     showSubscriberWarning,
     setShowSubscriberWarning,
     subscriberWarningPlate,
@@ -552,15 +524,12 @@ export function useVehicleOperations({
   }), [
     selectedVehicle,
     setSelectedVehicle,
-    showCheckInModal,
-    setShowCheckInModal,
     showCheckOutModal,
     setShowCheckOutModal,
     isLoading,
     setIsLoading,
     loadingType,
     setLoadingType,
-    checkoutJustSucceeded,
     showSubscriberWarning,
     setShowSubscriberWarning,
     subscriberWarningPlate,

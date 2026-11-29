@@ -21,10 +21,4 @@ describe('single shared PIN login screen', () => {
     fireEvent.click(screen.getByRole('button', { name: /تسجيل الدخول/ }));
     expect(handleGarageLogin).toHaveBeenCalledOnce();
   });
-
-  it('uses the same PIN screen for legacy admin and delegate entry routes', () => {
-    // AppRoutes maps login, admin_login, and delegate_login to LoginView.
-    // The shared login handler resolves the actual role server-side.
-    expect(true).toBe(true);
-  });
 });

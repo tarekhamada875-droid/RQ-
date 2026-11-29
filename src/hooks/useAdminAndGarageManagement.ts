@@ -244,95 +244,6 @@ export function useAdminAndGarageManagement({
     }
   }, [isOnline, loginPhone, closeKeyboard, sessionId, showToast, setView, setGarage, setDelegate, setLoginPhone, setUser, setIsLoading]);
 
-  const handleDelegateLogin = useCallback(async (pin: string) => {
-    if (!isOnline) {
-      showToast('لا يوجد اتصال بالإنترنت. يرجى المحاولة عند عودة النت.', 'error');
-      return;
-    }
-    const cleanPin = normalizeDigits(pin || '').replace(/\D/g, '');
-    if (!cleanPin || cleanPin.length < 5) {
-      showToast('الرقم السري غير صحيح', 'error');
-      return;
-    }
-    closeKeyboard();
-    setIsLoading(true);
-
-    try {
-      let currentUser = auth.currentUser;
-      if (!currentUser) {
-        try {
-          currentUser = await signInAnonymouslyOnce();
-          setUser(currentUser);
-        } catch (authErr: any) {
-          console.error("Anonymous authentication failed during delegate login:", authErr);
-          showToast('تعذر تسجيل الدخول. يرجى المحاولة مرة أخرى', 'error');
-          return;
-        }
-      }
-
-      const authRes = await authService.authenticateUserCredentials({
-        input: cleanPin,
-        expectedRole: 'delegate',
-        uid: currentUser.uid,
-        sessionId
-      });
-
-      if (!authRes || !authRes.success || !authRes.role || authRes.role !== 'delegate') {
-        const err = authRes?.error;
-        const _authFailure = classifyAuthFailure(err);
-        showToast(_authFailure.message, 'error');
-        return;
-      }
-
-      const { account } = authRes;
-      const uid = currentUser.uid;
-      const entityId = account?.id;
-      if (!entityId) {
-        showToast('بيانات الحساب غير مكتملة', 'error');
-        return;
-      }
-
-      if (authRes.sessionClaimed) {
-        recordSessionAsClaimed('delegate', entityId, sessionId, uid);
-      } else {
-        try {
-          await claimEntitySession({
-            role: 'delegate',
-            entityId,
-            sessionId,
-            uid,
-            pin: cleanPin
-          });
-        } catch (claimErr: any) {
-          console.warn('Delegate login session claim error:', claimErr);
-          const errMsg = claimErr?.message || String(claimErr);
-          // REMOVED (2026-11-23): the `isSessionOccupiedError` branch (dead —
-          // the Worker never returns SESSION_OCCUPIED). The remaining branches
-          // already cover the real failure modes.
-          if (errMsg.includes('permission') || errMsg.includes('Permission')) {
-            showToast('انتهت الجلسة لعدم النشاط، يرجى تسجيل الدخول مجدداً', 'error');
-          } else {
-            showToast('تعذر تسجيل الدخول. يرجى المحاولة مرة أخرى', 'error');
-          }
-          return;
-        }
-      }
-
-      const cleanAccount = account ? { ...account } : null;
-      if (cleanAccount && cleanAccount.pin) {
-        delete cleanAccount.pin;
-      }
-
-      setDelegate(cleanAccount);
-      setView('delegate_dashboard');
-    } catch (err: any) {
-      console.error('Delegate login critical error:', err);
-      showToast('حدث خطأ أثناء تسجيل الدخول؛ يرجى إعادة المحاولة', 'error');
-    } finally {
-      setIsLoading(false);
-    }
-  }, [isOnline, closeKeyboard, sessionId, showToast, setView, setDelegate, setUser, setIsLoading]);
-
   // Create new garage
   const createNewGarage = useCallback(async (e: React.FormEvent<HTMLFormElement>): Promise<boolean> => {
     if (!isOnline) {
@@ -492,13 +403,11 @@ export function useAdminAndGarageManagement({
   // incorrect React logic. Now memoized — same fix as useVehicleOperations.
   return useMemo(() => ({
     handleGarageLogin,
-    handleDelegateLogin,
     createNewGarage,
     deleteGarage,
     removeDelegate,
   }), [
     handleGarageLogin,
-    handleDelegateLogin,
     createNewGarage,
     deleteGarage,
     removeDelegate,

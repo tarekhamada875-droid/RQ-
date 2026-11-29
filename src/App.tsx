@@ -4,7 +4,6 @@
  */
 
 import { useEffect, useRef, Suspense } from 'react';
-import { useLocalStorageState } from './hooks/useLocalStorage';
 import { useSystemConfig } from './hooks/useSystemConfig';
 import { ErrorBoundary } from './components/layout/ErrorBoundary';
 import { LandscapeMobileView } from './components/layout/LandscapeMobileView';
@@ -32,7 +31,7 @@ export default function App() {
   const { isAuthReady, isSessionReady, isLoggingOut, showLogoutConfirm, setShowLogoutConfirm } = session;
   const { view, setView, showOfflineScreen, isLandscapeMobile, showSubscribers, setShowSubscribers, showDeleteConfirm, setShowDeleteConfirm, setSelectedGarageForDetails, setSelectedDelegateForDetails } = navigationUi;
   const { garage } = garageData;
-  const { showCheckInModal, setShowCheckInModal, showCheckOutModal, setShowCheckOutModal, showSubscriberWarning, setShowSubscriberWarning, setSelectedVehicle, setSubscriberWarningPlate } = vehicleOperations;
+  const { showCheckOutModal, setShowCheckOutModal, showSubscriberWarning, setShowSubscriberWarning, setSubscriberWarningPlate } = vehicleOperations;
 
   // Force light theme when the garage view is active — garage owners always
   // see the light/day theme for maximum clarity, regardless of their phone's
@@ -43,8 +42,7 @@ export default function App() {
   }, [view, forceLight]);
 
   const systemConfig = useSystemConfig();
-  const [localAdminColor] = useLocalStorageState<string>('app_admin_color', '#10b981');
-  const adminColor = systemConfig?.adminColor || localAdminColor || '#10b981';
+  const adminColor = systemConfig?.adminColor || '#10b981';
   const activeColor = (view && (view.startsWith('admin_') || view === 'admin_dashboard')) ? adminColor : (garage?.shimmerColor || '#10b981');
 
   // Audit F-8 (Phase 3, 2026-11-26): the duplicate 4-branch view guard that
@@ -72,7 +70,6 @@ export default function App() {
   // (most recently opened) modal closes first. No props, no refs, no drilling.
   useBackHandler(() => { setShowLogoutConfirm(false); return true; }, showLogoutConfirm);
   useBackHandler(() => { setShowCheckOutModal(false); return true; }, showCheckOutModal);
-  useBackHandler(() => { setShowCheckInModal(false); setSelectedVehicle(null); return true; }, showCheckInModal);
   useBackHandler(() => { setShowDeleteConfirm(false); return true; }, showDeleteConfirm);
   useBackHandler(() => { setShowSubscriberWarning(false); setSubscriberWarningPlate(''); return true; }, showSubscriberWarning);
   useBackHandler(() => { setShowSubscribers(false); return true; }, showSubscribers);

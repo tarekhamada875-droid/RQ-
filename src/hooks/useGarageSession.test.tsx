@@ -276,6 +276,8 @@ describe('useGarageSession Firestore listener lifecycle', () => {
     localStorage.setItem('logout_attempts:garage-1:session:old-device-uuid', '2');
     localStorage.setItem('logout_attempts:admin:session:session-lifecycle-test', '1');
     localStorage.setItem('app_garage', JSON.stringify({ id: 'garage-1' }));
+    // Legacy dead keys written by very old builds — the teardown purge now
+    // sweeps them (they are excluded from nothing).
     localStorage.setItem('app_admin_color', 'emerald');
     localStorage.setItem('app_theme', 'dark');
     localStorage.setItem('app_session_id', 'keep-me');
@@ -293,8 +295,9 @@ describe('useGarageSession Firestore listener lifecycle', () => {
     expect(localStorage.getItem('logout_attempts:admin:session:session-lifecycle-test')).toBeNull();
     // Existing teardown contract is unchanged:
     expect(localStorage.getItem('app_garage')).toBeNull();
-    expect(localStorage.getItem('app_admin_color')).toBe('emerald');
-    expect(localStorage.getItem('app_theme')).toBe('dark');
+    // Legacy keys with no writer are swept with the rest of app_*.
+    expect(localStorage.getItem('app_admin_color')).toBeNull();
+    expect(localStorage.getItem('app_theme')).toBeNull();
     expect(localStorage.getItem('app_session_id')).toBe('keep-me');
     expect(localStorage.getItem('rq_canonical_session_id')).toBe('session-lifecycle-test');
     // PERF (2026-11-20): no signOut on logout — anonymous account kept alive.

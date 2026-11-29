@@ -79,10 +79,9 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
   const shouldSubscribeToSubscribers = Boolean(
     garage?.hasMonthlySubscribers && showSubscribers,
   );
-  const { creditGrantLogs, isCreditGrantLoading, subscriberPage } = useGarageDashboardLiveData({
+  const { subscriberPage } = useGarageDashboardLiveData({
     garageId,
     isAuthenticated,
-    isCreditGrantHistoryOpen,
     shouldSubscribeToSubscribers,
   });
   // Use a stable Cairo date key instead of a raw ticking Date object.
@@ -183,7 +182,6 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
 
         {shouldShowSmartPrompt ? (
           <SmartActionPrompt
-            garage={garage}
             paymentWalletNumber={paymentWalletNumber}
           />
         ) : (
@@ -239,13 +237,10 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
         isLocked={isLockedOrSuspended}
         isSubscribersOpen={showSubscribers}
         isCreditGrantHistoryOpen={isCreditGrantHistoryOpen}
-        creditGrantLogs={creditGrantLogs}
-        isCreditGrantLogsLoading={isCreditGrantLoading}
         subscriberPage={subscriberPage}
         isReportsOpen={isReportsOpen}
         showTermsModal={showTermsModal}
         showToast={showToast}
-        onToggleMenu={() => setIsMenuOpen(!isMenuOpen)}
         onCloseSubscribers={() => setShowSubscribers(false)}
         onCloseCreditGrantHistory={() => {
           setIsCreditGrantHistoryOpen(false);

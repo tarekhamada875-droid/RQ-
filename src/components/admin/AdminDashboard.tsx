@@ -4,13 +4,11 @@
  */
 
 import React, { memo, Suspense, useEffect, useRef } from 'react';
-import { adminService } from '../../services';
 import { AdminProvider } from '../../hooks/adminContext';
 import { DelayedFallback, ModalSuspenseBackdrop, PageSkeleton } from '../layout/LoadingFallbacks';
 import { useSession } from '../../hooks/sessionContext';
 import { Garage, Delegate } from '../../types';
 import { isLightColor } from '../../utils/colors';
-import { useLocalStorageState } from '../../hooks/useLocalStorage';
 import { useSystemConfig } from '../../hooks/useSystemConfig';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 import { lazyWithRetry } from '../../utils/lazyWithRetry';
@@ -70,14 +68,14 @@ export const AdminDashboard = memo(({
   showToast,
 }: AdminDashboardProps) => {
 
-  // Session + theme + admin color — small UI state that the parent owns.
+  // Session + theme — small UI state that the parent owns. The admin accent
+  // color comes from the server config only (the local override key and its
+  // unreachable save handler were removed with the dead admin-color wiring).
   const { handleInitiateLogout, handleLogout } = useSession();
   const onLogout = handleInitiateLogout;
   const onImmediateLogout = () => handleLogout(true);
   const systemConfig = useSystemConfig();
-  const [localAdminColor, setLocalAdminColor] = useLocalStorageState<string>('app_admin_color', '#10b981');
-  const adminColor = systemConfig?.adminColor || localAdminColor || '#10b981';
-  const resolvedAdminColor = adminColor;
+  const resolvedAdminColor = systemConfig?.adminColor || '#10b981';
 
   // Hamburger menu state — small enough to keep local (just a UI toggle).
   const [showMenu, setShowMenu] = React.useState(false);
@@ -243,15 +241,6 @@ export const AdminDashboard = memo(({
         <Suspense fallback={<DelayedFallback><ModalSuspenseBackdrop /></DelayedFallback>}>
           <AppearanceSettingsModal
             onClose={() => setShowAppearanceSettings(false)}
-            adminColor={adminColor}
-            onUpdateAdminColor={async (color) => {
-              setLocalAdminColor(color);
-              try {
-                await adminService.updateSystemConfig({ adminColor: color });
-              } catch (err) {
-                console.warn('Failed to save adminColor to Firestore:', err);
-              }
-            }}
           />
         </Suspense>
       )}

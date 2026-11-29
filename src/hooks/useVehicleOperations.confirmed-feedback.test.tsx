@@ -81,7 +81,6 @@ describe('useVehicleOperations confirmed feedback', () => {
     expect(result.current.garage?.credits).toBe(5);
     // PR-U: newPlateNumber no longer exists in the hook (moved to RegistrationCard).
     // The plate is passed as a parameter to handleCheckIn.
-    expect(result.current.showCheckInModal).toBe(false);
 
     await act(async () => {
       deferred.resolve({
@@ -110,7 +109,6 @@ describe('useVehicleOperations confirmed feedback', () => {
     expect(result.current.garage?.credits).toBe(4);
     expect(result.current.garage?.todayCount).toBe(1);
     expect(result.current.garage?.lastTransactionDate).toBe('2026-10-30');
-    expect(result.current.showCheckInModal).toBe(false);
   });
 
   it('does not show checkout vehicle/count/revenue changes before Worker confirmation', async () => {

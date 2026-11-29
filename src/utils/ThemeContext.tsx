@@ -32,14 +32,6 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const adminLang: AdminLang = 'ar';
 
   useEffect(() => {
-    try {
-      localStorage.removeItem('admin_lang');
-    } catch {
-      // Ignore unavailable storage; Arabic is the only supported admin language.
-    }
-  }, []);
-
-  useEffect(() => {
     const root = window.document.documentElement;
 
     // Instantly disable CSS transitions during class swap to prevent 200+ elements from animating simultaneously

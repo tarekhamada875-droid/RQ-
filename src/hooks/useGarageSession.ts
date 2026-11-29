@@ -156,7 +156,7 @@ export function useGarageSession({
     // clearing in-memory owner state or the authoritative session cleanup.
     try {
       Object.keys(localStorage).forEach(key => {
-        const isAppKey = key.startsWith('app_') && key !== 'app_admin_color' && key !== 'app_theme' && key !== 'app_session_id';
+        const isAppKey = key.startsWith('app_') && key !== 'app_session_id';
         // STORAGE (DevTools runtime audit 2026-11-11, follow-up to the
         // successful-logout purge): attempt counters are scoped per
         // (identity, device session) as `logout_attempts:<identity>:session:<id>`.
@@ -176,9 +176,6 @@ export function useGarageSession({
           try { localStorage.removeItem(key); } catch { /* Continue clearing other keys. */ }
         }
       });
-      for (const key of ['app_admin_pin', 'app_login_phone']) {
-        try { localStorage.removeItem(key); } catch { /* Best-effort browser cleanup. */ }
-      }
     } catch (storageError) {
       console.warn('تعذر مسح بعض بيانات الجلسة المحفوظة.', storageError);
     }
@@ -288,7 +285,7 @@ export function useGarageSession({
 
   // Authoritative Session & Coordinator
   useEffect(() => {
-    if (view === 'login' || view === 'admin_login' || view === 'delegate_login') {
+    if (view === 'login' || view === 'admin_login') {
       setIsSessionReady(true);
       return;
     }
@@ -588,7 +585,7 @@ export function useGarageSession({
     // Public views set isSessionReady=true immediately (see coordinator effect
     // above); the watchdog would never fire on them. Skip to avoid spurious
     // timers in the deps array.
-    if (view === 'login' || view === 'admin_login' || view === 'delegate_login') return;
+    if (view === 'login' || view === 'admin_login') return;
 
     const stuckTimer = setTimeout(() => {
       debugRecorder.sessionEvent('coordinator_stuck', {

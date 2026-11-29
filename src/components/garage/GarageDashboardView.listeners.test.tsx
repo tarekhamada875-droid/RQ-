@@ -8,16 +8,12 @@ vi.mock('../../hooks/vehicleOpsContext', () => ({
   useVehicleOps: () => ({
     setSelectedVehicle: vi.fn(),
     setShowCheckOutModal: vi.fn(),
-    newPlateNumber: '',
-    setNewPlateNumber: vi.fn(),
     handleCheckIn: vi.fn(),
     isLoading: false,
-    checkoutJustSucceeded: false,
   }),
 }));
 
 const serviceMocks = vi.hoisted(() => ({
-  subscribeToCreditGrantLogs: vi.fn(),
   subscribeToSubscribers: vi.fn(),
   getLatestCreditGrantLog: vi.fn(),
 }));
@@ -65,9 +61,8 @@ vi.mock('./SubscribersView', () => ({
   ),
 }));
 vi.mock('./CreditGrantHistoryView', () => ({
-  CreditGrantHistoryView: ({ sharedLogs, onClose }: any) => (
+  CreditGrantHistoryView: ({ onClose }: any) => (
     <section data-testid="credit-grant-history-overlay">
-      <output data-testid="overlay-recharge-ids">{sharedLogs.map((log: any) => log.id).join(',')}</output>
       <button type="button" onClick={onClose}>Close history</button>
     </section>
   ),
@@ -86,10 +81,8 @@ interface ActiveListener<T> {
   unsubscribe: ReturnType<typeof vi.fn>;
 }
 
-type RechargeCallback = (logs: any[]) => void;
 type SubscriberCallback = (subscribers: any[], page: any) => void;
 
-let rechargeListeners: ActiveListener<RechargeCallback>[];
 let subscriberListeners: ActiveListener<SubscriberCallback>[];
 
 const activeCount = <T,>(listeners: ActiveListener<T>[]) => listeners.filter(({ active }) => active).length;
@@ -127,15 +120,7 @@ const DashboardHarness = ({ garage = makeGarage() }: { garage?: any }) => {
 beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
-  rechargeListeners = [];
   subscriberListeners = [];
-  serviceMocks.subscribeToCreditGrantLogs.mockImplementation((_garageId, callback, limit) => {
-    const unsubscribe = vi.fn();
-    const listener = { callback, limit, active: true, unsubscribe };
-    unsubscribe.mockImplementation(() => { listener.active = false; });
-    rechargeListeners.push(listener);
-    return unsubscribe;
-  });
   serviceMocks.subscribeToSubscribers.mockImplementation((_garageId, callback) => {
     const unsubscribe = vi.fn();
     const listener = { callback, active: true, unsubscribe };
@@ -159,15 +144,14 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('GarageDashboardView listeners under Option 2 (badge reads garage.lastCreditGrantAt, modal-only credit-grant listener)', () => {
-  it('does NOT subscribe to credit-grant logs while the history modal is closed; opens a limit-50 listener on demand and tears it down on close', async () => {
+describe('GarageDashboardView listeners (badge reads garage.lastCreditGrantAt; history page fetches its own ledger)', () => {
+  it('subscriber listener starts on demand when the subscribers view opens and tears down on close', async () => {
     const { unmount } = render(<DashboardHarness />);
 
-    // No credit-grant listener at all while the modal is closed — the badge
-    // reads garage.lastCreditGrantAt via the existing garage-doc subscription.
-    // Subscriber listener also doesn't start until the subscribers view opens
-    // (on-demand change 2026-11-15).
-    expect(rechargeListeners).toHaveLength(0);
+    // No listener at all while the overlays are closed — the badge reads
+    // garage.lastCreditGrantAt via the existing garage-doc subscription and
+    // the credit-grant history page fetches its own ledger over the Worker
+    // API (single data source, no duplicate activity-log listener).
     expect(subscriberListeners).toHaveLength(0);
 
     // Open subscribers overlay — starts the on-demand subscriber listener.
@@ -193,37 +177,14 @@ describe('GarageDashboardView listeners under Option 2 (badge reads garage.lastC
     expect(activeCount(subscriberListeners)).toBe(0);
     expect(serviceMocks.subscribeToSubscribers).toHaveBeenCalledTimes(1);
 
-    // Open the credit-grant history overlay — limit-50 listener starts now.
+    // Open the credit-grant history overlay — no listener starts; the page
+    // reads the credit ledger over the Worker API instead.
     fireEvent.click(screen.getByRole('button', { name: 'Open recharge history' }));
-    await waitFor(() => expect(rechargeListeners).toHaveLength(1));
-    expect(rechargeListeners[0].limit).toBe(50);
-    expect(activeCount(rechargeListeners)).toBe(1);
-
-    const recharge = {
-      id: 'shared-recharge',
-      garageId: 'garage-listener-integration',
-      actionType: 'recharge',
-      timestamp: new Date(),
-      amount: 100,
-      details: { packageName: 'Shared package' },
-    };
-    act(() => rechargeListeners[0].callback([recharge]));
-    expect(screen.getByTestId('overlay-recharge-ids')).toHaveTextContent('shared-recharge');
-
-    // Close the history overlay — listener tears down.
+    expect(screen.getByTestId('credit-grant-history-overlay')).toBeTruthy();
+    expect(serviceMocks.subscribeToSubscribers).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole('button', { name: 'Close history' }));
-    await waitFor(() => expect(activeCount(rechargeListeners)).toBe(0));
-    expect(rechargeListeners[0].unsubscribe).toHaveBeenCalledOnce();
-
-    // Reopen — fresh listener.
-    fireEvent.click(screen.getByRole('button', { name: 'Open recharge history' }));
-    await waitFor(() => expect(rechargeListeners).toHaveLength(2));
-    expect(activeCount(rechargeListeners)).toBe(1);
-    fireEvent.click(screen.getByRole('button', { name: 'Close history' }));
-    await waitFor(() => expect(activeCount(rechargeListeners)).toBe(0));
 
     unmount();
-    expect(activeCount(rechargeListeners)).toBe(0);
     expect(activeCount(subscriberListeners)).toBe(0);
   });
 
@@ -274,14 +235,10 @@ describe('GarageDashboardView listeners under Option 2 (badge reads garage.lastC
 
       render(<DashboardHarness garage={garage} />);
 
-      // Badge fires synchronously off lastCreditGrantAt comparison (effect
+      // The badge fires synchronously off lastCreditGrantAt comparison (effect
       // runs on mount; no waitFor needed since the state is set during
       // the initial render's effect flush).
       expect(screen.getByTestId('recharge-badge')).toHaveTextContent('true');
-
-      // The credit-grant listener is NOT running (modal is closed) — the
-      // badge source is the garage doc, not the activity_logs subcollection.
-      expect(rechargeListeners).toHaveLength(0);
 
       // Drain the on-demand log-detail fetch microtask queue and assert it
       // fired exactly once with the correct garageId. Wrapped in act() so

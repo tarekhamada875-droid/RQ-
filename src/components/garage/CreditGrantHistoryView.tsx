@@ -10,11 +10,6 @@ interface CreditGrantHistoryViewProps {
   garage: Garage;
   onClose: () => void;
   showToast?: (msg: string, type?: 'success' | 'error') => void;
-  onToggleMenu?: () => void;
-  // Kept for the overlay contract; this page intentionally reads the credit ledger
-  // instead of the dashboard's general activity-log snapshot.
-  sharedLogs?: unknown[];
-  sharedIsLoading?: boolean;
 }
 
 interface CreditGrantRecord {
