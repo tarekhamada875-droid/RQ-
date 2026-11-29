@@ -24,7 +24,7 @@ const GarageDashboardLazy = lazyWithRetry(() => import('../garage/GarageDashboar
 export function AppRoutes() {
   const { view, setView, selectedGarageForDetails, selectedDelegateForDetails, setSelectedGarageForDetails, setSelectedDelegateForDetails, loginPhone, setLoginPhone, showToast, closeKeyboard, showSubscribers, setShowSubscribers, setShowDeleteConfirm } = useNavigationUi();
   const { isAuthReady, handleInitiateLogout } = useSession();
-  const { garage, delegate, delegates, allGarages, delegateGarages, staffList, delegatePagination, delegateListsLoading, delegateListsError, delegateDashboardLoading, delegateDashboardError, retryDelegateDashboard, loadMoreDelegateGarages, loadMoreAdminGarages, loadMoreAdminDelegates, refreshAdminLists, adminGarageHasMore, adminDelegateHasMore, adminListsLoading, adminListsError, ensureStaffLoaded } = useGarageData();
+  const { garage, delegate, delegates, allGarages, delegateGarages, delegatePagination, delegateListsLoading, delegateListsError, delegateDashboardLoading, delegateDashboardError, retryDelegateDashboard, loadMoreDelegateGarages, loadMoreAdminGarages, loadMoreAdminDelegates, refreshAdminLists, adminGarageHasMore, adminDelegateHasMore, adminListsLoading, adminListsError } = useGarageData();
   const { isLoading, setIsLoading } = useVehicleOps();
   const { handleGarageLogin, createNewGarage, removeDelegate } = useAdminMutations();
 
@@ -83,7 +83,7 @@ export function AppRoutes() {
     return <ErrorBoundary><AdminDelegateDetailsLazy delegate={liveDelegate} setView={setView} setSelectedDelegate={setSelectedDelegateForDetails} removeDelegate={removeDelegate} /></ErrorBoundary>;
   }
 
-  if (view === 'garage' && garage) return <ErrorBoundary><GarageDashboardLazy garage={garage} closeKeyboard={closeKeyboard} onLogout={handleInitiateLogout} showToast={showToast} staffList={staffList} ensureStaffLoaded={ensureStaffLoaded} showSubscribers={showSubscribers} setShowSubscribers={setShowSubscribers} /></ErrorBoundary>;
+  if (view === 'garage' && garage) return <ErrorBoundary><GarageDashboardLazy garage={garage} closeKeyboard={closeKeyboard} onLogout={handleInitiateLogout} showToast={showToast} showSubscribers={showSubscribers} setShowSubscribers={setShowSubscribers} /></ErrorBoundary>;
 
   return <LoginView loginPhone={loginPhone} setLoginPhone={setLoginPhone} handleGarageLogin={handleGarageLogin} isLoading={isLoading || !isAuthReady} closeKeyboard={closeKeyboard} />;
 }

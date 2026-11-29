@@ -111,7 +111,7 @@ const handleVehicleDeleteOrRefund = async (c: any) => {
       const garageData = garageDoc.data() || {};
       const vehicleData = vehicleDoc.data() || {};
 
-      const resolvedStaffName = user?.displayName || (callerRole === 'admin' ? 'مدير النظام' : (callerRole === 'garage' ? (garageData.name || 'مدير الجراج') : 'موظف'));
+      const resolvedStaffName = user?.displayName || (callerRole === 'admin' ? 'مدير النظام' : (callerRole === 'garage' ? (garageData.name || 'مدير الجراج') : 'مستخدم'));
 
       if (callerRole !== 'admin') {
         const entrantEntityId = vehicleData.enteredByEntityId;
@@ -147,7 +147,7 @@ const handleVehicleDeleteOrRefund = async (c: any) => {
           amount: Number(vehicleData.creditDebit.amount),
           garageId,
           actorUid: user?.uid || staffId || 'system',
-          actorRole: callerRole || 'staff',
+          actorRole: callerRole || 'system',
           reason: 'authorized_vehicle_deletion_refund',
           occurredAt: new Date().toISOString(),
           idempotencyKey: idempotencyKey || operationId,
@@ -239,7 +239,7 @@ const handleVehicleDeleteOrRefund = async (c: any) => {
         // domain/garageReconciliation.ts for historical events.
         eventType: 'vehicle_deleted',
         actorUid: user?.uid || staffId || 'system',
-        actorRole: callerRole || 'staff',
+        actorRole: callerRole || 'system',
         idempotencyKey: idempotencyKey || undefined,
         payload: {
           plateNumber: vehicleData.plateNumber || vehicleId,

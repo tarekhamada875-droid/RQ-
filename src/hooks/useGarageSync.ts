@@ -1,6 +1,6 @@
 import { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef } from 'react';
-import { Garage, StaffMember } from '../types';
-import { adminService, delegateService, garageService } from '../services';
+import { Garage } from '../types';
+import { delegateService, garageService } from '../services';
 
 interface UseGarageSyncProps {
   isSessionReady: boolean;
@@ -60,7 +60,6 @@ export function useGarageSync({
   const adminGarageRequestVersionRef = useRef(0);
   const adminDelegateRequestVersionRef = useRef(0);
   const adminListsLoadedRef = useRef(false);
-  const [staffList, setStaffList] = useState<StaffMember[]>([]);
   const [delegatePagination, setDelegatePagination] = useState({
     createdGarages: { hasMore: false, nextCursor: null as string | null },
     referredGarages: { hasMore: false, nextCursor: null as string | null },
@@ -160,11 +159,6 @@ export function useGarageSync({
     delegateDashboardLoadedOwnerRef.current = undefined;
     delegatePageLoadingRef.current = { createdGarages: false, referredGarages: false };
 
-    setStaffList([]);
-    staffLoadedForGarageRef.current = null; // AUDIT F-3: new owner → reports refetches its own roster
-    staffLoadGenerationRef.current += 1; // discard any in-flight roster response
-    staffLoadInFlightRef.current = null;
-    staffInFlightGarageRef.current = null;
     setAllGarages([]);
     setDelegates([]);
     setAdminGarageHasMore(false);
@@ -208,57 +202,6 @@ export function useGarageSync({
   // clicks the "load data" button, stopped when they navigate away).
   // PR2 (2026-11-23): the now-consumerless todayTransactions global state was
   // removed entirely along with the vehicles state.
-
-  const staffLoadGenerationRef = useRef(0);
-  // AUDIT F-3 (2026-11-26): the staff roster is fetched LAZILY, on the first
-  // reports-page open, instead of eagerly on every garage-session boot. The
-  // only garage-flow consumer of staffList is the reports view (lazy, opened
-  // on demand); at fleet scale the boot fetch burned roughly one read per
-  // staff member per session for data the first screen never displays.
-  // Single-flight + per-garage memo keeps repeat opens free, and the same
-  // generation/owner guards discard in-flight responses on switch/logout.
-  const staffLoadedForGarageRef = useRef<string | null>(null);
-  const staffLoadInFlightRef = useRef<Promise<void> | null>(null);
-  const staffInFlightGarageRef = useRef<string | null>(null);
-  const ensureStaffLoaded = useCallback((garageId: string): Promise<void> => {
-    if (staffLoadedForGarageRef.current === garageId) {
-      return staffLoadInFlightRef.current ?? Promise.resolve();
-    }
-    // Single-flight PER GARAGE: an in-flight roster for a previous garage
-    // must not swallow the new garage's request (garage switch while the
-    // reports view is open). The generation guard discards the stale response.
-    if (staffLoadInFlightRef.current && staffInFlightGarageRef.current === garageId) {
-      return staffLoadInFlightRef.current;
-    }
-    const requestGeneration = ++staffLoadGenerationRef.current;
-    const ownerKey = dataOwnerKey;
-    const request = (async () => {
-      try {
-        const staff = await adminService.getStaffByGarageOnce(garageId);
-        if (
-          requestGeneration !== staffLoadGenerationRef.current ||
-          previousDataOwnerKeyRef.current !== ownerKey
-        ) return;
-        setStaffList(staff);
-        staffLoadedForGarageRef.current = garageId;
-      } catch (err) {
-        if (
-          requestGeneration === staffLoadGenerationRef.current &&
-          previousDataOwnerKeyRef.current === ownerKey
-        ) {
-          console.error('Failed to load garage staff:', err);
-        }
-      } finally {
-        if (staffLoadInFlightRef.current === request) {
-          staffLoadInFlightRef.current = null;
-          staffInFlightGarageRef.current = null;
-        }
-      }
-    })();
-    staffLoadInFlightRef.current = request;
-    staffInFlightGarageRef.current = garageId;
-    return request;
-  }, [dataOwnerKey, setStaffList]);
 
   const loadAdminGaragePage = useCallback(async (reset = false) => {
     if ((!reset && adminGarageLoadingRef.current) || (!reset && !adminGarageHasMore)) return;
@@ -646,17 +589,11 @@ export function useGarageSync({
     if (!isSessionReady || !isAuthReady || !user || view !== 'admin_garage_details' || !selectedGarageForDetails?.id) return;
 
     const garageId = selectedGarageForDetails.id;
-    // Never show the previous garage's staff while this selection is loading.
-    setStaffList([]);
     let cancelled = false;
     const fetchSpecificData = async () => {
       try {
-        const [staffData, garageData] = await Promise.all([
-          adminService.getStaffByGarageOnce(garageId),
-          garageService.getGarageById(garageId)
-        ]);
+        const garageData = await garageService.getGarageById(garageId);
         if (cancelled) return;
-        setStaffList(staffData);
         if (garageData) setSelectedGarageForDetails(garageData);
       } catch (err) {
         console.error('Admin garage details fetch error:', err);
@@ -686,8 +623,6 @@ export function useGarageSync({
     loadMoreAdminGarages: () => loadAdminGaragePage(false),
     loadMoreAdminDelegates: () => loadAdminDelegatePage(false),
     refreshAdminLists,
-    staffList,
-    setStaffList,
     delegatePagination,
     delegateListsLoading,
     delegateListsError,
@@ -695,7 +630,6 @@ export function useGarageSync({
     delegateDashboardError,
     retryDelegateDashboard,
     loadMoreDelegateGarages,
-    ensureStaffLoaded,
     delegateGarages,
     isInitialSyncComplete,
   // AUDIT F-1b (2026-11-26): the return object is memoized so the hook's host
@@ -705,7 +639,7 @@ export function useGarageSync({
   // re-renders of every context consumer.
   }), [allGarages, setAllGarages, delegates, setDelegates, adminGarageHasMore, adminDelegateHasMore,
     adminListsLoading, adminListsError, loadAdminGaragePage, loadAdminDelegatePage,
-    refreshAdminLists, staffList, setStaffList, delegatePagination, delegateListsLoading,
+    refreshAdminLists, delegatePagination, delegateListsLoading,
     delegateListsError, delegateDashboardLoading, delegateDashboardError, retryDelegateDashboard,
-    loadMoreDelegateGarages, ensureStaffLoaded, delegateGarages, isInitialSyncComplete]);
+    loadMoreDelegateGarages, delegateGarages, isInitialSyncComplete]);
 }

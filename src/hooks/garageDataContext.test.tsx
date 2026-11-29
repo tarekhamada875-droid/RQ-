@@ -14,8 +14,6 @@ const stubGarageData: GarageDataContextValue = {
   setAllGarages: vi.fn(),
   delegates: [],
   setDelegates: vi.fn(),
-  staffList: [],
-  setStaffList: vi.fn(),
   delegatePagination: undefined,
   delegateListsLoading: false,
   delegateListsError: false,
@@ -31,7 +29,6 @@ const stubGarageData: GarageDataContextValue = {
   loadMoreAdminGarages: vi.fn().mockResolvedValue(undefined),
   loadMoreAdminDelegates: vi.fn().mockResolvedValue(undefined),
   refreshAdminLists: vi.fn().mockResolvedValue(undefined),
-  ensureStaffLoaded: vi.fn().mockResolvedValue(undefined),
   isInitialSyncComplete: true,
 };
 

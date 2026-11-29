@@ -878,14 +878,12 @@ describe('garage deletion Hono contract', () => {
     mockDb.seed('activity_logs/unrelated-log', { garageId: 'other-garage', actionType: 'preserve' });
     mockDb.seed('recharge_requests/owned-request', { garageId: targetId });
     mockDb.seed('recharge_requests/unrelated-request', { garageId: 'other-garage' });
-    mockDb.seed('staff/owned-staff', { garageId: targetId });
-    mockDb.seed('staff/unrelated-staff', { garageId: 'other-garage' });
     mockDb.seed('garage_sessions/owned-session', { entityId: targetId });
     mockDb.seed('garage_sessions/unrelated-session', { entityId: 'other-garage' });
     mockDb.seed('private_pins/owned-garage-pin', { entityId: targetId, entityType: 'garages' });
-    mockDb.seed('private_pins/same-id-other-type', { entityId: targetId, entityType: 'staff' });
+    mockDb.seed('private_pins/same-id-other-type', { entityId: targetId, entityType: 'supervisors' });
     mockDb.seed('pin_reservations/owned-garage-reservation', { entityId: targetId, entityType: 'garages' });
-    mockDb.seed('pin_reservations/same-id-other-type', { entityId: targetId, entityType: 'staff' });
+    mockDb.seed('pin_reservations/same-id-other-type', { entityId: targetId, entityType: 'supervisors' });
     mockDb.seed('garages/unrelated-garage', { name: 'Preserve unrelated garage' });
     mockDb.seed('garages/unrelated-garage/events/unrelated-event', { synthetic: true });
   }
@@ -904,11 +902,11 @@ describe('garage deletion Hono contract', () => {
       success: true,
       garageId: targetId,
       status: 'completed',
-      processedRecords: 12
+      processedRecords: 11
     });
     expect(remainingOwnedPaths).toEqual([]);
     expect(remainingTargetData).toEqual([]);
-    expect(['activity_logs/unrelated-log', 'recharge_requests/unrelated-request', 'staff/unrelated-staff', 'garage_sessions/unrelated-session', 'private_pins/same-id-other-type', 'pin_reservations/same-id-other-type', 'garages/unrelated-garage/events/unrelated-event'].every((path) => mockDb.records.has(path))).toBe(true);
+    expect(['activity_logs/unrelated-log', 'recharge_requests/unrelated-request', 'garage_sessions/unrelated-session', 'private_pins/same-id-other-type', 'pin_reservations/same-id-other-type', 'garages/unrelated-garage/events/unrelated-event'].every((path) => mockDb.records.has(path))).toBe(true);
     expect(job).toMatchObject({ garageId: targetId, status: 'completed', startedBy: 'admin-uid', completedBy: 'admin-uid' });
     expect(matchingAuditLogs()).toHaveLength(1);
     expect(matchingAuditLogs()[0]).toMatchObject({ garageId: targetId, actionType: 'garage_delete', details: { deletedByRole: 'admin', deletedByUid: 'admin-uid' } });

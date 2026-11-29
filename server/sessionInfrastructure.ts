@@ -31,7 +31,6 @@ const WORKER_SESSION_DEFINITIONS: Record<string, { sessions: string; entity: str
   admin: { sessions: 'admin_sessions', entity: 'admin_settings' },
   delegate: { sessions: 'delegate_sessions', entity: 'delegates' },
   garage: { sessions: 'garage_sessions', entity: 'garages' }
-  // staff role retired (PR 3/4) — collection stays for historical data
 };
 
 function workerSessionDefinition(role: string | undefined) {
@@ -223,14 +222,9 @@ async function resolveWorkerSessionUser(
     // advisory bookkeeping, not an auth gate. Only existence is required.
     const entitySnap = await adminDb.doc(`${definition.entity}/${entityId}`).get();
     if (!entitySnap.exists) continue;
-    const entityData = entitySnap.data() || {};
 
     let garageId = sessionData.garageId || (role === 'garage' ? entityId : null);
     let displayName = sessionData.displayName || '';
-    if (role === 'staff') {
-      garageId = garageId || entityData.garageId || null;
-      displayName = displayName || entityData.name || '';
-    }
 
     return {
       user: {
@@ -297,7 +291,8 @@ export const requireWorkerAuth: WorkerAuthMiddleware = async function requireWor
     const iat = typeof (decoded as any).iat === 'number' ? (decoded as any).iat : 0;
 
     if (!options.skipRoleResolution && adminDb && (!role || role === 'worker')) {
-      // PR-F: check the role cache before doing up to 3 Firestore reads.
+      // PR-F: check the role cache before doing up to 2 Firestore reads
+      // (admins + garages).
       // Cache hit → 0 Firestore reads for role resolution.
       const cached = getCachedRole({ uid: decodedUid, iat });
       if (cached) {
@@ -310,16 +305,10 @@ export const requireWorkerAuth: WorkerAuthMiddleware = async function requireWor
         if (adminDoc.exists) {
           role = 'admin';
         } else {
-          const staffDoc = await adminDb.doc(`staff/${decodedUid}`).get();
-          if (staffDoc.exists) {
-            role = staffDoc.data()?.role || 'worker';
-            garageId = staffDoc.data()?.garageId || null;
-          } else {
-            const garageDoc = await adminDb.doc(`garages/${decodedUid}`).get();
-            if (garageDoc.exists) {
-              role = 'garage';
-              garageId = decodedUid;
-            }
+          const garageDoc = await adminDb.doc(`garages/${decodedUid}`).get();
+          if (garageDoc.exists) {
+            role = 'garage';
+            garageId = decodedUid;
           }
         }
         // PR-F: populate the cache. entityId from the decoded token is the
@@ -336,7 +325,7 @@ export const requireWorkerAuth: WorkerAuthMiddleware = async function requireWor
     }
     if (!options.skipRoleResolution && sessionId) {
       if (!adminDb) return c.json({ success: false, error: 'SESSION_VALIDATION_UNAVAILABLE' }, 503);
-      // PR-F: check the session cache before doing up to 3 Firestore reads.
+      // PR-F: check the session cache before doing the session reads.
       // Cache hit → 0 Firestore reads for session resolution. The cached
       // WorkerUser is returned directly (no entity-doc re-validation) —
       // session revocation is eventually-consistent within the 5-minute

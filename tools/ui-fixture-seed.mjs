@@ -13,7 +13,6 @@ const db = getFirestore(app);
 const now = new Date('2026-10-19T12:00:00.000Z');
 
 const fixtureGarageId = 'ui-fixture-garage';
-const fixtureStaffId = 'ui-fixture-staff';
 const fixtureDelegateId = 'ui-fixture-delegate';
 const lookupSalt = 'ark_garage_secure_pin_lookup_salt_v2';
 const lookupHash = pin => crypto.scryptSync(pin, lookupSalt, 32).toString('hex');
@@ -31,7 +30,7 @@ const lookupHash = pin => crypto.scryptSync(pin, lookupSalt, 32).toString('hex')
 // (the previous fixture format) is silently discarded and login fails with
 // "بيانات الدخول غير صحيحة" even though the pinLookupHash query matched.
 //
-// Entity docs (garages/staff/delegates/admin_settings) deliberately carry
+// Entity docs (garages/delegates/admin_settings) deliberately carry
 // NO plaintext pin field — production writes credentials only to
 // private_pins (admin_settings/auth_pin even has its legacy pin nulled:
 // workerSessionRoutes.ts set({ pin: null, ... })).
@@ -79,23 +78,6 @@ const documents = [
     createdAt: now,
     updatedAt: now,
   }],
-  [`staff/${fixtureStaffId}`, {
-    id: fixtureStaffId,
-    name: 'UI Fixture Staff',
-    garageId: fixtureGarageId,
-    role: 'staff',
-    permissions: { checkIn: true, checkOut: true, reports: true },
-    createdAt: now,
-    updatedAt: now,
-  }],
-  [`private_pins/${fixtureStaffId}`, {
-    entityType: 'staff',
-    entityId: fixtureStaffId,
-    pin: scryptPin('60372'),
-    pinLookupHash: lookupHash('60372'),
-    createdAt: now,
-    updatedAt: now,
-  }],
   [`delegates/${fixtureDelegateId}`, {
     id: fixtureDelegateId,
     name: 'UI Fixture Delegate',
@@ -119,7 +101,7 @@ const documents = [
     status: 'outside',
     type: 'hourly',
     entryTime: now,
-    staffName: 'UI Fixture Staff',
+    actorName: 'UI Fixture Manager',
     createdAt: now,
     updatedAt: now,
   }],
@@ -141,4 +123,4 @@ const documents = [
 const batch = db.batch();
 for (const [path, data] of documents) batch.set(db.doc(path), data, { merge: true });
 await batch.commit();
-console.log(JSON.stringify({ seeded: documents.length, projectId, fixtureGarageId, fixtureStaffId, fixtureDelegateId }, null, 2));
+console.log(JSON.stringify({ seeded: documents.length, projectId, fixtureGarageId, fixtureDelegateId }, null, 2));

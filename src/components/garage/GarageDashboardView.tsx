@@ -24,7 +24,7 @@ import { GarageSubscriptionCard } from "./dashboard/GarageSubscriptionCard";
 import { GarageActiveCountCard } from "./dashboard/GarageActiveCountCard";
 import { useGarageDashboardLiveData } from "../../hooks/useGarageDashboardLiveData";
 import { getCairoDateKey } from "../../domain/garage/businessDay";
-import type { Garage, StaffMember } from "../../types";
+import type { Garage } from "../../types";
 
 type ToastType = 'success' | 'error' | 'info';
 
@@ -33,10 +33,6 @@ interface GarageDashboardViewProps {
   closeKeyboard: () => void;
   onLogout: () => void;
   showToast: (message: string, type?: ToastType) => void;
-  staffList: StaffMember[];
-  /** AUDIT F-3: lazy staff-roster loader — the reports view calls it on mount
-   *  instead of the old eager boot fetch. */
-  ensureStaffLoaded: (garageId: string) => Promise<void>;
   showSubscribers: boolean;
   setShowSubscribers: (show: boolean) => void;
 }
@@ -47,8 +43,6 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
     closeKeyboard,
     onLogout,
     showToast,
-    staffList,
-    ensureStaffLoaded,
     showSubscribers,
     setShowSubscribers,
   } = props;
@@ -69,7 +63,7 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
   // count card below is display-only — check-in and check-out both happen
   // by TYPING the plate into the registration card (typing a plate that is
   // already inside shows the red "إصدار فاتورة خروج" button). This removes
-  // the browse-and-tap flow so staff build the typing habit.
+  // the browse-and-tap flow so attendants build the typing habit.
 
   // (back handler registration moved below — needs isCreditGrantNotificationOpen
   // and isMenuOpen which are defined later in the component)
@@ -259,8 +253,6 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
         }}
         onCloseReports={() => setIsReportsOpen(false)}
         onCloseTerms={() => setShowTermsModal(false)}
-        staffList={staffList}
-        ensureStaffLoaded={ensureStaffLoaded}
         isCreditGrantNotificationOpen={isCreditGrantNotificationOpen}
         creditGrantLog={latestCreditGrantLog}
         onCloseCreditGrantNotification={handleAcknowledgeCreditGrant}

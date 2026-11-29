@@ -20,7 +20,7 @@
  *   - `formatNumberEn` — admin/delegate-facing numbers (money ج.م and credits
  *     رصيد alike). Latin digits with grouping separators: 1,000.
  *   - `formatNumberAr` — garage-facing Arabic-Indic numbers: ١٬٠٠٠. Used where
- *     the audience is the garage owner/staff and the number sits inside
+ *     the audience is the garage owner and the number sits inside
  *     Arabic prose.
  *
  * Both guards accept null/undefined/NaN and render '0' — callers previously
@@ -49,7 +49,7 @@ export function formatNumberEn(
 /**
  * Canonical garage-facing number format: Arabic-Indic digits with the Arabic
  * thousands separator ("١٬٠٠٠"). Used where the audience is the garage
- * owner/staff or the number sits inside Arabic prose.
+ * owner or the number sits inside Arabic prose.
  *
  * @param value the number to format (null/undefined/NaN → '٠')
  */

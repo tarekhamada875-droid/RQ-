@@ -108,7 +108,6 @@ describe('Worker role and garage-scope authorization matrix', () => {
       expect(requestedPaths).toContain('garage_sessions/garage-uid-garage-a');
       expect(requestedPaths).not.toContain('admin_sessions/garage-uid-garage-a');
       expect(requestedPaths).not.toContain('delegate_sessions/garage-uid-garage-a');
-      expect(requestedPaths).not.toContain('staff_sessions/garage-uid-garage-a');
     } finally {
       documentPathSpy.mockRestore();
     }
@@ -143,7 +142,6 @@ describe('Worker role and garage-scope authorization matrix', () => {
       expect(requestedPaths).not.toContain(`garage_sessions/${uid}`);
       expect(requestedPaths).not.toContain(`admin_sessions/${uid}`);
       expect(requestedPaths).not.toContain(`delegate_sessions/${uid}`);
-      expect(requestedPaths).not.toContain(`staff_sessions/${uid}`);
     } finally {
       documentPathSpy.mockRestore();
     }

@@ -45,7 +45,7 @@ describe('approved business rules', () => {
         aggregateType: 'vehicle',
         aggregateId: 'س ص ج 1234',
         eventType: 'vehicle_entered',
-        actorUid: 'usr_staff_1',
+        actorUid: 'usr_actor_1',
         actorRole: 'garage',
         payload: {
           plateNumber: 'س ص ج 1234',

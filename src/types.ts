@@ -22,7 +22,7 @@ export type FirestoreTimestamp =
   | number
   | null;
 
-export type EntityRole = 'admin' | 'supervisor' | 'delegate' | 'staff' | 'garage';
+export type EntityRole = 'admin' | 'supervisor' | 'delegate' | 'garage';
 
 
 export interface Garage {
@@ -98,25 +98,6 @@ export interface Garage {
   isTrial?: boolean; // Server-owned trial-credit grant indicator
 }
 
-/**
- * Read-only staff record for the garage reports per-staff breakdown.
- *
- * The staff role is being retired (PR 1-4 of the staff-role removal). This
- * type covers the remaining read path from the `staff` collection (used by
- * `getStaffByGarageOnce` → reports view). The `role: 'staff'` discriminant
- * was removed because the type no longer represents a login-capable entity.
- * PR 4 will retire the collection entirely.
- */
-export interface StaffMember {
-  id: string;
-  name: string;
-  garageId: string;
-  pin?: string;
-  role?: string;
-  currentSessionId?: string | null;
-  lastActive?: FirestoreTimestamp;
-}
-
 export interface Delegate {
   id: string;
   name: string;
@@ -187,7 +168,7 @@ export interface Vehicle {
   staffId?: string | null; // Stable entrant entity ID, not the Firebase UID
   staffName?: string;
   enteredByEntityId?: string | null;
-  enteredByRole?: 'admin' | 'garage' | 'staff' | null;
+  enteredByRole?: 'admin' | 'garage' | null;
   enteredByUid?: string | null; // Audit metadata only; never correction authority
   isSubscriber?: boolean;
 }

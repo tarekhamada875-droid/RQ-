@@ -149,8 +149,8 @@ app.post('/api/garages/create', requireWorkerAuth, enforceWorkerFinancialRateLim
     }
 
     // Audit N9 parity: store the canonical phone form (keeps `+`, strips
-    // spaces/dashes, converts Arabic-Indic digits) — same as the delegate and
-    // staff routes. The login lookup compares against this canonical form, so
+    // spaces/dashes, converts Arabic-Indic digits) — same as the delegate
+    // routes. The login lookup compares against this canonical form, so
     // a phone saved with spaces or dashes could not log in.
     const phone = rawPhone ? normalizePhone(rawPhone) : '';
     const hourlyRateValue = rawHourlyRate !== undefined

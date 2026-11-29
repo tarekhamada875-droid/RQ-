@@ -302,11 +302,10 @@ describe('CF8 — Cloudflare Worker Garage Management & Final Hardening Routes',
     mockDb.seed(`garages/${testGarageId}/subscribers/subscriber-1`, { plateNumber: 'TEST-SUBSCRIBER' });
     mockDb.seed(`activity_logs/old-garage-log`, { garageId: testGarageId, actionType: 'old' });
     mockDb.seed(`recharge_requests/garage-request`, { garageId: testGarageId });
-    mockDb.seed(`staff/garage-staff`, { garageId: testGarageId });
     mockDb.seed(`garage_sessions/garage-session`, { entityId: testGarageId });
     mockDb.seed(`private_pins/garage-pin`, { entityId: testGarageId, entityType: 'garages' });
     mockDb.seed(`pin_reservations/garage-pin-reservation`, { entityId: testGarageId, entityType: 'garages' });
-    mockDb.seed(`private_pins/unrelated-pin`, { entityId: testGarageId, entityType: 'staff' });
+    mockDb.seed(`private_pins/unrelated-pin`, { entityId: testGarageId, entityType: 'supervisors' });
 
     const deleteRes = await startDeletion(testGarageId);
     expect(deleteRes.status).toBe(202);
@@ -328,7 +327,6 @@ describe('CF8 — Cloudflare Worker Garage Management & Final Hardening Routes',
     expect([...mockDb.records.keys()].some((path) => path.startsWith(`garages/${testGarageId}/vehicles/`))).toBe(false);
     expect(mockDb.records.has(`garages/${testGarageId}/subscribers/subscriber-1`)).toBe(false);
     expect(mockDb.records.has('recharge_requests/garage-request')).toBe(false);
-    expect(mockDb.records.has('staff/garage-staff')).toBe(false);
     expect(mockDb.records.has('garage_sessions/garage-session')).toBe(false);
     expect(mockDb.records.has('private_pins/garage-pin')).toBe(false);
     expect(mockDb.records.has('pin_reservations/garage-pin-reservation')).toBe(false);

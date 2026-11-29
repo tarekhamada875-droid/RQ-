@@ -223,12 +223,10 @@ describe('Worker PIN rate limiter', () => {
 
         const requestedPaths = docSpy.mock.calls.map(([path]) => path);
         expect(requestedPaths).not.toContain('admins/worker-uid');
-        expect(requestedPaths).not.toContain('staff/worker-uid');
         expect(requestedPaths).not.toContain('garages/worker-uid');
         expect(requestedPaths).not.toContain('supervisor_sessions/worker-uid');
         expect(requestedPaths).not.toContain('delegate_sessions/worker-uid');
         expect(requestedPaths).not.toContain('garage_sessions/worker-uid');
-        expect(requestedPaths).not.toContain('staff_sessions/worker-uid');
         expect(requestedPaths.filter((path) => path === 'admin_sessions/worker-uid')).toHaveLength(1);
       } finally {
         docSpy.mockRestore();

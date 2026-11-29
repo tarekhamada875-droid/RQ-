@@ -19,8 +19,9 @@ import { adminAuth, adminDb, FieldValue, initializeFirebaseAdmin } from './fireb
  *                                       requests).
  *   2. FieldValue.delete()            → clearing a garage's per-garage
  *                                       credit price always failed.
- *   3. adminAuth.deleteUser(uid)      → deleted staff kept live Firebase
- *                                       Auth accounts (error swallowed).
+ *   3. adminAuth.deleteUser(uid)      → account deletion used to leave a live
+ *                                       Firebase Auth account behind (error
+ *                                       swallowed).
  *
  * This test scans every server route file for the methods it uses and fails
  * unless firebaseWorkerAdmin implements them. If this test fails, implement

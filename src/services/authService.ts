@@ -42,7 +42,7 @@ async function getAuthIdTokenForDebug(label: string): Promise<string> {
 }
 
 export const authService = {
-  checkPinAvailability: async (normalizedPinVal: string, excludeId?: string): Promise<{ taken: boolean; role?: string; roleKey?: 'admin' | 'supervisor' | 'delegate' | 'staff' | 'garage' | 'retired'; name?: string }> => {
+  checkPinAvailability: async (normalizedPinVal: string, excludeId?: string): Promise<{ taken: boolean; role?: string; roleKey?: 'admin' | 'supervisor' | 'delegate' | 'garage' | 'retired'; name?: string }> => {
     const data = await apiFetch<{ taken: boolean; role?: string; name?: string }>('/api/auth/check-pin-availability', {
       method: 'POST',
       body: { pin: normalizedPinVal, excludeId }
@@ -51,7 +51,7 @@ export const authService = {
     return data;
   },
 
-  isPinTaken: async (pin: string, excludeId?: string): Promise<{ taken: boolean; role?: string; roleKey?: 'admin' | 'supervisor' | 'delegate' | 'staff' | 'garage' | 'retired'; name?: string }> => {
+  isPinTaken: async (pin: string, excludeId?: string): Promise<{ taken: boolean; role?: string; roleKey?: 'admin' | 'supervisor' | 'delegate' | 'garage' | 'retired'; name?: string }> => {
     return authService.checkPinAvailability(pin, excludeId);
   },
 
@@ -64,7 +64,7 @@ export const authService = {
     firebaseIdToken?: string;
   }): Promise<{
     success: boolean;
-    role?: 'admin' | 'supervisor' | 'delegate' | 'staff' | 'garage';
+    role?: 'admin' | 'supervisor' | 'delegate' | 'garage';
     accountId?: string;
     account?: any;
     sessionClaimed?: boolean;
@@ -85,7 +85,7 @@ export const authService = {
         ...(token ? { firebaseIdToken: token } : {})
       };
 
-      const data = await apiFetch<{ success: boolean; role?: 'admin' | 'delegate' | 'staff' | 'garage'; accountId?: string; account?: any; sessionClaimed?: boolean; error?: string }>('/api/auth/verify-pin', {
+      const data = await apiFetch<{ success: boolean; role?: 'admin' | 'delegate' | 'garage'; accountId?: string; account?: any; sessionClaimed?: boolean; error?: string }>('/api/auth/verify-pin', {
         method: 'POST',
         body: payload
       });

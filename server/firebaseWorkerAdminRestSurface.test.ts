@@ -10,7 +10,7 @@ import { adminDb, FieldValue, initializeFirebaseAdmin } from './firebaseWorkerAd
  * provides them, so dev/tests never noticed) and crashed real money flows:
  *   - getAll         → /api/admin/credit-requests always 500'd
  *   - FieldValue.delete → clearing a per-garage credit price always failed
- *   - deleteUser     → staff Firebase Auth accounts were never removed
+ *   - deleteUser     → retired-role Firebase Auth accounts were previously never removed
  */
 
 const FIRESTORE_ROOT = (project: string) => `projects/${project}/databases/(default)/documents`;

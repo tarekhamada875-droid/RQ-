@@ -32,7 +32,6 @@ export function registerGarageRoutes(app: WorkerApp): void {
   registerGarageDetail(app);
 
   // Delegate and credit-grant routes are split into focused modules.
-  // Staff management routes were removed when the staff role was retired.
   registerDelegateRoutes(app);
   registerCreditGrantRoutes(app);
 }

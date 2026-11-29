@@ -13,8 +13,6 @@
 //                 no Firestore read impact; not modeled here).
 //   PR-B2 (#676): delete dead financial-summary routes (no client caller;
 //                 no read impact; not modeled here).
-//   PR-L (#675):  F2 immutable staff-pin update + F6 grace-window helper
-//                 (correctness; no read impact; not modeled here).
 //   PR-C (#678):  B1 day-scoped events queries capped at 500 reads/call
 //                 (defensive; normal garages unaffected). B2 today-
 //                 transactions page size 200 → 50 (−150 reads/refresh).
@@ -47,10 +45,6 @@ const PER_GARAGE_REFRESH = {
   // is 1 read. Typical garage has ~30-50 check-outs/day; model 30.
   todayActivityQuery: 1,
   todayActivityDocs: 30,
-  // staffService.getStaffByGarageOnce — one-shot getDocs(staff where garageId).
-  // Query is 1 read; each staff doc is 1 read. Typical garage has 3-5 staff.
-  staffQuery: 1,
-  staffDocs: 4,
 };
 
 const PER_GARAGE_REFRESH_TOTAL =
@@ -58,9 +52,7 @@ const PER_GARAGE_REFRESH_TOTAL =
   PER_GARAGE_REFRESH.vehiclesInsideQuery +
   PER_GARAGE_REFRESH.vehiclesInsideDocs +
   PER_GARAGE_REFRESH.todayActivityQuery +
-  PER_GARAGE_REFRESH.todayActivityDocs +
-  PER_GARAGE_REFRESH.staffQuery +
-  PER_GARAGE_REFRESH.staffDocs;
+  PER_GARAGE_REFRESH.todayActivityDocs;
 
 // Refresh cadence: garage owner actively uses the dashboard ~10×/day
 // (open, check-in/out, reopen, etc.). Real-time onSnapshot updates don't

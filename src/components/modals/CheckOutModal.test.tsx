@@ -102,11 +102,11 @@ describe('CheckOutModal icon actions', () => {
     expect(screen.getByRole('button', { name: 'امسح العربية (دخول غلط)' })).toBeInTheDocument();
   });
 
-  it('hides delete for another staff account and for legacy records without stable entrant metadata', () => {
-    const otherStaffProps = makeProps(2);
-    otherStaffProps.selectedVehicle.enteredByEntityId = 'staff-2';
-    otherStaffProps.selectedVehicle.staffId = 'staff-2';
-    const { rerender } = render(<ServerTimeProvider><CheckOutModal {...otherStaffProps} /></ServerTimeProvider>);
+  it('hides delete for another account and for legacy records without stable entrant metadata', () => {
+    const otherUserProps = makeProps(2);
+    otherUserProps.selectedVehicle.enteredByEntityId = 'other-user-2';
+    otherUserProps.selectedVehicle.staffId = 'other-user-2';
+    const { rerender } = render(<ServerTimeProvider><CheckOutModal {...otherUserProps} /></ServerTimeProvider>);
     expect(screen.queryByRole('button', { name: 'امسح العربية (دخول غلط)' })).toBeNull();
 
     const legacyProps = makeProps(2);

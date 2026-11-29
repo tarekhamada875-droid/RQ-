@@ -24,7 +24,7 @@ describe('Vehicle Operations & Scope Enforcement Regression Suite', () => {
     const bodyGarageId = body.garageId;
     let targetGarageId: string;
 
-    if (callerRole === 'garage' || callerRole === 'staff') {
+    if (callerRole === 'garage') {
       if (!userSession.garageId) {
         return { status: 403, error: 'FORBIDDEN: Garage ID missing in session' };
       }
@@ -77,32 +77,19 @@ describe('Vehicle Operations & Scope Enforcement Regression Suite', () => {
     expect(res.derivedGarageId).toBe('garage_A');
   });
 
-  it('3. Staff check-in succeeds using server-derived session garageId', () => {
-    const session = { uid: 'staff_user_1', role: 'staff', garageId: 'garage_A' };
+  it('3. Unknown roles cannot operate vehicles', () => {
+    const session = { uid: 'legacy_user_1', role: 'unknown_role', garageId: 'garage_A' };
     const res = simulateVehicleEndpoint('/check-in', session, {
       garageId: 'garage_A',
       plateNumber: 'س ج ط 1 2 3 4',
       plateRaw: 'سجط1234'
     });
 
-    expect(res.status).toBe(200);
-    expect(res.success).toBe(true);
-    expect(res.derivedGarageId).toBe('garage_A');
+    expect(res.status).toBe(403);
+    expect(res.error).toBe('FORBIDDEN: Role not authorized for vehicle operations');
   });
 
-  it('4. Staff checkout succeeds using server-derived session garageId', () => {
-    const session = { uid: 'staff_user_1', role: 'staff', garageId: 'garage_A' };
-    const res = simulateVehicleEndpoint('/check-out', session, {
-      garageId: 'garage_A',
-      vehicleId: 'سجط1234'
-    });
-
-    expect(res.status).toBe(200);
-    expect(res.success).toBe(true);
-    expect(res.derivedGarageId).toBe('garage_A');
-  });
-
-  it('5. Garage Owner cannot operate another garage when bodyGarageId differs', () => {
+  it('4. Garage Owner cannot operate another garage when bodyGarageId differs', () => {
     const session = { uid: 'garage_user_1', role: 'garage', garageId: 'garage_A' };
     const res = simulateVehicleEndpoint('/check-in', session, {
       garageId: 'garage_ATTACK_TARGET_B',
@@ -114,18 +101,7 @@ describe('Vehicle Operations & Scope Enforcement Regression Suite', () => {
     expect(res.error).toBe('GARAGE_SCOPE_MISMATCH');
   });
 
-  it('6. Staff cannot operate another garage when bodyGarageId differs', () => {
-    const session = { uid: 'staff_user_1', role: 'staff', garageId: 'garage_A' };
-    const res = simulateVehicleEndpoint('/check-out', session, {
-      garageId: 'garage_ATTACK_TARGET_B',
-      vehicleId: 'سجط1234'
-    });
-
-    expect(res.status).toBe(403);
-    expect(res.error).toBe('GARAGE_SCOPE_MISMATCH');
-  });
-
-  it('7. Client-supplied garageId mismatch returns 403 GARAGE_SCOPE_MISMATCH without fallback', () => {
+  it('5. Client-supplied garageId mismatch returns 403 GARAGE_SCOPE_MISMATCH without fallback', () => {
     const session = { uid: 'garage_user_1', role: 'garage', garageId: 'garage_AUTHORIZED' };
     const res = simulateVehicleEndpoint('/delete', session, {
       garageId: 'garage_UNAUTHORIZED',

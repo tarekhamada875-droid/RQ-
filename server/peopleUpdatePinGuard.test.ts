@@ -75,7 +75,7 @@ describe('POST /api/people/update-pin — probe guard (audit 2026-11-21)', () =>
   it('proceeds to availability when the DO binding is absent (dev/test harness)', async () => {
     const handler = createHarness();
     vi.mocked(checkWorkerPinRateLimit).mockResolvedValue({ allowed: true });
-    vi.mocked(checkPinAvailabilityAcrossAll).mockResolvedValue({ taken: true, name: 'x', role: 'staff' } as any);
+    vi.mocked(checkPinAvailabilityAcrossAll).mockResolvedValue({ taken: true, name: 'x', role: 'garage' } as any);
 
     const response = await handler(buildContext({ role: 'garage', uid: 'u1', entityId: 'garage-1' }));
 

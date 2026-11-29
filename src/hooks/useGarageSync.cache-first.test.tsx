@@ -4,7 +4,6 @@ import { useGarageSync } from './useGarageSync';
 
 const serviceMocks = vi.hoisted(() => ({
   subscribeToGarage: vi.fn((_garageId: string, _callback: (garage: any, metadata?: { fromCache: boolean }) => void) => () => {}),
-  getStaffByGarageOnce: vi.fn(async () => []),
   getGarageById: vi.fn(async () => null),
   getDashboardData: vi.fn(),
   getDashboardDataPage: vi.fn(),

@@ -8,7 +8,7 @@ import { delegateService, garageService } from '../services';
 const mocks = vi.hoisted(() => ({
   authenticateUserCredentials: vi.fn(),
   currentUser: {
-    uid: 'staff-login-user',
+    uid: 'manager-login-user',
     getIdToken: vi.fn()
   },
   db: {},
@@ -214,14 +214,14 @@ describe('useAdminAndGarageManagement garage-owner login', () => {
       role: 'garage',
       entityId: 'garage-1',
       sessionId: 'session-1',
-      uid: 'staff-login-user',
+      uid: 'manager-login-user',
       pin: '12345678'
     });
     expect(mocks.releaseEntitySession).toHaveBeenCalledWith({
       role: 'garage',
       entityId: 'garage-1',
       sessionId: 'session-1',
-      uid: 'staff-login-user'
+      uid: 'manager-login-user'
     });
     expect(props.setView).not.toHaveBeenCalledWith('garage');
   });
@@ -255,7 +255,7 @@ describe('useAdminAndGarageManagement garage-owner login', () => {
       role: 'garage',
       entityId: 'garage-1',
       sessionId: 'session-1',
-      uid: 'staff-login-user'
+      uid: 'manager-login-user'
     });
     expect(props.setGarage).not.toHaveBeenCalled();
     expect(props.setView).not.toHaveBeenCalled();

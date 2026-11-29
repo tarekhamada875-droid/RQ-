@@ -8,7 +8,6 @@ const serviceMocks = vi.hoisted(() => ({
   getDashboardDataPage: vi.fn(),
   getAdminGaragesPage: vi.fn(),
   getAdminDelegatesPage: vi.fn(),
-  getStaffByGarageOnce: vi.fn(),
   getGarageById: vi.fn(),
   // Anti-regression spies: the sync hook must never restore recharge-request history reads.
   getAdminRechargeRequestsPage: vi.fn(),
@@ -64,7 +63,6 @@ beforeEach(() => {
   serviceMocks.getDashboardDataPage.mockReset();
   serviceMocks.getAdminGaragesPage.mockReset().mockResolvedValue({ garages: [], lastDoc: null, hasMore: false });
   serviceMocks.getAdminDelegatesPage.mockReset().mockResolvedValue({ delegates: [], lastDoc: null, hasMore: false });
-  serviceMocks.getStaffByGarageOnce.mockReset().mockResolvedValue([]);
   serviceMocks.getGarageById.mockReset().mockResolvedValue(null);
   serviceMocks.getAdminRechargeRequestsPage.mockReset().mockResolvedValue({ requests: [], lastDoc: null, hasMore: false });
   serviceMocks.subscribeToActiveVehicles.mockReset().mockReturnValue(() => {});
@@ -618,8 +616,8 @@ describe('useGarageSync Delegate dashboard polling (FE-003)', () => {
     unmount();
   });
 
-  it('Audit F-4: does NOT fire onAccountRevoked when callback is absent (staff/admin sessions)', () => {
-    // Staff sessions don't pass onAccountRevoked (the guard handles their doc).
+  it('Audit F-4: does NOT fire onAccountRevoked when callback is absent (admin sessions)', () => {
+    // Admin sessions don't pass onAccountRevoked (the guard handles their doc).
     // The feed must not crash or misfire when the callback is absent.
     let feedCallback: ((garage: any, metadata?: { fromCache: boolean }) => void) | null = null;
     serviceMocks.subscribeToGarage.mockImplementation((_garageId: string, callback: (garage: any, metadata?: { fromCache: boolean }) => void) => {
@@ -664,57 +662,6 @@ describe('useGarageSync Delegate dashboard polling (FE-003)', () => {
     expect(result.current.delegates).toEqual([]);
   });
 
-  it('AUDIT F-3: staff loads lazily via ensureStaffLoaded — never on boot — one fetch per garage', async () => {
-    vi.useRealTimers();
-    serviceMocks.getStaffByGarageOnce
-      .mockResolvedValueOnce([{ id: 'staff-a', name: 'Garage A staff' }])
-      .mockResolvedValueOnce([{ id: 'staff-b', name: 'Garage B staff' }]);
-
-    const baseProps = createBaseProps();
-    const { result, rerender, unmount } = renderHook(
-      ({ garage }) => useGarageSync({
-        ...baseProps,
-        isSessionReady: true,
-        view: 'garage',
-        garage,
-      }),
-      { initialProps: { garage: { id: 'garage-a' } as any } }
-    );
-
-    // The eager boot read is retired: mounting a ready garage session must NOT
-    // fetch the staff roster anymore.
-    expect(serviceMocks.getStaffByGarageOnce).not.toHaveBeenCalled();
-
-    // First reports open fetches exactly once.
-    await act(async () => {
-      await result.current.ensureStaffLoaded('garage-a');
-    });
-    expect(serviceMocks.getStaffByGarageOnce).toHaveBeenCalledTimes(1);
-    expect(serviceMocks.getStaffByGarageOnce).toHaveBeenCalledWith('garage-a');
-    await waitFor(() => {
-      expect(result.current.staffList.map((staff) => staff.id)).toEqual(['staff-a']);
-    });
-
-    // Repeat open: served from the per-garage memo — no new read.
-    await act(async () => {
-      await result.current.ensureStaffLoaded('garage-a');
-    });
-    expect(serviceMocks.getStaffByGarageOnce).toHaveBeenCalledTimes(1);
-
-    // Garage switch (owner-key change resets the memo): the new garage
-    // refetches its own roster on its first reports open.
-    rerender({ garage: { id: 'garage-b' } as any });
-    await act(async () => {
-      await result.current.ensureStaffLoaded('garage-b');
-    });
-    expect(serviceMocks.getStaffByGarageOnce).toHaveBeenCalledTimes(2);
-    expect(serviceMocks.getStaffByGarageOnce).toHaveBeenLastCalledWith('garage-b');
-    await waitFor(() => {
-      expect(result.current.staffList.map((staff) => staff.id)).toEqual(['staff-b']);
-    });
-    unmount();
-  });
-
   // Test removed (PR2, 2026-11-23): "cancels the active-vehicle trailing
   // update when the garage listener is removed" — the active-vehicles
   // listener and its throttleSnapshot pipeline were retired entirely, so
@@ -730,7 +677,7 @@ describe('useGarageSync Delegate dashboard polling (FE-003)', () => {
 
     const baseProps = createBaseProps();
     const setSelectedGarageForDetails = vi.fn();
-    const { result, rerender, unmount } = renderHook(
+    const { rerender, unmount } = renderHook(
       ({ selectedGarageForDetails }) => useGarageSync({
         ...baseProps,
         isSessionReady: true,
@@ -741,16 +688,10 @@ describe('useGarageSync Delegate dashboard polling (FE-003)', () => {
       { initialProps: { selectedGarageForDetails: { id: 'garage-a' } as any } }
     );
 
-    act(() => {
-      result.current.setStaffList([{ id: 'staff-a', name: 'Garage A staff' } as any]);
-    });
-    expect(result.current.staffList).toHaveLength(1);
-
     await act(async () => {
       rerender({ selectedGarageForDetails: { id: 'garage-b' } as any });
       await Promise.resolve();
     });
-    expect(result.current.staffList).toEqual([]);
     expect(serviceMocks.getGarageById).toHaveBeenCalledTimes(2);
     await act(async () => {
       resolveGarageB({ id: 'garage-b', name: 'Garage B' });

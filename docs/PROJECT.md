@@ -51,13 +51,11 @@ For vehicle check-in and check-out, keep transaction controls visibly locked whi
 
 Multi-document business changes use Firestore transactions. Retried intents use idempotency keys and request fingerprints. Domain events, activity records, projections, and ledgers must agree through reconciliation.
 
-The `staff` role has been retired (PR #864–#867, 2026-11-27). The `staff` and `staff_sessions` Firestore collections are preserved for historical data but denied to all client access. Server-side cleanup (garage deletion) and PIN uniqueness checks still reference the `staff` collection via the Admin SDK, which bypasses rules. Historical vehicle records may still carry `enteredByRole: 'staff'`.
-
-Garage deletion is a multi-step process that also cleans up payment reference markers, credit ledger entries, activity logs, staff records, sessions, and private PINs.
+Garage deletion is a multi-step process that also cleans up payment reference markers, credit ledger entries, activity logs, sessions, and private PINs.
 
 ### Data retention (2026-11-23, owner scale-readiness initiative)
 
-The `activity_logs` collection is a ROLLING 30-DAY WINDOW used by the garage dashboard's live "today's transactions" list and the admin daily-report modal. Long-term aggregates (counts, revenue, per-staff breakdowns) live in `garages/{garageId}/daily_stats/{dateId}`, which is permanent and never TTL'd.
+The `activity_logs` collection is a ROLLING 30-DAY WINDOW used by the garage dashboard's live "today's transactions" list and the admin daily-report modal. Long-term aggregates (counts, revenue) live in `garages/{garageId}/daily_stats/{dateId}`, which is permanent and never TTL'd.
 
 Growth math at the owner's stated scale ceiling (700 garages × 1,000 cars/day): ~700K check-out activity_logs writes/day → ~21M docs steady-state in the 30-day window → ~3-5 GB storage. Without TTL, activity_logs would grow forever (~100 GB/year) and historical-day report reads would drift toward expensive full scans.
 

@@ -20,7 +20,6 @@ function garageOwnedQueries(adminDb: any, garageId: string): any[] {
     adminDb.collection('credit_ledger').where('garageId', '==', garageId),
     adminDb.collection('recharge_requests').where('garageId', '==', garageId),
     adminDb.collection('payment_reference_markers').where('garageId', '==', garageId),
-    adminDb.collection('staff').where('garageId', '==', garageId),
     adminDb.collection('garage_sessions').where('entityId', '==', garageId),
     adminDb.collection('private_pins').where('entityId', '==', garageId).where('entityType', '==', 'garages'),
     adminDb.collection('pin_reservations').where('entityId', '==', garageId).where('entityType', '==', 'garages')

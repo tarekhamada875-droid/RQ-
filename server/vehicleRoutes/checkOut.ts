@@ -90,7 +90,7 @@ app.post('/api/vehicles/check-out', requireWorkerAuth, async (c) => {
       const preflight = decideVehicleCheckOut({ today, cost: 0 }, checkOutGarage, checkOutVehicle);
       if (preflight.ok === false) throw new Error(preflight.error);
 
-      const resolvedStaffName = user?.displayName || (callerRole === 'admin' ? 'مدير النظام' : (callerRole === 'garage' ? 'مدير الجراج' : 'موظف'));
+      const resolvedStaffName = user?.displayName || (callerRole === 'admin' ? 'مدير النظام' : (callerRole === 'garage' ? 'مدير الجراج' : 'مستخدم'));
 
       const cost = calculateVehicleCost(vehicleData, garageData);
       const decision = decideVehicleCheckOut({ today, cost }, checkOutGarage, checkOutVehicle);
@@ -124,8 +124,7 @@ app.post('/api/vehicles/check-out', requireWorkerAuth, async (c) => {
           reportAggregateVersion: 1,
           report: applyCheckoutReportDelta(undefined, {
             type: vehicleData.type || 'hourly',
-            amount: finalDecisionCost,
-            staffName: resolvedStaffName
+            amount: finalDecisionCost
           }),
           createdAt: new Date()
         });
@@ -136,8 +135,7 @@ app.post('/api/vehicles/check-out', requireWorkerAuth, async (c) => {
               reportAggregateVersion: 1,
               report: applyCheckoutReportDelta(dailyStatsData.report, {
                 type: vehicleData.type || 'hourly',
-                amount: finalDecisionCost,
-                staffName: resolvedStaffName
+                amount: finalDecisionCost
               })
             }
           : {};
@@ -178,7 +176,7 @@ app.post('/api/vehicles/check-out', requireWorkerAuth, async (c) => {
         aggregateId: vehicleId,
         eventType: 'vehicle_exited',
         actorUid: user?.uid || staffId || 'system',
-        actorRole: callerRole || 'staff',
+        actorRole: callerRole || 'system',
         idempotencyKey: idempotencyKey || undefined,
         payload: {
           plateNumber: vehicleData.plateNumber || vehicleId,
