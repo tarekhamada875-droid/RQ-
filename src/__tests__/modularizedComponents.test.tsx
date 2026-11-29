@@ -114,9 +114,7 @@ const renderWithTheme = (ui: React.ReactElement) => {
 // set the DOM value directly and dispatch a native 'input' event, then
 // blur to trigger onCommit.
 //
-// (Removed with the staff-management UI: the only test that needed this
-// helper was the staff add/delete flow, which is gone. Kept the comment
-// as a note for the next person who needs to fill a FastInput here.)
+// (Kept as a note for the next person who needs to fill a FastInput here.)
 
 describe('Modularized Admin Components Integrity', () => {
   it('renders AdminGarageHeroAndStats with correct status and KPI stats', () => {
@@ -260,8 +258,6 @@ describe('Modularized Garage Dashboard Components Integrity', () => {
         closeKeyboard={vi.fn()}
         onLogout={vi.fn()}
         showToast={vi.fn()}
-        staffList={[]}
-        ensureStaffLoaded={vi.fn().mockResolvedValue(undefined)}
         showSubscribers={false}
         setShowSubscribers={vi.fn()}
       />
@@ -285,8 +281,6 @@ describe('Modularized Garage Dashboard Components Integrity', () => {
         closeKeyboard={vi.fn()}
         onLogout={vi.fn()}
         showToast={vi.fn()}
-        staffList={[]}
-        ensureStaffLoaded={vi.fn().mockResolvedValue(undefined)}
         showSubscribers={false}
         setShowSubscribers={vi.fn()}
       />

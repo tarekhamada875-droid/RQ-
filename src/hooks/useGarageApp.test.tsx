@@ -90,7 +90,7 @@ vi.mock('./useAdminAndGarageManagement', () => ({
 }));
 vi.mock('./useGarageSync', () => ({
   useGarageSync: () => ({
-    allGarages: [], delegates: [], staffList: [], setStaffList: vi.fn(), delegatePagination: {},
+    allGarages: [], delegates: [], delegatePagination: {},
     delegateListsLoading: false, loadMoreDelegateGarages: vi.fn(),
     delegateGarages: [], adminGarageHasMore: false,
     adminDelegateHasMore: false, adminListsLoading: false, adminListsError: false,

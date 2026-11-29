@@ -135,7 +135,7 @@ describe('v165 — Logout Admin PIN Verification & Modal Isolation', () => {
   });
 
   it('keeps failed attempts separate for different role/account/session scopes', async () => {
-    const scopeA = 'staff:staff-a:session-a';
+    const scopeA = 'delegate:delegate-a:session-a';
     const scopeB = 'garage:garage-b:session-b';
     localStorage.setItem(`logout_attempts:${encodeURIComponent(scopeA)}`, '2');
 

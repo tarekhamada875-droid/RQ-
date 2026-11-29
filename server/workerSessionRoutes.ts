@@ -88,8 +88,7 @@ workerApp.post('/api/auth/verify-pin', async (c) => {
     // The legacy phone-plus-PIN login path has been removed. All roles
     // (admin, delegate, garage) log in with PIN-only — the phone field is
     // never sent by the UI and the phone-based delegate lookup was dead
-    // code. The staff role is retired (PR 3/4); its collection is no longer
-    // checked at login. Audit ref: operator decision 2026-11-07.
+    // code. Audit ref: operator decision 2026-11-07.
 
     const collectionsToCheck: Array<{ name: string; role: 'supervisor' | 'delegate' | 'garage' }> = [
       { name: 'garages', role: 'garage' },
@@ -525,7 +524,6 @@ workerApp.post('/api/auth/invalidate-all-sessions', async (c) => {
       { name: 'admin_sessions', entityCollection: 'admin_settings', fixedEntityId: 'auth_pin' },
       { name: 'delegate_sessions', entityCollection: 'delegates' },
       { name: 'garage_sessions', entityCollection: 'garages' }
-      // staff_sessions removed (PR 3/4) — staff role retired
     ];
 
     // Audit N12 (Phase 4, 2026-11-06): paginate the session collection

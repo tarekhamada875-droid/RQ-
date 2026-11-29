@@ -22,7 +22,7 @@ export const normalizeDigits = (val: string): string => {
  * Convert Western digits (0-9) to Arabic-Indic digits (٠-٩) for display.
  *
  * Used ONLY in the garage interface (plate display, plate keyboard, cars-inside
- * counter, rate displays) so uneducated staff see the same digits they see on
+ * counter, rate displays) so garage attendants see the same digits they see on
  * real Egyptian license plates — no mental translation needed.
  *
  * The data layer (Firestore, Worker API, PINs, phones, money) stays Western.

@@ -13,8 +13,7 @@ import { formatArabicDigits } from '../../../utils/plates';
  *
  * Extracted Stage 2 of the structural refactor. Previously both tiles were
  * inline in GarageReportsView.tsx (~28 lines each, ~56 lines total) and
- * re-rendered on every parent state change including unrelated ones like
- * the staff-performance collapse toggle.
+ * re-rendered on every parent state change including unrelated ones.
  */
 
 export type StatCardVariant = 'revenue' | 'departures';

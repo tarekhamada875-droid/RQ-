@@ -104,7 +104,7 @@ app.post('/api/vehicles/check-in', requireWorkerAuth, async (c) => {
       if (!garageSnap.exists) throw new Error('GARAGE_NOT_FOUND');
       const garageData = garageSnap.data() || {};
 
-      const resolvedStaffName = user?.displayName || (callerRole === 'admin' ? 'مدير النظام' : (callerRole === 'garage' ? 'مدير الجراج' : 'موظف'));
+      const resolvedStaffName = user?.displayName || (callerRole === 'admin' ? 'مدير النظام' : (callerRole === 'garage' ? 'مدير الجراج' : 'مستخدم'));
       const checkInGarage = garageDocumentToCheckInState(garageData, isSubscriberAuthoritative);
       const checkInVehicle = vehicleDocumentToCheckInState(vehicleSnap.exists ? vehicleSnap.data() || {} : null);
       const decision = decideVehicleCheckIn({ today }, checkInGarage, checkInVehicle);
@@ -120,7 +120,7 @@ app.post('/api/vehicles/check-in', requireWorkerAuth, async (c) => {
           amount: 1,
           garageId,
           actorUid: user?.uid || staffId || 'system',
-          actorRole: callerRole || 'staff',
+          actorRole: callerRole || 'system',
           reason: 'regular_vehicle_entry',
           occurredAt: new Date().toISOString(),
           idempotencyKey: idempotencyKey || operationId,
@@ -233,7 +233,7 @@ app.post('/api/vehicles/check-in', requireWorkerAuth, async (c) => {
         aggregateId: plateRaw,
         eventType: 'vehicle_entered',
         actorUid: user?.uid || staffId || 'system',
-        actorRole: callerRole || 'staff',
+        actorRole: callerRole || 'system',
         idempotencyKey: idempotencyKey || undefined,
         payload: {
           plateNumber,

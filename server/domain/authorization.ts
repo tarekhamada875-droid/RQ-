@@ -93,7 +93,7 @@ export function canManageGarageScopedData(
  * pure so Hono handlers and tests can share the decision without
  * importing HTTP or Firestore code.
  */
-export function resolveStaffManagementGarageId(
+export function resolveGarageOwnerGarageId(
   principal: AuthorizationPrincipal | null | undefined,
 ): string | null {
   if (typeof principal?.garageId === 'string' && principal.garageId) return principal.garageId;
@@ -113,7 +113,7 @@ export function canUpdateEntityPin(
   if (principal?.role !== 'garage') return false;
   if (entityType !== 'garages') return false;
   if (typeof targetGarageId !== 'string' || !targetGarageId) return false;
-  return resolveStaffManagementGarageId(principal) === targetGarageId;
+  return resolveGarageOwnerGarageId(principal) === targetGarageId;
 }
 
 export {};

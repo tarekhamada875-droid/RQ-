@@ -6,7 +6,7 @@ class SyntheticDailyReportTransaction {
   private readonly completedOperations = new Set<string>();
   private queue = Promise.resolve();
 
-  async checkOut(operationId: string, delta: { type: string; amount: number; staffName: string }) {
+  async checkOut(operationId: string, delta: { type: string; amount: number }) {
     const run = this.queue.then(async () => {
       if (this.completedOperations.has(operationId)) return { duplicate: true };
       await new Promise((resolve) => setImmediate(resolve));
@@ -30,8 +30,7 @@ describe('synthetic checkout/report aggregate integration', () => {
       operationId: `checkout-${index}`,
       delta: {
         type: index % 4 === 0 ? 'overnight' : 'hourly',
-        amount: index + 1,
-        staffName: index % 2 === 0 ? 'Ali' : 'Mona'
+        amount: index + 1
       }
     }));
 
@@ -43,13 +42,11 @@ describe('synthetic checkout/report aggregate integration', () => {
     expect(aggregate.hourlyExited).toBe(75);
     expect(aggregate.overnightExited).toBe(25);
     expect(aggregate.grossRevenue).toBe(5050);
-    expect(aggregate.staffPerformance.Ali).toEqual({ name: 'Ali', count: 50, revenue: 2500 });
-    expect(aggregate.staffPerformance.Mona).toEqual({ name: 'Mona', count: 50, revenue: 2550 });
   });
 
   it('does not double-count an idempotent retry', async () => {
     const transaction = new SyntheticDailyReportTransaction();
-    const delta = { type: 'hourly', amount: 35, staffName: 'Ali' };
+    const delta = { type: 'hourly', amount: 35 };
 
     const results = await Promise.all([
       transaction.checkOut('same-checkout', delta),
@@ -63,8 +60,7 @@ describe('synthetic checkout/report aggregate integration', () => {
       totalExited: 1,
       hourlyExited: 1,
       overnightExited: 0,
-      grossRevenue: 35,
-      staffPerformance: { Ali: { name: 'Ali', count: 1, revenue: 35 } }
+      grossRevenue: 35
     });
   });
 });

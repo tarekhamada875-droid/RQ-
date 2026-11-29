@@ -6,7 +6,7 @@ import { ConfirmDialog, type ConfirmTone } from '../ui/ConfirmDialog';
  *
  * The implementation moved to the shared `ui/ConfirmDialog`, which every
  * confirm dialog in the app now uses (garage-side delete confirms,
- * subscriber warnings, delegate details inline confirms, staff delete).
+ * subscriber warnings, delegate details inline confirms).
  * This file keeps the admin import path and prop names (`type` instead of
  * `tone`) so its consumers compile unchanged.
  *

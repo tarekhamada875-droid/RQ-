@@ -11,7 +11,7 @@ import { isLightColor } from '../../../utils/colors';
  * bar with a Car icon below it.
  *
  * DISPLAY-ONLY (2026-11-23): previously both elements were buttons that
- * opened the active-vehicles list tab. The list was retired so staff build
+ * opened the active-vehicles list tab. The list was retired so attendants build
  * the typing habit — check-in and check-out both happen through the plate
  * input in RegistrationCard. The card no longer takes an onClick.
  *

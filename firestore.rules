@@ -14,9 +14,6 @@
 //   - Referral reward: 10 credits, one-time on first qualifying grant (owner decision, PR #666).
 //   - PINs are stored in private_pins/ (not on entity docs).
 //   - PIN retirement: once used, a PIN can never be reused.
-//   - The `staff` role has been retired (PR #864–#867). The `staff` and
-//     `staff_sessions` collections are preserved but denied to all client
-//     access. Historical vehicle records may carry `enteredByRole: 'staff'`.
 //
 // ===============================================================
 
@@ -91,9 +88,6 @@ service cloud.firestore {
         );
     }
 
-    // isStaffSession removed (PR 4/4) — staff role retired.
-    // The staff_sessions collection is preserved but denied below.
-
     function incoming() {
       return request.resource.data;
     }
@@ -101,11 +95,6 @@ service cloud.firestore {
     function existing() {
       return resource.data;
     }
-
-    // ===============================================================
-    // Verification Schema Rules
-    // ===============================================================
-
 
     // ===============================================================
     // Cryptographic Secure Sessions Mapping Rules (Server-Authoritative Only)
@@ -136,11 +125,6 @@ service cloud.firestore {
       allow get: if isSignedIn() && (sessionDocId == request.auth.uid || isAdmin());
       allow list: if isAdmin();
       allow create, update, delete: if false; // Server-only: written by the Worker (Admin SDK)
-    }
-
-    match /staff_sessions/{sessionUid} {
-      // Retired-role sessions are preserved but inaccessible through client rules.
-      allow read, write: if false;
     }
 
     // ===============================================================
@@ -183,13 +167,6 @@ service cloud.firestore {
       allow create, update, delete: if false; // Worker only: /api/delegates/*
     }
 
-    match /staff/{staffId} {
-      // Role retirement is non-destructive: keep existing records but deny client access.
-      // Server-side cleanup (garageDeletionCleanupAdapter) and PIN uniqueness checks
-      // (pinRepository) use the Admin SDK, which bypasses rules.
-      allow read, write: if false;
-    }
-
     match /garages/{garageId} {
       allow get: if isValidId(garageId) && (
         isAdmin() ||
@@ -199,9 +176,9 @@ service cloud.firestore {
       allow list: if isAdmin();
       allow create: if false; // Garages are strictly created via server API
       allow delete: if false; // Server-only via Admin SDK
-      
+
       allow update: if false; // Garage documents are written only by the Worker
-      
+
       match /vehicles/{vehicleId} {
         // Delegates never read vehicle records (owner rule: delegates see
         // garages and commission, never cars or customer data). Vehicle data

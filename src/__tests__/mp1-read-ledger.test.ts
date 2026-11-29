@@ -66,14 +66,13 @@ installDefaultWorkerTestSessionHeaders(api, mockDb);
 const FOUNDING_GARAGE_COUNT = 15;
 const FOUNDING_DELEGATE_COUNT = 4;
 const VEHICLES_INSIDE_PER_GARAGE = 5; // realistic founding-cohort size
-const STAFF_PER_GARAGE = 3;
 const SUBSCRIBERS_PER_GARAGE = 4;
 const TODAY_ACTIVITY_PER_GARAGE = 8; // check-outs so far today (small garage)
 
 // ── Modeled read counts (recalibrated 2026-11-21) ──────────────────────
 // These numbers were measured by the harness itself with cold auth caches
 // per flow. They represent the actual per-flow read counts for the founding
-// shape (15 garages, 4 delegates, 5 vehicles/garage, 3 staff/garage,
+// shape (15 garages, 4 delegates, 5 vehicles/garage,
 // 4 subscribers/garage, 8 today-activity/garage).
 //
 // 2026-11-21 recalibration (dead-read-routes cleanup): the legacy
@@ -143,18 +142,6 @@ function seedFoundingShape(): void {
         status: 'inside',
         entryTime: new Date().toISOString(),
         type: 'hourly',
-      });
-    }
-
-    // 3 staff per garage
-    for (let s = 1; s <= STAFF_PER_GARAGE; s++) {
-      const staffId = `staff-${garageId}-${s}`;
-      mockDb.seed(`garages/${garageId}/staff/${staffId}`, {
-        id: staffId,
-        garageId,
-        name: `Staff ${s} of ${garageId}`,
-        pin: `${1000 + s}`,
-        active: true,
       });
     }
 
@@ -271,7 +258,6 @@ afterAll(() => {
         garages: FOUNDING_GARAGE_COUNT,
         delegates: FOUNDING_DELEGATE_COUNT,
         vehiclesInsidePerGarage: VEHICLES_INSIDE_PER_GARAGE,
-        staffPerGarage: STAFF_PER_GARAGE,
         subscribersPerGarage: SUBSCRIBERS_PER_GARAGE,
         todayActivityPerGarage: TODAY_ACTIVITY_PER_GARAGE,
       },
@@ -493,7 +479,6 @@ describe('MP-1 read-ledger harness — founding-shape per-flow read counts', () 
       garages: FOUNDING_GARAGE_COUNT,
       delegates: FOUNDING_DELEGATE_COUNT,
       vehiclesInsidePerGarage: VEHICLES_INSIDE_PER_GARAGE,
-      staffPerGarage: STAFF_PER_GARAGE,
       subscribersPerGarage: SUBSCRIBERS_PER_GARAGE,
       todayActivityPerGarage: TODAY_ACTIVITY_PER_GARAGE,
     }, null, 2));

@@ -107,11 +107,6 @@ function checkRouteCallers(): CheckResult {
     '/api/garages/{id}/credit-ledger',
     '/api/admin/credit-requests/{id}/approve',
     '/api/admin/credit-requests/{id}/reject',
-    // Staff routes
-    '/api/staff/create',
-    '/api/staff/update',
-    '/api/staff/delete',
-    '/api/staff/activity',
     // People routes
     '/api/people/update-pin',
   ]);

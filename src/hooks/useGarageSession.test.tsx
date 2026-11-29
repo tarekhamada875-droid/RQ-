@@ -70,7 +70,7 @@ const createProps = () => ({
 // Audit F-4 (Phase 3b, 2026-11-26): the session guard no longer attaches an
 // onSnapshot for garage-owner sessions (docCollection === 'garages'). The
 // data-feed listener in useGarageSync is the single listener for that doc.
-// Staff sessions are retired (PR 2/4); all tests now use garage-owner props.
+// All tests use garage-owner session props.
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -273,7 +273,7 @@ describe('useGarageSession Firestore listener lifecycle', () => {
     // logout survive until teardown: a remote kick or abandoned modal never
     // reaches the modal's own purge, and dead identities' counters would
     // otherwise persist forever on long-lived garage devices.
-    localStorage.setItem('logout_attempts:staff-1:session:old-device-uuid', '2');
+    localStorage.setItem('logout_attempts:garage-1:session:old-device-uuid', '2');
     localStorage.setItem('logout_attempts:admin:session:session-lifecycle-test', '1');
     localStorage.setItem('app_garage', JSON.stringify({ id: 'garage-1' }));
     localStorage.setItem('app_admin_color', 'emerald');
@@ -289,7 +289,7 @@ describe('useGarageSession Firestore listener lifecycle', () => {
       await hook.result.current.handleLogout();
     });
 
-    expect(localStorage.getItem('logout_attempts:staff-1:session:old-device-uuid')).toBeNull();
+    expect(localStorage.getItem('logout_attempts:garage-1:session:old-device-uuid')).toBeNull();
     expect(localStorage.getItem('logout_attempts:admin:session:session-lifecycle-test')).toBeNull();
     // Existing teardown contract is unchanged:
     expect(localStorage.getItem('app_garage')).toBeNull();

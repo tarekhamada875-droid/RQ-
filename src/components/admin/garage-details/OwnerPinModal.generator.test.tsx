@@ -113,8 +113,8 @@ const fillFastInput = (el: HTMLElement, value: string) => {
 };
 
 const openPinModal = () => {
-  // The accordion is closed and there is no staff section anymore, so the
-  // hero PIN chip hosts the only «تعديل» button on the page.
+  // The accordion is closed, so the hero PIN chip hosts the only
+  // «تعديل» button on the page.
   fireEvent.click(screen.getByText('تعديل'));
   return screen.getByPlaceholderText('••••') as HTMLInputElement;
 };
@@ -148,8 +148,8 @@ describe('Owner PIN modal is connected to the PIN generator', () => {
   it('refuses a PIN held by an active account and names the holder without saving', async () => {
     vi.mocked(authService.isPinTaken).mockResolvedValue({
       taken: true,
-      role: 'موظف جراج',
-      roleKey: 'staff',
+      role: 'مندوب شحن',
+      roleKey: 'delegate',
       name: 'أحمد سيد',
     });
     renderView();

@@ -7,11 +7,10 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { FullScreenSheet } from '../ui/FullScreenSheet';
-import { Garage, StaffMember } from '../../types';
+import { Garage } from '../../types';
 import { garageService, vehicleService, GarageDashboardSummary, isFreshGarageDashboardSummary } from '../../services';
 import { formatArabicDigits } from '../../utils/plates';
 import { GarageReportStatCard } from './reports/GarageReportStatCard';
-import { GarageStaffPerformanceCard } from './reports/GarageStaffPerformanceCard';
 import {
   type GarageReportRecord,
   buildGarageReportStats,
@@ -22,11 +21,6 @@ type ReportViewMode = 'initial' | 'daily' | 'monthly';
 
 interface GarageReportsViewProps {
   garage: Garage;
-  staffList: StaffMember[];
-  /** AUDIT F-3 (2026-11-26): lazy staff-roster loader from the sync hook.
-   *  Called once on mount — replaces the retired eager boot fetch so a
-   *  garage session pays the roster reads only when reports are opened. */
-  ensureStaffLoaded: (garageId: string) => Promise<void>;
   onClose: () => void;
   onToggleMenu?: () => void;
   showToast?: (msg: string, type?: 'success' | 'error' | 'info') => void;
@@ -34,8 +28,6 @@ interface GarageReportsViewProps {
 
 export const GarageReportsView = memo(({
   garage,
-  staffList,
-  ensureStaffLoaded,
   onClose,
   showToast,
 }: GarageReportsViewProps) => {
@@ -49,7 +41,6 @@ export const GarageReportsView = memo(({
   const [isInitialLoad, setIsInitialLoad] = useState(true);
   const [hasError, setHasError] = useState(false);
   const [dashboardSummary, setDashboardSummary] = useState<GarageDashboardSummary | null>(null);
-  const [isStaffPerformanceCollapsed, setIsStaffPerformanceCollapsed] = useState(false);
 
   // ── Monthly report state (new) ─────────────────────────────────────
   const [monthlyRevenue, setMonthlyRevenue] = useState<number | null>(null);
@@ -60,18 +51,6 @@ export const GarageReportsView = memo(({
   useEffect(() => {
     setLocalGarage(garage);
   }, [garage]);
-
-  // AUDIT F-3 (2026-11-26): hydrate the staff roster on first mount of the
-  // reports view. Until this lands, the sync hook fetched the roster eagerly
-  // on every garage-session boot — one read per staff member per session —
-  // although only this view ever displays it. Repeat opens are free (the
-  // sync hook memoizes per garage); the fetch is discarded safely on
-  // logout/garage switch by the sync hook's owner guards.
-  useEffect(() => {
-    if (garage?.id) {
-      void ensureStaffLoaded(garage.id);
-    }
-  }, [ensureStaffLoaded, garage?.id]);
 
   // ── Daily report: start on-demand listener + fetch server summary ──
   // Only runs when viewMode === 'daily'. Stops when user navigates back.
@@ -108,7 +87,7 @@ export const GarageReportsView = memo(({
       }
       setLocalTodayExitedVehicles(transactions);
     });
-    // Also fetch the server-side summary (revenue, exits, staff performance)
+    // Also fetch the server-side summary (revenue, exits)
     refreshFromFirestore();
     return () => {
       active = false;
@@ -147,13 +126,9 @@ export const GarageReportsView = memo(({
     }
   };
 
-  const handleStaffPerformanceToggle = () => {
-    setIsStaffPerformanceCollapsed((collapsed) => !collapsed);
-  };
-
   // ── Daily stats computation (existing, unchanged) ───────────────────
   const stats = useMemo(() => {
-    const localStats = buildGarageReportStats(localTodayExitedVehicles, staffList, localGarage);
+    const localStats = buildGarageReportStats(localTodayExitedVehicles);
 
     const freshSummaryIsUsable = isFreshGarageDashboardSummary(dashboardSummary);
     const reportAggregate = freshSummaryIsUsable ? dashboardSummary.report : undefined;
@@ -166,12 +141,9 @@ export const GarageReportsView = memo(({
       totalExited: effectiveTotalExited,
       hourlyExited: reportAggregate?.hourlyExited ?? localStats.hourlyExited,
       overnightExited: reportAggregate?.overnightExited ?? localStats.overnightExited,
-      todayRevenue,
-      staffPerformance: reportAggregate
-        ? Object.values(reportAggregate.staffPerformance).sort((a, b) => b.revenue - a.revenue)
-        : localStats.staffPerformance
+      todayRevenue
     };
-  }, [dashboardSummary, localTodayExitedVehicles, localGarage, staffList]);
+  }, [dashboardSummary, localTodayExitedVehicles, localGarage]);
 
   // ────────────────────────────────────────────────────────────────────
   //  RENDER
@@ -268,7 +240,7 @@ export const GarageReportsView = memo(({
         </div>
       )}
 
-      {/* ── DAILY: the existing reports UI (revenue, departures, staff) ── */}
+      {/* ── DAILY: the existing reports UI (revenue, departures) ── */}
       {viewMode === 'daily' && (
         <>
           {/* Main Content Area */}
@@ -334,13 +306,6 @@ export const GarageReportsView = memo(({
                     }
                   />
                 </div>
-
-                {/* Row 2: Staff Shift Performance List */}
-                <GarageStaffPerformanceCard
-                  staffPerformance={stats.staffPerformance}
-                  isCollapsed={isStaffPerformanceCollapsed}
-                  onToggle={handleStaffPerformanceToggle}
-                />
               </>
             )}
           </div>

@@ -507,14 +507,14 @@ export function useGarageSession({
         // The data-feed listener in useGarageSync (subscribeToGarage) is the
         // single Firestore listener for that doc and also handles account-
         // deletion detection via the onAccountRevoked callback. The guard
-        // still attaches for staff (staff/{id}), delegate
-        // (delegates/{id}) and admin (admin_settings/auth_pin) sessions —
+        // still attaches for delegate (delegates/{id}) and admin
+        // (admin_settings/auth_pin) sessions —
         // those watch different docs with no feed overlap.
         //
         // The PR-D piggyback ref (latestEntitySnapshotRef) is still captured
         // here for delegate sessions — that's the only session type where
         // getLatestEntitySnapshot is actually read (by the delegate dashboard
-        // poll in useGarageSync). For staff/admin sessions the ref is captured
+        // poll in useGarageSync). For admin sessions the ref is captured
         // but never read, same as before.
         const entityDocRef = doc(db, docCollection, activeEntityId);
         let isEvicting = false;

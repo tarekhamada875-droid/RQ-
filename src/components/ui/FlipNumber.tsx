@@ -6,7 +6,7 @@ interface FlipCardProps {
   size?: 'sm' | 'md' | 'lg';
   color?: 'default' | 'success' | 'danger';
   /** Digit display format. Defaults to 'western' (0-9).
-   *  Pass 'arabic' for the garage interface where uneducated staff read
+   *  Pass 'arabic' for the garage interface where garage attendants read
    *  Arabic-Indic digits (٠-٩) matching real Egyptian license plates.
    *  Storage/value stays Western internally; only the rendered char changes. */
   displayDigits?: 'western' | 'arabic';

@@ -1,7 +1,7 @@
 import { performance } from 'node:perf_hooks';
 import { aggregateProjectionBuckets } from '../server/dashboardSummary';
 
-interface VehicleRecord { status: string; totalCost: number; type: 'hourly' | 'overnight'; staffName: string; }
+interface VehicleRecord { status: string; totalCost: number; type: 'hourly' | 'overnight'; actorName: string; }
 
 function legacyReportAggregation(vehicles: VehicleRecord[]) {
   let revenue = 0;
@@ -24,7 +24,7 @@ function makeVehicles(count: number): VehicleRecord[] {
     status: 'outside',
     totalCost: 12.5 + (index % 7),
     type: index % 3 === 0 ? 'overnight' : 'hourly',
-    staffName: `staff-${index % 8}`
+    actorName: `operator-${index % 8}`
   }));
 }
 

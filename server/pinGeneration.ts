@@ -74,7 +74,7 @@ export interface PinGenerationResult {
 
 /**
  * Generates a 5-digit PIN that is not currently in use across any PIN
- * collection (garages, delegates, staff, retired_pins).
+ * collection (garages, delegates, retired_pins).
  *
  * Caller passes the existing checkPinAvailabilityAcrossAll helper so
  * this module stays free of Firestore imports (easier to unit-test).

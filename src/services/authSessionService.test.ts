@@ -97,8 +97,8 @@ describe('auth session server authority', () => {
     mockedRefresh.mockResolvedValue(false);
 
     await expect(refreshEntitySession({
-      role: 'staff',
-      entityId: 'staff-1',
+      role: 'delegate',
+      entityId: 'delegate-1',
       sessionId: 'session-2',
       uid: 'firebase-uid-2',
     })).resolves.toBe(false);
@@ -106,8 +106,8 @@ describe('auth session server authority', () => {
     expect(mockedRefresh).toHaveBeenCalledWith(
       'firebase-uid-2',
       'session-2',
-      'staff',
-      'staff-1'
+      'delegate',
+      'delegate-1'
     );
   });
 

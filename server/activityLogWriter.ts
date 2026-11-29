@@ -6,7 +6,7 @@
  *   - the garage dashboard's "today's transactions" list (live listener)
  *   - the admin daily-report modal (one-day pagination + CSV export)
  *
- * Long-term aggregates (counts, revenue, per-staff breakdowns) live in
+ * Long-term aggregates (counts, revenue) live in
  * garages/{garageId}/daily_stats/{dateId}, which is NOT TTL'd — those are
  * permanent historical records.
  *

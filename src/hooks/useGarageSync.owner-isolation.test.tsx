@@ -6,7 +6,6 @@ const serviceMocks = vi.hoisted(() => ({
   subscribeToPackages: vi.fn(() => () => {}),
   subscribeToTodayTransactions: vi.fn((_garageId: string, _callback: (transactions: any[], error?: unknown) => void) => () => {}),
   subscribeToGarage: vi.fn((_garageId: string, _callback: (garage: any, metadata?: { fromCache: boolean }) => void) => () => {}),
-  getStaffByGarageOnce: vi.fn(async () => []),
   getGarageById: vi.fn(async () => null),
   getDashboardData: vi.fn(),
   getDashboardDataPage: vi.fn(),

@@ -26,7 +26,6 @@ export interface GarageDashboardSummary {
     hourlyExited: number;
     overnightExited: number;
     grossRevenue: number;
-    staffPerformance: Record<string, { name: string; count: number; revenue: number }>;
   };
 }
 

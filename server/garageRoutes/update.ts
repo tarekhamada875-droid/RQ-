@@ -55,7 +55,7 @@ app.post('/api/garages/update', requireWorkerAuth, withErrorHandler(withAdmin(as
 
     // Audit N9 parity: normalize the phone into the canonical form (keeps
     // `+`, strips spaces/dashes, converts Arabic-Indic digits) — same as the
-    // garage create route and the delegate/staff routes. A phone saved with
+    // garage create route and the delegate routes. A phone saved with
     // spaces or dashes would not match the canonical form the login lookup
     // compares against.
     if (typeof updates.phone === 'string') {

@@ -18,7 +18,7 @@
  *
  * Safety:
  *   - Per-doc: only nulls fields that exist. Skips docs that are already clean.
- *   - Per-collection: processes garages, delegates, staff, admin_settings.
+ *   - Per-collection: processes garages, delegates, admin_settings.
  *   - Idempotent: re-running is a no-op once all docs are clean.
  *   - Does NOT touch `private_pins` or `pin_reservations` — those are the
  *     authoritative stores and must be preserved.
@@ -94,7 +94,7 @@ async function main(): Promise<void> {
   console.log(`Project: ${app.options.projectId || '(default)'}`);
   console.log('');
 
-  const collections = ['garages', 'delegates', 'staff', 'admin_settings'];
+  const collections = ['garages', 'delegates', 'admin_settings'];
   const results: CollectionResult[] = [];
 
   for (const coll of collections) {

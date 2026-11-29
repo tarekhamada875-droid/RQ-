@@ -1,17 +1,17 @@
 import { createContext, useContext, type ReactNode } from 'react';
-import type { Garage, Delegate, StaffMember } from '../types';
+import type { Garage, Delegate } from '../types';
 import type { useGarageSync } from './useGarageSync';
 import type { useLocalStorageState } from './useLocalStorage';
 
 /**
- * Garage data shared state — sync data from useGarageSync (lists, staff,
+ * Garage data shared state — sync data from useGarageSync (lists,
  * pagination cursors) plus the local-state garage/delegate owners that are
  * mutated by the sync hook.
  *
  * Previously drilled: useGarageApp.garageData → AppRoutes → AdminDashboard /
  * AdminGarageDetailsView / AdminDelegateDetailsView / GarageDashboardView /
  * DelegateDashboardView (garage, delegate, vehicles, todayTransactions,
- * allGarages, delegates, staffList, pagination through 3–4 layers).
+ * allGarages, delegates, pagination through 3–4 layers).
  *
  * Now: App wraps the tree with GarageDataProvider; descendants call
  * useGarageData() to get what they need.
@@ -46,6 +46,3 @@ export function useGarageData(): GarageDataContextValue {
   if (!ctx) throw new Error('useGarageData must be used within GarageDataProvider');
   return ctx;
 }
-
-// Re-export for downstream consumers that need the staff-member type.
-export type { StaffMember };

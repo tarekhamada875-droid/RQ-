@@ -355,9 +355,8 @@ class FirebaseAuthRest {
   constructor(public readonly projectId: string) {}
   /**
    * Audit fix (2026-11-21): delete a Firebase Auth user via the Identity
-   * Toolkit REST API. Originally added for staffRoutes' delete flow; the
-   * staff role is now retired (PR 3/4) but deleteUser remains for any
-   * future route that needs to clean up Firebase Auth accounts. Requires
+   * Toolkit REST API. deleteUser remains available for any future route
+   * that needs to clean up Firebase Auth accounts. Requires
    * the identitytoolkit scope on the service-account token (see
    * getGoogleAccessToken).
    */
