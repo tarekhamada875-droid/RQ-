@@ -42,6 +42,17 @@ Write math per visit: 12 writes (check-in 6 + check-out 6, the visit doc itself 
   `gcloud firestore fields ttls update expireAt --collection-group=activity_logs --enable-ttl`
 - At the audit ceiling (hundreds of garages × 1,000 cars/day) worker-side cleanup cannot keep up by design: TTL policies are mandatory there and the sweep stays as the backstop. Steady state with TTLs enabled: idempotency ≈ 2 docs × 1 day × daily visits; activity_logs ≈ 30 days of money ops — both bounded forever.
 
+### The 5-minute "flip Firebase to paid" checklist (H2, 2026-11-30)
+
+Run this the day the free plan starts pinching — the capacity math above says that is ≈1,400 visits/day. Nothing else in the app needs to change.
+
+1. **Upgrade the project to Blaze** (Firebase console → Usage and billing → Upgrade). Reads/writes keep working; you start paying per operation beyond the free quota. Set a budget alert first (Monitoring → Budget alerts) so a runaway loop emails you instead of a card.
+2. **Enable the two TTL policies** (deletes become quota-free and the nightly sweep becomes a backstop):
+   `gcloud firestore fields ttls update expiresAt --collection-group=idempotency_records --enable-ttl`
+   `gcloud firestore fields ttls update expireAt --collection-group=activity_logs --enable-ttl`
+3. **Raise the cleanup budget** in `wrangler.deploy.toml` env (`CLEANUP_DELETE_BUDGET_PER_RUN`, e.g. `1200` → `12000` → 60,000 deletes/day) and redeploy the Worker so a backlog drains faster.
+4. **Verify within a day**: the `[Worker Cleanup]` log line shows no `CAP REACHED`; Firestore usage graphs show the TTL deletions; the bundle guard (`tools/bundle-baseline.json`) is untouched — none of this changes what phones download.
+
 ## Index audit (E1, 2026-11-30)
 
 Every production query mapped to the index that serves it. Scope: `server/` — the client never
