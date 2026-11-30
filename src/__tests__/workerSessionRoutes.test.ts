@@ -96,6 +96,11 @@ describe('Worker session lifecycle routes', () => {
 
   it('refreshes a valid garage device session without removing another active device', async () => {
     const now = new Date();
+    // PR E: the root doc's lastActive is seeded 2h STALE on purpose — the
+    // heartbeat must refresh it (the firestore.rules freshness check reads
+    // the ROOT doc, so a root stamped only at login would fail the 24h
+    // window for any session older than a day even while fully live).
+    const staleRootLastActive = new Date(Date.now() - 2 * 60 * 60 * 1000);
     mockDb.seed('garage_sessions/garage-uid-garage-a', {
       uid: 'garage-uid-garage-a',
       role: 'garage',
@@ -103,7 +108,7 @@ describe('Worker session lifecycle routes', () => {
       sessionId: 'device-a',
       isActive: true,
       activeSessionIds: ['device-a', 'device-b'],
-      lastActive: now
+      lastActive: staleRootLastActive
     });
     mockDb.seed('garage_sessions/garage-uid-garage-a/sessions/device-a', {
       uid: 'garage-uid-garage-a', sessionId: 'device-a', entityId: 'garage-a', isActive: true, lastActive: now
@@ -124,6 +129,57 @@ describe('Worker session lifecycle routes', () => {
     expect(mockDb.records.get('garage_sessions/garage-uid-garage-a/sessions/device-a')?.isActive).toBe(true);
     expect(mockDb.records.get('garage_sessions/garage-uid-garage-a/sessions/device-b')?.isActive).toBe(true);
     expect(mockDb.records.get('garages/garage-a')?.activeSessionIds).toEqual(['device-a', 'device-b']);
+    // PR E: the root session doc's lastActive is refreshed by the heartbeat
+    // so the rules' 24h freshness window sees the live session.
+    const refreshedRootLastActive = mockDb.records.get('garage_sessions/garage-uid-garage-a')?.lastActive;
+    expect(refreshedRootLastActive).toBeInstanceOf(Date);
+    expect((refreshedRootLastActive as Date).getTime()).toBeGreaterThan(staleRootLastActive.getTime());
+  });
+
+  it('does not create a root session doc when heartbeating a device-doc-only session', async () => {
+    // PR E: the heartbeat's root lastActive refresh is GUARDED — legacy
+    // device-doc-only sessions (no root doc) must keep working and must not
+    // gain a stub root doc (a stub with no isActive would never grant rule
+    // access, it would only be junk data).
+    const now = new Date();
+    mockDb.seed('garage_sessions/garage-uid-garage-a/sessions/device-a', {
+      uid: 'garage-uid-garage-a', sessionId: 'device-a', entityId: 'garage-a', role: 'garage', isActive: true, lastActive: now
+    });
+    mockDb.seed('garages/garage-a', { activeSessionIds: ['device-a'] });
+
+    const response = await request('/api/auth/validate-or-refresh-session', {
+      method: 'POST',
+      headers: { authorization: 'Bearer valid-garage-token-garage-a', 'x-session-id': 'device-a' },
+      body: JSON.stringify({ uid: 'garage-uid-garage-a', sessionId: 'device-a', role: 'garage', entityId: 'garage-a' })
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ success: true, valid: true });
+    expect(mockDb.records.has('garage_sessions/garage-uid-garage-a')).toBe(false);
+  });
+
+  it('does not resurrect an inactive root session doc during heartbeat', async () => {
+    // PR E: only lastActive is refreshed, and only when the root doc is
+    // active — an inactive root (released/cleaned-up bookkeeping) must not
+    // be flipped back on by a heartbeat, and must not be created.
+    const now = new Date();
+    mockDb.seed('garage_sessions/garage-uid-garage-a', {
+      uid: 'garage-uid-garage-a', role: 'garage', entityId: 'garage-a', sessionId: 'device-a', isActive: false, lastActive: now
+    });
+    mockDb.seed('garage_sessions/garage-uid-garage-a/sessions/device-a', {
+      uid: 'garage-uid-garage-a', sessionId: 'device-a', entityId: 'garage-a', role: 'garage', isActive: true, lastActive: now
+    });
+    mockDb.seed('garages/garage-a', { activeSessionIds: ['device-a'] });
+
+    const response = await request('/api/auth/validate-or-refresh-session', {
+      method: 'POST',
+      headers: { authorization: 'Bearer valid-garage-token-garage-a', 'x-session-id': 'device-a' },
+      body: JSON.stringify({ uid: 'garage-uid-garage-a', sessionId: 'device-a', role: 'garage', entityId: 'garage-a' })
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ success: true, valid: true });
+    expect(mockDb.records.get('garage_sessions/garage-uid-garage-a')?.isActive).toBe(false);
   });
 
   it('expires an inactive garage device session and marks the root session inactive', async () => {

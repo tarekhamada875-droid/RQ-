@@ -368,6 +368,13 @@ describe('CF5 — Cloudflare Worker Vehicle Operational Routes', () => {
     }), workerEnv);
     expect(replayRes.status).toBe(200);
     expect(await replayRes.json()).toEqual({ success: true, data: body.data });
+
+    // PR E (wiring audit): check-out no longer writes an activity_logs doc —
+    // the vehicle_exited domain event carries the same data (mirrors the
+    // check-in dedup). The check-out + its idempotent replay must write zero
+    // activity logs.
+    const activityLogPaths = [...mockDb.records.keys()].filter((path) => path.startsWith('activity_logs/'));
+    expect(activityLogPaths).toEqual([]);
   });
 
   it('rejects cross-garage vehicle mutations before writing state', async () => {

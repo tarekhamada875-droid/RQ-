@@ -1,69 +1,17 @@
 
-import { collection, doc, query, where, onSnapshot, getDoc, getDocs, orderBy, limit, Timestamp } from 'firebase/firestore';
+import { collection, doc, query, where, getDoc, getDocs, orderBy } from 'firebase/firestore';
 import { db } from '../firebase';
 import { Vehicle } from '../types';
-import { listenerTracker } from '../utils/listenerTracker';
 import { apiFetch } from '../api/apiClient';
-import { safeDate } from '../utils/dates';
-import { getCairoDateKey, getCairoDayBounds } from '../../server/projections';
+import { getCairoDateKey } from '../../server/projections';
 import { generateIdempotencyKey } from '../types/apiContracts';
-import {
-  TODAY_ACTIVITY_LOG_LIMIT,
-  isMissingActivityLogIndexError,
-  makeActivityLogUnavailableError,
-} from './activityLogShared';
 
-const TODAY_REPORT_ACTION = 'check_out';
-
-type TodayActivityLogSource = 'live' | 'one-shot';
-type TodayActivityLogCallback = (logs: any[], error?: Error) => void;
-
-const mapTodayTransactions = (snapshot: any, today: string): any[] => snapshot.docs
-  .map((doc: any) => ({ id: doc.id, ...doc.data() }))
-  .filter((log: any) => log.actionType === TODAY_REPORT_ACTION)
-  .filter((log: any) => log.timestamp && getCairoDateKey(safeDate(log.timestamp)) === today)
-  .sort((a: any, b: any) => {
-    const byTimestamp = safeDate(b.timestamp).getTime() - safeDate(a.timestamp).getTime();
-    return byTimestamp || String(a.id).localeCompare(String(b.id));
-  })
-  .slice(0, TODAY_ACTIVITY_LOG_LIMIT);
-
-function recordActivityLogIndexFallback(source: TodayActivityLogSource, error: unknown): void {
-  const code = error && typeof error === 'object' && 'code' in error
-    ? String((error as { code?: unknown }).code ?? 'unknown')
-    : 'unknown';
-  // Stable, non-sensitive event name makes missing-index fallback occurrences countable.
-  console.warn('[vehicleService] activity_logs_index_fallback', {
-    event: 'activity_logs_index_fallback',
-    source,
-    code
-  });
-}
-
-function recordActivityLogQueryFailure(source: TodayActivityLogSource, error: unknown): void {
-  const code = error && typeof error === 'object' && 'code' in error
-    ? String((error as { code?: unknown }).code ?? 'unknown')
-    : 'unknown';
-  console.error('[vehicleService] activity_logs_query_unavailable', {
-    event: 'activity_logs_query_unavailable',
-    source,
-    code
-  });
-}
-
-function getCairoDayStartTimestamp(date = new Date()): Date {
-  try {
-    // Audit fix (2026-11-21): this used to build the day start with a
-    // hardcoded +02:00 offset. Egypt observes daylight saving (+03:00, ~April
-    // to October), so during summer the window started at 01:00 local — cars
-    // checked out between 00:00 and 01:00 silently vanished from today's
-    // queries and reports. The shared Cairo helper resolves the real
-    // Africa/Cairo offset for the date (DST-safe).
-    return getCairoDayBounds(getCairoDateKey(date)).start;
-  } catch {
-    return new Date(Date.now() - 24 * 3600 * 1000);
-  }
-}
+// PR E (wiring audit): the today-transactions activity-log feed and its cap
+// constants are retired — the check-out route no longer writes check_out
+// activity logs (the vehicle_exited domain event carries the same data), and
+// the reports view's fallback stats now come from ONE daily_stats doc read.
+// The remaining activity_logs consumers (admin credit-grant view, daily
+// report modal) keep their shared classifier in activityLogShared.
 
 export const vehicleService = {
   checkInVehicle: async (garageId: string, vehicleData: any, idempotencyKey?: string) => {
@@ -161,70 +109,22 @@ export const vehicleService = {
     return snap.exists() ? ({ id: snap.id, ...snap.data() } as Vehicle) : null;
   },
 
-  subscribeToTodayTransactions: (garageId: string, callback: TodayActivityLogCallback) => {
-    const trackerUnsub = listenerTracker.register(`garages/${garageId}/today_transactions`);
+  /**
+   * PR E (wiring audit): the daily report's FALLBACK stats source — one
+   * direct read of today's daily_stats doc.
+   *
+   * The old fallback was an activity-log listener over up to 50 check_out
+   * logs; those logs are no longer written for check-outs (the vehicle_exited
+   * domain event carries the same data). The daily_stats doc is the same doc
+   * the Worker summary read serves, so fallback numbers match the fresh
+   * summary exactly. Returns null when today's doc does not exist yet (no
+   * activity today) — the caller renders zeros. Throws on real failures so
+   * the caller can keep its error handling.
+   */
+  getTodayStatsFallback: async (garageId: string): Promise<Record<string, any> | null> => {
     const today = getCairoDateKey(new Date());
-    const startTime = getCairoDayStartTimestamp();
-    const firestoreTimestamp = Timestamp.fromDate(startTime);
-    let isClosed = false;
-    let primaryUnsub: (() => void) | null = null;
-    let fallbackUnsub: (() => void) | null = null;
-
-    const emit = (logs: any[], error?: Error) => {
-      if (!isClosed) callback(logs, error);
-    };
-    const handleSnapshot = (snapshot: any) => {
-      emit(mapTodayTransactions(snapshot, today));
-    };
-
-    // The UI labels the daily report as a maximum of 50 activity records.
-    const q = query(
-      collection(db, 'activity_logs'),
-      where('garageId', '==', garageId),
-      where('actionType', '==', TODAY_REPORT_ACTION),
-      where('timestamp', '>=', firestoreTimestamp),
-      orderBy('timestamp', 'desc'),
-      limit(TODAY_ACTIVITY_LOG_LIMIT)
-    );
-
-    const unsubscribe = () => {
-      if (isClosed) return;
-      isClosed = true;
-      primaryUnsub?.();
-      fallbackUnsub?.();
-      trackerUnsub();
-    };
-
-    const startFallback = (indexError: unknown) => {
-      recordActivityLogIndexFallback('live', indexError);
-      // Keep the compatibility path bounded even when the composite day index is unavailable.
-      // The single-field timestamp ordering preserves newest-first selection before local
-      // Cairo-day filtering, while avoiding an unbounded live listener.
-      const fallbackQ = query(
-        collection(db, 'activity_logs'),
-        where('garageId', '==', garageId),
-        where('actionType', '==', TODAY_REPORT_ACTION),
-        orderBy('timestamp', 'desc'),
-        limit(TODAY_ACTIVITY_LOG_LIMIT)
-      );
-      fallbackUnsub = onSnapshot(fallbackQ, handleSnapshot, (fallbackError) => {
-        if (isClosed) return;
-        recordActivityLogQueryFailure('live', fallbackError);
-        emit([], makeActivityLogUnavailableError(fallbackError));
-      });
-    };
-
-    primaryUnsub = onSnapshot(q, handleSnapshot, (error) => {
-      if (isClosed) return;
-      if (isMissingActivityLogIndexError(error)) {
-        startFallback(error);
-        return;
-      }
-      recordActivityLogQueryFailure('live', error);
-      emit([], makeActivityLogUnavailableError(error));
-    });
-
-    return unsubscribe;
+    const snap = await getDoc(doc(db, 'garages', garageId, 'daily_stats', today));
+    return snap.exists() ? (snap.data() || {}) : null;
   },
 
   /**

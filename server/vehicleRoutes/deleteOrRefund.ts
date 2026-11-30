@@ -74,28 +74,34 @@ const handleVehicleDeleteOrRefund = async (c: any) => {
     });
 
     await adminDb.runTransaction(async (t: any) => {
-      if (idempotencyKey) {
-        const duplicate = await checkIdempotencyInTransaction(
-          t,
-          idempotencyKey,
-          VEHICLE_DELETE_REFUND_IDEMPOTENCY_SCOPE,
-          user?.uid,
-          requestFingerprint
-        );
-        if (duplicate.isDuplicate) return;
-      }
+      // PR E (wiring audit): the idempotency probe joins the parallel read
+      // batch (see checkIn.ts for the rationale) — the duplicate short-circuit
+      // below still happens before the first write.
+      const duplicatePromise: Promise<{ isDuplicate: boolean; cachedResult?: any }> = idempotencyKey
+        ? checkIdempotencyInTransaction(
+            t,
+            idempotencyKey,
+            VEHICLE_DELETE_REFUND_IDEMPOTENCY_SCOPE,
+            user?.uid,
+            requestFingerprint
+          )
+        : Promise.resolve({ isDuplicate: false });
       const todayYMD = getCairoDateKey(new Date());
       const operationId = createOperationId(garageId, idempotencyKey || undefined);
       const garageRef = adminDb.doc(`garages/${garageId}`);
       let vehicleRef = adminDb.doc(`garages/${garageId}/vehicles/${vehicleId}`);
       const dailyStatsRef = adminDb.doc(`garages/${garageId}/daily_stats/${todayYMD}`);
 
-      let [garageDoc, vehicleDoc, dailyStatsDoc] = await Promise.all([
+      const [duplicate, garageDoc, firstVehicleDoc, dailyStatsDoc] = await Promise.all([
+        duplicatePromise,
         t.get(garageRef),
         t.get(vehicleRef),
         t.get(dailyStatsRef)
       ]);
+      if (duplicate.isDuplicate) return;
 
+      // Reassignable: the canonical-plate fallback below may swap the doc.
+      let vehicleDoc = firstVehicleDoc;
       if (!vehicleDoc.exists && canonicalVehicleId !== vehicleId) {
         const altRef = adminDb.doc(`garages/${garageId}/vehicles/${canonicalVehicleId}`);
         const altSnap = await t.get(altRef);

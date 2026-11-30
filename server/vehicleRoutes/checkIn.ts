@@ -66,13 +66,15 @@ app.post('/api/vehicles/check-in', requireWorkerAuth, async (c) => {
     let resultData: Record<string, any> = {};
 
     await adminDb.runTransaction(async (t: any) => {
-      if (idempotencyKey) {
-        const duplicate = await checkIdempotencyInTransaction(t, idempotencyKey, '/api/vehicles/check-in', user?.uid, requestFingerprint);
-        if (duplicate.isDuplicate) {
-          resultData = duplicate.cachedResult || {};
-          return;
-        }
-      }
+      // PR E (wiring audit): the idempotency probe is an independent read, so
+      // it joins the parallel read batch instead of running as a serial
+      // round-trip before it (~35ms saved on every check-in — the money
+      // path). Inside a Firestore transaction every read completes before any
+      // write is applied, so the duplicate short-circuit below still happens
+      // before the first write.
+      const duplicatePromise: Promise<{ isDuplicate: boolean; cachedResult?: any }> = idempotencyKey
+        ? checkIdempotencyInTransaction(t, idempotencyKey, '/api/vehicles/check-in', user?.uid, requestFingerprint)
+        : Promise.resolve({ isDuplicate: false });
       const garageRef = adminDb.doc(`garages/${garageId}`);
       const vehicleRef = adminDb.doc(`garages/${garageId}/vehicles/${plateRaw}`);
       const dailyStatsRef = adminDb.doc(`garages/${garageId}/daily_stats/${today}`);
@@ -91,12 +93,17 @@ app.post('/api/vehicles/check-in', requireWorkerAuth, async (c) => {
           console.warn('[Worker Check-In] Subscriber lookup failed inside transaction:', subErr);
           throw new Error('SUBSCRIBER_LOOKUP_UNAVAILABLE', { cause: subErr });
         });
-      const [subscriber, garageSnap, vehicleSnap, dailyStatsSnap] = await Promise.all([
+      const [duplicate, subscriber, garageSnap, vehicleSnap, dailyStatsSnap] = await Promise.all([
+        duplicatePromise,
         subscriberPromise,
         t.get(garageRef),
         t.get(vehicleRef),
         t.get(dailyStatsRef)
       ]);
+      if (duplicate.isDuplicate) {
+        resultData = duplicate.cachedResult || {};
+        return;
+      }
       const startDate = subscriber?.startDate || '';
       const endDate = subscriber?.endDate || '';
       isSubscriberAuthoritative = Boolean(startDate && endDate && today >= startDate && today <= endDate);

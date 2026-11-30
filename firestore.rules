@@ -45,21 +45,18 @@ service cloud.firestore {
     // ===============================================================
 
     function isAdmin() {
-      return isSignedIn() && exists(/databases/$(database)/documents/admin_sessions/$(request.auth.uid)) &&
-             get(/databases/$(database)/documents/admin_sessions/$(request.auth.uid)).data.isActive == true;
+      return isSignedIn() && activeSessionExists(/databases/$(database)/documents/admin_sessions/$(request.auth.uid));
     }
 
 
     function isDelegate() {
-      return isSignedIn() && exists(/databases/$(database)/documents/delegate_sessions/$(request.auth.uid)) &&
-             get(/databases/$(database)/documents/delegate_sessions/$(request.auth.uid)).data.isActive == true;
+      return isSignedIn() && activeSessionExists(/databases/$(database)/documents/delegate_sessions/$(request.auth.uid));
     }
 
     function isGarageOwner(garageId) {
       return isSignedIn() &&
-             exists(/databases/$(database)/documents/garage_sessions/$(request.auth.uid)) &&
-             get(/databases/$(database)/documents/garage_sessions/$(request.auth.uid)).data.entityId == garageId &&
-             get(/databases/$(database)/documents/garage_sessions/$(request.auth.uid)).data.isActive == true;
+             activeSessionExists(/databases/$(database)/documents/garage_sessions/$(request.auth.uid)) &&
+             get(/databases/$(database)/documents/garage_sessions/$(request.auth.uid)).data.entityId == garageId;
     }
 
     function isGarageSession(garageId) {
@@ -68,8 +65,7 @@ service cloud.firestore {
 
 
     function isDelegateSession(delegateId) {
-      return isSignedIn() && exists(/databases/$(database)/documents/delegate_sessions/$(request.auth.uid)) &&
-             get(/databases/$(database)/documents/delegate_sessions/$(request.auth.uid)).data.isActive == true &&
+      return isSignedIn() && activeSessionExists(/databases/$(database)/documents/delegate_sessions/$(request.auth.uid)) &&
              get(/databases/$(database)/documents/delegate_sessions/$(request.auth.uid)).data.entityId == delegateId;
     }
 
@@ -94,6 +90,31 @@ service cloud.firestore {
 
     function existing() {
       return resource.data;
+    }
+
+    // ===============================================================
+    // PR E (wiring audit): 24h session freshness — mirror the Worker's
+    // own 24h idle rule (sessionInfrastructure.ts resolveWorkerSessionUser,
+    // sessionTimeoutMs). The rules engine can only see the ROOT session doc:
+    // the per-device doc path embeds the sessionId, which rules never learn.
+    // The heartbeat (validate-or-refresh-session) refreshes the root doc's
+    // lastActive too, so a live session always stays inside the window. A
+    // session whose lastActive is missing or older than 24h is expired
+    // exactly when the Worker's own device-doc check would return
+    // SESSION_EXPIRED — cleanup lag can no longer keep a dead session's
+    // rule access alive indefinitely. Fail-closed on a missing field, the
+    // same way the Worker treats a missing lastActive as expired.
+    // ===============================================================
+
+    function sessionFreshEnough(sessionData) {
+      return sessionData.get('lastActive', null) != null &&
+             request.time.toMillis() - sessionData.get('lastActive', null).toMillis() < 24 * 60 * 60 * 1000;
+    }
+
+    function activeSessionExists(sessionPath) {
+      return exists(sessionPath) &&
+             get(sessionPath).data.isActive == true &&
+             sessionFreshEnough(get(sessionPath).data);
     }
 
     // ===============================================================

@@ -1,19 +1,19 @@
 /**
  * activityLogShared — the single home for the `activity_logs` query contract.
  *
- * Audit F-6 + F-9 (Phase 3, 2026-11-26): the activity_logs collection is the
- * platform's hottest collection — it absorbs every check-in, check-out,
- * credit grant and refund across the whole fleet. Three client modules
- * (vehicleService, adminActivityService, GarageDailyReportModal) each carried
- * their own copy of the missing-index classifier, their own cap constant, and
- * their own error factory. The caps had already drifted (50 vs 200 — F-6,
- * a user-visible bug where the reports truncation warning could never fire),
- * and the three fallback policies were on their way to drifting next.
+ * Audit F-9 (Phase 3, 2026-11-26): the activity_logs collection is the
+ * platform's hottest collection — it absorbs every credit grant and refund
+ * across the whole fleet. Two client modules (adminActivityService,
+ * GarageDailyReportModal) each carried their own copy of the missing-index
+ * classifier and their own error factory, on their way to drifting apart.
+ *
+ * PR E (wiring audit): the third consumer — the today-transactions feed in
+ * vehicleService — is retired (check-out no longer writes check_out activity
+ * logs; the reports fallback reads the day's daily_stats doc instead), and
+ * the F-6 feed-cap parity contract went with it: TODAY_ACTIVITY_LOG_LIMIT
+ * had no reader left.
  *
  * This module is the one shared home for:
- *   - `TODAY_ACTIVITY_LOG_LIMIT` — the live today-transactions feed cap. The
- *     reports truncation warning reads the SAME constant, so the warning
- *     fires exactly when the feed starts hiding rows (F-6).
  *   - `isMissingActivityLogIndexError(error)` — the single classifier that
  *     decides whether a failed activity_logs query should fall back to the
  *     compatibility shape or surface as a real error (F-9).
@@ -22,25 +22,12 @@
  *
  * Each consuming module keeps its own query construction and its own
  * domain-specific fallback filter (e.g. admin's `credit_grant`/شحن/تفعيل
- * filter). What is shared here is the contract that must NOT drift: the cap,
- * the classifier, and the error type.
+ * filter). What is shared here is the contract that must NOT drift: the
+ * classifier and the error type.
  *
  * Nothing in this file depends on React or on the Firestore SDK instance, so
  * it is safe to import from any client module or test.
  */
-
-/**
- * The maximum number of activity-log entries the live today-transactions
- * listener will deliver to the UI.
- *
- * This is the SINGLE source of truth for the cap. The reports view's
- * truncation warning (`pickReportsNoticeState`) reads the same constant so
- * that the warning fires the moment the feed could be hiding rows — never
- * earlier, never later. Before F-6, the reports warning used a separate 200
- * constant while the feed capped at 50, so a garage with 60 checkouts today
- * saw a report that silently omitted rows 51–60 with no warning at all.
- */
-export const TODAY_ACTIVITY_LOG_LIMIT = 50;
 
 /**
  * Classify whether a Firestore error is the "missing composite index" case

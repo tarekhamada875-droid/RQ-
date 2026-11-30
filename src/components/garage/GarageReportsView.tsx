@@ -12,8 +12,8 @@ import { garageService, vehicleService, GarageDashboardSummary, isFreshGarageDas
 import { formatArabicDigits } from '../../utils/plates';
 import { GarageReportStatCard } from './reports/GarageReportStatCard';
 import {
-  type GarageReportRecord,
-  buildGarageReportStats,
+  type GarageReportFallbackStats,
+  buildGarageReportStatsFromDailyStats,
   pickReportsNoticeState,
 } from './reports/garageReportStats';
 
@@ -35,8 +35,11 @@ export const GarageReportsView = memo(({
   const [viewMode, setViewMode] = useState<ReportViewMode>('initial');
 
   // ── Daily report state (existing) ──────────────────────────────────
-  const [localTodayExitedVehicles, setLocalTodayExitedVehicles] = useState<GarageReportRecord[]>([]);
-  const [localGarage, setLocalGarage] = useState<Garage>(() => garage);
+  // PR E (wiring audit): the fallback stats come from ONE daily_stats doc
+  // read (the same doc the Worker summary serves), not from an activity-log
+  // listener — the check-out route no longer writes check_out activity logs.
+  // The old localGarage mirror state (written, never read) is retired too.
+  const [fallbackStats, setFallbackStats] = useState<GarageReportFallbackStats | null>(null);
   const [isInitialLoad, setIsInitialLoad] = useState(true);
   const [hasError, setHasError] = useState(false);
   const [dashboardSummary, setDashboardSummary] = useState<GarageDashboardSummary | null>(null);
@@ -47,24 +50,27 @@ export const GarageReportsView = memo(({
   const [monthlyError, setMonthlyError] = useState(false);
   const [monthlyDaysWithData, setMonthlyDaysWithData] = useState(0);
 
-  useEffect(() => {
-    setLocalGarage(garage);
-  }, [garage]);
-
-  // ── Daily report: start on-demand listener + fetch server summary ──
-  // Only runs when viewMode === 'daily'. Stops when user navigates back.
-  // This replaces the always-on listener that was in useGarageSync (which
-  // cost ~50 reads/garage/day even when nobody was looking at reports).
+  // ── Daily report: fetch server summary + one-doc fallback ──────
+  // Only runs when viewMode === 'daily'. This replaces the old on-demand
+  // activity-log listener (which cost ~50 reads per reports visit and could
+  // truncate at its 50-row cap) with ONE extra doc read on the same parallel
+  // batch. The fallback read never blocks the view: it resolves to null on
+  // failure and the view falls back to zeros honestly.
   const refreshFromFirestore = useCallback(async () => {
     if (!garage?.id) return;
     setHasError(false);
     try {
-      const [freshGarage, freshSummary] = await Promise.all([
+      // The garage read intentionally has no catch: a failure here (network,
+      // revoked session) must surface as the view's error state, as before.
+      // The summary and fallback reads degrade to null and render honestly.
+      const [freshGarage, freshSummary, fallbackDoc] = await Promise.all([
         garageService.getGarageById(garage.id),
-        garageService.getDashboardSummary(garage.id).catch(() => null)
+        garageService.getDashboardSummary(garage.id).catch(() => null),
+        vehicleService.getTodayStatsFallback(garage.id).catch(() => null)
       ]);
-      if (freshGarage) setLocalGarage(freshGarage);
+      void freshGarage; // fetched for its error signal; the view reads `garage` from props
       setDashboardSummary(freshSummary);
+      setFallbackStats(fallbackDoc ? buildGarageReportStatsFromDailyStats(fallbackDoc) : null);
     } catch {
       setHasError(true);
       showToast?.('تعذر تحديث بيانات التقارير. حاول مرة أخرى.', 'error');
@@ -75,24 +81,11 @@ export const GarageReportsView = memo(({
 
   useEffect(() => {
     if (viewMode !== 'daily' || !garage?.id) return;
-    let active = true;
     setIsInitialLoad(true);
-    // Start the on-demand listener for today's transactions (activity logs)
-    const unsub = vehicleService.subscribeToTodayTransactions(garage.id, (transactions, error) => {
-      if (!active) return;
-      if (error) {
-        showToast?.('تعذر تحديث سجل حركة اليوم.', 'error');
-        return;
-      }
-      setLocalTodayExitedVehicles(transactions);
-    });
-    // Also fetch the server-side summary (revenue, exits)
+    // PR E: no listener anymore — refreshFromFirestore fetches the summary
+    // AND the one-doc fallback in one parallel batch.
     refreshFromFirestore();
-    return () => {
-      active = false;
-      unsub();
-    };
-  }, [viewMode, garage?.id, refreshFromFirestore, showToast]);
+  }, [viewMode, garage?.id, refreshFromFirestore]);
 
   // ── Monthly report: fetch 30-day revenue from daily_stats ──────────
   useEffect(() => {
@@ -125,24 +118,21 @@ export const GarageReportsView = memo(({
     }
   };
 
-  // ── Daily stats computation (existing, unchanged) ───────────────────
+  // ── Daily stats computation ──────────────────────────────────
   const stats = useMemo(() => {
-    const localStats = buildGarageReportStats(localTodayExitedVehicles);
-
     const freshSummaryIsUsable = isFreshGarageDashboardSummary(dashboardSummary);
     const reportAggregate = freshSummaryIsUsable ? dashboardSummary.report : undefined;
-    const effectiveTotalExited = freshSummaryIsUsable ? dashboardSummary.exitsToday : localStats.totalExited;
-    const todayRevenue = freshSummaryIsUsable
-      ? dashboardSummary.netRevenue
-      : localStats.actualCalculatedTodayRevenue;
+    const fallback = fallbackStats ?? { totalExited: 0, hourlyExited: 0, overnightExited: 0, todayRevenue: 0 };
 
     return {
-      totalExited: effectiveTotalExited,
-      hourlyExited: reportAggregate?.hourlyExited ?? localStats.hourlyExited,
-      overnightExited: reportAggregate?.overnightExited ?? localStats.overnightExited,
-      todayRevenue
+      totalExited: freshSummaryIsUsable ? dashboardSummary.exitsToday : fallback.totalExited,
+      hourlyExited: reportAggregate?.hourlyExited ?? fallback.hourlyExited,
+      overnightExited: reportAggregate?.overnightExited ?? fallback.overnightExited,
+      todayRevenue: freshSummaryIsUsable
+        ? dashboardSummary.netRevenue
+        : fallback.todayRevenue
     };
-  }, [dashboardSummary, localTodayExitedVehicles, localGarage]);
+  }, [dashboardSummary, fallbackStats]);
 
   // ────────────────────────────────────────────────────────────────────
   //  RENDER
@@ -269,7 +259,7 @@ export const GarageReportsView = memo(({
               <>
                 {(() => {
                   const freshSummaryAvailable = isFreshGarageDashboardSummary(dashboardSummary) && !!dashboardSummary.report;
-                  const noticeState = pickReportsNoticeState(freshSummaryAvailable, stats.totalExited);
+                  const noticeState = pickReportsNoticeState(freshSummaryAvailable);
                   if (noticeState === 'fresh_summary') {
                     return (
                       <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold leading-relaxed text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-300">
@@ -277,16 +267,12 @@ export const GarageReportsView = memo(({
                       </p>
                     );
                   }
-                  if (noticeState === 'live_may_be_truncated') {
-                    return (
-                      <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold leading-relaxed text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300">
-                        الإحصائيات بتاعه النهارده بتعتمد على حد أقصى ٢٠٠ حركة؛ لو زاد العدد عن كده، ممكن ماتبقاش شاملة كل الحركات.
-                      </p>
-                    );
-                  }
+                  // PR E: the fallback reads ONE authoritative doc (the day's
+                  // daily_stats) — never a truncated feed, so the old "might
+                  // be incomplete" warning state is gone entirely.
                   return (
                     <p className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold leading-relaxed text-slate-600 dark:border-slate-800 dark:bg-slate-900/40 dark:text-slate-400">
-                      عرض مباشر لحركات النهارده من السجل. الملخص الموثوق مش متاح دلوقتي.
+                      الإحصائيات محسوبة من سجل حركة اليوم الموثق. الملخص المحدَّث مباشرة مش متاح دلوقتي.
                     </p>
                   );
                 })()}

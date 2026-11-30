@@ -417,6 +417,19 @@ workerApp.post('/api/auth/validate-or-refresh-session', async (c) => {
     const now = new Date();
     await deviceRef.set({ lastActive: now, isActive: true }, { merge: true });
     await updateSessionIndex(effectiveUid, sessionId, { isActive: true, lastActive: now });
+    // PR E (wiring audit): the firestore.rules session helpers read the ROOT
+    // session doc — rules cannot reach the per-device doc, because its path
+    // embeds the sessionId which rules never learn. The root's lastActive
+    // used to be stamped only at login, so a live session older than 24h
+    // since LOGIN would fail the rules' 24h freshness window while the Worker
+    // (device-doc lastActive) still passed. Any live device's heartbeat keeps
+    // the root fresh now; >24h of heartbeat silence means every device is
+    // expired by the Worker's own 24h idle rule, so both gates agree.
+    // Guarded: never create or resurrect a root doc here (device-doc-only
+    // legacy sessions keep working; the Worker never gates on the root doc).
+    if (rootSnap.exists && (rootSnap.data() || {}).isActive === true) {
+      await rootRef.set({ lastActive: now }, { merge: true });
+    }
     return c.json({ success: true, valid: true });
   } catch (error: any) {
     console.error('[Worker Auth] Error validating session:', error);

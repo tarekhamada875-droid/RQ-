@@ -12,7 +12,6 @@ const serviceMocks = vi.hoisted(() => ({
   // Anti-regression spies: the sync hook must never restore recharge-request history reads.
   getAdminRechargeRequestsPage: vi.fn(),
   subscribeToActiveVehicles: vi.fn(),
-  subscribeToTodayTransactions: vi.fn(),
   subscribeToGarage: vi.fn(),
   subscribeToPendingRechargeRequests: vi.fn()
 }));
@@ -66,7 +65,6 @@ beforeEach(() => {
   serviceMocks.getGarageById.mockReset().mockResolvedValue(null);
   serviceMocks.getAdminRechargeRequestsPage.mockReset().mockResolvedValue({ requests: [], lastDoc: null, hasMore: false });
   serviceMocks.subscribeToActiveVehicles.mockReset().mockReturnValue(() => {});
-  serviceMocks.subscribeToTodayTransactions.mockReset().mockReturnValue(() => {});
   serviceMocks.subscribeToGarage.mockReset().mockReturnValue(() => {});
   serviceMocks.subscribeToPendingRechargeRequests.mockReset().mockReturnValue(() => {});
 });
