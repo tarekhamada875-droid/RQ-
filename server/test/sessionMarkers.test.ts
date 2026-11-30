@@ -1,24 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import { activeSessionIds, addActiveSession, hashSessionId, hasActiveSession, removeActiveSession, toSessionSummary } from '../auth/sessionMarkers';
+import { activeSessionIds, hashSessionId, removeActiveSession, toSessionSummary } from '../auth/sessionMarkers';
 
 describe('multi-device session markers', () => {
   it('merges the legacy marker with active device sessions without duplicates', () => {
+    // C2: the entity markers are legacy residue — nothing writes them anymore.
+    // The reader still normalizes them (legacy currentSessionId + stored array)
+    // until the retirement sweep deletes the stored fields.
     expect(activeSessionIds({ currentSessionId: 'legacy', activeSessionIds: ['phone', 'legacy', 'phone'] })).toEqual(['phone', 'legacy']);
-    expect(addActiveSession({ currentSessionId: 'legacy', activeSessionIds: ['phone'] }, 'tablet')).toEqual(['phone', 'legacy', 'tablet']);
   });
 
   it('revokes only the requested device and preserves other sessions', () => {
     const data = { currentSessionId: 'tablet', activeSessionIds: ['phone', 'tablet'] };
-    expect(hasActiveSession(data, 'phone')).toBe(true);
     expect(removeActiveSession(data, 'phone')).toEqual(['tablet']);
-    expect(hasActiveSession({ activeSessionIds: ['tablet'] }, 'phone')).toBe(false);
+    expect(removeActiveSession({ activeSessionIds: ['tablet'] }, 'phone')).toEqual(['tablet']);
   });
 
-  it('bounds the active-session marker to prevent unbounded account-document growth', () => {
-    // The cap is 500 now: high enough that recency eviction never touches a
-    // live daily-use device in practice, and claims prune stale entries first
-    // (see sessionClaimPrune.test.ts). The bound still guards doc growth.
-    const ids = addActiveSession({ activeSessionIds: Array.from({ length: 500 }, (_, index) => `session-${index}`) }, 'session-500');
+  it('bounds the active-session marker read to prevent unbounded account-document growth', () => {
+    // The read-side cap is 500: legacy stored arrays can never blow up a
+    // response even if an old writer left a long list behind.
+    const ids = activeSessionIds({ activeSessionIds: Array.from({ length: 501 }, (_, index) => `session-${index}`) });
     expect(ids).toHaveLength(500);
     expect(ids.at(-1)).toBe('session-500');
     expect(ids).not.toContain('session-0');

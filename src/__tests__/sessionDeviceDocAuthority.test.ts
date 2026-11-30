@@ -167,10 +167,13 @@ describe('device-doc session authority (2026-11-13 incident)', () => {
     expect(await response.json()).toMatchObject({ success: false, error: 'SESSION_EXPIRED' });
   });
 
-  it('signs out live device sessions when the admin changes the entity PIN', async () => {
-    // The PIN is the only credential for new logins. The old implicit kick
-    // relied on the entity marker gating auth (removed); the kick now happens
-    // server-side in /api/people/update-pin via the session_index.
+  it('keeps live device sessions active when the admin changes the entity PIN', async () => {
+    // C2 (owner decision 2026-11-29: one PIN may be live on several devices):
+    // a PIN change no longer kicks live devices. The old sweep deactivated
+    // every matching device doc via the session_index; the kick machinery is
+    // gone. New logins need the NEW PIN; existing sessions stay bounded by the
+    // 24h idle expiry and remain revocable per device
+    // (DELETE /api/auth/sessions/:key) or fleet-wide (invalidate-all-sessions).
     seedLiveDeviceWithoutEntityMarker();
     mockDb.seed('admin_sessions/admin-uid', {
       uid: 'admin-uid', role: 'admin', entityId: 'auth_pin', sessionId: 'admin-session',
@@ -198,8 +201,9 @@ describe('device-doc session authority (2026-11-13 incident)', () => {
 
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ success: true });
-    expect(mockDb.records.get(`garage_sessions/${GARAGE_UID}/sessions/${SESSION_A}`)?.isActive).toBe(false);
-    expect(mockDb.records.get(`session_index/${hashSessionId(`${GARAGE_UID}:${SESSION_A}`)}`)?.isActive).toBe(false);
+    // The live device under the OLD PIN stays active — no kick anywhere.
+    expect(mockDb.records.get(`garage_sessions/${GARAGE_UID}/sessions/${SESSION_A}`)?.isActive).toBe(true);
+    expect(mockDb.records.get(`session_index/${hashSessionId(`${GARAGE_UID}:${SESSION_A}`)}`)?.isActive).toBe(true);
     // The admin's own session (different entity) is untouched.
     expect(mockDb.records.get('admin_sessions/admin-uid/sessions/admin-session')?.isActive).toBe(true);
   });

@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { hashSessionId } from '../../server/auth/sessionMarkers';
+import { PinRateLimiterDurableObject, type PinRateLimiterNamespace } from '../../server/workerPinRateLimiter';
+import { hashPinWithUniqueSalt } from '../../server/pinCrypto';
 import { MockFirestore, mockAdminAuth, installDefaultWorkerTestSessionHeaders } from './mockFirestore';
 
 const mockDb = new MockFirestore();
@@ -26,6 +28,30 @@ const authHeaders = (sessionId = 'session-a') => ({
 
 async function request(path: string, init: RequestInit = {}, env: Record<string, unknown> = {}) {
   return api.fetch(new Request(`http://localhost${path}`, { ...init, headers: { ...authHeaders(), ...(init.headers || {}) } }), env);
+}
+
+// Minimal in-memory rate-limiter binding (verify-pin fails closed without
+// one). Same shape as the harness in workerPinRateLimiter.test.ts.
+class MemoryStorage {
+  private readonly values = new Map<string, unknown>();
+  async get<T>(key: string): Promise<T | undefined> { return this.values.get(key) as T | undefined; }
+  async put<T>(key: string, value: T): Promise<void> { this.values.set(key, value); }
+  async delete(key: string): Promise<boolean> { return this.values.delete(key); }
+}
+
+class MemoryNamespace implements PinRateLimiterNamespace {
+  private readonly records = new Map<string, MemoryStorage>();
+  clear(): void { this.records.clear(); }
+  idFromName(name: string): string { return name; }
+  get(id: string) {
+    let storage = this.records.get(id);
+    if (!storage) {
+      storage = new MemoryStorage();
+      this.records.set(id, storage);
+    }
+    const object = new PinRateLimiterDurableObject({ storage });
+    return { fetch: (input: RequestInfo | URL, init?: RequestInit) => object.fetch(new Request(input, init)) };
+  }
 }
 
 describe('Worker session lifecycle routes', () => {
@@ -358,5 +384,42 @@ describe('Worker session lifecycle routes', () => {
       expect(mockDb.records.get(`garage_sessions/${uid}/sessions/${sessionId}`)?.isActive).toBe(false);
       expect(mockDb.records.get(`garages/garage-pag-${i}`)?.currentSessionId).toBeNull();
     }
+  });
+
+  it('two logins with the same PIN both stay live — login claims nothing', async () => {
+    // C2/C3 (owner decision 2026-11-29: the same PIN may be active on 2
+    // phones). The second login must not deactivate the first device's
+    // session, must not evict anything, and must not write the entity doc
+    // at all — no currentSessionId, no activeSessionIds, no lastActive.
+    mockDb.seed('private_pins/auth_pin', { pin: hashPinWithUniqueSalt('12345678') });
+    const login = (sessionId: string) => api.fetch(new Request('http://localhost/api/auth/verify-pin', {
+      method: 'POST',
+      headers: { authorization: 'Bearer valid-admin-token', 'content-type': 'application/json' },
+      body: JSON.stringify({ pin: '12345678', sessionId })
+    }), { PIN_RATE_LIMITER: new MemoryNamespace() });
+
+    const first = await login('phone-a-device');
+    const second = await login('phone-b-device');
+    expect(first.status).toBe(200);
+    expect(await first.json()).toMatchObject({ success: true, role: 'admin', sessionClaimed: true });
+    expect(second.status).toBe(200);
+    expect(await second.json()).toMatchObject({ success: true, role: 'admin', sessionClaimed: true });
+
+    // Both device docs are active — the second login never touched the first.
+    expect(mockDb.records.get('admin_sessions/admin-uid/sessions/phone-a-device')?.isActive).toBe(true);
+    expect(mockDb.records.get('admin_sessions/admin-uid/sessions/phone-b-device')?.isActive).toBe(true);
+
+    // The entity doc is byte-for-byte untouched by login (the seeded markers
+    // from beforeEach are still there verbatim — login no longer writes them).
+    expect(mockDb.records.get('admin_settings/auth_pin')).toEqual({ currentSessionId: 'session-a', activeSessionIds: ['session-a', 'session-b'] });
+
+    // The first device's heartbeat still passes after the second login.
+    const heartbeat = await request('/api/auth/validate-or-refresh-session', {
+      method: 'POST',
+      headers: authHeaders('phone-a-device'),
+      body: JSON.stringify({ uid: 'admin-uid', sessionId: 'phone-a-device', role: 'admin', entityId: 'auth_pin' })
+    });
+    expect(heartbeat.status).toBe(200);
+    expect(await heartbeat.json()).toMatchObject({ success: true, valid: true });
   });
 });

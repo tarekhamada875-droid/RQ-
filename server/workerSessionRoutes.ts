@@ -26,7 +26,6 @@ import {
   isValidSessionId,
   isNewPinFormat,
   validateNewPin,
-  claimEntityActiveSessionIds,
   hashSessionId,
   removeActiveSession,
   toSessionSummary,
@@ -148,26 +147,27 @@ workerApp.post('/api/auth/verify-pin', async (c) => {
     }
 
     const sessionDef = workerSessionDefinition(match.role);
-    const entityColl = sessionDef?.entity || '';
     const secColl = sessionDef?.sessions || '';
     const entityDocId = match.role === 'admin' ? 'auth_pin' : match.id;
 
     const sessionClaimStartedAt = Date.now();
-    await adminDb.runTransaction(async (transaction: any) => {
-      const entityRef = adminDb.doc(`${entityColl}/${entityDocId}`);
-      const securityRef = adminDb.doc(`${secColl}/${effectiveUid}`);
-      const deviceSecurityRef = adminDb.doc(`${secColl}/${effectiveUid}/sessions/${sessionId}`);
-      const entitySnap = await transaction.get(entityRef);
-      const entityData = entitySnap.exists ? entitySnap.data() || {} : {};
-      const activeSessionIds = await claimEntityActiveSessionIds(transaction, entityData, sessionId, secColl, effectiveUid);
-      const resolvedGarageId = match.role === 'garage' ? entityDocId : '';
-      const displayName = match.account?.name || (match.role === 'admin' ? 'مدير النظام' : (match.role === 'garage' ? 'مدير الجراج' : match.role));
-      const sessionData = { uid: effectiveUid, role: match.role, entityId: entityDocId, garageId: resolvedGarageId, displayName, sessionId, isActive: true, lastActive: new Date(), createdAt: new Date() };
-      transaction.set(entityRef, { currentSessionId: sessionId, activeSessionIds, lastActive: new Date() }, { merge: true });
-      transaction.set(securityRef, sessionData, { merge: true });
-      transaction.set(deviceSecurityRef, sessionData, { merge: true });
-      writeSessionIndex(transaction, sessionData);
-    });
+    // C2 (owner decision 2026-11-29: one PIN may be live on several devices):
+    // login claims nothing and evicts nobody. The device doc is the
+    // authentication record (device-doc authority, 2026-11-13 incident); the
+    // root doc keeps the per-uid isActive/lastActive/sessionId that the
+    // firestore.rules freshness gate reads; session_index stays the uid→entity
+    // map. None of the three reads another, so the claim transaction — which
+    // existed only to read-modify-write the entity's session markers — collapsed
+    // into three plain writes. Two phones logging in with the same PIN no longer
+    // contend on the entity doc, and the entity doc is never written at login.
+    const displayName = match.account?.name || (match.role === 'admin' ? 'مدير النظام' : (match.role === 'garage' ? 'مدير الجراج' : match.role));
+    const now = new Date();
+    const sessionData = { uid: effectiveUid, role: match.role, entityId: entityDocId, garageId: match.role === 'garage' ? entityDocId : '', displayName, sessionId, isActive: true, lastActive: now, createdAt: now };
+    await Promise.all([
+      adminDb.doc(`${secColl}/${effectiveUid}`).set(sessionData, { merge: true }),
+      adminDb.doc(`${secColl}/${effectiveUid}/sessions/${sessionId}`).set(sessionData, { merge: true }),
+      Promise.resolve(writeSessionIndex(null, sessionData)),
+    ]);
     const sessionClaimMs = Date.now() - sessionClaimStartedAt;
 
     const rawCorrelationId = String(c.get('correlationId') || '');
@@ -283,30 +283,10 @@ workerApp.post('/api/admin/update-pin', async (c) => {
     await saveEntityPin('admin_settings', 'auth_pin', normalizedNewPin);
     await adminDb.doc('admin_settings/auth_pin').set({ pin: null, pinLookupHash: null, updatedAt: new Date() }, { merge: true });
 
-    // Invalidate all other admin sessions — the PIN changed, so any other
-    // device that's logged in with the OLD PIN should be kicked out.
-    // The caller (who just changed the PIN) stays logged in.
-    const callerSessionId = (c.req.header('x-session-id') || '').trim();
-    const callerUid = c.get('user')?.uid || '';
-    if (callerSessionId && callerUid) {
-      try {
-        const rootRef = adminDb.doc(`admin_sessions/${callerUid}`);
-        const rootSnap = await rootRef.get();
-        const rootData = rootSnap.exists ? rootSnap.data() || {} : {};
-        const allSessionIds: string[] = Array.isArray(rootData.activeSessionIds) ? rootData.activeSessionIds : [];
-        const otherSessionIds = allSessionIds.filter((id: string) => id !== callerSessionId);
-        for (const otherId of otherSessionIds) {
-          await adminDb.doc(`admin_sessions/${callerUid}/sessions/${otherId}`).set({ isActive: false, lastActive: new Date() }, { merge: true });
-        }
-        if (otherSessionIds.length > 0) {
-          await rootRef.set({ activeSessionIds: [callerSessionId], currentSessionId: callerSessionId }, { merge: true });
-          await adminDb.doc('admin_settings/auth_pin').set({ activeSessionIds: [callerSessionId], currentSessionId: callerSessionId }, { merge: true });
-        }
-      } catch (invalidateErr) {
-        // Non-fatal — the PIN was changed successfully, session cleanup is best-effort.
-        console.error('[Worker Admin] Session invalidation after PIN change failed:', invalidateErr);
-      }
-    }
+    // C2 (owner decision 2026-11-29): a PIN change no longer kicks live
+    // devices — anywhere. New logins need the NEW PIN; existing sessions are
+    // bounded by the 24h idle expiry and revocable per device
+    // (DELETE /api/auth/sessions/:key) or fleet-wide (invalidate-all-sessions).
 
     return c.json({ success: true });
   } catch (error: any) {
@@ -331,19 +311,16 @@ workerApp.post('/api/auth/claim-admin-session', async (c) => {
     const existingData = existing.exists ? existing.data() || {} : {};
     const pinCheck = body.pin ? verifyPinMatch(cleanPin(body.pin), await getAdminPin()) : { matches: false };
     if (!pinCheck.matches && !(existingData.isActive === true && existingData.sessionId === sessionId)) return c.json({ success: false, error: 'INVALID_ADMIN_PIN' }, 403);
-    await adminDb.runTransaction(async (transaction: any) => {
-      const entityRef = adminDb.doc('admin_settings/auth_pin');
-      const rootRef = adminDb.doc(`admin_sessions/${effectiveUid}`);
-      const deviceRef = adminDb.doc(`admin_sessions/${effectiveUid}/sessions/${sessionId}`);
-      const entitySnap = await transaction.get(entityRef);
-      const entityData = entitySnap.exists ? entitySnap.data() || {} : {};
-      const activeSessionIds = await claimEntityActiveSessionIds(transaction, entityData, sessionId, 'admin_sessions', effectiveUid);
-      const sessionData = { uid: effectiveUid, role: 'admin', entityId: 'auth_pin', sessionId, isActive: true, lastActive: new Date(), createdAt: new Date() };
-      transaction.set(entityRef, { currentSessionId: sessionId, activeSessionIds, lastActive: new Date() }, { merge: true });
-      transaction.set(rootRef, { ...sessionData, currentSessionId: sessionId, activeSessionIds }, { merge: true });
-      transaction.set(deviceRef, sessionData, { merge: true });
-      writeSessionIndex(transaction, sessionData);
-    });
+    // C2 (owner decision 2026-11-29: one PIN may be live on several devices):
+    // re-claiming the admin session creates/refreshes THIS device's session
+    // only — no entity markers, no eviction of any other device.
+    const now = new Date();
+    const sessionData = { uid: effectiveUid, role: 'admin', entityId: 'auth_pin', sessionId, isActive: true, lastActive: now, createdAt: now };
+    await Promise.all([
+      adminDb.doc(`admin_sessions/${effectiveUid}`).set(sessionData, { merge: true }),
+      adminDb.doc(`admin_sessions/${effectiveUid}/sessions/${sessionId}`).set(sessionData, { merge: true }),
+      Promise.resolve(writeSessionIndex(null, sessionData)),
+    ]);
     return c.json({ success: true, sessionClaimed: true });
   } catch (error: any) {
     console.error('[Worker Auth] Error claiming admin session:', error?.message || 'unknown');

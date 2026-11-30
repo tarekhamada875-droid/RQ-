@@ -6,8 +6,7 @@
  */
 import type { WorkerApp } from './cloudflareWorker';
 import { adminDb, FieldValue } from './firebaseAdmin';
-import { requireWorkerAuth, WORKER_SESSION_DEFINITIONS } from './sessionInfrastructure';
-import { hashSessionId } from './auth/sessionMarkers';
+import { requireWorkerAuth } from './sessionInfrastructure';
 import { ValidationError, validateId, validateIdempotencyKey, validateNewPin, validateNumber, validateString, sanitizePayload } from './validation';
 import { checkIdempotencyInTransaction, createRequestFingerprint, storeIdempotencyInTransaction } from './idempotency';
 import { checkPinAvailabilityAcrossAll, saveEntityPin } from './pinRepository';
@@ -89,44 +88,11 @@ app.post('/api/people/update-pin', requireWorkerAuth, async (c) => {
 
     await saveEntityPin(entityType, entityId, normNewPin);
 
-    // PIN-change kick (device-doc authority, 2026-11-13 incident): the PIN is
-    // the only credential for new logins, so devices still holding an active
-    // session under the OLD PIN must be signed out here, server-side. Sessions
-    // live per device under {role}_sessions/{uid}/sessions/{sid}; the
-    // session_index is the only uid→entity map, so query it by entityId and
-    // deactivate every matching live device doc. session_index always lives at
-    // the top level, so a plain collection query is used here: equality is
-    // covered by the automatic collection-scope index, whereas a
-    // collectionGroup query would need a manually created collection-group
-    // index that does not exist (its failure used to be swallowed by this
-    // best-effort catch, silently skipping the kick). This replaces the old
-    // implicit kick that relied on the entity activeSessionIds marker gating
-    // auth (removed — the marker is advisory bookkeeping now and no longer
-    // revokes anything).
-    try {
-      const indexSnap = await adminDb.collection('session_index')
-        .where('entityId', '==', entityId)
-        .get();
-      const kickNow = new Date();
-      for (const indexHit of indexSnap.docs) {
-        const entry = indexHit.data() || {};
-        if (entry.entityCollection !== entityType || entry.isActive !== true) continue;
-        if (typeof entry.uid !== 'string' || !entry.uid) continue;
-        if (typeof entry.sessionHash !== 'string' || !entry.sessionHash) continue;
-        const roleDefinition = WORKER_SESSION_DEFINITIONS[entry.role];
-        if (!roleDefinition) continue;
-        const devicesSnap = await adminDb.collection(`${roleDefinition.sessions}/${entry.uid}/sessions`).get();
-        for (const deviceDoc of devicesSnap.docs) {
-          if (hashSessionId(deviceDoc.id) !== entry.sessionHash) continue;
-          await deviceDoc.ref.set({ isActive: false, lastActive: kickNow }, { merge: true });
-          await indexHit.ref.set({ isActive: false, updatedAt: kickNow }, { merge: true });
-        }
-      }
-    } catch (kickError: any) {
-      // Best-effort: the PIN itself has already changed, so no NEW session can
-      // be created with the old credential even if this sweep fails.
-      console.error('[Worker People] Session kick after PIN change failed:', kickError?.message || kickError);
-    }
+    // C2 (owner decision 2026-11-29: one PIN may be live on several devices):
+    // a PIN change no longer sweeps session_index to deactivate every live
+    // device doc under the old PIN. New logins need the NEW PIN; existing
+    // sessions are bounded by the 24h idle expiry and revocable per device
+    // (DELETE /api/auth/sessions/:key) or fleet-wide (invalidate-all-sessions).
 
     const targetDocRef = adminDb.collection(entityType).doc(entityId);
     const docSnap = await targetDocRef.get();
