@@ -301,9 +301,9 @@ app.post('/api/garages/create', requireWorkerAuth, enforceWorkerFinancialRateLim
         garageId,
         name: garageDoc.name,
         carsInside: 0,
-        totalSubscribersCount: 0,
-        activeSubscribersCount: 0,
-        expiredSubscribersCount: 0,
+        // PR D (wiring audit): the total/active/expired subscriber counters
+        // are retired (0 readers; the subscribers UI classifies status itself
+        // on Cairo day keys), so a new garage's summary no longer seeds them.
         isTrial,
         dailyCapacity: finalDailyCapacity,
         hourlyRate: hourlyRateValue,

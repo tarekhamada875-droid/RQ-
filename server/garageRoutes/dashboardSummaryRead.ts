@@ -12,7 +12,7 @@ import { withErrorHandler } from '../routes/combinators';
 import { requireWorkerAuth } from '../sessionInfrastructure';
 import { canManageGarageScopedData as decideGarageScope } from '../domain/authorization';
 import { isFreshDashboardSummary, normalizeStoredDashboardMoney } from '../dashboardSummary';
-import { isUsableMaintainedSummary } from '../workerMaintenance';
+import { isUsableMaintainedSummary, readMaintainedCount } from '../workerMaintenance';
 import { getCairoDateKey } from '../projections';
 import { validateId } from '../validation';
 
@@ -42,16 +42,20 @@ app.get('/api/garages/:id/dashboard-summary', requireWorkerAuth, withErrorHandle
   // maintained summary. Same preference the admin garage list applies.
   const maintainedCurrentData = maintainedCurrentSnap.exists ? maintainedCurrentSnap.data() || {} : {};
   const activeVehicleCount = isUsableMaintainedSummary(maintainedCurrentData, ['carsInside'])
-    ? Number(maintainedCurrentData.carsInside)
-    : Number(garageSnap.data()?.carsInside || 0);
+    ? readMaintainedCount(maintainedCurrentData, 'carsInside')
+    // PR D: the garage-doc fallback copy is floored too — a manual console
+    // edit or a pre-floor write can leave a negative value there as well.
+    : readMaintainedCount(garageSnap.data() || {}, 'carsInside');
   // The primary source is the maintained_summary daily doc; the stored rebuild
   // is a secondary safety net for older data.
   if (maintainedDailySnap.exists) {
     const md = maintainedDailySnap.data() || {};
     const summary = {
       activeVehicleCount,
-      entriesToday: Number(md.todayEntries || 0),
-      exitsToday: Number(md.todayExits || 0),
+      // PR D: counts are floored at zero — a drifted daily copy can hold a
+      // negative increment result, which must never reach the dashboard.
+      entriesToday: readMaintainedCount(md, 'todayEntries'),
+      exitsToday: readMaintainedCount(md, 'todayExits'),
       grossRevenue: Number(md.todayRevenue || 0),
       refundTotal: 0,
       netRevenue: Number(md.todayRevenue || 0),

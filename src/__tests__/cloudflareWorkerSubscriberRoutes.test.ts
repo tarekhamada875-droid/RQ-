@@ -452,15 +452,6 @@ describe('CF6 — Cloudflare Worker Subscriber Lifecycle Routes', () => {
     }), workerEnv);
     const garageSummaryPath = `garages/${testGarageId}/maintained_summary/current`;
     const subscriberSummaryPath = 'subscriber_summary/global';
-    // Audit A1 (Phase 3, 2026-11-06): the previous summaryDelta helper
-    // unwrapped {__op:'increment', value:n} sentinels because MockFirestore
-    // persisted them as literal maps. Now that the mock applies
-    // FieldValue.increment transforms (mirroring real Firestore), the
-    // stored value IS the running total — no unwrapping needed.
-    const summaryValue = (path: string, field: string) => {
-      const value = mockDb.records.get(path)?.[field];
-      return typeof value === 'number' ? value : 0;
-    };
 
     const addRes = await request('/api/subscribers/add', {
       garageId: testGarageId,
@@ -477,10 +468,9 @@ describe('CF6 — Cloudflare Worker Subscriber Lifecycle Routes', () => {
     const { id: subscriberId } = await addRes.json() as any;
     const subscriberPath = `garages/${testGarageId}/subscribers/${subscriberId}`;
     expect(mockDb.records.get(subscriberPath)).toMatchObject({ ownerName: 'Owner Managed', garageId: testGarageId });
-    // After add: each counter is at its post-add running total.
-    expect(summaryValue(garageSummaryPath, 'totalSubscribersCount')).toBe(1);
-    expect(summaryValue(garageSummaryPath, 'activeSubscribersCount')).toBe(0);
-    expect(summaryValue(garageSummaryPath, 'expiredSubscribersCount')).toBe(1);
+    // PR D (wiring audit): the per-garage total/active/expired subscriber
+    // counters are retired (0 readers; the subscribers UI classifies status
+    // itself on Cairo day keys) — the summary doc no longer tracks them.
     // The global subscriber_summary/global doc is retired (4 writers, 0 readers):
     // the Worker must never write it again.
     expect(mockDb.records.has(subscriberSummaryPath)).toBe(false);
@@ -496,11 +486,15 @@ describe('CF6 — Cloudflare Worker Subscriber Lifecycle Routes', () => {
     const deleteRes = await request('/api/subscribers/delete', { garageId: testGarageId, subscriberId });
     expect(deleteRes.status).toBe(200);
     expect(mockDb.records.has(subscriberPath)).toBe(false);
-    // After delete: each counter is at its post-delete running total.
-    // (was 1 after add; -1 from delete → 0; activeSubscribers was 0 → 0)
-    expect(summaryValue(garageSummaryPath, 'totalSubscribersCount')).toBe(0);
-    expect(summaryValue(garageSummaryPath, 'activeSubscribersCount')).toBe(0);
-    expect(summaryValue(garageSummaryPath, 'expiredSubscribersCount')).toBe(0);
+    // Retired counters stay absent after every subscriber mutation: even if
+    // the summary doc exists (e.g. written by an unrelated flow), it must
+    // never grow the retired counter fields again.
+    const summaryDocAfterLifecycle = mockDb.records.get(garageSummaryPath);
+    if (summaryDocAfterLifecycle) {
+      expect(Object.keys(summaryDocAfterLifecycle)).not.toContain('totalSubscribersCount');
+      expect(Object.keys(summaryDocAfterLifecycle)).not.toContain('activeSubscribersCount');
+      expect(Object.keys(summaryDocAfterLifecycle)).not.toContain('expiredSubscribersCount');
+    }
     // Still never written after the delete mutation.
     expect(mockDb.records.has(subscriberSummaryPath)).toBe(false);
 

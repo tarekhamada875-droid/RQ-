@@ -123,7 +123,13 @@ app.post('/api/vehicles/check-in', requireWorkerAuth, async (c) => {
           actorRole: callerRole || 'system',
           reason: 'regular_vehicle_entry',
           occurredAt: new Date().toISOString(),
-          idempotencyKey: idempotencyKey || operationId,
+          // PR D (wiring audit): when the client sends no idempotency key,
+          // record the STABLE request fingerprint in the ledger entry, not the
+          // random per-attempt operationId. Retries of the same logical
+          // operation then produce ledger entries whose idempotencyKey can be
+          // matched by audit tools (the entry doc ID still varies via
+          // occurredAt, so distinct operations never collide).
+          idempotencyKey: idempotencyKey || requestFingerprint,
         });
         if (creditResult.ok === false) throw new Error(creditResult.error);
         const materialized = materializeCreditLedgerEntry(creditResult.value.entry);
