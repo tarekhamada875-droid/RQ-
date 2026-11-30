@@ -488,4 +488,30 @@ describe('Worker role and garage-scope authorization matrix', () => {
     expect(response.status).toBe(404);
     expect(await response.json()).toEqual({ success: false, error: 'DASHBOARD_SUMMARY_STALE' });
   });
+
+  it('prefers the maintained summary carsInside over the garage-doc counter (PR C)', async () => {
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+    mockDb.seed(`garages/garage-a/maintained_summary/daily_${today}`, {
+      garageId: 'garage-a',
+      dateId: today,
+      schemaVersion: 1,
+      todayEntries: 1,
+      todayExits: 0,
+      todayRevenue: 10
+    });
+    // The garage doc in this suite carries no carsInside, so a drifted or
+    // missing raw counter would serve 0 — the maintained copy must win.
+    mockDb.seed('garages/garage-a/maintained_summary/current', {
+      garageId: 'garage-a',
+      schemaVersion: 1,
+      carsInside: 2
+    });
+
+    const response = await call('/api/garages/garage-a/dashboard-summary', tokens.garage);
+
+    expect(response.status).toBe(200);
+    const body = await response.json() as any;
+    expect(body.data.summary.source).toBe('maintained_daily_summary');
+    expect(body.data.summary.activeVehicleCount).toBe(2);
+  });
 });

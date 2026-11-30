@@ -184,6 +184,15 @@ describe('garage active-vehicle recalculation Hono contract', () => {
     expect(honoGarage.carsInside).toBe(2);
 
     expect(mockDb.records.get(`garages/${garageId}`)).toEqual(honoGarage);
+
+    // PR C (wiring audit): the maintained copy must be healed too — the
+    // admin list and dashboard views prefer it over the garage doc, so a
+    // garage-doc-only fix was invisible where the admin actually looks.
+    expect(mockDb.records.get(`garages/${garageId}/maintained_summary/current`)).toMatchObject({
+      garageId,
+      schemaVersion: 1,
+      carsInside: 2
+    });
   });
 
   it('denies non-Admins without changing any synthetic records', async () => {
@@ -214,8 +223,10 @@ describe('daily projection rebuild Hono contract', () => {
   function seedProjectionRebuildFixture() {
     const dayStart = new Date(`${targetDate}T00:00:00+03:00`);
     const eventAt = (offset: number) => new Date(dayStart.getTime() + offset).toISOString();
+    mockDb.seed(`garages/${garageId}`, { name: 'Projection Rebuild Garage', carsInside: 7 });
+    // Hot-path-owned counters: the rebuild must leave this doc untouched.
     mockDb.seed(`garages/${garageId}/daily_stats/${targetDate}`, {
-      count: 999, revenue: 999, preservedField: 'keep-on-merge'
+      count: 999, revenue: 999, preservedField: 'hot-path-owned'
     });
     mockDb.seed(`garages/${garageId}/events/entry`, {
       occurredAt: eventAt(60_000), eventId: 'entry-event', eventType: 'vehicle_entered'
@@ -234,13 +245,11 @@ describe('daily projection rebuild Hono contract', () => {
     });
   }
 
-  it('replays the synthetic ledger with the expected projection, watermark, Cairo boundaries, and stable retries', async () => {
+  it('replays the ledger into the summary copies and never touches hot-path daily_stats', async () => {
     seedProjectionRebuildFixture();
     const body = { garageId, date: targetDate };
     const hono = await callHonoProjectionRebuild('valid-admin-token', body);
     const honoBody = await hono.json() as any;
-    const firstProjection = structuredClone(honoBody.data.projection);
-    const persistedAfterHono = structuredClone(mockDb.records.get(`garages/${garageId}/daily_stats/${targetDate}`));
 
     expect(hono.status).toBe(200);
     expect(honoBody).toMatchObject({
@@ -254,30 +263,82 @@ describe('daily projection rebuild Hono contract', () => {
           grossRevenue: 50,
           refundRevenue: 5,
           netRevenue: 45,
-          revenue: 45,
-          rebuiltBy: 'admin-uid',
-          eventWatermark: {
-            lastProcessedOccurredAt: new Date(`${targetDate}T00:03:00+03:00`).toISOString(),
-            lastProcessedEventId: 'refund',
-            projectionVersion: 1
-          }
-        }
+          revenue: 45
+        },
+        activeVehicleCount: 1 // one inside vehicle from the beforeEach fixture
       }
     });
-    expect(persistedAfterHono).toMatchObject(firstProjection);
-    expect(persistedAfterHono.preservedField).toBe('keep-on-merge');
+
+    // PR C (wiring audit): daily_stats belongs to the hot path alone —
+    // the rebuild must not merge a different math into it anymore.
+    expect(mockDb.records.get(`garages/${garageId}/daily_stats/${targetDate}`)).toEqual({
+      count: 999, revenue: 999, preservedField: 'hot-path-owned'
+    });
+
+    // The stored rebuild (secondary dashboard-summary source) gets the
+    // event-derived numbers in the shape the read route serves.
+    expect(mockDb.records.get(`garages/${garageId}/dashboard_summary/current`)).toMatchObject({
+      dateId: targetDate,
+      projectionVersion: 1,
+      activeVehicleCount: 1,
+      entriesToday: 1,
+      exitsToday: 1,
+      grossRevenue: 50,
+      refundTotal: 5,
+      netRevenue: 45
+    });
+
+    // The maintained daily counters are healed to the same numbers.
+    expect(mockDb.records.get(`garages/${garageId}/maintained_summary/daily_${targetDate}`)).toMatchObject({
+      garageId,
+      dateId: targetDate,
+      schemaVersion: 1,
+      todayEntries: 1,
+      todayExits: 1,
+      todayRevenue: 45
+    });
+
+    // ... and the maintained carsInside gets the true counted value.
+    expect(mockDb.records.get(`garages/${garageId}/maintained_summary/current`)).toMatchObject({
+      garageId,
+      schemaVersion: 1,
+      carsInside: 1
+    });
+  });
+
+  it('is stable on retry — the same recalc twice writes the same numbers', async () => {
+    seedProjectionRebuildFixture();
+    const body = { garageId, date: targetDate };
+
+    const first = await callHonoProjectionRebuild('valid-admin-token', body);
+    const firstBody = await first.json() as any;
+    const storedAfterFirst = structuredClone(mockDb.records.get(`garages/${garageId}/dashboard_summary/current`));
 
     const retry = await callHonoProjectionRebuild('valid-admin-token', body);
     const retryBody = await retry.json() as any;
     expect(retry.status).toBe(200);
-    expect(retryBody.data.projection).toMatchObject({
-      ...firstProjection,
+    expect(retryBody.data.projection).toEqual(firstBody.data.projection);
+    expect(mockDb.records.get(`garages/${garageId}/dashboard_summary/current`)).toEqual({
+      ...storedAfterFirst,
       rebuiltAt: expect.any(String)
     });
-    expect(mockDb.records.get(`garages/${garageId}/daily_stats/${targetDate}`)).toMatchObject({
-      count: 1, exitsCount: 1, grossRevenue: 50, refundRevenue: 5, netRevenue: 45, revenue: 45
-    });
+  });
 
+  it('refuses to write when the day-scoped event read is truncated', async () => {
+    seedProjectionRebuildFixture();
+    const dayStart = new Date(`${targetDate}T00:00:00+03:00`);
+    for (let i = 0; i < 500; i += 1) {
+      mockDb.seed(`garages/${garageId}/events/filler-${i}`, {
+        occurredAt: new Date(dayStart.getTime() + 1000 + i).toISOString(),
+        eventType: 'vehicle_entered'
+      });
+    }
+    const recordsBefore = new Map([...mockDb.records.entries()].map(([path, data]) => [path, structuredClone(data)]));
+
+    const hono = await callHonoProjectionRebuild('valid-admin-token', { garageId, date: targetDate });
+    expect(hono.status).toBe(409);
+    expect(await hono.json()).toMatchObject({ success: false, error: 'EVENT_READ_TRUNCATED' });
+    expect([...mockDb.records.entries()]).toEqual([...recordsBefore.entries()]);
   });
 
   it('denies unauthenticated and non-Admin callers without writing', async () => {
@@ -325,11 +386,12 @@ describe('winter Cairo maintenance boundaries', () => {
       count: 1,
       exitsCount: 1,
       grossRevenue: 40,
-      netRevenue: 40,
-      eventWatermark: {
-        lastProcessedOccurredAt: '2026-01-15T21:30:00.000Z',
-        lastProcessedEventId: 'winter-exit'
-      }
+      netRevenue: 40
+    });
+    expect(mockDb.records.get(`garages/${garageId}/maintained_summary/daily_${winterDate}`)).toMatchObject({
+      todayEntries: 1,
+      todayExits: 1,
+      todayRevenue: 40
     });
   });
 });

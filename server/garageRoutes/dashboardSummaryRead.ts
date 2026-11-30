@@ -12,6 +12,7 @@ import { withErrorHandler } from '../routes/combinators';
 import { requireWorkerAuth } from '../sessionInfrastructure';
 import { canManageGarageScopedData as decideGarageScope } from '../domain/authorization';
 import { isFreshDashboardSummary, normalizeStoredDashboardMoney } from '../dashboardSummary';
+import { isUsableMaintainedSummary } from '../workerMaintenance';
 import { getCairoDateKey } from '../projections';
 import { validateId } from '../validation';
 
@@ -22,9 +23,12 @@ app.get('/api/garages/:id/dashboard-summary', requireWorkerAuth, withErrorHandle
   const user = c.get('user');
   if (!decideGarageScope(user, garageId)) return c.json({ success: false, error: 'FORBIDDEN: Garage summary scope required' }, 403);
   const today = getCairoDateKey(new Date());
-  const [garageSnap, dailyStatsSnap] = await Promise.all([
+  const maintainedDailyRef = adminDb.doc(`garages/${garageId}/maintained_summary/daily_${today}`);
+  const [garageSnap, dailyStatsSnap, maintainedDailySnap, maintainedCurrentSnap] = await Promise.all([
     adminDb.doc(`garages/${garageId}`).get(),
-    adminDb.doc(`garages/${garageId}/daily_stats/${today}`).get()
+    adminDb.doc(`garages/${garageId}/daily_stats/${today}`).get(),
+    maintainedDailyRef.get(),
+    adminDb.doc(`garages/${garageId}/maintained_summary/current`).get()
   ]);
   if (!garageSnap.exists) return c.json({ success: false, error: 'GARAGE_NOT_FOUND' }, 404);
   const dailyStatsData = dailyStatsSnap.exists ? dailyStatsSnap.data() || {} : {};
@@ -32,14 +36,20 @@ app.get('/api/garages/:id/dashboard-summary', requireWorkerAuth, withErrorHandle
     ? dailyStatsData.report
     : undefined;
   c.header('Server-Timing', `dashboard-summary;dur=${Date.now() - startedAt}`);
+  // PR C (wiring audit): activeVehicleCount is single-sourced from the
+  // maintained summary (atomic increments, healed by the recalc tools).
+  // The garage-doc counter is only a fallback for garages that predate the
+  // maintained summary. Same preference the admin garage list applies.
+  const maintainedCurrentData = maintainedCurrentSnap.exists ? maintainedCurrentSnap.data() || {} : {};
+  const activeVehicleCount = isUsableMaintainedSummary(maintainedCurrentData, ['carsInside'])
+    ? Number(maintainedCurrentData.carsInside)
+    : Number(garageSnap.data()?.carsInside || 0);
   // The primary source is the maintained_summary daily doc; the stored rebuild
   // is a secondary safety net for older data.
-  const maintainedDailyRef = adminDb.doc(`garages/${garageId}/maintained_summary/daily_${today}`);
-  const maintainedDailySnap = await maintainedDailyRef.get();
   if (maintainedDailySnap.exists) {
     const md = maintainedDailySnap.data() || {};
     const summary = {
-      activeVehicleCount: Number(garageSnap.data()?.carsInside || 0),
+      activeVehicleCount,
       entriesToday: Number(md.todayEntries || 0),
       exitsToday: Number(md.todayExits || 0),
       grossRevenue: Number(md.todayRevenue || 0),

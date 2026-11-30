@@ -98,6 +98,14 @@ export function calculateDailyProjection(events: readonly ProjectionEvent[], tar
   for (const event of events) {
     if (getCairoDateKey(event.occurredAt) !== targetDate) continue;
     if (event.eventType === 'vehicle_entered') count += 1;
+    // PR C (wiring audit): same-day delete corrections subtract from the
+    // entry count exactly like the hot path does (deleteOrRefund decrements
+    // its counters only when the deleted vehicle entered today). The flag
+    // rides on the vehicle_deleted event payload; events recorded before
+    // that field existed keep the historical count as-is.
+    if (event.eventType === 'vehicle_deleted' && event.payload?.enteredToday === true) {
+      count = Math.max(0, count - 1);
+    }
     if (event.eventType === 'vehicle_exited') {
       exitsCount += 1;
       grossRevenue = addMoney(grossRevenue, event.payload?.cost);

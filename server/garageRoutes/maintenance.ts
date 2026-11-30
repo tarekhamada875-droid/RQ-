@@ -1,7 +1,16 @@
 /**
  * Read-only consistency diagnostics & maintenance routes:
- *   - POST /api/garages/reconciliation
- *   - POST /api/garages/rebuild-projections
+ *   - POST /api/garages/reconciliation          (diagnostic, no writes)
+ *   - POST /api/garages/rebuild-projections     (recalc, writes summary copies)
+ *
+ * PR C (wiring audit): each counter copy has exactly one owner.
+ *   - daily_stats/{date}  → hot path only (check-in/check-out/delete/renewal).
+ *     The rebuild no longer merge-writes a different event math into it.
+ *   - dashboard_summary/current → rebuild only (the stored-rebuild fallback
+ *     the dashboard summary read serves when the maintained daily doc is
+ *     missing; it had zero writers since the projection_buckets retirement).
+ *   - maintained_summary/daily_{date} and maintained_summary/current → hot
+ *     path increments, healed to absolute event-derived values by the rebuild.
  *
  * Bodies moved verbatim from server/garageRoutes.ts (audit Phase 3 file
  * split, 2026-11-19) — no logic changes. The shared day-scoped events
@@ -15,6 +24,7 @@ import { canRunGarageMaintenance } from '../domain/authorization';
 import { reconcileGarageState } from '../domain/garageReconciliation';
 import { isValidDateKey } from '../dashboardSummary';
 import { calculateDailyProjection, getCairoDateKey, getCairoDayBounds } from '../projections';
+import { MAINTAINED_SUMMARY_VERSION } from '../workerMaintenance';
 import { validateId } from '../validation';
 import { mapDomainErrorToStatus } from '../routes/helpers';
 
@@ -114,37 +124,65 @@ app.post('/api/garages/rebuild-projections', requireWorkerAuth, async (c) => {
     const targetDate = date || getCairoDateKey(new Date());
     if (!isValidDateKey(targetDate)) return c.json({ success: false, error: 'INVALID_DATE' }, 400);
 
+    const garageRef = adminDb.doc(`garages/${garageId}`);
     const { start: dayStart, end: nextDayStart } = getCairoDayBounds(targetDate);
-    const eventsSnap = await adminDb.collection(`garages/${garageId}/events`)
-      .where('occurredAt', '>=', dayStart.toISOString())
-      .where('occurredAt', '<', nextDayStart.toISOString())
-      .orderBy('occurredAt', 'asc')
-      .limit(DAY_SCOPED_EVENTS_READ_CAP)
-      .get();
+    const [garageSnap, eventsSnap] = await Promise.all([
+      garageRef.get(),
+      adminDb.collection(`garages/${garageId}/events`)
+        .where('occurredAt', '>=', dayStart.toISOString())
+        .where('occurredAt', '<', nextDayStart.toISOString())
+        .orderBy('occurredAt', 'asc')
+        .limit(DAY_SCOPED_EVENTS_READ_CAP)
+        .get()
+    ]);
+    if (!garageSnap.exists) return c.json({ success: false, error: 'GARAGE_NOT_FOUND' }, 404);
 
-    const lastEvent = eventsSnap.docs.at(-1);
-    const lastEventData = lastEvent?.data() || {};
-    const eventWatermark = {
-      lastProcessedOccurredAt: lastEventData.occurredAt || null,
-      lastProcessedEventId: lastEventData.eventId || lastEvent?.id || null,
-      projectionVersion: 1
-    };
+    // Audit fix (2026-11-21), promoted to a hard guard in PR C: a recalc
+    // built from a PARTIAL event set would overwrite good counters with
+    // silently-wrong numbers. Refuse to write instead of writing wrong.
+    if (eventsSnap.size >= DAY_SCOPED_EVENTS_READ_CAP) {
+      return c.json({ success: false, error: 'EVENT_READ_TRUNCATED' }, 409);
+    }
+
     const projection = calculateDailyProjection(
       eventsSnap.docs.map((doc: any) => doc.data() || {}),
       targetDate
     );
-    const projectionRef = adminDb.doc(`garages/${garageId}/daily_stats/${targetDate}`);
-    const projectionData = {
-      ...projection,
-      rebuiltAt: new Date().toISOString(),
-      eventWatermark,
-      rebuiltBy: user?.uid || 'admin'
-    };
+    const actualCount = await countVehiclesInside(garageId);
+    const rebuiltAt = new Date().toISOString();
 
-    await projectionRef.set(projectionData, { merge: true });
-    // Audit fix (2026-11-21): surface silent event-read truncation — a
-    // rebuilt projection from a partial event set is silently wrong.
-    return c.json({ success: true, data: { garageId, date: targetDate, eventReadTruncated: eventsSnap.size >= DAY_SCOPED_EVENTS_READ_CAP, projection: projectionData } });
+    // The rebuild owns dashboard_summary/current and heals the maintained
+    // summaries to the event-derived truth. daily_stats is NOT touched.
+    await Promise.all([
+      adminDb.doc(`garages/${garageId}/dashboard_summary/current`).set({
+        dateId: targetDate,
+        rebuiltAt,
+        projectionVersion: 1,
+        activeVehicleCount: actualCount,
+        entriesToday: projection.count,
+        exitsToday: projection.exitsCount,
+        grossRevenue: projection.grossRevenue,
+        refundTotal: projection.refundRevenue,
+        netRevenue: projection.netRevenue
+      }),
+      adminDb.doc(`garages/${garageId}/maintained_summary/daily_${targetDate}`).set({
+        garageId,
+        dateId: targetDate,
+        schemaVersion: MAINTAINED_SUMMARY_VERSION,
+        todayEntries: projection.count,
+        todayExits: projection.exitsCount,
+        todayRevenue: projection.netRevenue,
+        updatedAt: new Date()
+      }, { merge: true }),
+      adminDb.doc(`garages/${garageId}/maintained_summary/current`).set({
+        garageId,
+        schemaVersion: MAINTAINED_SUMMARY_VERSION,
+        carsInside: actualCount,
+        updatedAt: new Date()
+      }, { merge: true })
+    ]);
+
+    return c.json({ success: true, data: { garageId, date: targetDate, projection, activeVehicleCount: actualCount } });
   } catch (err: any) {
     console.error('[Worker Garage] Error in rebuild-projections:', err);
     const { statusCode, message } = mapDomainErrorToStatus(err);

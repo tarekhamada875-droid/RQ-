@@ -22,7 +22,7 @@ import { mapDomainErrorToStatus } from './routes/helpers';
 import { withAdmin, withErrorHandler } from './routes/combinators';
 import { parseMoneyAmount, addMoneyRounded } from './money';
 import { parseFirestorePageRequest, firestorePageStartAfter, buildFirestorePage } from './firestorePagination';
-import { writeMaintainedAdminDelta } from './workerMaintenance';
+import { writeMaintainedAdminDelta, MAINTAINED_SUMMARY_VERSION } from './workerMaintenance';
 import { buildActivityLogEntry } from './activityLogWriter';
 
 export function registerCreditGrantRoutes(app: WorkerApp): void {
@@ -553,6 +553,16 @@ app.post('/api/garages/recalculate-cars-inside', requireWorkerAuth, withErrorHan
   }
 
   await adminDb.collection('garages').doc(garageId).update({ carsInside: actualCount });
+  // PR C (wiring audit): the garage doc and the maintained summary are two
+  // copies of the same counter, and the admin list / dashboard views prefer
+  // the maintained copy — fixing only the garage doc made this correction
+  // invisible where the admin actually looks. Both copies are healed now.
+  await adminDb.doc(`garages/${garageId}/maintained_summary/current`).set({
+    garageId,
+    schemaVersion: MAINTAINED_SUMMARY_VERSION,
+    carsInside: actualCount,
+    updatedAt: new Date()
+  }, { merge: true });
   return c.json({ success: true, count: actualCount });
 }, 'CreditGrant'));
 
