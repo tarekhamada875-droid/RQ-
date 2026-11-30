@@ -12,7 +12,6 @@ import { validateIdempotencyKey, normalizePlateRaw } from '../validation';
 import { mapDomainErrorToStatus } from '../routes/helpers';
 import { checkIdempotencyInTransaction, createRequestFingerprint, storeIdempotencyInTransaction } from '../idempotency';
 import { calculateVehicleCost } from '../domain/vehicleCost';
-import { createOperationId, nextOperationVersion } from '../deltaProjection';
 import { decideVehicleCheckOut } from '../domain/vehicleCheckOut';
 import { garageDocumentToCheckOutState, vehicleDocumentToCheckOutState } from '../adapters/vehicleCheckOutAdapter';
 import { authorizeVehicleGarageScope } from '../domain/authorization';
@@ -45,8 +44,6 @@ app.post('/api/vehicles/check-out', requireWorkerAuth, async (c) => {
     }
     const idempotencyKey = validateIdempotencyKey(body.idempotencyKey || c.req.header('x-idempotency-key') || c.req.header('idempotency-key'));
     const requestFingerprint = createRequestFingerprint({ garageId, vehicleId });
-
-    const operationId = createOperationId(garageId, idempotencyKey || undefined);
 
     let checkoutResult: any = { cost: 0 };
 
@@ -100,13 +97,18 @@ app.post('/api/vehicles/check-out', requireWorkerAuth, async (c) => {
       if (decision.ok === false) throw new Error(decision.error);
       const { cost: finalDecisionCost, isNewDay } = decision.value;
 
-      t.set(vehicleRef, {
-        status: 'outside',
-        exitTime: new Date(),
-        totalCost: finalDecisionCost,
-        operationId,
-        operationVersion: nextOperationVersion(vehicleData.operationVersion)
-      }, { merge: true });
+      // Owner decision 2026-11-30 (D5 vehicles): delete the finished visit
+      // once it finishes. The check-out transaction removes the vehicle doc
+      // entirely instead of leaving a status:'outside' shell behind — one
+      // doc delete replaces the doc write, so a finished visit no longer
+      // occupies storage forever (the largest per-garage storage item at
+      // scale). The visit's durable history is the transactional
+      // daily_stats + maintained-summary counters written below; legacy
+      // status:'outside' docs from before this decision remain until garage
+      // deletion sweeps them. Subscribers are unaffected: eligibility is
+      // read fresh from the subscriber collection on every check-in, and
+      // the subscriber collection itself is never touched here.
+      t.delete(vehicleRef);
 
       const updatedGarageState = {
         totalRevenue: addMoneyRounded(garageData.totalRevenue, finalDecisionCost),
