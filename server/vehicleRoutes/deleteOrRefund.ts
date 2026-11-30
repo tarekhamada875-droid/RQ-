@@ -250,6 +250,10 @@ const handleVehicleDeleteOrRefund = async (c: any) => {
           originalCheckoutAt: vehicleData.exitTime?.toDate ? vehicleData.exitTime.toDate().toISOString() : (vehicleData.exitTime || null),
           previousStatus: vehicleData.status,
           previousCost: vehicleData.totalCost || 0,
+          // PR C (wiring audit): lets the event-derived recalc apply the same
+          // same-day-delete correction to the entry counters that this route
+          // applies to daily_stats and the maintained summaries.
+          enteredToday,
           ...(creditRestore ? {
             creditRestored: creditRestore.entry.amount,
             creditRestoreLedgerEntryId: creditRestore.entry.entryId,
