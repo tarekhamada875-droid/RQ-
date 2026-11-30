@@ -127,3 +127,41 @@ describe('production REST client contract (firebaseAdmin → firebaseWorkerAdmin
     ).toEqual([]);
   });
 });
+
+describe('translator guard rails (G1, 2026-11-30)', () => {
+  const translatorSource = readFileSync(join(process.cwd(), 'server', 'firebaseWorkerAdmin.ts'), 'utf8');
+
+  it('keeps the KNOWN LIMITS block at the top of the translator', () => {
+    // G1: the translator is a hand-written REST client implementing exactly
+    // the surface the routes use. The KNOWN LIMITS block is the map of what
+    // exists and what silently doesn't — it must never be removed or buried.
+    const head = translatorSource.slice(0, 4000);
+    expect(head, 'KNOWN LIMITS block missing or no longer at the top of firebaseWorkerAdmin.ts').toContain('KNOWN LIMITS');
+  });
+
+  it('fails when a route uses a Firestore query operator the translator does not map', () => {
+    // firestoreFilterOperator maps ==, >, >=, <, <= and SILENTLY falls back to
+    // EQUAL for anything else. A route calling .where(f, 'in', v) would query
+    // "field equals [object Array]" in production and return wrong data with
+    // zero errors — exactly the silent-bug class this file is known for.
+    // Supported set mirrors the translator's map; extend BOTH together.
+    const supported = new Set(['==', '>', '>=', '<', '<=']);
+    const unsupported: string[] = [];
+    for (const file of collectServerFiles()) {
+      const source = readFileSync(file, 'utf8');
+      for (const match of source.matchAll(/\.where\(\s*['"`][^'"`]*['"`]\s*,\s*['"`]([^'"`]+)['"`]/g)) {
+        const op = match[1];
+        const line = source.slice(0, match.index).split('\n').length;
+        if (!supported.has(op)) {
+          unsupported.push(`${file.replace(SERVER_DIR, 'server')}:${line} uses unsupported operator '${op}'`);
+        }
+      }
+    }
+    expect(
+      unsupported,
+      `Routes use query operators firebaseWorkerAdmin does not map (they would silently become ` +
+        `EQUAL in production). Either add the operator to firestoreFilterOperator + the KNOWN LIMITS ` +
+        `block, or rewrite the query. Offenders:\n${unsupported.join('\n')}`
+    ).toEqual([]);
+  });
+});

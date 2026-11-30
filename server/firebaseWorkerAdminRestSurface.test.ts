@@ -219,3 +219,246 @@ describe('transaction surface contract', () => {
     });
   });
 });
+
+describe('transaction retry semantics (G1)', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  function initTxProject(project: string, commitBehavior: (commitCount: number) => Response): { commitCountRef: { value: number }; rollbackCountRef: { value: number }; beginCountRef: { value: number } } {
+    const counts = { commitCountRef: { value: 0 }, rollbackCountRef: { value: 0 }, beginCountRef: { value: 0 } };
+    const fetchMock = vi.fn(async (input: unknown) => {
+      const url = String(input);
+      if (url.includes('oauth2.googleapis.com/token')) {
+        return new Response(JSON.stringify({ access_token: 'test-access-token', expires_in: 3600 }), { status: 200 });
+      }
+      if (url.includes(':beginTransaction')) {
+        counts.beginCountRef.value += 1;
+        return new Response(JSON.stringify({ transaction: `t-${counts.beginCountRef.value}` }), { status: 200 });
+      }
+      if (url.includes(':commit')) {
+        counts.commitCountRef.value += 1;
+        return commitBehavior(counts.commitCountRef.value);
+      }
+      if (url.includes(':rollback')) {
+        counts.rollbackCountRef.value += 1;
+        return new Response('{}', { status: 200 });
+      }
+      throw new Error(`Unexpected request: ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    initTestProject(project);
+    return counts;
+  }
+
+  it('exhausts exactly 5 attempts on persistent 409 conflicts, rolling back every attempt', async () => {
+    // Persistent conflict — the pessimistic worst case for a hot garage doc.
+    const counts = initTxProject('g1-retry-exhaust', () =>
+      new Response(JSON.stringify({ error: { code: 409, status: 'ABORTED' } }), { status: 409 }));
+
+    const callback = vi.fn(async (transaction: any) => {
+      transaction.set(adminDb.doc('test_records/conflicted'), { value: 'x' });
+      return 'never';
+    });
+
+    await expect(adminDb.runTransaction(callback)).rejects.toThrow('FIRESTORE_WRITE_FAILED:409');
+    expect(callback).toHaveBeenCalledTimes(5);
+    expect(counts.beginCountRef.value).toBe(5);
+    expect(counts.commitCountRef.value).toBe(5);
+    expect(counts.rollbackCountRef.value).toBe(5);
+  });
+
+  it('fails fast on a non-409 write error — one attempt, no retry', async () => {
+    const counts = initTxProject('g1-retry-500', () =>
+      new Response(JSON.stringify({ error: { code: 500, status: 'INTERNAL' } }), { status: 500 }));
+
+    const callback = vi.fn(async (transaction: any) => {
+      transaction.set(adminDb.doc('test_records/broken'), { value: 'x' });
+      return 'never';
+    });
+
+    await expect(adminDb.runTransaction(callback)).rejects.toThrow('FIRESTORE_WRITE_FAILED:500');
+    expect(callback).toHaveBeenCalledTimes(1);
+    expect(counts.beginCountRef.value).toBe(1);
+    expect(counts.commitCountRef.value).toBe(1);
+    expect(counts.rollbackCountRef.value).toBe(1);
+  });
+
+  it('never reruns the callback when the callback itself throws a business error', async () => {
+    // A business error means the callback already decided to abort (e.g.
+    // GARAGE_NOT_FOUND). Rerunning it would re-execute its reads against a
+    // possibly changed world for no benefit — and any retry of a MONEY
+    // callback must be provably bounded to the 409 commit-conflict case.
+    const counts = initTxProject('g1-retry-business', () => new Response('{}', { status: 200 }));
+
+    const callback = vi.fn(async () => {
+      throw new Error('GARAGE_NOT_FOUND');
+    });
+
+    await expect(adminDb.runTransaction(callback)).rejects.toThrow('GARAGE_NOT_FOUND');
+    expect(callback).toHaveBeenCalledTimes(1);
+    expect(counts.rollbackCountRef.value).toBe(1);
+    expect(counts.commitCountRef.value).toBe(0);
+  });
+
+  it('reads documents inside a transaction through batchGet carrying the transaction id', async () => {
+    const requests: Array<{ url: string; body?: string }> = [];
+    const fetchMock = vi.fn(async (input: unknown, init?: RequestInit) => {
+      const url = String(input);
+      requests.push({ url, body: typeof init?.body === 'string' ? init.body : undefined });
+      if (url.includes('oauth2.googleapis.com/token')) {
+        return new Response(JSON.stringify({ access_token: 'test-access-token', expires_in: 3600 }), { status: 200 });
+      }
+      if (url.includes(':beginTransaction')) return new Response(JSON.stringify({ transaction: 'tx-read-1' }), { status: 200 });
+      if (url.includes(':batchGet')) {
+        return new Response(JSON.stringify([
+          { found: { name: 'projects/g1-txread-project/databases/(default)/documents/garages/g1', fields: { credits: { integerValue: '77' } } } }
+        ]), { status: 200 });
+      }
+      if (url.includes(':commit')) return new Response('{}', { status: 200 });
+      throw new Error(`Unexpected request: ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    initTestProject('g1-txread-project');
+
+    const result = await adminDb.runTransaction(async (transaction: any) => {
+      const snap = await transaction.get(adminDb.doc('garages/g1'));
+      return snap.data();
+    });
+
+    expect(result).toMatchObject({ credits: 77 });
+    const batchGet = requests.find((request) => request.url.includes(':batchGet'));
+    const body = JSON.parse(batchGet?.body || '{}');
+    expect(body.transaction).toBe('tx-read-1');
+    expect(body.documents).toEqual(['projects/g1-txread-project/databases/(default)/documents/garages/g1']);
+    // The write carries the same transaction id — one atomic unit.
+    const commit = requests.find((request) => request.url.includes(':commit'));
+    expect(JSON.parse(commit?.body || '{}').transaction).toBe('tx-read-1');
+  });
+});
+
+describe('runQuery filter/order/limit combinations (G1)', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('maps multiple where clauses into a compositeFilter with exact operators, orders, and limit', async () => {
+    const requests: Array<{ url: string; body?: string }> = [];
+    const fetchMock = vi.fn(async (input: unknown, init?: RequestInit) => {
+      const url = String(input);
+      requests.push({ url, body: typeof init?.body === 'string' ? init.body : undefined });
+      if (url.includes('oauth2.googleapis.com/token')) {
+        return new Response(JSON.stringify({ access_token: 'test-access-token', expires_in: 3600 }), { status: 200 });
+      }
+      if (url.includes(':runQuery')) return new Response(JSON.stringify([]), { status: 200 });
+      throw new Error(`Unexpected request: ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    initTestProject('g1-query-project');
+
+    // The money-path query shape (credit-ledger history): equality +
+    // equality + range, ordered and bounded.
+    await adminDb.collection('credit_ledger')
+      .where('garageId', '==', 'g1')
+      .where('kind', '==', 'paid_grant')
+      .where('occurredAt', '>=', new Date('2026-11-30T00:00:00.000Z'))
+      .orderBy('occurredAt', 'desc')
+      .limit(50)
+      .get();
+
+    const structuredQuery = JSON.parse(requests.find((request) => request.url.includes(':runQuery'))?.body || '{}').structuredQuery;
+    expect(structuredQuery.where.compositeFilter.op).toBe('AND');
+    const ops = structuredQuery.where.compositeFilter.filters.map((f: any) => f.fieldFilter.op);
+    expect(ops).toEqual(['EQUAL', 'EQUAL', 'GREATER_THAN_OR_EQUAL']);
+    expect(structuredQuery.where.compositeFilter.filters[2].fieldFilter.value).toEqual({ timestampValue: '2026-11-30T00:00:00.000Z' });
+    expect(structuredQuery.orderBy).toEqual([{ field: { fieldPath: 'occurredAt' }, direction: 'DESCENDING' }]);
+    expect(structuredQuery.limit).toBe(50);
+  });
+
+  it('drops runQuery bookkeeping rows and reports empty correctly', async () => {
+    const root = FIRESTORE_ROOT('g1-skiprows-project');
+    const fetchMock = vi.fn(async (input: unknown) => {
+      const url = String(input);
+      if (url.includes('oauth2.googleapis.com/token')) {
+        return new Response(JSON.stringify({ access_token: 'test-access-token', expires_in: 3600 }), { status: 200 });
+      }
+      if (url.includes(':runQuery')) {
+        // The REST API interleaves document-less rows as skipped-page markers.
+        return new Response(JSON.stringify([
+          { document: { name: `${root}/things/a`, fields: { n: { integerValue: '1' } } } },
+          { skippedResults: 1 },
+          {},
+          { document: { name: `${root}/things/b`, fields: { n: { integerValue: '2' } } } }
+        ]), { status: 200 });
+      }
+      throw new Error(`Unexpected request: ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    initTestProject('g1-skiprows-project');
+
+    const snapshot = await adminDb.collection('things').get();
+    expect(snapshot.size).toBe(2);
+    expect(snapshot.empty).toBe(false);
+    expect(snapshot.docs.map((doc: any) => doc.data().n)).toEqual([1, 2]);
+  });
+});
+
+describe('value encode/decode round-trips (G1)', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('round-trips every value shape the routes store', async () => {
+    const commits: Array<{ writes: any[] }> = [];
+    let returnedDoc: any = null;
+    const fetchMock = vi.fn(async (input: unknown, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes('oauth2.googleapis.com/token')) {
+        return new Response(JSON.stringify({ access_token: 'test-access-token', expires_in: 3600 }), { status: 200 });
+      }
+      if (url.includes(':commit')) {
+        commits.push(JSON.parse(String(init?.body || '{}')));
+        return new Response('{}', { status: 200 });
+      }
+      if (url.endsWith('/documents/roundtrip/doc')) {
+        // Echo back what was written, as the real API would store it.
+        return new Response(JSON.stringify(returnedDoc), { status: 200 });
+      }
+      throw new Error(`Unexpected request: ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    initTestProject('g1-roundtrip-project');
+
+    const original = {
+      nothing: null,
+      flag: true,
+      count: 42,
+      ratio: 1.5,
+      label: 'نص عربي',
+      at: new Date('2026-11-30T12:34:56.000Z'),
+      tags: ['a', 2, false, null],
+      nested: { deep: { value: 7 }, list: [1, 'x'] }
+    };
+    await adminDb.doc('roundtrip/doc').set(original);
+
+    // Encoded wire shape (what was sent to Firestore).
+    const fields = commits[0].writes[0].update.fields;
+    expect(fields.nothing).toEqual({ nullValue: null });
+    expect(fields.flag).toEqual({ booleanValue: true });
+    expect(fields.count).toEqual({ integerValue: '42' });
+    expect(fields.ratio).toEqual({ doubleValue: 1.5 });
+    expect(fields.label).toEqual({ stringValue: 'نص عربي' });
+    expect(fields.at).toEqual({ timestampValue: '2026-11-30T12:34:56.000Z' });
+    expect(fields.tags).toEqual({ arrayValue: { values: [{ stringValue: 'a' }, { integerValue: '2' }, { booleanValue: false }, { nullValue: null }] } });
+    expect(fields.nested.mapValue.fields.deep.mapValue.fields.value).toEqual({ integerValue: '7' });
+    expect(fields.nested.mapValue.fields.list.arrayValue.values).toEqual([{ integerValue: '1' }, { stringValue: 'x' }]);
+
+    // Decode: the API returns the stored wire shape; data() must rebuild JS.
+    returnedDoc = { name: FIRESTORE_ROOT('g1-roundtrip-project') + '/roundtrip/doc', fields };
+    const snap = await adminDb.doc('roundtrip/doc').get();
+    const decoded = snap.data() as any;
+    expect(decoded.nothing).toBeNull();
+    expect(decoded.flag).toBe(true);
+    expect(decoded.count).toBe(42);
+    expect(decoded.ratio).toBe(1.5);
+    expect(decoded.label).toBe('نص عربي');
+    expect(decoded.at).toEqual(new Date('2026-11-30T12:34:56.000Z'));
+    expect(decoded.at).toBeInstanceOf(Date);
+    expect(decoded.tags).toEqual(['a', 2, false, null]);
+    expect(decoded.nested).toEqual({ deep: { value: 7 }, list: [1, 'x'] });
+  });
+});

@@ -1,3 +1,40 @@
+/**
+ * KNOWN LIMITS — the hand-written Firestore REST translator (G1, 2026-11-30).
+ *
+ * This file is the app's ONLY database voice in production (the build aliases
+ * firebaseAdmin → firebaseWorkerAdmin). It implements exactly the surface the
+ * routes use and no more. Do not rewrite — extend deliberately, and extend
+ * firebaseWorkerAdminContract.test.ts / firebaseWorkerAdminRestSurface.test.ts
+ * with it. The contract tests fail when a route starts using something this
+ * client does not implement (three production crashes shipped that way before
+ * they existed — see the contract test header).
+ *
+ * Supported (anything not listed here is NOT implemented):
+ *   - Docs: get / set / set({merge}) / update (existence-preconditioned) /
+ *     delete, collection.add with a random UUID id, getAll (single :batchGet,
+ *     caller order restored, missing docs as non-existing snapshots — NOT
+ *     chunked past the API's own batchGet limits).
+ *   - Field ops: FieldValue.increment (updateTransforms) and
+ *     FieldValue.delete (updateMask without a written field) ONLY. No
+ *     arrayUnion / arrayRemove / serverTimestamp.
+ *   - Queries: where(==, >, >=, <, <=) — any other operator SILENTLY maps to
+ *     EQUAL (the `|| 'EQUAL'` fallback in firestoreFilterOperator; guarded by
+ *     the contract test). orderBy, limit, startAfter cursors (no startAt /
+ *     endAt / endBefore), collectionGroup (allDescendants). No aggregate
+ *     queries, no `in`/`not-in`/array-contains.
+ *   - Transactions: runTransaction buffers writes client-side, commits once;
+ *     ONLY a FirestoreWriteError 409 is retried (up to 5 attempts, exponential
+ *     backoff capped at 1s) — business errors and non-409 write errors fail
+ *     fast, and a thrown callback error never reruns the callback. Reads inside
+ *     a transaction go through :batchGet with the transaction id.
+ *   - Listeners: NONE. onSnapshot does not exist here — clients subscribe via
+ *     their own Firebase JS SDK; the Worker only serves request/response.
+ *   - Auth: deleteUser (Identity Toolkit accounts:delete), listUsers
+ *     (accounts:batchGet pages, max 1000/page), verifyIdToken (RS256 against
+ *     Google JWKs). One access-token cache serves both datastore and
+ *     identitytoolkit scopes (see getGoogleAccessToken).
+ */
+
 type WorkerEnv = {
   FIREBASE_PROJECT_ID?: string;
   FIREBASE_DATABASE_ID?: string;
