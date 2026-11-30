@@ -331,7 +331,7 @@ export { workerApp };
 // to keep an isolate recently exercised. Best-effort by nature: cron invocations
 // may run in a different PoP than user traffic and eviction is never fully
 // guaranteed off — this narrows the window, it cannot close it.
-export async function scheduled(_event: unknown, env: { WORKER_SELF_URL?: string }, ctx: { waitUntil: (p: Promise<unknown>) => void }, now: Date = new Date()) {
+export async function scheduled(_event: unknown, env: { WORKER_SELF_URL?: string; CLEANUP_DELETE_BUDGET_PER_RUN?: string }, ctx: { waitUntil: (p: Promise<unknown>) => void }, now: Date = new Date()) {
   const selfUrl = env?.WORKER_SELF_URL;
   if (!selfUrl) return;
   try {
@@ -347,10 +347,15 @@ export async function scheduled(_event: unknown, env: { WORKER_SELF_URL?: string
   // Growth cleanup (audit 2026-11-21): idempotency_records and deactivated
   // session_index docs were written forever. The helper self-gates to a
   // once-a-day Cairo window and bounds its page count; failures must never
-  // surface from the cron.
+  // surface from the cron. D4 (2026-11-30): the whole run shares one delete
+  // budget so a backlog can never eat the production write quota — the
+  // default lives in growthCleanup.ts; CLEANUP_DELETE_BUDGET_PER_RUN raises
+  // it after flipping to Blaze (capacity math in docs/OPERATIONS.md).
   if (isGrowthCleanupWindow(now)) {
     try {
-      ctx.waitUntil(runGrowthCleanupOncePerDay(now).catch(() => undefined));
+      const budgetRaw = Number.parseInt(env?.CLEANUP_DELETE_BUDGET_PER_RUN || '', 10);
+      const opts = Number.isFinite(budgetRaw) && budgetRaw > 0 ? { deleteBudget: budgetRaw } : undefined;
+      ctx.waitUntil(runGrowthCleanupOncePerDay(now, opts).catch(() => undefined));
     } catch {
       // Cleanup is best-effort; never surface cron failures.
     }
