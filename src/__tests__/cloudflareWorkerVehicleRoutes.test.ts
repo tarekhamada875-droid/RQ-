@@ -370,11 +370,47 @@ describe('CF5 — Cloudflare Worker Vehicle Operational Routes', () => {
     expect(await replayRes.json()).toEqual({ success: true, data: body.data });
 
     // PR E (wiring audit): check-out no longer writes an activity_logs doc —
-    // the vehicle_exited domain event carries the same data (mirrors the
-    // check-in dedup). The check-out + its idempotent replay must write zero
-    // activity logs.
+    // the check-in dedup mirrors it. The check-out + its idempotent replay
+    // must write zero activity logs.
     const activityLogPaths = [...mockDb.records.keys()].filter((path) => path.startsWith('activity_logs/'));
     expect(activityLogPaths).toEqual([]);
+
+    // Owner decision 2026-11-30 (D5 vehicles): the finished visit is deleted
+    // once it finishes — no status:'outside' shell remains, and the
+    // idempotent replay above must not resurrect it.
+    expect(mockDb.records.has(`garages/${testGarageId}/vehicles/سصع5678`)).toBe(false);
+    expect(mockDb.records.has(`garages/${testGarageId}/vehicles/س ص ع 5678`)).toBe(false);
+  });
+
+  it('2b. a finished visit frees its plate — the next check-in is a fresh visit', async () => {
+    const post = (path: string, body: Record<string, unknown>) => api.fetch(new Request(`http://localhost${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer valid-admin-token' },
+      body: JSON.stringify(body)
+    }), workerEnv);
+
+    const firstIn = await post('/api/vehicles/check-in', { garageId: testGarageId, plateNumber: 'ب ج د 1111', plateRaw: 'بجد1111', type: 'hourly' });
+    expect(firstIn.status).toBe(200);
+
+    const out = await post('/api/vehicles/check-out', { garageId: testGarageId, vehicleId: 'بجد1111' });
+    expect(out.status).toBe(200);
+    expect(mockDb.records.has(`garages/${testGarageId}/vehicles/بجد1111`)).toBe(false);
+
+    // Re-entry: the deleted doc must not block the next visit — the car
+    // checks in again as a fresh visit, and the inside counter returns to 1.
+    const secondIn = await post('/api/vehicles/check-in', { garageId: testGarageId, plateNumber: 'ب ج د 1111', plateRaw: 'بجد1111', type: 'hourly' });
+    expect(secondIn.status).toBe(200);
+    const freshDoc = mockDb.records.get(`garages/${testGarageId}/vehicles/بجد1111`);
+    expect(freshDoc).toBeDefined();
+    expect(freshDoc.status).toBe('inside');
+    const garage = mockDb.records.get(`garages/${testGarageId}`);
+    expect(garage.carsInside).toBe(1);
+
+    // Subscribers are untouched by the visit deletion (owner decision):
+    // the subscriber collection is never written by check-out — assert the
+    // flow above created/removed nothing there.
+    const subscriberPaths = [...mockDb.records.keys()].filter((path) => path.includes('/subscribers/'));
+    expect(subscriberPaths).toEqual([]);
   });
 
   it('rejects cross-garage vehicle mutations before writing state', async () => {
