@@ -1,35 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import {
-  TODAY_ACTIVITY_LOG_LIMIT,
   isMissingActivityLogIndexError,
   makeActivityLogUnavailableError,
 } from './activityLogShared';
-import { REPORTS_ACTIVITY_LOG_LIMIT } from '../components/garage/reports/garageReportStats';
 
 /**
- * Audit F-6 + F-9 (Phase 3, 2026-11-26) parity tests.
+ * Audit F-9 (Phase 3, 2026-11-26) contract tests.
  *
- * These tests exist to make the drift the audit found structurally impossible
- * to reintroduce. Before F-6, the reports warning cap (200) and the feed cap
- * (50) were two unrelated constants, so the warning could never fire. Before
- * F-9, three modules each carried their own missing-index classifier with
- * subtly different behavior. Both are now single-sourced in activityLogShared;
- * these tests pin the contract.
+ * PR E (wiring audit): the F-6 cap-parity block was retired with the
+ * today-transactions feed itself — the check-out route no longer writes
+ * check_out activity logs and the reports fallback reads the day's
+ * daily_stats doc, so TODAY_ACTIVITY_LOG_LIMIT has no reader and the
+ * truncation-warning contract is gone. What must NOT drift is the F-9
+ * missing-index classifier and the unavailable-error factory used by the
+ * remaining activity_logs consumers (admin credit-grant view, daily report
+ * modal); these tests pin that contract.
  */
-describe('activityLogShared — F-6 cap parity', () => {
-  it('the reports warning cap is the SAME value as the live feed cap', () => {
-    // If this ever breaks, the F-6 user-visible bug is back: a garage with
-    // more checkouts than the feed cap would see a report that silently
-    // omits rows with no "might be incomplete" warning.
-    expect(REPORTS_ACTIVITY_LOG_LIMIT).toBe(TODAY_ACTIVITY_LOG_LIMIT);
-  });
-
-  it('the feed cap is 50 (the documented visible daily-report cap)', () => {
-    // Pinning the value guards against an accidental bump that would silently
-    // raise Firestore read costs on every garage device.
-    expect(TODAY_ACTIVITY_LOG_LIMIT).toBe(50);
-  });
-});
 
 describe('activityLogShared — F-9 missing-index classifier', () => {
   it('recognizes the failed-precondition + index-message form', () => {

@@ -4,84 +4,60 @@
  * Extracted from GarageReportsView.tsx (Stage 2 of the structural refactor)
  * so the math can be tested in isolation without importing React.
  *
+ * PR E (wiring audit): the old feed-based fallback (buildGarageReportStats
+ * over check_out activity logs) is retired together with the check-out route's
+ * duplicate activity_logs write — the vehicle_exited domain event carries the
+ * same data, and the fallback numbers now come from the ONE daily_stats doc
+ * the hot path maintains on every exit (revenue + per-type report aggregate).
+ * Because the Worker summary read serves that same doc, the fallback and the
+ * fresh summary can no longer disagree, and the feed's 50-row truncation
+ * warning (the F-6 band-aid) is gone with its cause.
+ *
  * Nothing in this file depends on React. All functions are pure — same
  * inputs always produce the same output, no side effects.
  */
 
-import type { ActivityLog, Vehicle } from '../../../types';
-import { TODAY_ACTIVITY_LOG_LIMIT } from '../../../services/activityLogShared';
-
-export type GarageReportRecord = Partial<Vehicle> & Partial<ActivityLog> & { id: string };
-
-export interface GarageReportStats {
+export interface GarageReportFallbackStats {
   totalExited: number;
   hourlyExited: number;
   overnightExited: number;
-  actualCalculatedTodayRevenue: number;
+  todayRevenue: number;
 }
 
-// Audit F-6 (Phase 3, 2026-11-26): the reports truncation warning now reads
-// the SAME cap as the live today-transactions feed (vehicleService). Before
-// this fix, the reports warning used a separate 200 constant while the feed
-// capped at 50 — so a garage with 60 checkouts today saw a report that
-// silently omitted rows 51–60 with NO warning (the warning's `>= 200` check
-// could never fire because the feed only ever delivered 50). The shared
-// constant is the single source of truth; a parity test pins it.
-//
-// Re-exported under the reports-local name so existing imports keep working,
-// but the value is the feed's real cap.
-export const REPORTS_ACTIVITY_LOG_LIMIT = TODAY_ACTIVITY_LOG_LIMIT;
-
-type ReportsNoticeState = 'fresh_summary' | 'live_may_be_truncated' | 'live_ok';
+type ReportsNoticeState = 'fresh_summary' | 'fallback';
 
 /**
  * Decide which notice to show at the top of the reports page.
  *
- * - 'fresh_summary'           — authoritative server summary is available.
- * - 'live_may_be_truncated'   — fallback activity log is in use AND we are at
- *                               risk of having hit the feed's cap. This is
- *                               the only state that warrants alarming the user.
- * - 'live_ok'                 — fallback activity log is in use but we have
- *                               all of today's records (fewer than the cap).
- *                               Crying "might be incomplete" here is dishonest,
- *                               especially on a quiet morning with 0 exits.
+ * - 'fresh_summary' — authoritative server summary is available.
+ * - 'fallback'      — the day's daily_stats doc is used. The read is a single
+ *   authoritative doc (never a truncated feed), so there is no "may be
+ *   incomplete" state anymore.
  */
-export function pickReportsNoticeState(
-  freshSummaryAvailable: boolean,
-  totalExited: number,
-  activityLogLimit: number = REPORTS_ACTIVITY_LOG_LIMIT,
-): ReportsNoticeState {
-  if (freshSummaryAvailable) return 'fresh_summary';
-  if (totalExited >= activityLogLimit) return 'live_may_be_truncated';
-  return 'live_ok';
+export function pickReportsNoticeState(freshSummaryAvailable: boolean): ReportsNoticeState {
+  return freshSummaryAvailable ? 'fresh_summary' : 'fallback';
 }
 
-export function buildGarageReportStats(
-  records: GarageReportRecord[],
-): GarageReportStats {
-  let hourlyExited = 0;
-  let overnightExited = 0;
-  let actualCalculatedTodayRevenue = 0;
-
-  // todayTransactions is an activity-log feed, not a vehicle feed. Only a
-  // checkout represents a departure; check-ins and recharge logs must not be counted.
-  const checkoutRecords = (records || []).filter((record) => record?.actionType === 'check_out');
-  for (const record of checkoutRecords) {
-    if (record.type === 'hourly') hourlyExited++;
-    else if (record.type === 'overnight') overnightExited++;
-
-    // Checkout activity logs persist the charge as `amount`; `totalCost` is only
-    // present on the historical vehicle document.
-    const fee = typeof record.amount === 'number'
-      ? record.amount
-      : (typeof record.totalCost === 'number' ? record.totalCost : 0);
-    actualCalculatedTodayRevenue += fee;
-  }
-
+/**
+ * Derive the daily report's fallback stats from the day's daily_stats doc.
+ *
+ * The doc is written by the hot path: `revenue` accumulates every check-out's
+ * charge and `report` (reportAggregateVersion 1) counts hourly/overnight
+ * exits. Zeros are honest values here: no doc (quiet day) and no aggregate
+ * field both mean "no recorded activity", never "stale counter" — the old
+ * "2900 revenue next to 0 exits" bug class cannot recur because this reader
+ * never touches the garage doc's todayRevenue counter.
+ */
+export function buildGarageReportStatsFromDailyStats(
+  dailyStats: Record<string, any> | null | undefined,
+): GarageReportFallbackStats {
+  const data = dailyStats || {};
+  const hourlyExited = Math.max(0, Number(data.report?.hourlyExited) || 0);
+  const overnightExited = Math.max(0, Number(data.report?.overnightExited) || 0);
   return {
-    totalExited: checkoutRecords.length,
+    totalExited: hourlyExited + overnightExited,
     hourlyExited,
     overnightExited,
-    actualCalculatedTodayRevenue
+    todayRevenue: Math.max(0, Number(data.revenue) || 0)
   };
 }
