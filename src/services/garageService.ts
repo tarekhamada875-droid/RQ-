@@ -131,10 +131,6 @@ export const garageService = {
       delete payload.pin;
       delete payload.ownerPin;
 
-      if (newPin) {
-        payload.currentSessionId = null;
-      }
-
       if (Object.keys(payload).length > 0) {
         await apiFetch('/api/garages/update', {
           method: 'POST',

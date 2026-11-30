@@ -647,7 +647,6 @@ describe('garage update Hono contract', () => {
       isMaintenanceMode: true,
       maintenanceMessage: 'Synthetic maintenance window',
       assignedDelegateId: 'synthetic-delegate-id',
-      currentSessionId: 'synthetic-session-id',
       hasMonthlySubscribers: true,
       checkInSound: 'synthetic-check-in',
       checkOutSound: 'synthetic-check-out',

@@ -42,7 +42,7 @@ app.post('/api/garages/update', requireWorkerAuth, withErrorHandler(withAdmin(as
     const allowedKeys = [
       'name', 'phone', 'hourlyRate', 'overnightRate',
       'status', 'isLocked', 'lockReason', 'isSuspended', 'isMaintenanceMode',
-      'maintenanceMessage', 'assignedDelegateId', 'currentSessionId',
+      'maintenanceMessage', 'assignedDelegateId',
       'hasMonthlySubscribers', 'checkInSound', 'checkOutSound', 'ownerName',
       'shimmerColor',
       'referredByGarageId', 'referredByGarageName', 'referrerId', 'referrerName', 'createdByDelegateId', 'createdByDelegateName'

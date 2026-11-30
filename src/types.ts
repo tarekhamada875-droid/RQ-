@@ -35,8 +35,6 @@ export interface Garage {
   hourlyRate: number;
   overnightRate: number;
   createdAt: FirestoreTimestamp;
-  currentSessionId?: string | null;
-  lastActive?: FirestoreTimestamp;
   billingModel?: 'subscription' | 'prepaid_credits';
   /** Single prepaid credit balance (paid + referral + trial merged as of 2026-10-29). */
   credits?: number;
@@ -106,8 +104,6 @@ export interface Delegate {
   role: 'delegate';
   isActive?: boolean;
   garageCount?: number;
-  currentSessionId?: string | null;
-  lastActive?: FirestoreTimestamp;
   createdAt: FirestoreTimestamp;
   /** Legacy-named Worker balance for unsettled delegate commission; not gross recharge sales. */
   totalRechargedAmount?: number;
