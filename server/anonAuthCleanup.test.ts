@@ -5,6 +5,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // pattern: mock adminAuth.listUsers + adminAuth.deleteUser, verify the cron
 // self-gates to the daily window, never touches non-anonymous users, and
 // never lets a per-user failure abort the whole run.
+//
+// A5 (2026-11-30): the cron must additionally refuse to delete a uid that
+// still holds a Worker-honorable session. The firebaseAdmin mock below
+// includes a minimal Firestore query/doc surface backed by sessionStore —
+// maps keyed like the real session records (device docs per
+// `{role}_sessions/{uid}/sessions` query, root docs keyed by
+// `{role}_sessions/{uid}`). Default state is EMPTY, which is why every
+// pre-A5 test keeps passing unchanged: "no session records" is the norm for
+// genuinely orphaned accounts.
+
+const sessionStore = vi.hoisted(() => ({
+  deviceDocs: new Map<string, Array<{ collection: string; data: any }>>(),
+  rootDocs: new Map<string, Record<string, any>>(),
+}));
 
 vi.mock('./firebaseAdmin', () => {
   const adminAuth = {
@@ -14,14 +28,56 @@ vi.mock('./firebaseAdmin', () => {
     })),
     deleteUser: vi.fn(async (_uid: string) => {}),
   };
-  return { adminDb: {}, adminAuth };
+
+  // Minimal mirror of the REST translator's query semantics for exactly the
+  // two shapes anonAuthCleanup uses: an ordered device-doc query and a root
+  // doc get. Ordered queries exclude docs missing the orderBy field (real
+  // Firestore behavior) and sort freshest-first.
+  const lastActiveMs = (raw: any): number =>
+    raw?.toDate ? raw.toDate().getTime() : new Date(raw || 0).getTime();
+
+  const adminDb = {
+    collection(path: string) {
+      const query: any = {
+        where: () => query,
+        orderBy: () => query,
+        limit: () => query,
+        get: async () => {
+          const match = /^(.+)\/([^/]+)\/sessions$/.exec(path);
+          if (!match) throw new Error(`unexpected collection path in anon-cleanup test: ${path}`);
+          const [, roleSessions, uid] = match;
+          const entries = (sessionStore.deviceDocs.get(uid) || [])
+            .filter((entry) => entry.collection === roleSessions)
+            .filter((entry) => entry.data.lastActive !== undefined)
+            .sort((a, b) => lastActiveMs(b.data.lastActive) - lastActiveMs(a.data.lastActive))
+            .slice(0, 10);
+          const docs = entries.map((entry) => ({ data: () => entry.data }));
+          return { empty: docs.length === 0, size: docs.length, docs };
+        },
+      };
+      return query;
+    },
+    doc(path: string) {
+      return {
+        get: async () => {
+          if (!/^[\w]+\/[^/]+$/.test(path)) {
+            throw new Error(`unexpected doc path in anon-cleanup test: ${path}`);
+          }
+          const rootDoc = sessionStore.rootDocs.get(path);
+          return { exists: Boolean(rootDoc), data: () => rootDoc || {} };
+        },
+      };
+    },
+  };
+
+  return { adminDb, adminAuth };
 });
 vi.mock('./projections', () => ({
   getCairoDateKey: vi.fn(() => '2026-11-23'),
 }));
 
-import { runAnonAuthCleanupOncePerDay, isAnonCleanupWindow, isStaleAnonymousAccount } from './anonAuthCleanup';
-import { adminAuth } from './firebaseAdmin';
+import { runAnonAuthCleanupOncePerDay, isAnonCleanupWindow, isStaleAnonymousAccount, uidHasWorkerHonorableSession } from './anonAuthCleanup';
+import { adminAuth, adminDb } from './firebaseAdmin';
 
 function atCairo(hour: number, minute: number): Date {
   // Winter Cairo is UTC+2; pick a winter date so the offset is stable.
@@ -112,6 +168,8 @@ describe('runAnonAuthCleanupOncePerDay — cron flow', () => {
   beforeEach(() => {
     (adminAuth as any).listUsers.mockClear();
     (adminAuth as any).deleteUser.mockClear();
+    sessionStore.deviceDocs.clear();
+    sessionStore.rootDocs.clear();
   });
   afterEach(() => vi.clearAllMocks());
 
@@ -219,5 +277,149 @@ describe('runAnonAuthCleanupOncePerDay — cron flow', () => {
     expect(result.scanned).toBe(200);
     expect(result.deleted).toBe(100); // MAX_DELETE_BATCH cap
     expect((adminAuth as any).deleteUser).toHaveBeenCalledTimes(100);
+  });
+});
+
+describe('uidHasWorkerHonorableSession — A5 live-session guard', () => {
+  const nowRef = atCairo(4, 30);
+  const freshMs = nowRef.getTime() - 60 * 60 * 1000; // 1h ago — inside the 24h idle window
+  const staleMs = nowRef.getTime() - 30 * 24 * 60 * 60 * 1000; // 30d — outside it
+  const freshTimestamp = { toDate: () => new Date(freshMs) }; // Firestore Timestamp shape
+
+  beforeEach(() => {
+    sessionStore.deviceDocs.clear();
+    sessionStore.rootDocs.clear();
+  });
+  afterEach(() => vi.clearAllMocks());
+
+  it('false when the uid has no session records at all', async () => {
+    expect(await uidHasWorkerHonorableSession('uid-none', nowRef)).toBe(false);
+  });
+
+  it('true for a fresh active garage device doc (Timestamp lastActive)', async () => {
+    sessionStore.deviceDocs.set('uid-garage', [
+      { collection: 'garage_sessions', data: { isActive: true, lastActive: freshTimestamp } },
+    ]);
+    expect(await uidHasWorkerHonorableSession('uid-garage', nowRef)).toBe(true);
+  });
+
+  it('true for a fresh delegate device doc — every role collection is checked', async () => {
+    sessionStore.deviceDocs.set('uid-delegate', [
+      // ISO-string lastActive: the string form the Worker's tolerant parse
+      // actually accepts (a millis-STRING parses to NaN and is treated as
+      // expired — same verdict on both sides of the mirror).
+      { collection: 'delegate_sessions', data: { isActive: true, lastActive: new Date(freshMs).toISOString() } },
+    ]);
+    expect(await uidHasWorkerHonorableSession('uid-delegate', nowRef)).toBe(true);
+  });
+
+  it('true for a fresh admin device doc', async () => {
+    sessionStore.deviceDocs.set('uid-admin', [
+      { collection: 'admin_sessions', data: { isActive: true, lastActive: freshMs } },
+    ]);
+    expect(await uidHasWorkerHonorableSession('uid-admin', nowRef)).toBe(true);
+  });
+
+  it('true from the legacy root doc when device docs are absent', async () => {
+    sessionStore.rootDocs.set('garage_sessions/uid-root', { isActive: true, lastActive: freshTimestamp });
+    expect(await uidHasWorkerHonorableSession('uid-root', nowRef)).toBe(true);
+  });
+
+  it('false when every active record is older than the 24h idle window', async () => {
+    sessionStore.deviceDocs.set('uid-stale', [
+      { collection: 'garage_sessions', data: { isActive: true, lastActive: staleMs } },
+    ]);
+    sessionStore.rootDocs.set('garage_sessions/uid-stale', { isActive: true, lastActive: staleMs });
+    expect(await uidHasWorkerHonorableSession('uid-stale', nowRef)).toBe(false);
+  });
+
+  it('false when device docs are released (isActive false) even with fresh lastActive', async () => {
+    sessionStore.deviceDocs.set('uid-released', [
+      { collection: 'garage_sessions', data: { isActive: false, lastActive: freshTimestamp } },
+    ]);
+    expect(await uidHasWorkerHonorableSession('uid-released', nowRef)).toBe(false);
+  });
+
+  it('false when a doc has no lastActive (ordered query excludes it; the Worker treats it as expired)', async () => {
+    sessionStore.deviceDocs.set('uid-nolastactive', [
+      { collection: 'garage_sessions', data: { isActive: true } },
+    ]);
+    expect(await uidHasWorkerHonorableSession('uid-nolastactive', nowRef)).toBe(false);
+  });
+
+  it('finds a live session ranked below fresher released docs (freshest-first + limit)', async () => {
+    sessionStore.deviceDocs.set('uid-mixed', [
+      { collection: 'garage_sessions', data: { isActive: false, lastActive: { toDate: () => new Date(nowRef.getTime() - 30 * 60 * 1000) } } },
+      { collection: 'garage_sessions', data: { isActive: true, lastActive: freshTimestamp } },
+    ]);
+    expect(await uidHasWorkerHonorableSession('uid-mixed', nowRef)).toBe(true);
+  });
+});
+
+describe('runAnonAuthCleanupOncePerDay — A5 session guard in the cron flow', () => {
+  const nowRef = atCairo(4, 30);
+  const oldMs = String(nowRef.getTime() - 31 * 24 * 60 * 60 * 1000);
+  const freshDate = new Date(nowRef.getTime() - 60 * 60 * 1000);
+
+  beforeEach(() => {
+    (adminAuth as any).listUsers.mockClear();
+    (adminAuth as any).deleteUser.mockClear();
+    sessionStore.deviceDocs.clear();
+    sessionStore.rootDocs.clear();
+  });
+  afterEach(() => vi.clearAllMocks());
+
+  it('keeps a stale anon account that still holds a Worker-honorable session', async () => {
+    (adminAuth as any).listUsers.mockImplementationOnce(async () => ({
+      users: [{ localId: 'anon-live-device', providerUserInfo: [], lastLoginAt: oldMs }],
+      nextPageToken: undefined,
+    }));
+    sessionStore.deviceDocs.set('anon-live-device', [
+      { collection: 'garage_sessions', data: { isActive: true, lastActive: { toDate: () => freshDate } } },
+    ]);
+
+    const result = await runAnonAuthCleanupOncePerDay(nowRef);
+
+    expect(result.ran).toBe(true);
+    expect(result.deleted).toBe(0);
+    expect(result.skippedLiveSession).toBe(1);
+    expect((adminAuth as any).deleteUser).not.toHaveBeenCalled();
+  });
+
+  it('deletes a stale anon whose sessions are all stale or released', async () => {
+    (adminAuth as any).listUsers.mockImplementationOnce(async () => ({
+      users: [{ localId: 'anon-dead-sessions', providerUserInfo: [], lastLoginAt: oldMs }],
+      nextPageToken: undefined,
+    }));
+    sessionStore.deviceDocs.set('anon-dead-sessions', [
+      { collection: 'garage_sessions', data: { isActive: true, lastActive: nowRef.getTime() - 40 * 24 * 60 * 60 * 1000 } },
+      { collection: 'delegate_sessions', data: { isActive: false, lastActive: { toDate: () => freshDate } } },
+    ]);
+    sessionStore.rootDocs.set('garage_sessions/anon-dead-sessions', { isActive: false, lastActive: { toDate: () => freshDate } });
+
+    const result = await runAnonAuthCleanupOncePerDay(nowRef);
+
+    expect(result.deleted).toBe(1);
+    expect(result.skippedLiveSession).toBe(0);
+    expect((adminAuth as any).deleteUser).toHaveBeenCalledWith('anon-dead-sessions');
+  });
+
+  it('keeps the account when the session guard errors (never delete on a guess)', async () => {
+    (adminAuth as any).listUsers.mockImplementationOnce(async () => ({
+      users: [{ localId: 'anon-guard-error', providerUserInfo: [], lastLoginAt: oldMs }],
+      nextPageToken: undefined,
+    }));
+    const originalCollection = (adminDb as any).collection;
+    (adminDb as any).collection = vi.fn(() => {
+      throw new Error('FIRESTORE_DOWN');
+    });
+    try {
+      const result = await runAnonAuthCleanupOncePerDay(nowRef);
+      expect(result.deleted).toBe(0);
+      expect(result.skippedLiveSession).toBe(1);
+      expect((adminAuth as any).deleteUser).not.toHaveBeenCalled();
+    } finally {
+      (adminDb as any).collection = originalCollection;
+    }
   });
 });

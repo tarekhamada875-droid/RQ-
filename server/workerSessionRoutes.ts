@@ -31,6 +31,7 @@ import {
   canInvalidateAllSessions,
   checkWorkerPinRateLimit,
   resetWorkerPinRateLimit,
+  SESSION_IDLE_EXPIRY_MS,
 } from './sessionInfrastructure';
 
 // C2-b: the marker arrays are gone, so the release paths derive "is another
@@ -374,7 +375,7 @@ workerApp.post('/api/auth/validate-or-refresh-session', async (c) => {
 
     const lastActiveValue = sessionData.lastActive;
     const lastActive = lastActiveValue?.toDate ? lastActiveValue.toDate().getTime() : new Date(lastActiveValue || 0).getTime();
-    if (!lastActive || Date.now() - lastActive > 24 * 60 * 60 * 1000) {
+    if (!lastActive || Date.now() - lastActive > SESSION_IDLE_EXPIRY_MS) {
       await rootRef.set({ isActive: false }, { merge: true });
       return c.json({ success: false, valid: false, error: 'SESSION_EXPIRED' });
     }

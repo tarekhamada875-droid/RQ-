@@ -1,5 +1,6 @@
-import { adminAuth } from './firebaseAdmin';
+import { adminAuth, adminDb } from './firebaseAdmin';
 import { getCairoDateKey } from './projections';
+import { SESSION_IDLE_EXPIRY_MS, WORKER_SESSION_DEFINITIONS } from './sessionInfrastructure';
 
 /**
  * Nightly anonymous-auth cleanup (Day 2 of the scale-readiness plan,
@@ -30,6 +31,13 @@ import { getCairoDateKey } from './projections';
  *   - NEVER deletes users whose lastLoginAt is less than RETENTION_DAYS old.
  *   - NEVER deletes users whose lastLoginAt is missing (treat as live —
  *     safer than guessing; rare for genuine anonymous accounts anyway).
+ *   - A5 (2026-11-30): NEVER deletes a uid that still holds a session the
+ *     Worker could honor RIGHT NOW — see uidHasWorkerHonorableSession below.
+ *     The Identity Toolkit record cannot show client-side token refreshes,
+ *     but the Worker's per-device session docs can (lastActive is bumped by
+ *     the validate/heartbeat route), so "no honorable session" is provable
+ *     where "recent login" is not. This is what protects a daily-use device
+ *     whose auth record merely LOOKS 30 days stale from a surprise logout.
  *   - Failures never surface from the cron.
  */
 
@@ -46,6 +54,7 @@ export type AnonCleanupResult = {
   skippedActive: number;
   skippedHasProvider: number;
   skippedUnknown: number;
+  skippedLiveSession: number;
 };
 
 export function isAnonCleanupWindow(now: Date): boolean {
@@ -120,6 +129,71 @@ export function isStaleAnonymousAccount(user: any, now: Date = new Date()): {
   return { stale: true };
 }
 
+/**
+ * Mirror of the Worker's lastActive parse (sessionInfrastructure.ts): the
+ * Worker tolerates Firestore Timestamps (anything with .toDate()) or
+ * string/number epoch millis; a missing/invalid lastActive parses to 0 and is
+ * treated as expired. The cleanup guard must reach the SAME verdict the
+ * Worker would — one rule, one parse.
+ */
+function sessionLastActiveWithinIdleWindow(rawLastActive: any, now: Date): boolean {
+  const lastActive = rawLastActive?.toDate
+    ? rawLastActive.toDate().getTime()
+    : new Date(rawLastActive || 0).getTime();
+  return Number.isFinite(lastActive) && Boolean(lastActive) && now.getTime() - lastActive <= SESSION_IDLE_EXPIRY_MS;
+}
+
+/**
+ * A5 guard: does this uid hold ANY session the Worker would honor right now?
+ *
+ * "Worker-honorable" mirrors resolveWorkerSessionUser's own validity rule
+ * exactly — isActive true and lastActive inside SESSION_IDLE_EXPIRY_MS —
+ * checked across BOTH records the auth paths read:
+ *   1. the per-device session docs (`{role}_sessions/{uid}/sessions/*`) —
+ *      the only revocation record since C2-b and what the indexed auth path
+ *      reads; and
+ *   2. the legacy root doc (`{role}_sessions/{uid}`) — the middleware's
+ *      fallback path still honors a fresh isActive root doc.
+ * for every role collection (garage / delegate / admin).
+ *
+ * If ANY honorable session exists, the nightly cleanup must keep the auth
+ * account — deleting it would kill a possibly-live device's next token
+ * refresh (the surprise-logout failure A5 exists to prevent). If none does,
+ * every credential under the uid is already dead by the Worker's own rule,
+ * so deletion cannot log anybody out.
+ *
+ * Query shape notes (no composite index needed, E1 discipline):
+ *   - The device-doc query orders by lastActive only (single-field orderBy =
+ *     auto-indexed). isActive is checked in JS. Ordered queries exclude docs
+ *     missing the field — which matches the Worker (missing lastActive =
+ *     expired). Freshest-first means a released doc can only outrank a live
+ *     one if it was written LATER, and limit(10) covers that; a live device
+ *     heartbeat-bumps its own doc, so the truly live session keeps ranking
+ *     top on every subsequent run.
+ *   - Throws on Firestore failure — the caller treats a failed guard check
+ *     as "keep the account" (never delete on a guess).
+ */
+export async function uidHasWorkerHonorableSession(uid: string, now: Date): Promise<boolean> {
+  for (const definition of Object.values(WORKER_SESSION_DEFINITIONS)) {
+    const deviceDocs = await adminDb
+      .collection(`${definition.sessions}/${uid}/sessions`)
+      .orderBy('lastActive', 'desc')
+      .limit(10)
+      .get();
+    for (const doc of deviceDocs.docs) {
+      const data = doc.data() || {};
+      if (data.isActive !== true) continue;
+      if (sessionLastActiveWithinIdleWindow(data.lastActive, now)) return true;
+    }
+    const rootSnap = await adminDb.doc(`${definition.sessions}/${uid}`).get();
+    if (rootSnap.exists) {
+      const rootData = rootSnap.data() || {};
+      if (rootData.isActive === true && sessionLastActiveWithinIdleWindow(rootData.lastActive, now)) return true;
+    }
+  }
+  return false;
+}
+
 export async function runAnonAuthCleanupOncePerDay(now: Date = new Date()): Promise<AnonCleanupResult> {
   const result: AnonCleanupResult = {
     ran: false,
@@ -128,6 +202,7 @@ export async function runAnonAuthCleanupOncePerDay(now: Date = new Date()): Prom
     skippedActive: 0,
     skippedHasProvider: 0,
     skippedUnknown: 0,
+    skippedLiveSession: 0,
   };
 
   if (!isAnonCleanupWindow(now)) {
@@ -166,6 +241,22 @@ export async function runAnonAuthCleanupOncePerDay(now: Date = new Date()): Prom
           // Hit the per-invocation delete cap — leave the rest for tomorrow.
           break;
         }
+        // A5 guard: the Identity Toolkit record cannot show client-side token
+        // refreshes, but the Worker's session docs can. Never delete an
+        // account that still holds a Worker-honorable session (any role).
+        let sessionGuardKeepsAccount = false;
+        try {
+          sessionGuardKeepsAccount = await uidHasWorkerHonorableSession(user.localId, now);
+        } catch (guardErr: any) {
+          // The guard itself failed — keep the account (same philosophy as
+          // no_last_login: never delete on a guess) and say why in the log.
+          console.warn(`[Worker Cleanup] session guard failed for ${user.localId}, keeping account:`, guardErr?.message || String(guardErr));
+          sessionGuardKeepsAccount = true;
+        }
+        if (sessionGuardKeepsAccount) {
+          result.skippedLiveSession += 1;
+          continue;
+        }
         try {
           await adminAuth.deleteUser(user.localId);
           result.deleted += 1;
@@ -186,6 +277,6 @@ export async function runAnonAuthCleanupOncePerDay(now: Date = new Date()): Prom
     result.reason = `list_failed: ${String(err?.message || err).slice(0, 100)}`;
   }
 
-  console.log(`[Worker Cleanup] anon-auth cleanup ran for ${getCairoDateKey(now)}: scanned=${result.scanned}, deleted=${result.deleted}, active=${result.skippedActive}, hasProvider=${result.skippedHasProvider}, unknown=${result.skippedUnknown}`);
+  console.log(`[Worker Cleanup] anon-auth cleanup ran for ${getCairoDateKey(now)}: scanned=${result.scanned}, deleted=${result.deleted}, active=${result.skippedActive}, hasProvider=${result.skippedHasProvider}, liveSession=${result.skippedLiveSession}, unknown=${result.skippedUnknown}`);
   return result;
 }
