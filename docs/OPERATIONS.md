@@ -41,3 +41,49 @@ Write math per visit: 12 writes (check-in 6 + check-out 6, the visit doc itself 
   `gcloud firestore fields ttls update expiresAt --collection-group=idempotency_records --enable-ttl`
   `gcloud firestore fields ttls update expireAt --collection-group=activity_logs --enable-ttl`
 - At the audit ceiling (hundreds of garages × 1,000 cars/day) worker-side cleanup cannot keep up by design: TTL policies are mandatory there and the sweep stays as the backstop. Steady state with TTLs enabled: idempotency ≈ 2 docs × 1 day × daily visits; activity_logs ≈ 30 days of money ops — both bounded forever.
+
+## Index audit (E1, 2026-11-30)
+
+Every production query mapped to the index that serves it. Scope: `server/` — the client never
+talks to Firestore directly (all reads/writes go through the Worker REST translator, enforced by
+`firestore.rules`), so the server is the complete production query surface. Automatic
+single-field indexes cover: single-field equality / range / orderBy, equality-only pairs
+(zigzag merge join), and equality + `__name__` ordering (every index entry carries the doc
+name as trailing key; explicit `__name__` orderBy is servable when its direction matches the
+last index field's direction).
+
+Result: 14 declared composites → 13 kept (every one has a verified live query), **1 orphan
+removed**, 0 missing composites — removal-only change, no deploy-order hazard.
+
+Composite-required query sites (query → serving index from `firestore.indexes.json`):
+
+| Query site | Shape | Serving index |
+|---|---|---|
+| `server/vehicleRoutes/reads.ts:31` | `garages/{id}/vehicles` where `status=='inside'` orderBy `entryTime desc` | `vehicles(status, entryTime DESC)` |
+| `server/vehicleRoutes/reads.ts:78` | `activity_logs` where `garageId==` + `timestamp` range, orderBy `timestamp desc` | `activity_logs(garageId, timestamp DESC)` |
+| `server/garageRoutes/create.ts:128,:261` | `garages` where `createdByDelegateId==` + `createdAt` day range | `garages(createdByDelegateId, createdAt ASC)` |
+| `server/financialRoutes.ts:40` via `readWorkerFirestorePage` | `garages` where `createdByDelegateId==` orderBy `createdAt desc, __name__ desc` | `garages(createdByDelegateId, createdAt DESC)` |
+| `server/financialRoutes.ts:41` via same helper | `garages` where `referrerId==` orderBy `createdAt desc, __name__ desc` | `garages(referrerId, createdAt DESC)` |
+| `server/creditGrantRoutes.ts:457-459` (no `kind`) | `credit_ledger` where `garageId==` orderBy `occurredAt desc, __name__ desc` | `credit_ledger(garageId, occurredAt DESC)` |
+| `server/creditGrantRoutes.ts:457-459` (with `kind`) | `credit_ledger` where `garageId==` + `kind==` orderBy `occurredAt desc, __name__ desc` | `credit_ledger(garageId, kind, occurredAt DESC)` — with a graceful FAILED_PRECONDITION fallback to the unfiltered page |
+| `server/incomeRoutes.ts:85-87` | `credit_ledger` where `kind=='paid_grant'` orderBy `occurredAt desc, __name__ desc` | `credit_ledger(kind, occurredAt DESC)` |
+| `server/creditRequestRoutes.ts:120` | `credit_requests` where `delegateId==` orderBy `createdAt desc` | `credit_requests(delegateId, createdAt DESC)` |
+| `server/creditRequestRoutes.ts:158` | `credit_requests` where `status==` orderBy `createdAt desc` | `credit_requests(status, createdAt DESC)` |
+
+Declared composites whose matching query is equality-only (kept; zigzag merge join could also
+serve them): `credit_requests(garageId, status)` ← `creditRequestRoutes.ts:67-68`;
+`private_pins(entityId, entityType)` and `pin_reservations(entityId, entityType)` ←
+`garageDeletionCleanupAdapter.ts:33-34`.
+
+Removed orphan: `activity_logs(garageId ASC, actionType ASC, timestamp DESC)` — `actionType`
+is a **write-only** field since #885 (activity logs carry money ops only); every hit for it in
+`server/` is a writer (`buildActivityLogEntry`) or a test asserting writes. The complete set of
+read shapes on `activity_logs` is: `garageId==` (auto), `garageId==`+timestamp range (table
+above), `expireAt<` D4 sweep (auto) — no query can ever use the 3-field index. Removed from
+`firestore.indexes.json` in the E1 PR; the next `firebase deploy --only firestore:indexes`
+retires the deployed copy (CLI prompts / requires `--force` for deletions). Every
+`activity_logs` write drops two composite index entries of overhead. A negative guard in
+`tools/firestore-rules-security.test.mjs` keeps the orphan from silently returning.
+
+Everything else on the server query surface is auto-indexed (single-field equality/range/orderBy,
+`__name__` pagination, the D4 collection-group sweeps) — inventory re-verified 2026-11-30.
