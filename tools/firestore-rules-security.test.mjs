@@ -21,14 +21,19 @@ assert.deepEqual(activityLogCompositeIndex?.fields, [
   { fieldPath: 'garageId', order: 'ASCENDING' },
   { fieldPath: 'timestamp', order: 'DESCENDING' }
 ], 'firestore.indexes.json must retain the activity_logs garageId/timestamp composite index');
-const rechargeActivityLogCompositeIndex = firestoreIndexes.indexes.find((index) =>
-  index.collectionGroup === 'activity_logs' && index.queryScope === 'COLLECTION' && index.fields.length === 3
+// E1 index audit (2026-11-30): the former 3-field activity_logs (garageId,
+// actionType, timestamp) composite was removed — actionType is a write-only
+// field since #885 (activity logs carry money ops only; no reader filters or
+// orders by actionType). Full read-shape inventory: docs/OPERATIONS.md,
+// "Index audit (E1)" section. Negative guard so the write-cost orphan cannot
+// silently return.
+assert.ok(
+  !firestoreIndexes.indexes.some((index) =>
+    index.collectionGroup === 'activity_logs' &&
+    index.fields.some((field) => field.fieldPath === 'actionType')
+  ),
+  'activity_logs has no actionType reader — do not reintroduce the orphaned actionType composite index (docs/OPERATIONS.md, Index audit E1)'
 );
-assert.deepEqual(rechargeActivityLogCompositeIndex?.fields, [
-  { fieldPath: 'garageId', order: 'ASCENDING' },
-  { fieldPath: 'actionType', order: 'ASCENDING' },
-  { fieldPath: 'timestamp', order: 'DESCENDING' }
-], 'firestore.indexes.json must retain the ordered garage recharge activity-log index');
 for (const [collectionGroup, equalityField] of [
   ['garages', 'createdByDelegateId'],
   ['garages', 'referrerId']
