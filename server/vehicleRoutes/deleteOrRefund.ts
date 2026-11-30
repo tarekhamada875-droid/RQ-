@@ -150,7 +150,9 @@ const handleVehicleDeleteOrRefund = async (c: any) => {
           actorRole: callerRole || 'system',
           reason: 'authorized_vehicle_deletion_refund',
           occurredAt: new Date().toISOString(),
-          idempotencyKey: idempotencyKey || operationId,
+          // PR D (wiring audit): stable request fingerprint as the ledger key
+          // fallback — see checkIn.ts for the rationale.
+          idempotencyKey: idempotencyKey || requestFingerprint,
         });
         if (restoreResult.ok === false) throw new Error(restoreResult.error);
         const materializedRestore = materializeCreditLedgerEntry(restoreResult.value.entry);

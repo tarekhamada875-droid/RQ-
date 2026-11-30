@@ -72,3 +72,21 @@ export function writeMaintainedAdminDelta(transaction: any, delta: Record<string
 export function isUsableMaintainedSummary(value: any, requiredFields: string[] = []): boolean {
   return Boolean(value && value.schemaVersion === MAINTAINED_SUMMARY_VERSION && value.stale !== true && requiredFields.every((field) => Number.isFinite(Number(value[field]))));
 }
+
+/**
+ * PR D (wiring audit): maintained count fields are updated with atomic
+ * FieldValue.increment deltas, so a drifted copy can be driven below zero
+ * (e.g. a check-out landing on a summary doc that was already reset to 0).
+ * A negative car/entry count is never meaningful, and the read budget does
+ * not allow an extra read per mutation just to clamp the write server-side.
+ * Every maintained COUNT read goes through this floor in one place instead
+ * of each reader inventing its own Math.max(0, ...) — the healing tools
+ * (rebuild-projections / recalculate-cars-inside) remain the way a drifted
+ * copy is restored to the event-derived truth.
+ * Money fields are NOT floored here — rounding corrections legitimately
+ * touch them via addMoneyRounded and they have their own write path.
+ */
+export function readMaintainedCount(value: any, field: string): number {
+  const n = Number(value?.[field]);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}

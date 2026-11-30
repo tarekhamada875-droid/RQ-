@@ -9,27 +9,11 @@ import { canManageGarageScopedData as decideGarageScope } from './domain/authori
 import { decideSubscriberAdd, decideSubscriberDelete, decideSubscriberRenew, decideSubscriberUpdate } from './domain/subscriberLifecycle';
 import { debitSubscriberRenewal, materializeCreditLedgerEntry } from './domain/prepaidCreditLedger';
 import { addRequestToCommand, lifecycleErrorToLegacyError, subscriberDocumentToState, transitionToFirestoreUpdate, updateRequestToCommand } from './adapters/subscriberLifecycleAdapter';
-import { writeMaintainedGarageDailyDelta, writeMaintainedGarageDelta } from './workerMaintenance';
-import { lookupSubscriber, safeDateMillis } from './workerReadHelpers';
+import { writeMaintainedGarageDailyDelta } from './workerMaintenance';
+import { lookupSubscriber } from './workerReadHelpers';
 import { getCairoDateKey } from './projections';
 import { addMoneyRounded } from './money';
 import { emptyDailyReportAggregate } from './reportAggregate';
-
-function subscriberActivityDelta(before: any, after: any): { activeSubscribersCount: number; expiredSubscribersCount: number; activeSubscribers: number; expiredSubscribers: number } {
-  const classify = (value: any) => {
-    if (!value) return { active: 0, expired: 0 };
-    const active = safeDateMillis(value.endDate) === 0 || safeDateMillis(value.endDate) >= Date.now();
-    return { active: Number(active), expired: Number(!active) };
-  };
-  const beforeCounts = classify(before);
-  const afterCounts = classify(after);
-  return {
-    activeSubscribersCount: afterCounts.active - beforeCounts.active,
-    expiredSubscribersCount: afterCounts.expired - beforeCounts.expired,
-    activeSubscribers: afterCounts.active - beforeCounts.active,
-    expiredSubscribers: afterCounts.expired - beforeCounts.expired
-  };
-}
 
 export function registerSubscriberRoutes(app: WorkerApp): void {
 // 8. Subscriber Lifecycle Management (CF6)
@@ -70,15 +54,11 @@ app.post('/api/subscribers/add', requireWorkerAuth, async (c) => {
       if (existingSubscriber) {
         throw new Error('SUBSCRIBER_ALREADY_EXISTS');
       }
-      // Note: the global subscriber_summary/global doc was retired (4 writers,
-      // 0 readers). Only the per-garage summary counters are maintained now.
-      const activeSubscriber = safeDateMillis(dates.endDate) === 0 || safeDateMillis(dates.endDate) >= Date.now();
-      const garageDelta = {
-        totalSubscribersCount: 1,
-        activeSubscribersCount: activeSubscriber ? 1 : 0,
-        expiredSubscribersCount: activeSubscriber ? 0 : 1
-      };
-      writeMaintainedGarageDelta(t, validatedGarageId, garageDelta, { garageId: validatedGarageId });
+      // Note: subscriber summary counters were retired in two steps — the
+      // global subscriber_summary/global doc (4 writers, 0 readers, 2026-11-29)
+      // and the per-garage active/expired/total counters (PR D, wiring audit:
+      // 0 readers, UTC-instant math disagreed with the UI's Cairo-day status).
+      // The subscribers UI classifies status itself from the subscriber docs.
       const decision = decideSubscriberAdd(null, addRequestToCommand(subscriberData, { plateNumber, plateRaw }, dates));
       if (decision.ok === false) throw lifecycleErrorToLegacyError(decision.error);
       t.set(docRef, {
@@ -226,11 +206,6 @@ app.post('/api/subscribers/renew', requireWorkerAuth, async (c) => {
         }
         writeMaintainedGarageDailyDelta(t, validatedGarageId, todayKey, { todayRevenue: creditDebit.entry.amount });
       }
-      const activityDelta = subscriberActivityDelta(currentSnap.data() || {}, { ...currentSnap.data(), ...dates });
-      writeMaintainedGarageDelta(t, validatedGarageId, {
-        activeSubscribersCount: activityDelta.activeSubscribersCount,
-        expiredSubscribersCount: activityDelta.expiredSubscribersCount
-      }, { garageId: validatedGarageId });
       t.update(subscriberRef, {
         startDate: decision.value.state?.startDate,
         endDate: decision.value.state?.endDate
@@ -324,11 +299,6 @@ app.post('/api/subscribers/update', requireWorkerAuth, async (c) => {
       const currentState = subscriberDocumentToState(currentData);
       const decision = decideSubscriberUpdate(currentState, updateRequestToCommand(mergedData, currentState, dates));
       if (decision.ok === false) throw lifecycleErrorToLegacyError(decision.error);
-      const activityDelta = subscriberActivityDelta(currentData, mergedData);
-      writeMaintainedGarageDelta(t, validatedGarageId, {
-        activeSubscribersCount: activityDelta.activeSubscribersCount,
-        expiredSubscribersCount: activityDelta.expiredSubscribersCount
-      }, { garageId: validatedGarageId });
       t.update(subscriberRef, transitionToFirestoreUpdate(decision.value));
       recordDomainEventInTransaction(t, adminDb, {
         garageId: validatedGarageId,
@@ -383,12 +353,6 @@ app.post('/api/subscribers/delete', requireWorkerAuth, async (c) => {
       const currentData = currentSnap.data() || {};
       const decision = decideSubscriberDelete(subscriberDocumentToState(currentData));
       if (decision.ok === false) throw lifecycleErrorToLegacyError(decision.error);
-      const activityDelta = subscriberActivityDelta(currentData, null);
-      writeMaintainedGarageDelta(t, validatedGarageId, {
-        totalSubscribersCount: -1,
-        activeSubscribersCount: activityDelta.activeSubscribersCount,
-        expiredSubscribersCount: activityDelta.expiredSubscribersCount
-      }, { garageId: validatedGarageId });
       t.delete(subscriberRef);
       recordDomainEventInTransaction(t, adminDb, {
         garageId: validatedGarageId,

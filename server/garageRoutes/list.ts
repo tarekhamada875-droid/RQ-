@@ -11,7 +11,7 @@ import { adminDb } from '../firebaseAdmin';
 import { withErrorHandler } from '../routes/combinators';
 import { requireWorkerAuth } from '../sessionInfrastructure';
 import { buildFirestorePage, firestorePageStartAfter, parseFirestorePageRequest } from '../firestorePagination';
-import { isUsableMaintainedSummary, maintainedGarageSummaryRef } from '../workerMaintenance';
+import { isUsableMaintainedSummary, maintainedGarageSummaryRef, readMaintainedCount } from '../workerMaintenance';
 
 export function registerGarageList(app: WorkerApp): void {
 app.get('/api/garages', requireWorkerAuth, withErrorHandler(async (c) => {
@@ -70,7 +70,10 @@ app.get('/api/garages', requireWorkerAuth, withErrorHandler(async (c) => {
         // The maintained summary is updated transactionally via FieldValue.increment
         // on every check-in/check-out, so it's always accurate even when the
         // doc-stored carsInside has drifted.
-        garages[i].carsInside = Number(summary.carsInside || 0);
+        // PR D: floored at zero — the maintained copy is incremented
+        // atomically, so a drifted doc can hold a negative value that must
+        // never reach the admin list.
+        garages[i].carsInside = readMaintainedCount(summary, 'carsInside');
       }
     }
   }

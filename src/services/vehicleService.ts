@@ -116,7 +116,11 @@ export const vehicleService = {
     }
   },
   
-  deleteVehicle: async (garageId: string, vehicleId: string, _passedTodayYMD?: string, staffName?: string, _staffId?: string) => {
+  // PR D: the caller (useVehicleOperations) owns the retry-stable intent key;
+  // a key generated here would change on every attempt and defeat the
+  // server-side dedup for ambiguous network retries. Falls back to a fresh
+  // key when a caller invokes this directly without one.
+  deleteVehicle: async (garageId: string, vehicleId: string, _passedTodayYMD?: string, staffName?: string, _staffId?: string, idempotencyKey?: string) => {
     try {
       await apiFetch('/api/vehicles/delete', {
         method: 'POST',
@@ -125,7 +129,7 @@ export const vehicleService = {
           vehicleId,
           refundAmount: 0,
           staffName,
-          idempotencyKey: generateIdempotencyKey('vehicle_delete')
+          idempotencyKey: idempotencyKey || generateIdempotencyKey('vehicle_delete')
         }
       });
       return true;

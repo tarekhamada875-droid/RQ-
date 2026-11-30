@@ -563,8 +563,6 @@ describe('CF8 — Cloudflare Worker Garage Management & Final Hardening Routes',
     mockDb.seed('garages/cars-inside-fix/maintained_summary/current', {
       schemaVersion: 1,
       carsInside: 67,
-      activeSubscribersCount: 0,
-      totalSubscribersCount: 0,
       updatedAt: new Date()
     });
 
@@ -579,6 +577,37 @@ describe('CF8 — Cloudflare Worker Garage Management & Final Hardening Routes',
     expect(garage).toBeDefined();
     // The list endpoint must have overridden the stale 0 with the maintained 67
     expect(garage.carsInside).toBe(67);
+  });
+
+  it('PR D (wiring audit): GET /api/garages floors a negative maintained carsInside at zero', async () => {
+    // The maintained copy is updated with atomic FieldValue.increment
+    // deltas, so a drifted doc can be driven below zero (e.g. a check-out
+    // landing on a summary that was already reset to 0). A negative car
+    // count is never meaningful — the admin list must never display one.
+    mockDb.seed('garages/negative-cars-fix', {
+      name: 'Garage With Negative carsInside',
+      hourlyRate: 25,
+      overnightRate: 50,
+      status: 'approved',
+      carsInside: 2,
+      createdAt: new Date('2026-11-30T08:00:00.000Z')
+    });
+    mockDb.seed('garages/negative-cars-fix/maintained_summary/current', {
+      schemaVersion: 1,
+      carsInside: -1,
+      updatedAt: new Date()
+    });
+
+    const listRes = await api.fetch(new Request('http://localhost/api/garages?limit=50', {
+      headers: { Authorization: 'Bearer valid-admin-token' }
+    }), workerEnv);
+
+    expect(listRes.status).toBe(200);
+    const listBody = await listRes.json() as any;
+    expect(listBody.success).toBe(true);
+    const garage = listBody.garages.find((g: any) => g.id === 'negative-cars-fix');
+    expect(garage).toBeDefined();
+    expect(garage.carsInside).toBe(0);
   });
 
   it('ISSUE 3 (2026-11-19): GET /api/garages falls back to doc-stored carsInside when no maintained summary exists', async () => {

@@ -5,6 +5,7 @@ import {
   maintainedGarageSummaryRef,
   writeMaintainedGarageDelta,
   isUsableMaintainedSummary,
+  readMaintainedCount,
   MAINTAINED_SUMMARY_VERSION,
 } from './workerMaintenance';
 
@@ -48,13 +49,13 @@ describe('FieldValue import seam + MockFirestore increment application (audit A1
     await mockDb.doc(summaryPath).set({
       schemaVersion: MAINTAINED_SUMMARY_VERSION,
       carsInside: 5,
-      activeSubscribersCount: 3,
-      totalSubscribersCount: 10,
+      todayEntries: 3,
+      todayExits: 10,
     });
 
     // Apply a delta via a transaction (mirrors how the route handlers do it).
     await mockDb.runTransaction(async (t: any) => {
-      writeMaintainedGarageDelta(t, garageId, { carsInside: 2, activeSubscribersCount: 1, totalSubscribersCount: 1 });
+      writeMaintainedGarageDelta(t, garageId, { carsInside: 2, todayEntries: 1, todayExits: 1 });
     });
 
     const stored = mockDb.records.get(summaryPath);
@@ -64,12 +65,12 @@ describe('FieldValue import seam + MockFirestore increment application (audit A1
     // (the SDK shape), and isUsableMaintainedSummary would have returned
     // false (NaN check fails).
     expect(stored.carsInside).toBe(7);     // 5 + 2
-    expect(stored.activeSubscribersCount).toBe(4);   // 3 + 1
-    expect(stored.totalSubscribersCount).toBe(11);   // 10 + 1
+    expect(stored.todayEntries).toBe(4);   // 3 + 1
+    expect(stored.todayExits).toBe(11);    // 10 + 1
     expect(stored.schemaVersion).toBe(MAINTAINED_SUMMARY_VERSION);
 
     // The fast-path check should now succeed.
-    expect(isUsableMaintainedSummary(stored, ['carsInside', 'activeSubscribersCount', 'totalSubscribersCount'])).toBe(true);
+    expect(isUsableMaintainedSummary(stored, ['carsInside', 'todayEntries', 'todayExits'])).toBe(true);
   });
 
   it('isUsableMaintainedSummary returns false when a required field is NaN (regression guard)', () => {
@@ -78,9 +79,9 @@ describe('FieldValue import seam + MockFirestore increment application (audit A1
     const brokenSummary = {
       schemaVersion: MAINTAINED_SUMMARY_VERSION,
       carsInside: { __op: 'increment', value: 5 },  // not a number
-      activeSubscribersCount: 3,
+      todayEntries: 3,
     };
-    expect(isUsableMaintainedSummary(brokenSummary, ['carsInside', 'activeSubscribersCount'])).toBe(false);
+    expect(isUsableMaintainedSummary(brokenSummary, ['carsInside', 'todayEntries'])).toBe(false);
   });
 
   it('maintainedGarageSummaryRef returns the correct doc path', () => {
@@ -88,5 +89,29 @@ describe('FieldValue import seam + MockFirestore increment application (audit A1
     // The function returns a MockDocumentReference (from adminDb.doc(...))
     // whose .path property is the full Firestore path.
     expect((ref as any).path).toBe('garages/garage-xyz/maintained_summary/current');
+  });
+
+  // PR D (wiring audit): maintained count copies are driven by atomic
+  // increment deltas, so a drifted doc can hold a negative value. Every
+  // maintained COUNT read must floor at zero — a negative car/entry count
+  // is never meaningful and must never reach the admin UI.
+  describe('readMaintainedCount floors maintained count reads (PR D)', () => {
+    it('floors a negative count at zero', () => {
+      expect(readMaintainedCount({ carsInside: -1 }, 'carsInside')).toBe(0);
+      expect(readMaintainedCount({ todayEntries: -3 }, 'todayEntries')).toBe(0);
+    });
+
+    it('passes positive counts through unchanged', () => {
+      expect(readMaintainedCount({ carsInside: 67 }, 'carsInside')).toBe(67);
+      expect(readMaintainedCount({ todayExits: 0 }, 'todayExits')).toBe(0);
+    });
+
+    it('treats missing, null, and non-numeric fields as zero', () => {
+      expect(readMaintainedCount({}, 'carsInside')).toBe(0);
+      expect(readMaintainedCount({ carsInside: null }, 'carsInside')).toBe(0);
+      expect(readMaintainedCount({ carsInside: 'not-a-number' }, 'carsInside')).toBe(0);
+      expect(readMaintainedCount(null, 'carsInside')).toBe(0);
+      expect(readMaintainedCount(undefined, 'carsInside')).toBe(0);
+    });
   });
 });
