@@ -5,7 +5,7 @@ import { validateId, validateDateRange, validatePlate, validateIdempotencyKey } 
 import { mapDomainErrorToStatus } from './routes/helpers';
 import { checkIdempotencyInTransaction, createRequestFingerprint, storeIdempotencyInTransaction } from './idempotency';
 import { recordDomainEventInTransaction } from './events';
-import { canManageGarageScopedData as decideGarageScope } from './domain/authorization';
+import { canManageGarageScopedData as decideGarageScope, canMutateGarageOwnedData } from './domain/authorization';
 import { decideSubscriberAdd, decideSubscriberDelete, decideSubscriberRenew, decideSubscriberUpdate } from './domain/subscriberLifecycle';
 import { debitSubscriberRenewal, materializeCreditLedgerEntry } from './domain/prepaidCreditLedger';
 import { addRequestToCommand, lifecycleErrorToLegacyError, subscriberDocumentToState, transitionToFirestoreUpdate, updateRequestToCommand } from './adapters/subscriberLifecycleAdapter';
@@ -36,6 +36,7 @@ app.post('/api/subscribers/add', requireWorkerAuth, async (c) => {
     const { plateNumber, plateRaw } = validatePlate(subscriberData.plateNumberRaw || subscriberData.plateNumber);
     const { costUnits: _costUnits, id: _id, createdAt: _createdAt, plateNumber: _clientPlate, plateNumberRaw: _clientPlateRaw, ...subscriberFields } = subscriberData;
     const subscriberCollection = adminDb.collection(`garages/${validatedGarageId}/subscribers`);
+    const garageRef = adminDb.collection('garages').doc(validatedGarageId);
     const subscriberId = `plate_${Buffer.from(plateRaw).toString('base64url')}`;
     const docRef = subscriberCollection.doc(subscriberId);
     const idempotencyKey = validateIdempotencyKey(body.idempotencyKey || c.req.header('x-idempotency-key') || c.req.header('idempotency-key'));
@@ -53,6 +54,12 @@ app.post('/api/subscribers/add', requireWorkerAuth, async (c) => {
       const existingSubscriber = await lookupSubscriber(subscriberCollection, { plateRaw, plateNumber }, (target) => t.get(target));
       if (existingSubscriber) {
         throw new Error('SUBSCRIBER_ALREADY_EXISTS');
+      }
+      // A4 (2026-11-30): adding a subscriber during an in-progress deletion
+      // would orphan the new subscriber doc (and its event) after cleanup.
+      const addGarageSnap = await t.get(garageRef);
+      if (addGarageSnap.exists && !canMutateGarageOwnedData(addGarageSnap.data() || {})) {
+        throw new Error('GARAGE_DELETION_IN_PROGRESS');
       }
       // Note: subscriber summary counters were retired in two steps — the
       // global subscriber_summary/global doc (4 writers, 0 readers, 2026-11-29)
@@ -128,6 +135,11 @@ app.post('/api/subscribers/renew', requireWorkerAuth, async (c) => {
         }
       }
       const garageSnap = await t.get(garageRef);
+      // A4 (2026-11-30): renew debits credits and writes daily_stats + the
+      // maintained summaries — none of that may happen mid-deletion.
+      if (garageSnap.exists && !canMutateGarageOwnedData(garageSnap.data() || {})) {
+        throw new Error('GARAGE_DELETION_IN_PROGRESS');
+      }
       const currentSnap = await t.get(subscriberRef);
       if (!currentSnap.exists) throw new Error('SUBSCRIBER_NOT_FOUND');
       const currentState = subscriberDocumentToState(currentSnap.data() || {});
@@ -267,6 +279,7 @@ app.post('/api/subscribers/update', requireWorkerAuth, async (c) => {
     }
     const idempotencyKey = validateIdempotencyKey(body.idempotencyKey || c.req.header('x-idempotency-key') || c.req.header('idempotency-key'));
     const subscriberRef = adminDb.collection(`garages/${validatedGarageId}/subscribers`).doc(validateId(subscriberId, 'subscriberId', true));
+    const updateGarageRef = adminDb.collection('garages').doc(validatedGarageId);
     const requestFingerprint = createRequestFingerprint({ garageId: validatedGarageId, subscriberId, subscriberData });
 
     await adminDb.runTransaction(async (t: any) => {
@@ -276,6 +289,12 @@ app.post('/api/subscribers/update', requireWorkerAuth, async (c) => {
       }
       const currentSnap = await t.get(subscriberRef);
       if (!currentSnap.exists) throw new Error('SUBSCRIBER_NOT_FOUND');
+      // A4 (2026-11-30): subscriber updates during an in-progress deletion
+      // would orphan the updated doc and its event after cleanup.
+      const updateGarageSnap = await t.get(updateGarageRef);
+      if (updateGarageSnap.exists && !canMutateGarageOwnedData(updateGarageSnap.data() || {})) {
+        throw new Error('GARAGE_DELETION_IN_PROGRESS');
+      }
       const currentData = currentSnap.data() || {};
       if (subscriberData.plateNumber !== undefined || subscriberData.plateNumberRaw !== undefined) {
         const requestedPlate = validatePlate(subscriberData.plateNumberRaw || subscriberData.plateNumber);
@@ -341,6 +360,7 @@ app.post('/api/subscribers/delete', requireWorkerAuth, async (c) => {
     }
     const idempotencyKey = validateIdempotencyKey(body.idempotencyKey || c.req.header('x-idempotency-key') || c.req.header('idempotency-key'));
     const subscriberRef = adminDb.collection(`garages/${validatedGarageId}/subscribers`).doc(validateId(subscriberId, 'subscriberId', true));
+    const deleteGarageRef = adminDb.collection('garages').doc(validatedGarageId);
     const requestFingerprint = createRequestFingerprint({ garageId: validatedGarageId, subscriberId });
 
     await adminDb.runTransaction(async (t: any) => {
@@ -350,6 +370,12 @@ app.post('/api/subscribers/delete', requireWorkerAuth, async (c) => {
       }
       const currentSnap = await t.get(subscriberRef);
       if (!currentSnap.exists) throw new Error('SUBSCRIBER_NOT_FOUND');
+      // A4 (2026-11-30): subscriber deletes during an in-progress deletion
+      // would write a deletion event after cleanup has swept the events.
+      const deleteGarageSnap = await t.get(deleteGarageRef);
+      if (deleteGarageSnap.exists && !canMutateGarageOwnedData(deleteGarageSnap.data() || {})) {
+        throw new Error('GARAGE_DELETION_IN_PROGRESS');
+      }
       const currentData = currentSnap.data() || {};
       const decision = decideSubscriberDelete(subscriberDocumentToState(currentData));
       if (decision.ok === false) throw lifecycleErrorToLegacyError(decision.error);

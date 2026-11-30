@@ -6,6 +6,10 @@ export function garageDocumentToCheckOutState(document: LegacyCheckOutRecord | n
   if (!document) return { exists: false };
   return {
     exists: true,
+    // A4 (2026-11-30): the deletion-state flag rides along so
+    // decideVehicleCheckOut can refuse exits while a deletion is in
+    // progress — mirroring garageDocumentToCheckInState.
+    ...(document.isDeleting === true ? { isDeleting: true } : {}),
     ...(typeof document.lastTransactionDate === 'string' ? { lastTransactionDate: document.lastTransactionDate } : {}),
   };
 }

@@ -12,7 +12,7 @@ import { checkIdempotencyInTransaction, createRequestFingerprint, storeIdempoten
 import { checkPinAvailabilityAcrossAll, saveEntityPin } from './pinRepository';
 import { checkWorkerPinRateLimit } from './workerPinRateLimiter';
 import { applyCorrection, awardReferralCredits, grantPaidCredits, materializeCreditLedgerEntry } from './domain/prepaidCreditLedger';
-import { canRunGarageMaintenance, canUpdateEntityPin } from './domain/authorization';
+import { canRunGarageMaintenance, canUpdateEntityPin, canMutateGarageOwnedData } from './domain/authorization';
 import { decideDelegateCommission, COMMISSION_AMOUNT_EGP } from './domain/delegateCommission';
 import { CREDIT_AMOUNT_MAX_EGP, CREDIT_AMOUNT_MIN_EGP, CREDIT_CORRECTION_MAX_CREDITS, CREDIT_PRICE_MAX, CREDIT_PRICE_MIN } from './domain/limits';
 import { roundCreditRateForStorage } from './domain/creditRateStorage';
@@ -150,6 +150,9 @@ app.post('/api/garages/:id/credit-grants', requireWorkerAuth, withAdmin(async (c
       const garageSnap = await t.get(garageRef);
       if (!garageSnap.exists) throw new Error('GARAGE_NOT_FOUND');
       const garage = garageSnap.data() || {};
+      // A4 (2026-11-30): a grant during an in-progress deletion would write
+      // credit_ledger and recreate maintained_summary/current after cleanup.
+      if (!canMutateGarageOwnedData(garage)) throw new Error('GARAGE_DELETION_IN_PROGRESS');
       if (garage.billingModel !== 'prepaid_credits') throw new Error('GARAGE_NOT_PREPAID');
       const isFirstPaidGrant = !garage.firstPaidCreditGrantAt;
       const isFirstQualifyingGrant = !garage.firstQualifyingGrantAt && paymentAmountEgp >= 500;
@@ -358,6 +361,9 @@ app.post('/api/garages/:id/credit-corrections', requireWorkerAuth, withAdmin(asy
       const garageSnap = await t.get(garageRef);
       if (!garageSnap.exists) throw new Error('GARAGE_NOT_FOUND');
       const garage = garageSnap.data() || {};
+      // A4 (2026-11-30): a correction during an in-progress deletion would
+      // write credit_ledger after cleanup has swept it.
+      if (!canMutateGarageOwnedData(garage)) throw new Error('GARAGE_DELETION_IN_PROGRESS');
       if (garage.billingModel !== 'prepaid_credits') throw new Error('GARAGE_NOT_PREPAID');
       const currentBalance = Number(garage.credits ?? 0);
       const transition = applyCorrection({ balance: currentBalance, amount, garageId, actorUid: callerUid, actorRole: 'admin', reason, occurredAt: new Date().toISOString(), idempotencyKey });
@@ -493,6 +499,18 @@ app.post('/api/garages/recalculate-cars-inside', requireWorkerAuth, withErrorHan
 
   if (!canRunGarageMaintenance(user, 'recalculate-cars-inside')) {
     return c.json({ success: false, error: 'FORBIDDEN: Admin role required' }, 403);
+  }
+
+  // A4 (2026-11-30): the recalc writes the garage doc and recreates
+  // maintained_summary/current — a recalc during an in-progress deletion
+  // would recreate the summary after cleanup has swept it. The existence
+  // read also turns the missing-garage case into a proper 404 instead of
+  // an update() 500.
+  const recalcGarageRef = adminDb.collection('garages').doc(garageId);
+  const recalcGarageSnap = await recalcGarageRef.get();
+  if (!recalcGarageSnap.exists) return c.json({ success: false, error: 'GARAGE_NOT_FOUND' }, 404);
+  if (!canMutateGarageOwnedData(recalcGarageSnap.data() || {})) {
+    return c.json({ success: false, error: 'GARAGE_DELETION_IN_PROGRESS' }, 409);
   }
 
   // Audit N13 (Phase 4, 2026-11-06): paginate the inside-vehicles query.

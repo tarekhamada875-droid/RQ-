@@ -2,6 +2,7 @@ import { parseMoneyAmount } from '../money';
 
 export type VehicleCheckOutError =
   | 'GARAGE_NOT_FOUND'
+  | 'GARAGE_DELETION_IN_PROGRESS'
   | 'VEHICLE_NOT_FOUND'
   | 'VEHICLE_ALREADY_OUTSIDE'
   | 'INVALID_MONEY_AMOUNT';
@@ -12,6 +13,7 @@ export type VehicleCheckOutResult<T> =
 
 export interface VehicleCheckOutGarageState {
   readonly exists: boolean;
+  readonly isDeleting?: boolean;
   readonly lastTransactionDate?: string;
 }
 
@@ -36,6 +38,11 @@ export function decideVehicleCheckOut(
   vehicle: VehicleCheckOutVehicleState,
 ): VehicleCheckOutResult<VehicleCheckOutDecision> {
   if (!garage.exists) return { ok: false, error: 'GARAGE_NOT_FOUND' };
+  // A4 (2026-11-30): same deletion-state rule as decideVehicleCheckIn — a
+  // check-out during an in-progress deletion would write the vehicle doc,
+  // daily_stats, events and the maintained summaries AFTER the cleanup job
+  // has already swept them, recreating orphans.
+  if (garage.isDeleting) return { ok: false, error: 'GARAGE_DELETION_IN_PROGRESS' };
   if (!vehicle.exists) return { ok: false, error: 'VEHICLE_NOT_FOUND' };
   // Only a known active vehicle may exit. Missing or corrupt statuses must not
   // create revenue, exit counts, or reporting events.
