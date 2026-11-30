@@ -20,7 +20,7 @@
 import type { WorkerApp } from '../cloudflareWorker';
 import { adminDb } from '../firebaseAdmin';
 import { requireWorkerAuth } from '../sessionInfrastructure';
-import { canRunGarageMaintenance } from '../domain/authorization';
+import { canRunGarageMaintenance, canMutateGarageOwnedData } from '../domain/authorization';
 import { reconcileGarageState } from '../domain/garageReconciliation';
 import { isValidDateKey } from '../dashboardSummary';
 import { calculateDailyProjection, getCairoDateKey, getCairoDayBounds } from '../projections';
@@ -136,6 +136,13 @@ app.post('/api/garages/rebuild-projections', requireWorkerAuth, async (c) => {
         .get()
     ]);
     if (!garageSnap.exists) return c.json({ success: false, error: 'GARAGE_NOT_FOUND' }, 404);
+
+    // A4 (2026-11-30): a recalc/rebuild during an in-progress deletion would
+    // recreate dashboard_summary and maintained_summary AFTER the cleanup
+    // job has swept them — the exact orphan this guard prevents elsewhere.
+    if (!canMutateGarageOwnedData(garageSnap.data() || {})) {
+      return c.json({ success: false, error: 'GARAGE_DELETION_IN_PROGRESS' }, 409);
+    }
 
     // Audit fix (2026-11-21), promoted to a hard guard in PR C: a recalc
     // built from a PARTIAL event set would overwrite good counters with

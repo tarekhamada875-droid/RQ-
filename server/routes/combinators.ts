@@ -56,6 +56,12 @@ export function withErrorHandler<T>(
         }, 409);
       }
 
+      // A4 (2026-11-30): shared deletion-fence error → 409, matching the
+      // mapDomainErrorToStatus mapping used by the non-combinator routes.
+      if (err?.message === 'GARAGE_DELETION_IN_PROGRESS') {
+        return c.json({ success: false, error: 'GARAGE_DELETION_IN_PROGRESS' }, 409);
+      }
+
       const status = err?.statusCode && Number.isFinite(err.statusCode) ? err.statusCode : 500;
       return c.json({ success: false, error: err?.message || 'SERVER_ERROR' }, status);
     }

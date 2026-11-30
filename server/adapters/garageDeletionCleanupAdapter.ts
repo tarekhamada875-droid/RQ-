@@ -3,12 +3,22 @@ const GARAGE_DELETE_LEASE_MS = 5 * 60 * 1000;
 
 import { buildActivityLogEntry } from '../activityLogWriter';
 
-const GARAGE_SUBCOLLECTIONS = [
+// Exported for tests: the deletion cleanup contract is "every subcollection
+// the Worker writes under garages/{id} appears in this list".
+export const GARAGE_SUBCOLLECTIONS = [
   'vehicles',
   'subscribers',
+  // Legacy counter copy; no longer written anywhere (retired counters) but
+  // old garage docs may still carry it — it must still be swept.
   'daily_counts',
   'daily_stats',
-  'events'
+  'events',
+  // A4 (2026-11-30): Firestore never auto-deletes subcollections. Both
+  // summary copies are written by the Worker (check-in/check-out deltas,
+  // subscriber renewal, grants, recalc/rebuild); leaving either behind
+  // would orphan it forever with the parent garage gone.
+  'maintained_summary',
+  'dashboard_summary'
 ] as const;
 
 function garageOwnedQueries(adminDb: any, garageId: string): any[] {

@@ -52,6 +52,22 @@ export function canInvalidateAllSessions(principal: AuthorizationPrincipal | nul
   return principal?.role === 'admin';
 }
 
+/**
+ * Deletion-state guard shared by every route that writes garage-owned data
+ * (A4, 2026-11-30). While a garage deletion is in progress (isDeleting on
+ * the garage doc), NO mutating route may write into the garage's
+ * subcollections or garage-owned collections — otherwise a write that lands
+ * after the deletion job has swept that collection recreates an orphan doc
+ * that nothing will ever clean up. Check-in enforces the same rule through
+ * decideVehicleCheckIn; this is the shared decision for every other path
+ * (check-out, subscribers, credit grants, vehicle delete/refund, garage
+ * update, recalculate/rebuild). The error message must stay
+ * GARAGE_DELETION_IN_PROGRESS — mapDomainErrorToStatus turns it into 409.
+ */
+export function canMutateGarageOwnedData(garage: Readonly<{ isDeleting?: unknown }> | null | undefined): boolean {
+  return garage?.isDeleting !== true;
+}
+
 export function canUpdateAdminPin(principal: AuthorizationPrincipal | null | undefined): boolean {
   return principal?.role === 'admin';
 }

@@ -14,6 +14,7 @@ import { requireWorkerAuth } from '../sessionInfrastructure';
 import { grantTrialCredits, materializeCreditLedgerEntry } from '../domain/prepaidCreditLedger';
 import { MAINTAINED_SUMMARY_VERSION, maintainedAdminSummaryRef } from '../workerMaintenance';
 import { validateId } from '../validation';
+import { canMutateGarageOwnedData } from '../domain/authorization';
 import { normalizePhone } from '../pinCrypto';
 
 export function registerGarageUpdate(app: WorkerApp): void {
@@ -99,6 +100,10 @@ app.post('/api/garages/update', requireWorkerAuth, withErrorHandler(withAdmin(as
       const garageRef = adminDb.collection('garages').doc(id);
       const garageSnap = await t.get(garageRef);
       const garageData = garageSnap.data() || {};
+      // A4 (2026-11-30): an update during an in-progress deletion could
+      // clobber deletion bookkeeping or resurrect metadata on a doc that is
+      // about to be finalized away.
+      if (!canMutateGarageOwnedData(garageData)) throw new Error('GARAGE_DELETION_IN_PROGRESS');
 
       // Server-side 30-day rate-change cooldown (audit N3).
       // The client-side check in src/utils/businessRules.ts is advisory;

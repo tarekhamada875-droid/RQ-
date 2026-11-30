@@ -16,6 +16,7 @@ import { createOperationId, createVehicleDelta, nextOperationVersion } from '../
 import { materializeCreditLedgerEntry, restoreCredits } from '../domain/prepaidCreditLedger';
 import { writeMaintainedGarageDelta, writeMaintainedGarageDailyDelta } from '../workerMaintenance';
 import { getCairoDateKey } from '../projections';
+import { canMutateGarageOwnedData } from '../domain/authorization';
 import { buildActivityLogEntry } from '../activityLogWriter';
 
 export function registerVehicleDelete(app: WorkerApp): void {
@@ -116,6 +117,11 @@ const handleVehicleDeleteOrRefund = async (c: any) => {
 
       const garageData = garageDoc.data() || {};
       const vehicleData = vehicleDoc.data() || {};
+
+      // A4 (2026-11-30): deleting a vehicle mid-deletion would write the
+      // vehicle doc, daily_stats, events and the maintained summaries after
+      // the cleanup job has swept them.
+      if (!canMutateGarageOwnedData(garageData)) throw new Error('GARAGE_DELETION_IN_PROGRESS');
 
       const resolvedStaffName = user?.displayName || (callerRole === 'admin' ? 'مدير النظام' : (callerRole === 'garage' ? (garageData.name || 'مدير الجراج') : 'مستخدم'));
 
