@@ -11,8 +11,7 @@ import { requireWorkerAuth } from '../sessionInfrastructure';
 import { validateIdempotencyKey, validatePlate } from '../validation';
 import { mapDomainErrorToStatus } from '../routes/helpers';
 import { checkIdempotencyInTransaction, createRequestFingerprint, storeIdempotencyInTransaction } from '../idempotency';
-import { recordDomainEventInTransaction } from '../events';
-import { createOperationId, createVehicleDelta, nextOperationVersion } from '../deltaProjection';
+import { createOperationId, nextOperationVersion } from '../deltaProjection';
 import { decideVehicleCheckIn } from '../domain/vehicleCheckIn';
 import { garageDocumentToCheckInState, vehicleDocumentToCheckInState } from '../adapters/vehicleCheckInAdapter';
 import { authorizeVehicleGarageScope } from '../domain/authorization';
@@ -205,10 +204,12 @@ app.post('/api/vehicles/check-in', requireWorkerAuth, async (c) => {
       });
       writeMaintainedGarageDailyDelta(t, garageId, today, { todayEntries: 1 });
 
-      // No activity_logs write for check-in — the domain event (vehicle_entered)
-      // already carries the same data, and no hot-path reader consumes check_in
-      // activity logs. This saves 1 write per check-in (~20,000/day at scale).
-      // The garage dashboard's "today transactions" reads check_out logs only.
+      // No activity_logs write and no movement-diary event for check-in
+      // (owner decision 2026-11-30: the events diary is retired; D2 stopped
+      // the log duplicate, D5 removed the diary). The durable record of the
+      // visit is the vehicle doc itself plus the daily_stats counters, both
+      // written transactionally above. Money notes (refunds historically,
+      // commissions, credit ops) still write their own records elsewhere.
 
       resultData = {
         isSubscriber: isSubscriberAuthoritative,
@@ -239,33 +240,6 @@ app.post('/api/vehicles/check-in', requireWorkerAuth, async (c) => {
           ledgerEntryId: creditDebit.entry.entryId,
         };
       }
-
-      recordDomainEventInTransaction(t, adminDb, {
-        garageId,
-        aggregateType: 'vehicle',
-        aggregateId: plateRaw,
-        eventType: 'vehicle_entered',
-        actorUid: user?.uid || staffId || 'system',
-        actorRole: callerRole || 'system',
-        idempotencyKey: idempotencyKey || undefined,
-        payload: {
-          plateNumber,
-          plateNumberRaw: plateRaw,
-          type: vehicleType,
-          isSubscriber: isSubscriberAuthoritative,
-          staffId: entrantEntityId || null,
-          staffName: resolvedStaffName,
-          enteredByEntityId: entrantEntityId || null,
-          enteredByRole: callerRole || null,
-          operationId,
-          operationVersion: nextOperationVersion(vehicleSnap.data()?.operationVersion),
-          ...(creditDebit ? {
-            creditAmount: creditDebit.entry.amount,
-            creditLedgerEntryId: creditDebit.entry.entryId,
-          } : {}),
-          projectionDelta: createVehicleDelta('vehicle_entered')
-        }
-      });
 
       if (idempotencyKey) {
         storeIdempotencyInTransaction(t, idempotencyKey, resultData, '/api/vehicles/check-in', user?.uid, requestFingerprint);

@@ -8,10 +8,11 @@ import { generateIdempotencyKey } from '../types/apiContracts';
 
 // PR E (wiring audit): the today-transactions activity-log feed and its cap
 // constants are retired — the check-out route no longer writes check_out
-// activity logs (the vehicle_exited domain event carries the same data), and
-// the reports view's fallback stats now come from ONE daily_stats doc read.
-// The remaining activity_logs consumers (admin credit-grant view, daily
-// report modal) keep their shared classifier in activityLogShared.
+// activity logs, and the reports view's fallback stats now come from ONE
+// daily_stats doc read. (Owner decision 2026-11-30, D5: the movement diary
+// those logs once duplicated is retired entirely.) The remaining
+// activity_logs consumers (admin credit-grant view, daily report modal)
+// keep their shared classifier in activityLogShared.
 
 export const vehicleService = {
   checkInVehicle: async (garageId: string, vehicleData: any, idempotencyKey?: string) => {
@@ -114,12 +115,11 @@ export const vehicleService = {
    * direct read of today's daily_stats doc.
    *
    * The old fallback was an activity-log listener over up to 50 check_out
-   * logs; those logs are no longer written for check-outs (the vehicle_exited
-   * domain event carries the same data). The daily_stats doc is the same doc
-   * the Worker summary read serves, so fallback numbers match the fresh
-   * summary exactly. Returns null when today's doc does not exist yet (no
-   * activity today) — the caller renders zeros. Throws on real failures so
-   * the caller can keep its error handling.
+   * logs; those logs are no longer written for check-outs. The daily_stats
+   * doc is the same doc the Worker summary read serves, so fallback numbers
+   * match the fresh summary exactly. Returns null when today's doc does not
+   * exist yet (no activity today) — the caller renders zeros. Throws on
+   * real failures so the caller can keep its error handling.
    */
   getTodayStatsFallback: async (garageId: string): Promise<Record<string, any> | null> => {
     const today = getCairoDateKey(new Date());

@@ -209,8 +209,10 @@ describe('C3 — two devices, one garage: concurrent check-ins serialize cleanly
     expect(daily.count).toBe(1);
     expect(mockDb.records.get(`garages/${garageId}/maintained_summary/current`).carsInside).toBe(1);
 
-    // One event, not two: the retry must not double-record the entry.
+    // The movement diary is retired (owner decision 2026-11-30, D5):
+    // check-in writes no events at all now, and the retry must not write
+    // any either — the counters above are the sole record of the entry.
     const eventPaths = [...mockDb.records.keys()].filter((path) => path.startsWith(`garages/${garageId}/events/`));
-    expect(eventPaths).toHaveLength(1);
+    expect(eventPaths).toHaveLength(0);
   });
 });

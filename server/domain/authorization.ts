@@ -33,10 +33,12 @@ export function authorizeVehicleGarageScope(
   return { allowed: true, garageId: principal.garageId };
 }
 
+// Owner decision 2026-11-30 (D5 diary retirement): the reconciliation and
+// rebuild-projections operations are gone — both derived their math from the
+// retired movement-events diary, and their endpoints left with it. The
+// event-independent recalculation of cars-inside stays.
 export const ADMIN_ONLY_GARAGE_MAINTENANCE_OPERATIONS = [
-  'recalculate-cars-inside',
-  'reconciliation',
-  'rebuild-projections'
+  'recalculate-cars-inside'
 ] as const;
 
 export type GarageMaintenanceOperation = typeof ADMIN_ONLY_GARAGE_MAINTENANCE_OPERATIONS[number];

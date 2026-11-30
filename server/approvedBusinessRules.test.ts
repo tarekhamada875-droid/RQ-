@@ -44,7 +44,7 @@ describe('approved business rules', () => {
         garageId: 'gar_test_123',
         aggregateType: 'vehicle',
         aggregateId: 'س ص ج 1234',
-        eventType: 'vehicle_entered',
+        eventType: 'vehicle_deleted',
         actorUid: 'usr_actor_1',
         actorRole: 'garage',
         payload: {
@@ -59,7 +59,7 @@ describe('approved business rules', () => {
 
       expect(event.garageId).toBe('gar_test_123');
       expect(event.aggregateType).toBe('vehicle');
-      expect(event.eventType).toBe('vehicle_entered');
+      expect(event.eventType).toBe('vehicle_deleted');
       expect(event.schemaVersion).toBe(1);
       expect(writtenPath).toContain('garages/gar_test_123/events/');
 
@@ -110,7 +110,7 @@ describe('approved business rules', () => {
         garageId: 'gar_test_123',
         aggregateType: 'delegate',
         aggregateId: 'del_99',
-        eventType: 'vehicle_entered',
+        eventType: 'vehicle_deleted',
         actorUid: 'admin_1',
         actorRole: 'admin',
         payload: {}

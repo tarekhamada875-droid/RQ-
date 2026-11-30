@@ -6,12 +6,13 @@
  *
  * PR E (wiring audit): the old feed-based fallback (buildGarageReportStats
  * over check_out activity logs) is retired together with the check-out route's
- * duplicate activity_logs write — the vehicle_exited domain event carries the
- * same data, and the fallback numbers now come from the ONE daily_stats doc
- * the hot path maintains on every exit (revenue + per-type report aggregate).
- * Because the Worker summary read serves that same doc, the fallback and the
- * fresh summary can no longer disagree, and the feed's 50-row truncation
- * warning (the F-6 band-aid) is gone with its cause.
+ * duplicate activity_logs write, and the fallback numbers come from the ONE
+ * daily_stats doc the hot path maintains on every exit (revenue + per-type
+ * report aggregate). Because the Worker summary read serves that same doc,
+ * the fallback and the fresh summary can no longer disagree, and the feed's
+ * 50-row truncation warning (the F-6 band-aid) is gone with its cause.
+ * (Owner decision 2026-11-30, D5: the movement diary those logs once
+ * duplicated is retired entirely.)
  *
  * Nothing in this file depends on React. All functions are pure — same
  * inputs always produce the same output, no side effects.

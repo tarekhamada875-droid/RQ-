@@ -1,23 +1,4 @@
-import { addMoney } from './money';
-
-export interface ProjectionEvent {
-  eventId?: string;
-  occurredAt?: unknown;
-  eventType?: string;
-  payload?: Record<string, unknown>;
-}
-
-export interface DailyProjection {
-  count: number;
-  exitsCount: number;
-  grossRevenue: number;
-  refundRevenue: number;
-  /** Audit (2026-11-21): subscriber renewal income (creditAmount on subscriber_renewed events). */
-  renewalRevenue: number;
-  netRevenue: number;
-  revenue: number;
-}
-
+/** Returns the Africa/Cairo calendar date for a supported timestamp value. */
 function toValidDate(value: unknown): Date | null {
   if (value instanceof Date) return Number.isFinite(value.getTime()) ? value : null;
   if (typeof value === 'string' || typeof value === 'number') {
@@ -82,53 +63,11 @@ export function getCairoDayBounds(dateKey: string): { start: Date; end: Date } {
   return { start: cairoDayStart(dateKey), end: cairoDayStart(nextDateKey) };
 }
 
-/** Rebuilds one day's projection from events without mutating or accumulating prior state. */
-export function calculateDailyProjection(events: readonly ProjectionEvent[], targetDate: string): DailyProjection {
-  let count = 0;
-  let exitsCount = 0;
-  let grossRevenue = 0;
-  let refundRevenue = 0;
-  // Audit fix (2026-11-21): subscriber renewals are garage income too — the
-  // subscriber pays their monthly fee in credits. Without counting them here,
-  // rebuild-projections would overwrite daily_stats.revenue with a
-  // renewal-free number while the garage doc and the maintained daily
-  // summary include renewals — the copies disagree again after every rebuild.
-  let renewalRevenue = 0;
-
-  for (const event of events) {
-    if (getCairoDateKey(event.occurredAt) !== targetDate) continue;
-    if (event.eventType === 'vehicle_entered') count += 1;
-    // PR C (wiring audit): same-day delete corrections subtract from the
-    // entry count exactly like the hot path does (deleteOrRefund decrements
-    // its counters only when the deleted vehicle entered today). The flag
-    // rides on the vehicle_deleted event payload; events recorded before
-    // that field existed keep the historical count as-is.
-    if (event.eventType === 'vehicle_deleted' && event.payload?.enteredToday === true) {
-      count = Math.max(0, count - 1);
-    }
-    if (event.eventType === 'vehicle_exited') {
-      exitsCount += 1;
-      grossRevenue = addMoney(grossRevenue, event.payload?.cost);
-    }
-    if (event.eventType === 'vehicle_refunded') {
-      refundRevenue = addMoney(refundRevenue, event.payload?.refundAmount);
-    }
-    if (event.eventType === 'subscriber_renewed') {
-      renewalRevenue = addMoney(renewalRevenue, event.payload?.creditAmount ?? event.payload?.cost);
-    }
-  }
-
-  const roundedGross = Number(grossRevenue.toFixed(2));
-  const roundedRefund = Number(refundRevenue.toFixed(2));
-  const roundedRenewal = Number(renewalRevenue.toFixed(2));
-  const netRevenue = Number((roundedGross - roundedRefund + roundedRenewal).toFixed(2));
-  return {
-    count,
-    exitsCount,
-    grossRevenue: roundedGross,
-    refundRevenue: roundedRefund,
-    renewalRevenue: roundedRenewal,
-    netRevenue,
-    revenue: netRevenue
-  };
-}
+/**
+ * calculateDailyProjection retired with the movement diary (owner decision
+ * 2026-11-30, D5): its only production consumers were the two admin
+ * maintenance endpoints that healed counters from diary-event math. With
+ * diary events gone, a rebuild would heal good counters to wrong zeros —
+ * the endpoints and this projection both retired together. The Cairo-day
+ * helpers above stay: the hot path's date rules depend on them.
+ */

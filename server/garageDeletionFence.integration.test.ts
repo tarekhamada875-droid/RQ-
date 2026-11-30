@@ -199,18 +199,17 @@ describe('A4 — the deletion fence holds on every mutating route', () => {
     );
   });
 
-  it('refuses garage update and recalculate/rebuild (admin)', async () => {
+  it('refuses garage update and recalculate (admin)', async () => {
     await expectDeletionConflict(
       post('/api/garages/update', { id: garageId, name: 'Renamed During Deletion' }, adminToken, `sess-guard-admin-${testCounter}`),
       'garage update'
     );
+    // Owner decision 2026-11-30 (D5 diary retirement): rebuild-projections
+    // retired with the events diary — recalculate-cars-inside is the
+    // surviving maintenance write and must keep honoring the fence.
     await expectDeletionConflict(
       post('/api/garages/recalculate-cars-inside', { garageId }, adminToken, `sess-guard-admin-${testCounter}`),
       'recalculate-cars-inside'
-    );
-    await expectDeletionConflict(
-      post('/api/garages/rebuild-projections', { garageId }, adminToken, `sess-guard-admin-${testCounter}`),
-      'rebuild-projections'
     );
   });
 

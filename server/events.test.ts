@@ -10,7 +10,6 @@ type EventFixture = {
 };
 
 const eventFixtures: EventFixture[] = [
-  { eventType: 'vehicle_exited', aggregateType: 'vehicle', amountField: 'cost', errorCode: 'INVALID_VEHICLE_EXIT_PAYLOAD', payload: { cost: 10 } },
   { eventType: 'vehicle_refunded', aggregateType: 'vehicle', amountField: 'refundAmount', errorCode: 'INVALID_REFUND_PAYLOAD', payload: { refundAmount: 10, accountingDate: '2026-10-15', accountingPolicy: 'refund_on_refund_date' } },
   { eventType: 'recharge_approved', aggregateType: 'recharge', amountField: 'amount', errorCode: 'INVALID_RECHARGE_PAYLOAD', payload: { amount: 10 } },
   { eventType: 'wallet_topup_approved', aggregateType: 'wallet', amountField: 'amount', errorCode: 'INVALID_WALLET_TOPUP_PAYLOAD', payload: { amount: 10 } },

@@ -80,9 +80,9 @@ export function isUsableMaintainedSummary(value: any, requiredFields: string[] =
  * A negative car/entry count is never meaningful, and the read budget does
  * not allow an extra read per mutation just to clamp the write server-side.
  * Every maintained COUNT read goes through this floor in one place instead
- * of each reader inventing its own Math.max(0, ...) — the healing tools
- * (rebuild-projections / recalculate-cars-inside) remain the way a drifted
- * copy is restored to the event-derived truth.
+ * of each reader inventing its own Math.max(0, ...) — the healing tool
+ * (recalculate-cars-inside, the survivor after the diary retirement of
+ * 2026-11-30) remains the way a drifted copy is restored to the true count.
  * Money fields are NOT floored here — rounding corrections legitimately
  * touch them via addMoneyRounded and they have their own write path.
  */

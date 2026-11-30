@@ -389,7 +389,7 @@ describe('Worker role and garage-scope authorization matrix', () => {
     expect(crossGarage.status).toBe(403);
   });
 
-  it('defers the stored summary read when maintained_summary/daily is available', async () => {
+  it('answers 404 when the maintained daily doc is missing — the stored-rebuild fallback retired with the diary', async () => {
     const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
     mockDb.seed(`garages/garage-a/maintained_summary/daily_${today}`, {
       garageId: 'garage-a',
@@ -406,6 +406,11 @@ describe('Worker role and garage-scope authorization matrix', () => {
     expect(primaryResponse.status).toBe(200);
     expect(mockDb.records.has('garages/garage-a/dashboard_summary/current')).toBe(false);
 
+    // Owner decision 2026-11-30 (D5 diary retirement): rebuild-projections
+    // — the only writer of dashboard_summary/current — is gone, so the
+    // stored-rebuild fallback is gone with it. A missing maintained daily
+    // doc now answers 404 DASHBOARD_SUMMARY_NOT_READY, the same error the
+    // old code served whenever no same-day rebuild existed.
     mockDb.records.delete(`garages/garage-a/maintained_summary/daily_${today}`);
     mockDb.seed('garages/garage-a/dashboard_summary/current', {
       dateId: today,
@@ -417,18 +422,11 @@ describe('Worker role and garage-scope authorization matrix', () => {
       refundTotal: 0,
       netRevenue: 25
     });
-    mockDb.resetDocumentCounts();
-    // PR-F: reset auth caches between the two calls so the read-count
-    // comparison reflects the dashboard-summary logic only, not the
-    // auth-cache hit differential (which is a separate concern, tested
-    // by the MP-1 read-ledger harness).
     __resetAllAuthCachesForTests();
-    const fallbackResponse = await call('/api/garages/garage-a/dashboard-summary', tokens.garage);
-    const fallbackReadCount = mockDb.documentReadCount;
-    expect(fallbackResponse.status).toBe(200);
-    // Fallback reads maintained_summary/daily (miss) then dashboard_summary/current
-    // (1 extra read over the primary path, which hits maintained_summary/daily).
-    expect(fallbackReadCount).toBe(primaryReadCount + 1);
+    const response = await call('/api/garages/garage-a/dashboard-summary', tokens.garage);
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({ success: false, error: 'DASHBOARD_SUMMARY_NOT_READY' });
+    expect(primaryReadCount).toBeGreaterThan(0);
   });
 
   it('serves the dashboard summary from maintained_summary/daily as the primary source', async () => {
@@ -451,8 +449,10 @@ describe('Worker role and garage-scope authorization matrix', () => {
     expect(body.data.summary.grossRevenue).toBe(75);
   });
 
-  it('serves a fresh stored dashboard summary as a secondary fallback', async () => {
+  it('never serves the stored rebuild doc — it retired with the movement diary', async () => {
     const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+    // A stored doc left over from the rebuild era must not leak into reads,
+    // whether it looks fresh or stale — no code writes or reads it anymore.
     mockDb.seed('garages/garage-a/dashboard_summary/current', {
       dateId: today,
       rebuiltAt: new Date().toISOString(),
@@ -466,27 +466,8 @@ describe('Worker role and garage-scope authorization matrix', () => {
 
     const response = await call('/api/garages/garage-a/dashboard-summary', tokens.garage);
 
-    expect(response.status).toBe(200);
-    expect(response.headers.get('x-summary-source')).toBe('stored_rebuild');
-    expect(await response.json()).toMatchObject({
-      success: true,
-      data: { garageId: 'garage-a', summary: { entriesToday: 2, grossRevenue: 80 } }
-    });
-  });
-
-  it('rejects a stale stored dashboard summary instead of serving outdated metrics', async () => {
-    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-    mockDb.seed('garages/garage-a/dashboard_summary/current', {
-      dateId: today,
-      rebuiltAt: new Date(Date.now() - 6 * 60 * 1000).toISOString(),
-      grossRevenue: 999999,
-      netRevenue: 999999
-    });
-
-    const response = await call('/api/garages/garage-a/dashboard-summary', tokens.garage);
-
     expect(response.status).toBe(404);
-    expect(await response.json()).toEqual({ success: false, error: 'DASHBOARD_SUMMARY_STALE' });
+    expect(await response.json()).toEqual({ success: false, error: 'DASHBOARD_SUMMARY_NOT_READY' });
   });
 
   it('prefers the maintained summary carsInside over the garage-doc counter (PR C)', async () => {
