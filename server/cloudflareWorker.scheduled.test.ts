@@ -11,6 +11,10 @@ vi.mock('./firebaseAdmin', () => ({
       const query: any = { where: vi.fn(() => query), limit: vi.fn(() => query), get: vi.fn(async () => ({ empty: true, docs: [] })) };
       return query;
     }),
+    collectionGroup: vi.fn(() => {
+      const query: any = { where: vi.fn(() => query), limit: vi.fn(() => query), get: vi.fn(async () => ({ empty: true, docs: [] })) };
+      return query;
+    }),
     batch: vi.fn(() => ({ delete: vi.fn(), commit: vi.fn(async () => undefined) })),
     doc: vi.fn((path: string) => ({ path }))
   },
