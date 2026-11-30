@@ -33,6 +33,16 @@ const WORKER_SESSION_DEFINITIONS: Record<string, { sessions: string; entity: str
   garage: { sessions: 'garage_sessions', entity: 'garages' }
 };
 
+/**
+ * The one idle window every Worker session lives inside (owner decision,
+ * multi-device model 2026-11-29): a session is valid only while
+ * now − lastActive is within this bound. Exported as the single source of
+ * truth — the auth middleware, the validate/heartbeat route, the
+ * Firestore-rules freshness backstop (C1) and the nightly anon-auth cleanup
+ * guard (A5) all mean the SAME 24 hours; nobody restates their own copy.
+ */
+export const SESSION_IDLE_EXPIRY_MS = 24 * 60 * 60 * 1000;
+
 function workerSessionDefinition(role: string | undefined) {
   return role ? WORKER_SESSION_DEFINITIONS[role] : undefined;
 }
@@ -92,7 +102,6 @@ async function resolveWorkerSessionUser(
   expectedRole?: string
 ): Promise<{ user: WorkerUser; error?: never } | { user?: never; error: 'SESSION_REVOKED' | 'SESSION_EXPIRED' }> {
   if (!adminDb || !uid || !sessionId) return { error: 'SESSION_REVOKED' };
-  const sessionTimeoutMs = 24 * 60 * 60 * 1000;
 
   const indexedSessionSnap = await adminDb.doc(sessionIndexPath(uid, sessionId)).get();
   if (indexedSessionSnap.exists) {
@@ -130,7 +139,7 @@ async function resolveWorkerSessionUser(
           const lastActive = rawLastActive?.toDate
             ? rawLastActive.toDate().getTime()
             : new Date(rawLastActive || 0).getTime();
-          if (!Number.isFinite(lastActive) || !lastActive || Date.now() - lastActive > sessionTimeoutMs) {
+          if (!Number.isFinite(lastActive) || !lastActive || Date.now() - lastActive > SESSION_IDLE_EXPIRY_MS) {
             console.info('[Worker Auth] session resolution', { path: 'indexed', outcome: 'expired', role: indexedRole });
             return { error: 'SESSION_EXPIRED' };
           }
@@ -185,7 +194,7 @@ async function resolveWorkerSessionUser(
     const lastActive = rawLastActive?.toDate
       ? rawLastActive.toDate().getTime()
       : new Date(rawLastActive || 0).getTime();
-    if (!Number.isFinite(lastActive) || !lastActive || Date.now() - lastActive > sessionTimeoutMs) {
+    if (!Number.isFinite(lastActive) || !lastActive || Date.now() - lastActive > SESSION_IDLE_EXPIRY_MS) {
       return { error: 'SESSION_EXPIRED' };
     }
 
