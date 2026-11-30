@@ -1,46 +1,34 @@
+/**
+ * useGarageSession — coordinator. Split from the original single
+ * useGarageSession.ts (F1, pure moves, zero logic edits). One module per
+ * cluster:
+ *   - storedEntity.ts     persisted-entity validation (module helper)
+ *   - useAuthListener.ts  Firebase auth state listener + 4.5s fallback
+ *   - useLogoutFlow.ts    logout cluster (confirm modal, release, purge,
+ *                         api-session-expired listener)
+ *   - sessionWatchdog.ts  coordinator-stuck observer
+ * The session coordinator effect (claim → heartbeat → session-guard
+ * snapshot) stays here — it threads through every cluster.
+ */
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { User, onAuthStateChanged } from 'firebase/auth';
-import { auth, db } from '../firebase';
-import { logDiagnostic } from '../utils/authDiagnosticLogger';
+import { User } from 'firebase/auth';
+import { auth, db } from '../../firebase';
 import { doc, onSnapshot } from 'firebase/firestore';
-import { Garage } from '../types';
+import { Garage } from '../../types';
 import {
   getCanonicalSessionId,
   claimEntitySession,
   releaseEntitySession,
   refreshEntitySession,
-  type EntityRole
-} from '../services/authSessionService';
-import { signInAnonymouslyOnce } from '../services/anonymousAuth';
-import { listenerTracker } from '../utils/listenerTracker';
-import { debugRecorder } from '../debug/debugRecorder';
+} from '../../services/authSessionService';
+import { signInAnonymouslyOnce } from '../../services/anonymousAuth';
+import { listenerTracker } from '../../utils/listenerTracker';
+import { debugRecorder } from '../../debug/debugRecorder';
 
-// A malformed persisted entity must not be mistaken for a session still hydrating.
-const hasValidStoredEntity = (key: string): boolean => {
-  try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return false;
-    const value: unknown = JSON.parse(raw);
-    if (
-      !value ||
-      typeof value !== 'object' ||
-      Array.isArray(value) ||
-      typeof (value as { id?: unknown }).id !== 'string' ||
-      !(value as { id: string }).id.trim()
-    ) {
-      localStorage.removeItem(key);
-      return false;
-    }
-    return true;
-  } catch {
-    try {
-      localStorage.removeItem(key);
-    } catch {
-      // Storage can be unavailable; fall through to the safe login path.
-    }
-    return false;
-  }
-};
+import { hasValidStoredEntity } from './storedEntity';
+import { useAuthListener } from './useAuthListener';
+import { useLogoutFlow } from './useLogoutFlow';
+import { useSessionWatchdog } from './sessionWatchdog';
 
 interface UseGarageSessionProps {
   view: string;
@@ -65,223 +53,36 @@ export function useGarageSession({
   const [isAuthReady, setIsAuthReady] = useState(false);
   const [sessionId] = useState(() => getCanonicalSessionId());
   const [isSessionReady, setIsSessionReady] = useState(false);
-  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
-  const [isLoggingOut, setIsLoggingOut] = useState(false);
-  const logoutInProgressRef = useRef(false);
+
+  useAuthListener(setUser, setIsAuthReady);
+
+  const {
+    showLogoutConfirm,
+    setShowLogoutConfirm,
+    isLoggingOut,
+    handleLogout,
+    handleInitiateLogout,
+    handleAccountRevoked,
+    showLogoutToastOnce,
+    isDeliberateLogoutRef,
+  } = useLogoutFlow({
+    view,
+    garage,
+    delegate,
+    sessionId,
+    setGarage,
+    setDelegate,
+    setView,
+    showToast,
+  });
 
   // PR-D piggyback: latest entity-doc snapshot captured by the session-guard
   // onSnapshot below. Exposed via getLatestEntitySnapshot() so useGarageSync's
   // delegate dashboard poll can pass includeDelegate=false to the Worker and
   // skip the duplicate delegate doc read. NO new listener is created — this
-  // ref is fed by the existing session-guard onSnapshot at L424.
+  // ref is fed by the existing session-guard onSnapshot.
   const latestEntitySnapshotRef = useRef<{ data: Record<string, unknown> | null; receivedAt: number } | null>(null);
   const getLatestEntitySnapshot = useCallback(() => latestEntitySnapshotRef.current, []);
-
-  // Auth state listener
-  useEffect(() => {
-    logDiagnostic('AUTH_LISTENER_MOUNTED');
-    debugRecorder.authEvent('auth_listener_mounted');
-    // Timer is declared before onAuthStateChanged so the listener callback
-    // can clear it when Firebase actually responds — without that, the
-    // 4.5s fallback fires uselessly on every boot even when Firebase
-    // answered in <2s (the owner's debug files consistently showed
-    // auth_state_changed at boot+342ms then auth_timeout_fallback at
-    // boot+4838ms doing nothing useful — wasted timer slot + a confusing
-    // debug event that looks like a problem when it isn't).
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const unsubscribe = onAuthStateChanged(auth, (u) => {
-      logDiagnostic('ON_AUTH_STATE_CHANGED', {
-        userPresent: Boolean(u),
-        uid: u?.uid || null,
-        isAnonymous: u?.isAnonymous || false,
-      });
-      debugRecorder.authEvent('auth_state_changed', {
-        userPresent: Boolean(u),
-        isAnonymous: u?.isAnonymous || false,
-        uid: u?.uid || null,
-      });
-      setUser(u);
-      setIsAuthReady(true);
-      // Firebase responded — the fallback safety net isn't needed. Clear
-      // the timer so auth_timeout_fallback never fires on a healthy boot.
-      if (timer) {
-        clearTimeout(timer);
-        timer = undefined;
-      }
-    });
-    timer = setTimeout(() => {
-      logDiagnostic('AUTH_TIMEOUT_FALLBACK_TRIGGERED');
-      debugRecorder.authEvent('auth_timeout_fallback', {
-        hadUser: Boolean(auth.currentUser),
-      });
-      setIsAuthReady(true);
-    }, 4500);
-    return () => {
-      unsubscribe();
-      if (timer) clearTimeout(timer);
-    };
-  }, []);
-
-  // Track intentional manual logout vs remote kick
-  const isDeliberateLogoutRef = useRef<boolean>(false);
-
-  // Logout handler
-  const handleLogout = useCallback(async (isRemoteKicked: boolean = false) => {
-    if (logoutInProgressRef.current) return;
-    logoutInProgressRef.current = true;
-    setIsLoggingOut(true);
-    if (!isRemoteKicked) {
-      isDeliberateLogoutRef.current = true;
-    }
-
-    // Capture active role & entity info before clearing local state
-    let activeRole: EntityRole | null = null;
-    let activeEntityId: string | null = null;
-    const currentUser = auth.currentUser;
-
-    if (view === 'garage') {
-      if (garage) {
-        activeRole = 'garage';
-        activeEntityId = garage.id;
-      }
-    } else if (view === 'delegate_dashboard' && delegate) {
-      activeRole = 'delegate';
-      activeEntityId = delegate.id;
-    } else if (view === 'admin_dashboard' || view.startsWith('admin_')) {
-      activeRole = 'admin';
-      activeEntityId = 'auth_pin';
-    }
-
-    // Storage may be disabled or quota/security-restricted. Never let it interrupt
-    // clearing in-memory owner state or the authoritative session cleanup.
-    try {
-      Object.keys(localStorage).forEach(key => {
-        const isAppKey = key.startsWith('app_') && key !== 'app_session_id';
-        // STORAGE (DevTools runtime audit 2026-11-11, follow-up to the
-        // successful-logout purge): attempt counters are scoped per
-        // (identity, device session) as `logout_attempts:<identity>:session:<id>`.
-        // A session that ends without the modal's success path — remote kick,
-        // forced expiry, abandoned modal — leaves its counter behind, and
-        // counters of identities that never log in again stay forever. A new
-        // login starts a fresh attempt budget, so at session teardown every
-        // logout_attempts:* key on this device is dead weight.
-        const isLogoutAttemptKey = key.startsWith('logout_attempts:');
-        // Audit fix (2026-11-21): subscriber drafts (plate / owner name /
-        // phone) are customer PII written by the subscriber form. They were
-        // NOT covered by the app_* purge, so after logout the next garage
-        // logging into this device saw the PREVIOUS garage's customers
-        // pre-filled in the subscriber form.
-        const isSubscriberDraftKey = key === 'sub_plate' || key === 'sub_name' || key === 'sub_phone';
-        if (isAppKey || isLogoutAttemptKey || isSubscriberDraftKey) {
-          try { localStorage.removeItem(key); } catch { /* Continue clearing other keys. */ }
-        }
-      });
-    } catch (storageError) {
-      console.warn('تعذر مسح بعض بيانات الجلسة المحفوظة.', storageError);
-    }
-
-    setGarage(null);
-    setDelegate(null);
-    setView('login');
-    setShowLogoutConfirm(false);
-
-    // Keep login UI blocked until release/sign-out finishes. Otherwise a fast
-    // re-login can race the previous session's asynchronous cleanup.
-    let releaseTimeout: ReturnType<typeof setTimeout> | undefined;
-    try {
-      if (!isRemoteKicked && currentUser && activeRole && activeEntityId) {
-        const release = releaseEntitySession({
-          role: activeRole,
-          entityId: activeEntityId,
-          sessionId,
-          uid: currentUser.uid
-        });
-        await Promise.race([
-          release,
-          new Promise<void>((_, reject) => {
-            releaseTimeout = setTimeout(() => reject(new Error('SESSION_RELEASE_TIMEOUT')), 8000);
-          })
-        ]);
-      }
-    } catch (error) {
-      console.warn('تعذر إكمال تحرير الجلسة قبل انتهاء المهلة.', error);
-    } finally {
-      if (releaseTimeout) clearTimeout(releaseTimeout);
-      // PERF (2026-11-20, owner login-latency investigation): we no longer
-      // call signOut(auth) on logout. The Firebase anonymous account is
-      // REUSED on next login — signInAnonymouslyOnce() short-circuits when
-      // auth.currentUser already exists (see anonymousAuth.ts:31), so the
-      // 2-second Firebase round-trip to create a new anonymous account is
-      // skipped entirely. This cuts login time roughly in half on slow
-      // networks (4.5s -> 2.5s on 1.9 Mbps, 8-10s -> 4-5s on bad days).
-      //
-      // SECURITY: this does not weaken security. The Firebase anonymous
-      // account has no permissions — it's just an identity token used as
-      // the uid in Worker API calls. The Worker's PIN verification and
-      // session claim still gate access to actual data. The previous
-      // signOut was purely cosmetic: it destroyed the account but the
-      // PIN check was already the security gate.
-      //
-      // SIDE EFFECT: stopped accumulating orphaned anonymous accounts in
-      // the Firebase Auth database. The owner's debug files showed 9
-      // different uids created over 2 days of normal use — each one
-      // cost a 2-second Firebase round-trip AND is now garbage in the
-      // Firebase Auth user table that has to be cleaned up separately.
-      // Keeping the account alive eliminates both costs.
-      logoutInProgressRef.current = false;
-      setIsLoggingOut(false);
-    }
-  }, [view, garage, delegate, sessionId, setGarage, setDelegate, setView]);
-
-  const handleInitiateLogout = () => {
-    setShowLogoutConfirm(true);
-  };
-
-  // Track last logout toast time to prevent multiple stacked toasts when session expires
-  const lastLogoutToastRef = useRef<number>(0);
-
-  const showLogoutToastOnce = useCallback((msg: string) => {
-    if (isDeliberateLogoutRef.current) return;
-    const now = Date.now();
-    if (now - lastLogoutToastRef.current > 3000) {
-      lastLogoutToastRef.current = now;
-      showToast(msg, 'error');
-    }
-  }, [showToast]);
-
-  // Audit F-4 (Phase 3b, 2026-11-26): for garage-owner sessions, the session
-  // guard no longer attaches its own onSnapshot to garages/{id} — the data-feed
-  // listener in useGarageSync is the single listener and also handles account
-  // deletion/disabling detection. This callback is invoked by the feed when it
-  // receives a fresh (non-cached) snapshot where the garage doc no longer
-  // exists. It performs the exact same toast + force-logout the guard used to
-  // do, just routed through the feed's single onSnapshot instead of a
-  // redundant second one.
-  const handleAccountRevoked = useCallback(() => {
-    showToast('عذراً، تم حذف أو تعطيل هذا الحساب من قبل مدير النظام.', 'error');
-    void handleLogout(true);
-  }, [showToast, handleLogout]);
-
-  // API Session Expiration Listener
-  useEffect(() => {
-    const handleApiSessionExpired = (e: any) => {
-      if (isDeliberateLogoutRef.current) return;
-      console.warn('[Session] Global api-session-expired event detected. Triggering forced logout:', e.detail);
-      const detail = e.detail || {};
-      const msg = detail.error || 'انتهت الجلسة لعدم النشاط، يرجى تسجيل الدخول مجدداً';
-      showLogoutToastOnce(msg);
-      handleLogout(true);
-    };
-
-    if (typeof window !== 'undefined') {
-      window.addEventListener('api-session-expired', handleApiSessionExpired);
-    }
-    return () => {
-      if (typeof window !== 'undefined') {
-        window.removeEventListener('api-session-expired', handleApiSessionExpired);
-      }
-    };
-  }, [handleLogout, showLogoutToastOnce]);
 
   // Authoritative Session & Coordinator
   useEffect(() => {
@@ -347,7 +148,7 @@ export function useGarageSession({
         });
       }
 
-      let activeRole: EntityRole | null = null;
+      let activeRole: 'garage' | 'delegate' | 'admin' | null = null;
       let activeEntityId: string | null = null;
       let docCollection: 'garages' | 'delegates' | 'admin_settings' | null = null;
 
@@ -508,7 +309,7 @@ export function useGarageSession({
         // (admin_settings/auth_pin) sessions —
         // those watch different docs with no feed overlap.
         //
-        // The PR-D piggyback ref (latestEntitySnapshotRef) is still captured
+        // The piggyback ref (latestEntitySnapshotRef) is still captured
         // here for delegate sessions — that's the only session type where
         // getLatestEntitySnapshot is actually read (by the delegate dashboard
         // poll in useGarageSync). For admin sessions the ref is captured
@@ -528,7 +329,7 @@ export function useGarageSession({
             return;
           }
           const data = snapshot.data();
-          // PR-D piggyback: cache the fresh server snapshot so useGarageSync's
+          // Piggyback: cache the fresh server snapshot so useGarageSync's
           // delegate dashboard poll can pass includeDelegate=false and skip the
           // duplicate delegate doc read on the Worker. Stored in a ref (not state)
           // to avoid extra re-renders — the dashboard poll reads it synchronously.
@@ -569,40 +370,9 @@ export function useGarageSession({
     };
   }, [view, isAuthReady, sessionId, garage?.id, delegate?.id]);
 
-  // AUDIT EXTENSION (2026-11-19, owner login-hang investigation):
-  // Coordinator-stuck watchdog. Purely observational — does NOT change app
-  // behavior. After isAuthReady flips true on a protected view, if
-  // isSessionReady is still false 15s later, emit a coordinator_stuck event
-  // with a snapshot of why the gate might be stuck (which storage entity is
-  // holding the gate open, whether auth.currentUser is set). The next debug
-  // file from a hung login will then show the exact moment the coordinator
-  // stalled and the state at that moment — no more "0 events past boot"
-  // mystery files. The 15s window is generous: normal coordinator flow
-  // completes in 1-3s; anything past 15s is a real hang worth flagging.
-  useEffect(() => {
-    if (!isAuthReady) return;
-    if (isSessionReady) return;
-    // Public views set isSessionReady=true immediately (see coordinator effect
-    // above); the watchdog would never fire on them. Skip to avoid spurious
-    // timers in the deps array.
-    if (view === 'login' || view === 'admin_login') return;
+  useSessionWatchdog(isAuthReady, isSessionReady, view);
 
-    const stuckTimer = setTimeout(() => {
-      debugRecorder.sessionEvent('coordinator_stuck', {
-        view,
-        msSinceAuthReady: 15_000,
-        hasStoredGarage: hasValidStoredEntity('app_garage'),
-        hasStoredDelegate: hasValidStoredEntity('app_delegate'),
-        hasCurrentUser: Boolean(auth.currentUser),
-        uid: auth.currentUser?.uid || null,
-        isAnonymous: auth.currentUser?.isAnonymous ?? null,
-      });
-    }, 15_000);
-
-    return () => clearTimeout(stuckTimer);
-  }, [isAuthReady, isSessionReady, view]);
-
-  // PR-H: memoize the session context bucket. Without useMemo, this
+  // Memoize the session context bucket. Without useMemo, this
   // return creates a new object on every render, causing ALL useSession()
   // consumers to re-render — even when only one value (e.g. showLogoutConfirm)
   // changed. The deps array lists every value that goes into the object.
