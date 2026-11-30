@@ -59,8 +59,6 @@ function checkRouteCallers(): CheckResult {
     '/api/garages/delete-step',
     '/api/garages/delete-status',
     '/api/garages',
-    '/api/garages/reconciliation',
-    '/api/garages/rebuild-projections',
     '/api/garages/recalculate-cars-inside',
     // Vehicle routes
     '/api/vehicles/check-in',

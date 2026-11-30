@@ -15,7 +15,6 @@ import { registerGarageCreate } from './create';
 import { registerGarageUpdate } from './update';
 import { registerGarageDeletionRoutes } from './deletion';
 import { registerGarageList } from './list';
-import { registerGarageMaintenance } from './maintenance';
 import { registerGarageDashboardSummaryRead } from './dashboardSummaryRead';
 import { registerGarageDetail } from './detail';
 import { registerDelegateRoutes } from '../delegateRoutes';
@@ -27,7 +26,6 @@ export function registerGarageRoutes(app: WorkerApp): void {
   registerGarageUpdate(app);
   registerGarageDeletionRoutes(app);
   registerGarageList(app);
-  registerGarageMaintenance(app);
   registerGarageDashboardSummaryRead(app);
   registerGarageDetail(app);
 

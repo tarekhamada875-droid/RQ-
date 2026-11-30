@@ -12,7 +12,7 @@ import { mapDomainErrorToStatus } from '../routes/helpers';
 import { checkIdempotencyInTransaction, createRequestFingerprint, storeIdempotencyInTransaction } from '../idempotency';
 import { recordDomainEventInTransaction } from '../events';
 import { parseMoneyAmount } from '../money';
-import { createOperationId, createVehicleDelta, nextOperationVersion } from '../deltaProjection';
+import { createOperationId, nextOperationVersion } from '../deltaProjection';
 import { materializeCreditLedgerEntry, restoreCredits } from '../domain/prepaidCreditLedger';
 import { writeMaintainedGarageDelta, writeMaintainedGarageDailyDelta } from '../workerMaintenance';
 import { getCairoDateKey } from '../projections';
@@ -59,10 +59,9 @@ const handleVehicleDeleteOrRefund = async (c: any) => {
     // refund-emitting branches below (refundAmt > 0) were dead code.
     // They've been removed; the operation is always 'delete' and the
     // event type is always 'vehicle_deleted'. The 'vehicle_refunded'
-    // event TYPE itself is still alive in events.ts, projections.ts,
-    // financialReporting.ts, and domain/garageReconciliation.ts — those
-    // process historical refund events from before refunds were disabled
-    // and must stay.
+    // event TYPE itself is still alive in events.ts, financialReporting.ts,
+    // and the docs reporting tooling — those process historical refund
+    // events from before refunds were disabled and must stay.
     const requestedRefund = refundAmount === undefined || refundAmount === null || refundAmount === '' ? 0 : parseMoneyAmount(refundAmount);
     if (requestedRefund === null) return c.json({ success: false, error: 'INVALID_REFUND_AMOUNT' }, 400);
     if (requestedRefund > 0) return c.json({ success: false, error: 'REFUNDS_NOT_SUPPORTED' }, 410);
@@ -249,8 +248,7 @@ const handleVehicleDeleteOrRefund = async (c: any) => {
         aggregateId: vehicleId,
         // Audit B3: always 'vehicle_deleted' — refunds are disabled.
         // The 'vehicle_refunded' event type is still handled by
-        // projections.ts, financialReporting.ts, and
-        // domain/garageReconciliation.ts for historical events.
+        // financialReporting.ts for historical events.
         eventType: 'vehicle_deleted',
         actorUid: user?.uid || staffId || 'system',
         actorRole: callerRole || 'system',
@@ -264,8 +262,8 @@ const handleVehicleDeleteOrRefund = async (c: any) => {
           originalCheckoutAt: vehicleData.exitTime?.toDate ? vehicleData.exitTime.toDate().toISOString() : (vehicleData.exitTime || null),
           previousStatus: vehicleData.status,
           previousCost: vehicleData.totalCost || 0,
-          // PR C (wiring audit): lets the event-derived recalc apply the same
-          // same-day-delete correction to the entry counters that this route
+          // Records whether the deleted visit started today — audit context
+          // for the books, mirroring the same-day correction this route
           // applies to daily_stats and the maintained summaries.
           enteredToday,
           ...(creditRestore ? {
@@ -275,8 +273,7 @@ const handleVehicleDeleteOrRefund = async (c: any) => {
           staffId: staffId || null,
           staffName: resolvedStaffName,
           operationId,
-          operationVersion: nextOperationVersion(vehicleData.operationVersion),
-          projectionDelta: createVehicleDelta('vehicle_deleted')
+          operationVersion: nextOperationVersion(vehicleData.operationVersion)
         }
       });
       if (idempotencyKey) {

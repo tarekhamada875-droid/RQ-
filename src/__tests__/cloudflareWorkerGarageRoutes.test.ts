@@ -16,7 +16,6 @@ vi.mock('../../server/firebaseAdmin', () => ({
 }));
 
 import { api } from '../../server/api';
-import { getCairoDayBounds } from '../../server/projections';
 installDefaultWorkerTestSessionHeaders(api, mockDb);
 
 describe('CF8 — Cloudflare Worker Garage Management & Final Hardening Routes', () => {
@@ -58,104 +57,6 @@ describe('CF8 — Cloudflare Worker Garage Management & Final Hardening Routes',
     }
     throw new Error('Synthetic garage deletion did not complete within 100 bounded steps');
   };
-
-  it('serves read-only reconciliation diagnostics for Admin with Cairo-day event boundaries', async () => {
-    const today = new Intl.DateTimeFormat('en-CA', {
-      timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit'
-    }).format(new Date());
-    // Use the server's DST-aware Cairo midnight (handles the UTC+2/UTC+3 transition)
-    const { start: dayStart, end: dayEnd } = getCairoDayBounds(today);
-    const eventAt = (minutesAfterStart: number) => new Date(dayStart.getTime() + minutesAfterStart * 60_000).toISOString();
-    mockDb.seed(`garages/${testGarageId}`, {
-      carsInside: 2, lastTransactionDate: today, todayCount: 1, todayRevenue: 45
-    });
-    mockDb.seed(`garages/${testGarageId}/daily_stats/${today}`, { count: 1, exitsCount: 1, revenue: 45 });
-    mockDb.seed(`garages/${testGarageId}/vehicles/inside-1`, { status: 'inside' });
-    mockDb.seed(`garages/${testGarageId}/vehicles/inside-2`, { status: 'inside' });
-    mockDb.seed(`garages/${testGarageId}/vehicles/outside`, { status: 'outside' });
-    mockDb.seed(`garages/${testGarageId}/events/enter`, { occurredAt: eventAt(1), eventType: 'vehicle_entered' });
-    mockDb.seed(`garages/${testGarageId}/events/exit`, { occurredAt: eventAt(2), eventType: 'vehicle_exited', payload: { cost: 50 } });
-    mockDb.seed(`garages/${testGarageId}/events/refund`, { occurredAt: eventAt(3), eventType: 'vehicle_refunded', payload: { refundAmount: 5 } });
-    mockDb.seed(`garages/${testGarageId}/events/before-day`, { occurredAt: new Date(dayStart.getTime() - 1).toISOString(), eventType: 'vehicle_entered' });
-    mockDb.seed(`garages/${testGarageId}/events/next-day`, { occurredAt: new Date(dayEnd.getTime() + 60_000).toISOString(), eventType: 'vehicle_entered' });
-    const recordsBefore = new Map([...mockDb.records.entries()].map(([path, data]) => [path, structuredClone(data)]));
-
-    const response = await api.fetch(new Request('http://localhost/api/garages/reconciliation', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer valid-admin-token' },
-      body: JSON.stringify({ garageId: testGarageId })
-    }), workerEnv);
-    const body = await response.json() as any;
-
-    expect(response.status).toBe(200);
-    expect(body).toMatchObject({
-      success: true,
-      data: {
-        garageId: testGarageId,
-        date: today,
-        expected: { carsInside: 2, todayCount: 1, todayRevenue: 45 },
-        actual: { carsInside: 2, todayCount: 1, todayRevenue: 45 },
-        eventLedgerSummary: {
-          totalRecordedEvents: 3, todayEnters: 1, todayExits: 1, todayRefunds: 1,
-          eventGrossRevenue: 50, eventRefundRevenue: 5, eventDerivedRevenue: 45
-        },
-        operationalStateConsistent: true,
-        dailyStatsConsistent: true,
-        eventLedgerConsistent: true,
-        overallConsistent: true,
-        isConsistent: true
-      }
-    });
-    expect([...mockDb.records.entries()]).toEqual([...recordsBefore.entries()]);
-  });
-
-  it('requires an authenticated Admin for reconciliation and rejects backend-operator mutations', async () => {
-    const unauthenticated = await api.fetch(new Request('http://localhost/api/garages/reconciliation', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ garageId: testGarageId })
-    }), workerEnv);
-    expect(unauthenticated.status).toBe(401);
-
-    for (const token of ['valid-garage-token-garage-a', 'valid-delegate-token', 'valid-worker-token']) {
-      const response = await api.fetch(new Request('http://localhost/api/garages/reconciliation', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ garageId: testGarageId })
-      }), workerEnv);
-      if (token === 'valid-worker-token') {
-        expect(response.status).toBe(401);
-        expect(await response.json()).toMatchObject({ success: false, error: 'SESSION_REVOKED', code: 'SESSION_REVOKED', statusCode: 401 });
-      } else {
-        expect(response.status).toBe(403);
-        expect(await response.json()).toMatchObject({ success: false, error: 'FORBIDDEN: Admin role required', code: 'FORBIDDEN', statusCode: 403 });
-      }
-    }
-
-    const operator = await api.fetch(new Request('http://localhost/api/garages/reconciliation', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Backend-Operator-Token': operatorToken },
-      body: JSON.stringify({ garageId: testGarageId })
-    }), workerEnv);
-    expect(operator.status).toBe(403);
-    expect(await operator.json()).toMatchObject({ success: false, error: expect.stringContaining('Mutating operations') });
-  });
-
-  it('matches validation and missing-garage error contracts without writes', async () => {
-    const invalid = await api.fetch(new Request('http://localhost/api/garages/reconciliation', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer valid-admin-token' },
-      body: JSON.stringify({ garageId: 'invalid/id' })
-    }), workerEnv);
-    expect(invalid.status).toBe(400);
-    expect(await invalid.json()).toMatchObject({ success: false, error: 'Invalid characters in garageId' });
-
-    const missing = await api.fetch(new Request('http://localhost/api/garages/reconciliation', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer valid-admin-token' },
-      body: JSON.stringify({ garageId: 'missing-reconciliation-garage' })
-    }), workerEnv);
-    expect(missing.status).toBe(404);
-    expect(await missing.json()).toEqual({ success: false, error: 'GARAGE_NOT_FOUND' });
-  });
 
   it('1. POST /api/garages/create creates new garage record and pin', async () => {
     // Unauthenticated

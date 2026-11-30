@@ -6,7 +6,6 @@ import {
   canRunGarageMaintenance,
   canViewFinancialReport,
 } from './domain/authorization';
-import { calculateDailyProjection } from './projections';
 
 const garage = { exists: true, name: 'Synthetic Garage' };
 const missingGarage = { exists: false, name: '' };
@@ -68,18 +67,10 @@ describe('non-financial operational policy matrix', () => {
     expect(canManageGarageScopedData({ role: 'supervisor', garageId: 'garage_1' }, 'garage_1')).toBe(false);
   });
 
-  it('keeps financial reports admin-only and projection rebuilds deterministic', () => {
+  it('keeps financial reports admin-only', () => {
     expect(canViewFinancialReport({ role: 'admin' })).toBe(true);
     for (const role of ['garage', 'delegate', 'supervisor', 'backend-operator']) {
       expect(canViewFinancialReport({ role })).toBe(false);
     }
-    const events = [
-      { occurredAt: '2026-09-25T08:00:00.000Z', eventType: 'vehicle_entered' },
-      { occurredAt: '2026-09-25T09:00:00.000Z', eventType: 'vehicle_exited', payload: { cost: 125.5 } },
-      { occurredAt: '2026-09-26T08:00:00.000Z', eventType: 'vehicle_exited', payload: { cost: 999 } },
-    ];
-    const first = calculateDailyProjection(events, '2026-09-25');
-    expect(first).toMatchObject({ count: 1, exitsCount: 1, grossRevenue: 125.5, revenue: 125.5 });
-    expect(calculateDailyProjection([...events], '2026-09-25')).toEqual(first);
   });
 });

@@ -4,8 +4,6 @@ import { parseMoneyAmount } from './money';
 import { creditGrantPayloadRule } from './domain/prepaidCreditLedger';
 
 export type DomainEventType =
-  | 'vehicle_entered'
-  | 'vehicle_exited'
   | 'vehicle_refunded'
   | 'vehicle_deleted'
   | 'subscriber_created'
@@ -75,7 +73,7 @@ export interface CreateEventParams {
 }
 
 const EVENT_AGGREGATE_TYPES: Record<DomainEventType, AggregateType> = {
-  vehicle_entered: 'vehicle', vehicle_exited: 'vehicle', vehicle_refunded: 'vehicle', vehicle_deleted: 'vehicle',
+  vehicle_refunded: 'vehicle', vehicle_deleted: 'vehicle',
   subscriber_created: 'subscriber', subscriber_renewed: 'subscriber', subscriber_updated: 'subscriber', subscriber_deleted: 'subscriber',
   recharge_approved: 'recharge', wallet_topup_approved: 'wallet', delegate_settled: 'delegate', commission_earned: 'delegate', prepaid_credit_grant_paid: 'credit_grant',
   credit_request_approved: 'credit_request'
@@ -89,7 +87,6 @@ type MoneyEventRule = {
 };
 
 const MONEY_EVENT_RULES: Partial<Record<DomainEventType, MoneyEventRule>> = {
-  vehicle_exited: { required: ['cost'], errorCode: 'INVALID_VEHICLE_EXIT_PAYLOAD' },
   vehicle_refunded: { required: ['refundAmount'], errorCode: 'INVALID_REFUND_PAYLOAD' },
   recharge_approved: {
     required: ['amount'],
@@ -152,6 +149,21 @@ function validateEventParams(params: CreateEventParams): void {
   }
 }
 
+/**
+ * The money-note event ledger.
+ *
+ * Owner decision 2026-11-30 (D5): the movement diary is gone — check-in and
+ * check-out no longer record vehicle_entered/vehicle_exited events, and the
+ * diary type leaves this union. What remains are the few money-related notes
+ * that are part of the books: refunds (historical), deletions (admin
+ * corrections), subscriber lifecycle, recharges, wallet top-ups, delegate
+ * settlements, commissions and credit-grant/request payments.
+ *
+ * The admin maintenance endpoints that derived movement math from the diary
+ * were retired with it (garageRoutes/maintenance.ts); financialReporting
+ * still processes the money notes, including historical vehicle_refunded
+ * events recorded before refunds were disabled.
+ */
 export function recordDomainEventInTransaction(t: any, adminDb: any, params: CreateEventParams): DomainEvent {
   validateEventParams(params);
   const timestamp = new Date();

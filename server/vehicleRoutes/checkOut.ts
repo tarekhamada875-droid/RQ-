@@ -11,9 +11,8 @@ import { requireWorkerAuth } from '../sessionInfrastructure';
 import { validateIdempotencyKey, normalizePlateRaw } from '../validation';
 import { mapDomainErrorToStatus } from '../routes/helpers';
 import { checkIdempotencyInTransaction, createRequestFingerprint, storeIdempotencyInTransaction } from '../idempotency';
-import { recordDomainEventInTransaction } from '../events';
 import { calculateVehicleCost } from '../domain/vehicleCost';
-import { createOperationId, createVehicleDelta, nextOperationVersion } from '../deltaProjection';
+import { createOperationId, nextOperationVersion } from '../deltaProjection';
 import { decideVehicleCheckOut } from '../domain/vehicleCheckOut';
 import { garageDocumentToCheckOutState, vehicleDocumentToCheckOutState } from '../adapters/vehicleCheckOutAdapter';
 import { authorizeVehicleGarageScope } from '../domain/authorization';
@@ -29,7 +28,6 @@ app.post('/api/vehicles/check-out', requireWorkerAuth, async (c) => {
     const user = c.get('user');
     const body = await c.req.json().catch(() => ({}));
     const { garageId: bodyGarageId, vehicleId } = body;
-    const callerRole = user?.role;
     const scope = authorizeVehicleGarageScope(user, bodyGarageId);
     if (scope.allowed === false) {
       if (scope.reason === 'garage_id_missing') {
@@ -41,7 +39,6 @@ app.post('/api/vehicles/check-out', requireWorkerAuth, async (c) => {
       return c.json({ success: false, error: 'FORBIDDEN: Role not authorized for vehicle operations' }, 403);
     }
     const garageId = scope.garageId as string;
-    const staffId = user?.uid;
 
     if (!garageId || !vehicleId) {
       return c.json({ success: false, error: 'MISSING_PARAMETERS' }, 400);
@@ -97,8 +94,6 @@ app.post('/api/vehicles/check-out', requireWorkerAuth, async (c) => {
       const checkOutVehicle = vehicleDocumentToCheckOutState(vehicleSnap.exists ? vehicleData : null);
       const preflight = decideVehicleCheckOut({ today, cost: 0 }, checkOutGarage, checkOutVehicle);
       if (preflight.ok === false) throw new Error(preflight.error);
-
-      const resolvedStaffName = user?.displayName || (callerRole === 'admin' ? 'مدير النظام' : (callerRole === 'garage' ? 'مدير الجراج' : 'مستخدم'));
 
       const cost = calculateVehicleCost(vehicleData, garageData);
       const decision = decideVehicleCheckOut({ today, cost }, checkOutGarage, checkOutVehicle);
@@ -163,35 +158,13 @@ app.post('/api/vehicles/check-out', requireWorkerAuth, async (c) => {
       });
       writeMaintainedGarageDailyDelta(t, garageId, today, { todayRevenue: finalDecisionCost, todayExits: 1 });
 
-      // PR E (wiring audit): no activity_logs write for check-out — the
-      // vehicle_exited domain event below already carries the same data
-      // (plates, type, staff, amount, entry time). This removes the duplicate
-      // record of the same fact (1 write saved per check-out, ~20,000/day at
-      // fleet scale), mirroring the identical dedup already done for
-      // check-in. The reports view's fallback stats now come from the day's
-      // daily_stats doc instead of check_out activity logs.
-      recordDomainEventInTransaction(t, adminDb, {
-        garageId,
-        aggregateType: 'vehicle',
-        aggregateId: vehicleId,
-        eventType: 'vehicle_exited',
-        actorUid: user?.uid || staffId || 'system',
-        actorRole: callerRole || 'system',
-        idempotencyKey: idempotencyKey || undefined,
-        payload: {
-          plateNumber: vehicleData.plateNumber || vehicleId,
-          plateNumberRaw: vehicleData.plateNumberRaw || vehicleId,
-          type: vehicleData.type || 'hourly',
-          isSubscriber: !!vehicleData.isSubscriber,
-          cost: finalDecisionCost,
-          entryTime: vehicleData.entryTime,
-          staffId: staffId || null,
-          staffName: resolvedStaffName,
-          operationId,
-          operationVersion: nextOperationVersion(vehicleData.operationVersion),
-          projectionDelta: createVehicleDelta('vehicle_exited', finalDecisionCost)
-        }
-      });
+      // PR E (wiring audit): no activity_logs write for check-out — the day's
+      // daily_stats doc carries the same numbers for the one consumer that
+      // read check_out logs. Owner decision 2026-11-30 (D2 stop both, D5
+      // diary retirement): the vehicle_exited diary event is gone too. The
+      // durable record of the visit is the vehicle doc itself plus the
+      // daily_stats counters written above. Money notes (commissions, credit
+      // ops) still write their own records elsewhere.
       if (idempotencyKey) {
         storeIdempotencyInTransaction(t, idempotencyKey, checkoutResult, '/api/vehicles/check-out', user?.uid, requestFingerprint);
       }
