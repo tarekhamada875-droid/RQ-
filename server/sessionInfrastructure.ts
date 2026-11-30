@@ -18,7 +18,7 @@ import { isValidBackendOperatorToken } from './backendOperatorToken';
 import { cleanPin, normalizePhone, verifyPinMatch, verifyDocMatch } from './pinCrypto';
 import { migratePinToHash, queryAccountWherePin, queryDelegatesWherePhone, getAdminPin, checkPinAvailabilityAcrossAll, saveEntityPin } from './pinRepository';
 import { isNewPinFormat, validateNewPin, isValidSessionId } from './validation';
-import { hashSessionId, removeActiveSession, toSessionSummary } from './auth/sessionMarkers';
+import { hashSessionId, toSessionSummary } from './auth/sessionMarkers';
 import { canInvalidateAllSessions } from './domain/authorization';
 import { checkWorkerPinRateLimit, resetWorkerPinRateLimit } from './workerPinRateLimiter';
 import { getCachedRole, setCachedRole, getCachedSession, setCachedSession } from './authCache';
@@ -364,7 +364,6 @@ export {
   isNewPinFormat,
   validateNewPin,
   hashSessionId,
-  removeActiveSession,
   toSessionSummary,
   canInvalidateAllSessions,
   checkWorkerPinRateLimit,

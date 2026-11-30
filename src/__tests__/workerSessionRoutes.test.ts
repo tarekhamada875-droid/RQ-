@@ -89,14 +89,75 @@ describe('Worker session lifecycle routes', () => {
     expect(JSON.stringify(body)).not.toContain('session-b');
   });
 
-  it('revokes one own device and updates root/entity markers', async () => {
+  it('revokes one own device and leaves every marker doc untouched', async () => {
+    // C2-b: the kick deactivates the device doc only. The root doc and the
+    // entity doc are never written by the kick — seeded marker residue stays
+    // byte-for-byte identical (it is never refreshed again).
     const sessionKey = hashSessionId('session-b');
     const response = await request(`/api/auth/sessions/${sessionKey}`, { method: 'DELETE' });
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ success: true, revokedSession: sessionKey, wasCurrent: false });
     expect(mockDb.records.get('admin_sessions/admin-uid/sessions/session-b')?.isActive).toBe(false);
-    expect(mockDb.records.get('admin_sessions/admin-uid')?.activeSessionIds).toEqual(['session-a']);
-    expect(mockDb.records.get('admin_settings/auth_pin')?.activeSessionIds).toEqual(['session-a']);
+    expect(mockDb.records.get('admin_sessions/admin-uid')?.activeSessionIds).toEqual(['session-a', 'session-b']);
+    expect(mockDb.records.get('admin_settings/auth_pin')).toEqual({ currentSessionId: 'session-a', activeSessionIds: ['session-a', 'session-b'] });
+  });
+
+  it('releasing the root-pointer device hands the pointer to the other live device', async () => {
+    // C2-b: no marker arrays — "is another device live?" comes from the device
+    // subcollection. The rules' 24h freshness gate reads the ROOT doc, so it
+    // must stay active while another device lives.
+    const response = await request('/api/auth/release-session', {
+      method: 'POST',
+      body: JSON.stringify({ uid: 'admin-uid', sessionId: 'session-a', role: 'admin', entityId: 'auth_pin' })
+    });
+    expect(response.status).toBe(200);
+    expect(mockDb.records.get('admin_sessions/admin-uid/sessions/session-a')?.isActive).toBe(false);
+    const root = mockDb.records.get('admin_sessions/admin-uid');
+    expect(root?.isActive).toBe(true);
+    expect(root?.sessionId).toBe('session-b');
+    // Marker residue untouched by the release.
+    expect(root?.activeSessionIds).toEqual(['session-a', 'session-b']);
+    expect(mockDb.records.get('admin_settings/auth_pin')).toEqual({ currentSessionId: 'session-a', activeSessionIds: ['session-a', 'session-b'] });
+  });
+
+  it('releasing the last live device closes the root session out', async () => {
+    // Self-release of the only live device: the caller's own session IS the
+    // root pointer and the last active device doc, so the root must close out
+    // (isActive false, pointer null) — exactly what the rules' 24h freshness
+    // gate reads.
+    mockDb.seed('admin_sessions/admin-uid', {
+      uid: 'admin-uid', role: 'admin', entityId: 'auth_pin', sessionId: 'device-only', isActive: true, lastActive: new Date()
+    });
+    mockDb.seed('admin_sessions/admin-uid/sessions/device-only', {
+      uid: 'admin-uid', role: 'admin', entityId: 'auth_pin', sessionId: 'device-only', isActive: true, lastActive: new Date()
+    });
+    mockDb.seed('admin_sessions/admin-uid/sessions/session-a', { sessionId: 'session-a', isActive: false, lastActive: new Date() });
+    mockDb.seed('admin_sessions/admin-uid/sessions/session-b', { sessionId: 'session-b', isActive: false, lastActive: new Date() });
+
+    const response = await request('/api/auth/release-session', {
+      method: 'POST',
+      headers: authHeaders('device-only'),
+      body: JSON.stringify({ uid: 'admin-uid', sessionId: 'device-only', role: 'admin', entityId: 'auth_pin' })
+    });
+    expect(response.status).toBe(200);
+    expect(mockDb.records.get('admin_sessions/admin-uid/sessions/device-only')?.isActive).toBe(false);
+    const root = mockDb.records.get('admin_sessions/admin-uid');
+    expect(root?.isActive).toBe(false);
+    expect(root?.sessionId).toBeNull();
+  });
+
+  it('releasing a non-pointer device leaves the root doc alone', async () => {
+    // session-b is live but is NOT the root pointer (session-a is). Releasing
+    // it must not touch the root doc at all — no marker rewrites, no pointer
+    // churn — and must not flip the rules' gate for the other device.
+    const before = structuredClone(mockDb.records.get('admin_sessions/admin-uid'));
+    const response = await request('/api/auth/release-session', {
+      method: 'POST',
+      body: JSON.stringify({ uid: 'admin-uid', sessionId: 'session-b', role: 'admin', entityId: 'auth_pin' })
+    });
+    expect(response.status).toBe(200);
+    expect(mockDb.records.get('admin_sessions/admin-uid/sessions/session-b')?.isActive).toBe(false);
+    expect(mockDb.records.get('admin_sessions/admin-uid')).toEqual(before);
   });
 
   it('releases the caller session and denies a stale session afterward', async () => {
@@ -253,7 +314,7 @@ describe('Worker session lifecycle routes', () => {
     expect(mockDb.records.get('garage_sessions/garage-uid-garage-a/sessions/device-a')?.isActive).toBe(true);
   });
 
-  it('invalidates root and device sessions across roles and clears only session markers', async () => {
+  it('invalidates root and device sessions across roles and leaves entity docs alone', async () => {
     mockDb.seed('delegate_sessions/delegate-uid', {
       uid: 'delegate-uid', role: 'delegate', entityId: 'delegate-a', sessionId: 'delegate-device-a',
       currentSessionId: 'delegate-device-a', activeSessionIds: ['delegate-device-a'], isActive: true, preservedRootField: 'delegate-root'
@@ -283,7 +344,7 @@ describe('Worker session lifecycle routes', () => {
 
     const response = await request('/api/auth/invalidate-all-sessions', { method: 'POST' });
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ success: true, invalidatedSessions: 7, clearedEntityMarkers: 3 });
+    expect(await response.json()).toEqual({ success: true, invalidatedSessions: 7 });
 
     for (const path of [
       'admin_sessions/admin-uid',
@@ -298,13 +359,11 @@ describe('Worker session lifecycle routes', () => {
       expect(mockDb.records.get(path)?.isActive).toBe(false);
       expect(mockDb.records.get(path)?.lastActive).toBeInstanceOf(Date);
     }
-    for (const path of ['admin_settings/auth_pin', 'delegates/delegate-a', 'garages/garage-a']) {
-      expect(mockDb.records.get(path)?.currentSessionId).toBeNull();
-      expect(mockDb.records.get(path)?.activeSessionIds).toEqual([]);
-    }
-    expect(mockDb.records.get('admin_settings/auth_pin')?.currentSessionId).toBeNull();
-    expect(mockDb.records.get('delegates/delegate-a')?.balance).toBe(240);
-    expect(mockDb.records.get('garages/garage-a')?.carsInside).toBe(4);
+    // C2-b: entity docs are never written by session lifecycle routes — the
+    // seeded marker residue (and the business fields) stay untouched.
+    expect(mockDb.records.get('admin_settings/auth_pin')).toEqual({ currentSessionId: 'session-a', activeSessionIds: ['session-a', 'session-b'] });
+    expect(mockDb.records.get('delegates/delegate-a')).toEqual({ name: 'Delegate', balance: 240, currentSessionId: 'delegate-device-a', activeSessionIds: ['delegate-device-a'] });
+    expect(mockDb.records.get('garages/garage-a')).toEqual({ name: 'Garage A', carsInside: 4, currentSessionId: 'garage-device-a', activeSessionIds: ['garage-device-a'] });
     expect(mockDb.records.get('delegate_sessions/delegate-uid')?.preservedRootField).toBe('delegate-root');
     expect(mockDb.records.get('unrelated/audit_marker')).toEqual({ retained: true });
 
@@ -372,8 +431,6 @@ describe('Worker session lifecycle routes', () => {
     // docs as records.) The key assertion is that pagination worked
     // across the 450-doc boundary without OOM or infinite loop.
     expect(body.invalidatedSessions).toBeGreaterThanOrEqual(1000);
-    // 500 entity markers cleared (one per garage-pag-N).
-    expect(body.clearedEntityMarkers).toBeGreaterThanOrEqual(500);
 
     // Verify a sample of sessions across the pagination boundary (first,
     // middle, last) are all invalidated.
@@ -382,7 +439,8 @@ describe('Worker session lifecycle routes', () => {
       const sessionId = `device-pag-${i}`;
       expect(mockDb.records.get(`garage_sessions/${uid}`)?.isActive).toBe(false);
       expect(mockDb.records.get(`garage_sessions/${uid}/sessions/${sessionId}`)?.isActive).toBe(false);
-      expect(mockDb.records.get(`garages/garage-pag-${i}`)?.currentSessionId).toBeNull();
+      // C2-b: entity docs are untouched by the invalidation sweep.
+      expect(mockDb.records.get(`garages/garage-pag-${i}`)).toEqual({ currentSessionId: sessionId, activeSessionIds: [sessionId] });
     }
   });
 

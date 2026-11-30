@@ -1,16 +1,18 @@
 import crypto from 'node:crypto';
 
-export type SessionMarkerData = Readonly<{ currentSessionId?: unknown; activeSessionIds?: unknown }>;
-
 /**
+ * Session summary + one-way hashing helpers.
+ *
  * C2 (owner decision 2026-11-29: one PIN may be live on several devices):
- * the single-device claim/evict machinery is gone. Nothing reads or maintains
- * the entity-doc session markers anymore; the remaining helpers here exist
- * only so the release paths stop writing them and legacy stored arrays stay
- * readable until the retirement sweep. The device session doc is the
- * authentication record (device-doc authority, 2026-11-13 incident).
+ * the entity-doc session markers (currentSessionId / activeSessionIds) and
+ * their whole claim/evict machinery are retired — nothing reads or writes
+ * them anymore. The device session doc is the authentication record
+ * (device-doc authority, 2026-11-13 incident); the root session doc carries
+ * the per-uid isActive/lastActive/sessionId that the firestore.rules 24h
+ * freshness gate reads; the admin sessions screen lists device docs via
+ * toSessionSummary. Legacy marker fields may still exist on stored docs;
+ * they are residue and are never refreshed.
  */
-const MAX_ACTIVE_SESSION_IDS = 500;
 
 export type SessionSummary = Readonly<{
   id: string;
@@ -32,18 +34,6 @@ function serializeTimestamp(value: unknown): string | null {
 
 export function hashSessionId(sessionId: string): string {
   return crypto.createHash('sha256').update(sessionId).digest('hex');
-}
-
-export function activeSessionIds(data: SessionMarkerData): string[] {
-  const values = Array.isArray(data.activeSessionIds)
-    ? data.activeSessionIds.filter((value): value is string => typeof value === 'string' && value.length > 0)
-    : [];
-  if (typeof data.currentSessionId === 'string' && data.currentSessionId.length > 0) values.push(data.currentSessionId);
-  return [...new Set(values)].slice(-MAX_ACTIVE_SESSION_IDS);
-}
-
-export function removeActiveSession(data: SessionMarkerData, sessionId: string): string[] {
-  return activeSessionIds(data).filter((value) => value !== sessionId);
 }
 
 export function toSessionSummary(sessionId: string, data: Record<string, unknown>, currentSessionId: string | undefined): SessionSummary {
