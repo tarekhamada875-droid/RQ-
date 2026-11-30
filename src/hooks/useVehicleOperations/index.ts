@@ -1,24 +1,26 @@
-import { useState, useRef, useCallback, useMemo } from 'react';
-import { Vehicle, Garage } from '../types';
-import { adminService, vehicleService } from '../services';
-import { soundManager } from '../utils/sounds';
-import { useServerTimeGetNow } from './serverTimeContext';
-import { generateIdempotencyKey } from '../types/apiContracts';
-import { calculateCost } from '../utils/cost';
-import { safeDate } from '../utils/dates';
-import { getRawPlate, formatPlateNumber } from '../utils/plates';
-import { getCairoDateKey } from '../domain/garage/businessDay';
+/**
+ * useVehicleOperations — coordinator. Split from the original single
+ * useVehicleOperations.ts (F1, pure moves, zero logic edits). One module per
+ * cluster:
+ *   - asyncLock.ts             module-level one-at-a-time operation lock
+ *   - useTransactionLock.ts    the shared 3s-floor transaction lock
+ *   - useVehicleOverlayState.ts overlay/loading state with the D6 rule
+ * The three operation handlers stay here — they compose the clusters.
+ */
+import { useRef, useCallback, useMemo } from 'react';
+import { Garage } from '../../types';
+import { adminService, vehicleService } from '../../services';
+import { soundManager } from '../../utils/sounds';
+import { useServerTimeGetNow } from '../serverTimeContext';
+import { generateIdempotencyKey } from '../../types/apiContracts';
+import { calculateCost } from '../../utils/cost';
+import { safeDate } from '../../utils/dates';
+import { getRawPlate, formatPlateNumber } from '../../utils/plates';
+import { getCairoDateKey } from '../../domain/garage/businessDay';
 
-const pendingOperations = new Set<string>();
-function withAsyncLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
-  if (pendingOperations.has(key)) {
-    return Promise.reject(new Error('Operation already in progress'));
-  }
-  pendingOperations.add(key);
-  return fn().finally(() => {
-    pendingOperations.delete(key);
-  });
-}
+import { withAsyncLock } from './asyncLock';
+import { useTransactionLock } from './useTransactionLock';
+import { useVehicleOverlayState } from './useVehicleOverlayState';
 
 interface UseVehicleOperationsProps {
   garage: Garage | null;
@@ -44,37 +46,15 @@ export function useVehicleOperations({
   // per device per day while idle). The ticking clock remains only where it
   // is actually displayed: CheckOutModal's elapsed time.
   const getNow = useServerTimeGetNow();
-  // PR-U: newPlateNumber state removed — moved to RegistrationCard local state.
-  // The draft no longer lives in this hook (a context bucket), so every
-  // keystroke only re-renders RegistrationCard, not the whole app.
-  const [selectedVehicle, setSelectedVehicle] = useState<Vehicle | null>(null);
-  const [showCheckOutModal, _setShowCheckOutModal] = useState<boolean>(false);
-
-  // Audit D6 (Phase 7, 2026-11-06): close all overlays before opening a
-  // new one. Previously, 4 independent booleans could be true simultaneously,
-  // causing two modals to render on top of each other. Now each setter
-  // closes all others first — "two modals open" becomes impossible.
-  const closeAllOverlays = () => {
-    _setShowCheckOutModal(false);
-    setShowSubscriberWarning(false);
-  };
-  const setShowCheckOutModal = (val: boolean) => {
-    if (val) closeAllOverlays();
-    _setShowCheckOutModal(val);
-  };
-  const setShowSubscriberWarning = (val: boolean) => {
-    if (val) closeAllOverlays();
-    _setShowSubscriberWarning(val);
-  };
-  const [isLoading, setIsLoading] = useState<boolean>(false);
-  const [loadingType, setLoadingType] = useState<'hourly' | 'overnight' | 'checkout' | 'delete' | 'general' | null>(null);
-
-  const [showSubscriberWarning, _setShowSubscriberWarning] = useState<boolean>(false);
-  const [subscriberWarningPlate, setSubscriberWarningPlate] = useState<string>('');
+  // The plate draft was moved to RegistrationCard local state. The draft no
+  // longer lives in this hook (a context bucket), so every keystroke only
+  // re-renders RegistrationCard, not the whole app.
+  const overlay = useVehicleOverlayState();
+  const { isTransactionLocked, acquireTransactionLock, releaseTransactionLock } = useTransactionLock(overlay.isLoading);
 
   const deletingVehicleRef = useRef<string | null>(null);
 
-  // ── PR D (wiring audit): retry-stable idempotency keys ─────────────────
+  // ── Retry-stable idempotency keys (wiring audit) ─────────────────────
   // Each mutating intent (check-in / check-out / delete) keeps its generated
   // idempotency key in a ref keyed by the intent's fingerprint. A retry of
   // the SAME intent (e.g. the user taps confirm again after a network
@@ -87,46 +67,8 @@ export function useVehicleOperations({
   const checkoutIntentKeyRef = useRef<{ fingerprint: string; idempotencyKey: string } | null>(null);
   const deleteIntentKeyRef = useRef<{ fingerprint: string; idempotencyKey: string } | null>(null);
 
-  // ── Transaction lock (Manus reliability model) ──────────────────────────
-  // A shared, per-garage transaction lock that prevents overlapping check-in
-  // and check-out. The lock has a 3-second minimum floor from submission —
-  // even if the Worker responds instantly, controls stay disabled (isLoading
-  // stays true) until the feedback animation has had time to complete. A slow
-  // request extends the lock; the timer does NOT cancel or expire the request.
-  //
-  // IMPORTANT: isLoading must stay true for the ENTIRE lock window, not just
-  // the request. The finally block must release the lock BEFORE setting
-  // isLoading false, so the UI stays visibly disabled until the 3s floor ends.
-  const MIN_LOCK_MS = 3000;
-  const transactionLockUntilRef = useRef<number>(0);
-
-  /** Returns true if a transaction is currently locked (in-flight or within
-   *  the minimum feedback window). Checked synchronously by both check-in
-   *  and check-out guards. */
-  const isTransactionLocked = useCallback(() => {
-    return Date.now() < transactionLockUntilRef.current || isLoading;
-  }, [isLoading]);
-
-  /** Acquires the lock. Called at the start of check-in / check-out / delete.
-   *  Sets the minimum floor; the request itself may extend it. */
-  const acquireTransactionLock = useCallback(() => {
-    transactionLockUntilRef.current = Date.now() + MIN_LOCK_MS;
-  }, []);
-
-  /** Releases the lock, but not before the minimum floor has elapsed. Resolves
-   *  immediately if the floor has passed, otherwise waits the remainder.
-   *  MUST be awaited BEFORE setting isLoading false, so the UI stays visibly
-   *  disabled for the entire 3s window. */
-  const releaseTransactionLock = useCallback(async () => {
-    const remaining = transactionLockUntilRef.current - Date.now();
-    if (remaining > 0) {
-      await new Promise<void>((resolve) => setTimeout(resolve, remaining));
-    }
-    transactionLockUntilRef.current = 0;
-  }, []);
-
   // Check In
-  // PR-U: handleCheckIn now takes plateValue as a parameter (the draft
+  // handleCheckIn takes plateValue as a parameter (the draft
   // no longer lives in this hook's state). Returns the formatted plate
   // string when the caller should restore it (on error), or null on
   // success / no-restore-needed.
@@ -142,9 +84,9 @@ export function useVehicleOperations({
     const formatted = formatPlateNumber(plateValue);
 
 
-    // PR-E cache fix: removed client-side "already inside" check.
+    // Cache fix: removed client-side "already inside" check.
     // Pre-fix: vehicles.find(v => v.plateNumberRaw === raw) checked the
-    // local vehicles array. But PR-E's persistent IDB cache serves stale
+    // local vehicles array. But the persistent IDB cache serves stale
     // vehicle data from previous sessions on app reopen, causing false
     // "already inside" errors for cars that have since left. The server
     // already checks for duplicates and returns ALREADY_INSIDE — let it
@@ -158,11 +100,11 @@ export function useVehicleOperations({
 
     let isSubscriber = false;
 
-    setIsLoading(true);
-    setLoadingType(type);
+    overlay.setIsLoading(true);
+    overlay.setLoadingType(type);
     acquireTransactionLock();
-    // PR-U: setNewPlateNumber('') removed — RegistrationCard owns the draft
-    // now. UX (owner report 2026-11-12): it clears the draft at submit
+    // The draft clear at submit moved to RegistrationCard — it owns the
+    // draft now. UX (owner report 2026-11-12): it clears the draft at submit
     // START (before this await) and restores it when this returns a plate,
     // so the in-flight window can never flip the action area to the red
     // already-inside checkout button.
@@ -180,32 +122,32 @@ export function useVehicleOperations({
         }
       } catch (e) {
         await releaseTransactionLock();
-        setIsLoading(false);
-        setLoadingType(null);
+        overlay.setIsLoading(false);
+        overlay.setLoadingType(null);
         showToast('تعذر التحقق من حالة الاشتراك. يرجى المحاولة مرة أخرى.', 'error');
-        return formatted; // PR-U: restore plate on error
+        return formatted; // restore plate on error
       }
     }
 
     if (isSubscriber) {
       await releaseTransactionLock();
-      setIsLoading(false);
-      setLoadingType(null);
-      setSubscriberWarningPlate(formatted);
-      setShowSubscriberWarning(true);
+      overlay.setIsLoading(false);
+      overlay.setLoadingType(null);
+      overlay.setSubscriberWarningPlate(formatted);
+      overlay.setShowSubscriberWarning(true);
       soundManager.play('error');
-      return formatted; // PR-U: restore plate so user sees what triggered the warning
+      return formatted; // restore plate so user sees what triggered the warning
     }
 
     // Keep the form pending until the Worker confirms the entry. The Worker
     // response contains the car count, daily count, and credit balance.
-    // READS (PR2 2026-11-23): the optimistic `setVehicles(...)` cache insert
+    // READS (2026-11-23): the optimistic vehicles-cache insert
     // was removed — nothing consumes a local vehicles cache anymore (the
     // list is retired and RegistrationCard looks up plates server-side),
     // so there is nothing to optimistically update here.
 
     try {
-      // PR D: the key is stable per INTENT (garage + plate + type), not per
+      // The key is stable per INTENT (garage + plate + type), not per
       // attempt. If the request fails ambiguously (network timeout), the
       // retry reuses this same key so the server can return the original
       // committed result instead of creating a duplicate transaction.
@@ -251,7 +193,7 @@ export function useVehicleOperations({
       // Pre-fix: a 600ms delay separated count change from credit update
       // to create a "staggered" effect. The user hated it — they want
       // everything to happen at once like a calculator: tap → done → next.
-      // Also removed the 1800ms wait for arrows to finish (PR #695) —
+      // Also removed the 1800ms wait for arrows to finish —
       // the arrows play in the BACKGROUND while the user can already
       // type the next plate. They're decoration, not a blocker.
       if (typeof serverData?.credits === 'number') {
@@ -261,7 +203,7 @@ export function useVehicleOperations({
           _confirmedTransactionUntil: Date.now() + 2000,
         } : prev);
       }
-      // PR D: intent resolved — clear the ref so a later, genuinely NEW
+      // Intent resolved — clear the ref so a later, genuinely NEW
       // operation of the same shape always gets a fresh idempotency key.
       if (checkinIntentKeyRef.current?.idempotencyKey === idempotencyKey) checkinIntentKeyRef.current = null;
       return null; // success — RegistrationCard clears the plate
@@ -280,7 +222,7 @@ export function useVehicleOperations({
         }
       }
 
-      // PR-U: on error, return formatted so RegistrationCard restores the plate.
+      // On error, return formatted so RegistrationCard restores the plate.
       // Exception: "already inside" returns null (clears the plate) because
       // the user can't retry the same plate — they need to type a new one.
       if (
@@ -309,12 +251,12 @@ export function useVehicleOperations({
       // release the lock BEFORE setting isLoading false, so the UI
       // stays visibly disabled for the entire 3s minimum window.
       await releaseTransactionLock();
-      setIsLoading(false);
-      setLoadingType(null);
+      overlay.setIsLoading(false);
+      overlay.setLoadingType(null);
     }
-  }, [isOnline, garage, setGarage, isLoading, closeKeyboard, showToast, isTransactionLocked, acquireTransactionLock, releaseTransactionLock]);
-  // PR-U: removed newPlateNumber from deps — it's now a parameter, not state.
-  // PR2 (2026-11-23): vehicles/setVehicles removed from deps — the local
+  }, [isOnline, garage, setGarage, overlay.isLoading, closeKeyboard, showToast, isTransactionLocked, acquireTransactionLock, releaseTransactionLock, overlay.setIsLoading, overlay.setLoadingType, overlay.setSubscriberWarningPlate, overlay.setShowSubscriberWarning]);
+  // The plate value is a parameter, not state — no plate dep.
+  // (2026-11-23): vehicles/setVehicles removed from deps — the local
   // vehicles cache is gone.
 
   // Check Out
@@ -323,16 +265,16 @@ export function useVehicleOperations({
       showToast('لا يوجد اتصال بالإنترنت. يرجى إعادة المحاولة عند عودة النت.', 'error');
       return;
     }
-    if (!garage || !selectedVehicle || isTransactionLocked()) return;
+    if (!garage || !overlay.selectedVehicle || isTransactionLocked()) return;
     closeKeyboard();
 
-    const vehicleToOut = selectedVehicle;
+    const vehicleToOut = overlay.selectedVehicle;
     const cost = calculateCost(vehicleToOut, garage, getNow());
-    setIsLoading(true);
-    setLoadingType('checkout');
+    overlay.setIsLoading(true);
+    overlay.setLoadingType('checkout');
     acquireTransactionLock();
     try {
-      // PR D: key stable per INTENT (garage + vehicle), reused on ambiguous
+      // Key stable per INTENT (garage + vehicle), reused on ambiguous
       // retries — see the check-in handler for the full rationale.
       const intentFingerprint = `${garage.id}:${vehicleToOut.id}`;
       const reusedAttempt = checkoutIntentKeyRef.current?.fingerprint === intentFingerprint
@@ -366,20 +308,19 @@ export function useVehicleOperations({
         (serverGaragePatch as any)._confirmedTransactionUntil = Date.now() + 2000;
         setGarage(prev => prev ? { ...prev, ...serverGaragePatch } : prev);
       }
-      setShowCheckOutModal(false);
-      setSelectedVehicle(null);
-      // PR-U: setNewPlateNumber('') removed — RegistrationCard owns the draft.
+      overlay.setShowCheckOutModal(false);
+      overlay.setSelectedVehicle(null);
       soundManager.play('checkOut');
-      // PR D: intent resolved — clear the ref so a later checkout of a newly
+      // Intent resolved — clear the ref so a later checkout of a newly
       // re-entered vehicle always gets a fresh idempotency key.
       if (checkoutIntentKeyRef.current?.idempotencyKey === idempotencyKey) checkoutIntentKeyRef.current = null;
     } catch (error: any) {
       if (error?.message === 'Operation already in progress') {
         return;
       }
-      
+
       let errMsg: string;
-      
+
       try {
         const message = error?.message || '';
         if (message.startsWith('{') && message.endsWith('}')) {
@@ -400,7 +341,7 @@ export function useVehicleOperations({
       } catch {
         errMsg = error?.message || 'حدث خطأ أثناء الخروج';
       }
-      
+
       showToast(errMsg, 'error');
       // on ambiguous/network errors, keep the modal open so the user
       // can retry with the same context. Only close on definite business
@@ -410,18 +351,17 @@ export function useVehicleOperations({
       // network/transport error, keep the modal open.
       const isBusinessError = errMsg.includes('تم تسجيل خروجها') || errMsg.includes('لم يتم العثور') || errMsg.includes('مشكلة في البيانات');
       if (isBusinessError) {
-        setShowCheckOutModal(false);
-        setSelectedVehicle(null);
-        // PR-U: setNewPlateNumber('') removed — RegistrationCard owns the draft.
+        overlay.setShowCheckOutModal(false);
+        overlay.setSelectedVehicle(null);
       }
     } finally {
       // release the lock BEFORE setting isLoading false, so the UI
       // stays visibly disabled for the entire 3s minimum window.
       await releaseTransactionLock();
-      setIsLoading(false);
-      setLoadingType(null);
+      overlay.setIsLoading(false);
+      overlay.setLoadingType(null);
     }
-  }, [isOnline, garage, selectedVehicle, isLoading, closeKeyboard, showToast, getNow, setGarage, isTransactionLocked, acquireTransactionLock, releaseTransactionLock]);
+  }, [isOnline, garage, overlay.selectedVehicle, overlay.isLoading, closeKeyboard, showToast, getNow, setGarage, isTransactionLocked, acquireTransactionLock, releaseTransactionLock, overlay.setShowCheckOutModal, overlay.setSelectedVehicle, overlay.setIsLoading, overlay.setLoadingType]);
 
   // Delete Vehicle — receipt-mode (mirrors check-in/check-out).
   //
@@ -440,11 +380,11 @@ export function useVehicleOperations({
       showToast('لا يوجد اتصال بالإنترنت. يرجى إعادة المحاولة عند عودة النت.', 'error');
       return;
     }
-    if (!garage || !selectedVehicle) return;
+    if (!garage || !overlay.selectedVehicle) return;
 
     const entrantEntityId = garage.id;
     const entrantRole = 'garage';
-    const isEntrant = selectedVehicle.enteredByEntityId === entrantEntityId && selectedVehicle.enteredByRole === entrantRole;
+    const isEntrant = overlay.selectedVehicle.enteredByEntityId === entrantEntityId && overlay.selectedVehicle.enteredByRole === entrantRole;
     if (!isEntrant) {
       showToast('يمكن فقط لمسجّل هذه السيارة حذفها', 'error');
       return;
@@ -456,27 +396,26 @@ export function useVehicleOperations({
       return;
     }
 
-    if (isTransactionLocked() || deletingVehicleRef.current === selectedVehicle.id) {
+    if (isTransactionLocked() || deletingVehicleRef.current === overlay.selectedVehicle.id) {
       return;
     }
 
-    const vehicleToDelete = selectedVehicle;
+    const vehicleToDelete = overlay.selectedVehicle;
     const isInside = vehicleToDelete.status === 'inside';
 
     deletingVehicleRef.current = vehicleToDelete.id;
     soundManager.play('checkOut');
     // Close the checkout modal immediately on submit (same as check-in pattern).
     // The busy/locked state provides the feedback that the operation is in-flight.
-    setShowCheckOutModal(false);
-    setSelectedVehicle(null);
-    // PR-U: setNewPlateNumber('') removed — RegistrationCard owns the draft.
-    setIsLoading(true);
-    setLoadingType('delete');
+    overlay.setShowCheckOutModal(false);
+    overlay.setSelectedVehicle(null);
+    overlay.setIsLoading(true);
+    overlay.setLoadingType('delete');
     acquireTransactionLock();
     showToast('جاري حذف اللوحة...', 'info');
 
     try {
-      // PR D: key stable per INTENT (garage + vehicle), reused on ambiguous
+      // Key stable per INTENT (garage + vehicle), reused on ambiguous
       // retries — see the check-in handler for the full rationale.
       const deleteIntentFingerprint = `${garage.id}:${vehicleToDelete.id}`;
       const reusedDeleteAttempt = deleteIntentKeyRef.current?.fingerprint === deleteIntentFingerprint
@@ -503,7 +442,7 @@ export function useVehicleOperations({
       if (isInside) {
         // Credit refund: the Worker restores 1 credit on authorized vehicle
         // deletion. Without this optimistic update, the stale-snapshot guard
-        // in useGarageSync.ts preserves the OLD credits value (pre-delete),
+        // in useGarageSync preserves the OLD credits value (pre-delete),
         // so the user never sees the credit go back up. By optimistically
         // adding the refund here, the guard preserves the CORRECT value.
         const creditRefundAmount = (vehicleToDelete as any)?.creditDebit?.amount ?? 0;
@@ -517,7 +456,7 @@ export function useVehicleOperations({
         } : prev);
       }
       showToast('اللوحة اتمسحت بنجاح', 'success');
-      // PR D: intent resolved — clear the ref so a later delete of another
+      // Intent resolved — clear the ref so a later delete of another
       // vehicle always gets a fresh idempotency key.
       if (deleteIntentKeyRef.current?.idempotencyKey === deleteIdempotencyKey) deleteIntentKeyRef.current = null;
     } catch (err: any) {
@@ -533,48 +472,45 @@ export function useVehicleOperations({
       // Release the lock BEFORE clearing isLoading so the UI stays visibly
       // disabled for the entire 3s minimum window (matches check-in/check-out).
       await releaseTransactionLock();
-      setIsLoading(false);
-      setLoadingType(null);
+      overlay.setIsLoading(false);
+      overlay.setLoadingType(null);
     }
-  }, [isOnline, garage, selectedVehicle, showToast, setGarage, isTransactionLocked, acquireTransactionLock, releaseTransactionLock]);
+  }, [isOnline, garage, overlay.selectedVehicle, showToast, setGarage, isTransactionLocked, acquireTransactionLock, releaseTransactionLock, overlay.setShowCheckOutModal, overlay.setSelectedVehicle, overlay.setIsLoading, overlay.setLoadingType]);
 
-  // PR-H2: memoize the return value. Previously exempted in PR-H with
-  // incorrect React logic ("useCallback handlers are stable so consumers
-  // don't re-render"). That's wrong — React.Context compares the value
+  // Memoize the return value. Context compares the value
   // prop by Object.is; a new object reference re-renders ALL consumers
-  // regardless of inner callback stability. The 3 PR-H memoizations
-  // (navigationUi, garageData, session) were correct; this one was skipped
-  // with bad justification. Now memoized with all 24 values as deps.
-  // PR-U: newPlateNumber/setNewPlateNumber removed — moved to RegistrationCard.
+  // regardless of inner callback stability. The navigationUi, garageData,
+  // session memoizations are correct; this one was skipped
+  // with bad justification. Now memoized with all values as deps.
   return useMemo(() => ({
-    selectedVehicle,
-    setSelectedVehicle,
-    showCheckOutModal,
-    setShowCheckOutModal,
-    isLoading,
-    setIsLoading,
-    loadingType,
-    setLoadingType,
-    showSubscriberWarning,
-    setShowSubscriberWarning,
-    subscriberWarningPlate,
-    setSubscriberWarningPlate,
+    selectedVehicle: overlay.selectedVehicle,
+    setSelectedVehicle: overlay.setSelectedVehicle,
+    showCheckOutModal: overlay.showCheckOutModal,
+    setShowCheckOutModal: overlay.setShowCheckOutModal,
+    isLoading: overlay.isLoading,
+    setIsLoading: overlay.setIsLoading,
+    loadingType: overlay.loadingType,
+    setLoadingType: overlay.setLoadingType,
+    showSubscriberWarning: overlay.showSubscriberWarning,
+    setShowSubscriberWarning: overlay.setShowSubscriberWarning,
+    subscriberWarningPlate: overlay.subscriberWarningPlate,
+    setSubscriberWarningPlate: overlay.setSubscriberWarningPlate,
     handleCheckIn,
     confirmCheckOut,
     handleDeleteVehicle,
   }), [
-    selectedVehicle,
-    setSelectedVehicle,
-    showCheckOutModal,
-    setShowCheckOutModal,
-    isLoading,
-    setIsLoading,
-    loadingType,
-    setLoadingType,
-    showSubscriberWarning,
-    setShowSubscriberWarning,
-    subscriberWarningPlate,
-    setSubscriberWarningPlate,
+    overlay.selectedVehicle,
+    overlay.setSelectedVehicle,
+    overlay.showCheckOutModal,
+    overlay.setShowCheckOutModal,
+    overlay.isLoading,
+    overlay.setIsLoading,
+    overlay.loadingType,
+    overlay.setLoadingType,
+    overlay.showSubscriberWarning,
+    overlay.setShowSubscriberWarning,
+    overlay.subscriberWarningPlate,
+    overlay.setSubscriberWarningPlate,
     handleCheckIn,
     confirmCheckOut,
     handleDeleteVehicle,

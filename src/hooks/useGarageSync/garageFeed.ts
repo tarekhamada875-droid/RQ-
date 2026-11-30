@@ -1,0 +1,219 @@
+/**
+ * Garage feed listener + initial sync gate — the single Firestore listener on
+ * garages/{id} for garage-owner sessions, the cache-first open gate, the
+ * account-revoked detection, and the 10-second fallback timeout. Split from
+ * the original useGarageSync.ts (F1, pure moves).
+ */
+import { useState, useEffect, useRef, useCallback } from 'react';
+import { Garage } from '../../types';
+import { garageService } from '../../services';
+
+interface UseGarageFeedProps {
+  isAuthReady: boolean;
+  view: string;
+  garage: Garage | null;
+  setGarage: React.Dispatch<React.SetStateAction<Garage | null>>;
+  // Audit F-4 (Phase 3b, 2026-11-26): for garage-owner sessions, the feed is
+  // the single Firestore listener on garages/{id}. When it receives a fresh
+  // (non-cached) snapshot where the doc no longer exists, it calls this
+  // callback to trigger the same account-revoked toast + force-logout the
+  // session guard used to perform on its own (now-removed) second onSnapshot.
+  onAccountRevoked?: () => void;
+}
+
+export function useGarageFeed({
+  isAuthReady,
+  view,
+  garage,
+  setGarage,
+  onAccountRevoked,
+}: UseGarageFeedProps) {
+  // ── Initial sync gate (cache-first, perf audit 2026-11-28) ──────────
+  // The dashboard renders as soon as the garage listener delivers its
+  // FIRST snapshot — cached OR fresh. IndexedDB persistence is enabled
+  // (firebase.ts persistentLocalCache), so a cached snapshot represents
+  // valid data from the user's own previous session on this device.
+  // The fresh snapshot upgrades state in the background.
+  //
+  // History: the gate originally waited for a FRESH (non-cached) snapshot
+  // to prevent stale cached data from clobbering optimistic UI writes
+  // during the brief window between app open and first server snapshot.
+  // That race no longer exists:
+  //  1. The active-vehicles listener (with optimistic-vehicle merging) was
+  //     retired (2026-11-23). The gate now waits on the garage
+  //     listener alone.
+  //  2. The _confirmedTransactionUntil merge rule (below) now
+  //     protects confirmed counters from stale-snapshot overwrites for 2s
+  //     after every transaction. Cached snapshots always merge (never
+  //     full-overwrite), preserving confirmed fields indefinitely.
+  //
+  // The 10-second timeout remains as the fallback for when no cache exists
+  // and the network is slow — so a flaky network cannot permanently lock
+  // the user out. Only the garage view is gated — admin/delegate views use
+  // different listeners and are not affected.
+  //
+  // RESUME PERF (stale-tab reopen audit 2026-11-17): the garage-view
+  // listener now attaches as soon as the identity is known (restored
+  // localStorage garage + auth ready) instead of after the server session
+  // claim. On the owner's 9h-idle reopen that moved first-snapshot
+  // delivery INTO the claim's own latency window (token refresh + validate)
+  // instead of after it, so the gate is bounded by the claim alone. The
+  // Firestore rules for garages/{id} are satisfied by the same
+  // server-written garage_sessions doc the claim refreshes — still active
+  // on a reopen (24h timeout). If the claim ultimately fails
+  // (occupied/kicked/expired), the same logout flow that always handled it
+  // fires, and this listener is torn down by the identity change; a
+  // permission-denied listener is console noise, never rendered content.
+  const [isInitialSyncComplete, setIsInitialSyncComplete] = useState(false);
+  const garageFirstSnapshotReceivedRef = useRef(false);
+  const initialSyncTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const INITIAL_SYNC_TIMEOUT_MS = 10_000;
+
+  // Audit F-4 (Phase 3b, 2026-11-26): re-entrance guard for account-revoked
+  // eviction. Once the feed fires onAccountRevoked (fresh snapshot, doc gone),
+  // subsequent snapshots must not re-trigger the toast/logout. Reset when the
+  // subscription target changes (garageId/view) via the effect below.
+  const accountRevokedRef = useRef(false);
+
+  // Ownership-change reset (F1 split): this is the feed half of the
+  // coordinator's dataOwnerKey useLayoutEffect body — same mutations, same
+  // order, moved verbatim so the coordinator can invoke it per cluster.
+  const resetGate = useCallback(() => {
+    // Reset initial-sync gate on owner/view/garage change. The new view needs
+    // its own first-snapshot from its own listener before it can be
+    // considered safe to interact with.
+    garageFirstSnapshotReceivedRef.current = false;
+    setIsInitialSyncComplete(false);
+    if (initialSyncTimeoutRef.current) {
+      clearTimeout(initialSyncTimeoutRef.current);
+      initialSyncTimeoutRef.current = null;
+    }
+  }, []);
+
+  // Current-garage document listener — early-attached (see the initial-sync
+  // gate note above). Same callback contract as before; the only change is
+  // that it no longer waits for the server session claim.
+  useEffect(() => {
+    if (!isAuthReady || view !== 'garage' || !garage?.id) {
+      return;
+    }
+
+    // Audit F-4 (Phase 3b, 2026-11-26): reset the account-revoked guard for
+    // each new subscription target. A fresh subscription to a different garage
+    // (or the same garage after re-login) must be able to fire onAccountRevoked
+    // again if that doc disappears.
+    accountRevokedRef.current = false;
+
+    let garageSubscriptionCurrent = true;
+    const subscribedGarageId = garage?.id;
+    const unsubCurrentGarage = subscribedGarageId
+      ? garageService.subscribeToGarage(subscribedGarageId, (updatedGarage, metadata) => {
+          // A callback already queued by the old listener must not replace the
+          // active garage after a switch or logout.
+          if (!garageSubscriptionCurrent || (updatedGarage && updatedGarage.id !== subscribedGarageId)) return;
+
+          const fromCache = metadata?.fromCache ?? false;
+
+          // Audit F-4 (Phase 3b, 2026-11-26): account-deletion detection.
+          // The session guard used to detect this on a separate onSnapshot;
+          // now the feed is the single listener for garage-owner sessions and
+          // also handles this. Only act on FRESH (non-cached) non-existence —
+          // cached non-existence can be stale (the doc exists on the server
+          // but the local cache hasn't synced it). Mirrors the guard's original
+          // fromCache rule. Once fired, the re-entrance guard prevents repeat
+          // toasts/logout from subsequent snapshots during teardown.
+          if (!updatedGarage) {
+            if (!fromCache && !accountRevokedRef.current && onAccountRevoked) {
+              accountRevokedRef.current = true;
+              onAccountRevoked();
+            }
+            return;
+          }
+
+          // Cache-first gate (perf audit 2026-11-28): open the gate on the
+          // FIRST snapshot — cached OR fresh. IndexedDB persistence is enabled,
+          // so a cached snapshot is valid data from the user's own previous
+          // session. The fresh snapshot upgrades state in the background. The
+          // _confirmedTransactionUntil merge rule below protects confirmed
+          // counters from stale-snapshot overwrites during transactions.
+          if (!garageFirstSnapshotReceivedRef.current) {
+            garageFirstSnapshotReceivedRef.current = true;
+            setIsInitialSyncComplete(true);
+            if (initialSyncTimeoutRef.current) {
+              clearTimeout(initialSyncTimeoutRef.current);
+              initialSyncTimeoutRef.current = null;
+            }
+          }
+
+          // Stale-snapshot guard. After a confirmed transaction, the Worker
+          // response set `_confirmedTransactionUntil` on the garage state.
+          // During that 2-second window, a stale Firestore snapshot can arrive
+          // and overwrite the just-confirmed fields, causing the "flip then
+          // revert then settle" flicker.
+          //
+          // CACHED-snapshot rule: if `fromCache === true`, the snapshot is
+          // from the local cache and may be stale (queued before the user's
+          // write committed, or cached from a prior session). In that case we
+          // ALWAYS merge (preserve confirmed fields) regardless of the 2s
+          // guard — cached snapshots are never authoritative.
+          setGarage((current) => {
+            if (!current) return updatedGarage;
+            const guardUntil = (current as any)._confirmedTransactionUntil;
+            const guardActive = guardUntil && Date.now() <= guardUntil;
+            if (!guardActive && !fromCache) {
+              return updatedGarage; // fresh snapshot, no active guard → full overwrite
+            }
+            // Either (a) guard active, or (b) cached snapshot — preserve
+            // confirmed counters. For cached snapshots, also preserve the
+            // daily-rolling stats (todayCount, todayRevenue, etc.) since those
+            // are exactly the fields that visibly flicker when a stale cached
+            // snapshot overwrites a just-confirmed transaction.
+            const preserved: Partial<Garage> = {
+              credits: current.credits,
+              carsInside: current.carsInside,
+            };
+            if (fromCache) {
+              (preserved as any).todayCount = current.todayCount;
+              (preserved as any).todayRevenue = current.todayRevenue;
+              (preserved as any).totalRevenue = current.totalRevenue;
+              (preserved as any).totalVehiclesOut = current.totalVehiclesOut;
+              (preserved as any).lastTransactionDate = current.lastTransactionDate;
+              // Preserve the badge-trigger timestamp too — a stale cached
+              // snapshot may carry an older lastCreditGrantAt (queued before
+              // the fresh write committed). Letting it overwrite would
+              // briefly suppress the "new credit grant" badge that the
+              // fresh snapshot just turned on, causing a visible flicker.
+              // See useCreditGrantNotification + audit Option 2 (2026-11-08).
+              (preserved as any).lastCreditGrantAt = current.lastCreditGrantAt;
+            }
+            return {
+              ...updatedGarage,
+              ...preserved,
+              _confirmedTransactionUntil: guardUntil, // keep the guard alive if it was active
+            } as Garage;
+          });
+        })
+      : () => {};
+
+    // 10-second safety timeout: if Firestore cannot deliver a fresh snapshot
+    // (e.g. flaky network at reopen), unlock the dashboard anyway so the user
+    // is not permanently blocked from working. (Moved here from the retired
+    // active-vehicles listener, 2026-11-23.)
+    if (!initialSyncTimeoutRef.current) {
+      initialSyncTimeoutRef.current = setTimeout(() => {
+        setIsInitialSyncComplete(true);
+        initialSyncTimeoutRef.current = null;
+      }, INITIAL_SYNC_TIMEOUT_MS);
+    }
+
+    return () => {
+      garageSubscriptionCurrent = false;
+      unsubCurrentGarage();
+    };
+  }, [isAuthReady, view, garage?.id, setGarage, onAccountRevoked]);
+
+  return {
+    isInitialSyncComplete,
+    resetGate,
+  };
+}
