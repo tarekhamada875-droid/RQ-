@@ -22,6 +22,8 @@ The admin Income page (الدخل, owner decision 2026-11-23) shows the lifetime
 
 All login PINs are exactly 5 digits. PIN resets are handled out-of-band: the garage owner contacts Admin by phone, and Admin resets the PIN through the Worker. New-garage PINs are generated server-side (`server/pinGeneration.ts`) and delegates never see or set them (2026-11-14); the new garage owner receives the PIN directly.
 
+One login PIN may be live on several devices at the same time (owner decision 2026-11-29): logging in never claims or evicts another device's session, and changing a PIN kicks nobody — new logins simply require the new PIN while existing sessions stay bounded by the 24-hour idle expiry. Revocation is per device (the manual kick on the admin active-sessions screen, `DELETE /api/auth/sessions/:key`) or fleet-wide (`invalidate-all-sessions`); the per-device session documents are the only revocation record, and the entity doc keeps no session markers.
+
 Admin can apply credit corrections (positive to add, negative to subtract, cannot drive the balance below zero) outside the normal 50–2,000 EGP grant flow, for fixing mistakes. Each correction requires a typed reason and is recorded in the ledger as kind `correction_delta`.
 
 Payment references were removed on 2026-10-29 by owner decision. Credit grants now require only an amount and a reason; the previous per-garage payment-reference uniqueness check and the `payment_reference_markers` collection are no longer used by new grants (legacy markers may still be cleaned up by garage deletion).
