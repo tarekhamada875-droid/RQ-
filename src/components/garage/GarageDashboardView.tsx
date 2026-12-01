@@ -48,7 +48,7 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
   } = props;
 
   // Vehicle operations come from VehicleOpsProvider (context, not props)
-  const { setSelectedVehicle, setShowCheckOutModal, handleCheckIn, isLoading, loadingType } = useVehicleOps();
+  const { setSelectedVehicle, setShowCheckOutModal, handleCheckIn, isLoading, loadingType, knownInsideVehicles } = useVehicleOps();
 
   // Input refs + focus state come from GarageInputProvider (context, not props)
   const { plateInputRef, inputRef, isInputFocused, setIsInputFocused } = useGarageInput();
@@ -198,6 +198,7 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
             closeKeyboard={closeKeyboard}
             inputRef={inputRef}
             isLoading={isLoading}
+            knownInsideVehicles={knownInsideVehicles}
           />
         )}
 
