@@ -54,14 +54,9 @@ const handleVehicleDeleteOrRefund = async (c: any) => {
 
     const idempotencyKey = validateIdempotencyKey(body.idempotencyKey || c.req.header('x-idempotency-key') || c.req.header('idempotency-key'));
     // Audit B3 (Phase 3, 2026-11-06): refunds are permanently disabled.
-    // The early return at line 593 rejects any requestedRefund > 0 with
-    // a 410. After that line, requestedRefund is always 0, so all the
-    // refund-emitting branches below (refundAmt > 0) were dead code.
-    // They've been removed; the operation is always 'delete' and the
-    // event type is always 'vehicle_deleted'. The 'vehicle_refunded'
-    // event TYPE itself is still alive in events.ts, financialReporting.ts,
-    // and the docs reporting tooling — those process historical refund
-    // events from before refunds were disabled and must stay.
+    // The early return below rejects any requestedRefund > 0 with a 410,
+    // so the operation is always 'delete' and the event type is always
+    // 'vehicle_deleted'.
     const requestedRefund = refundAmount === undefined || refundAmount === null || refundAmount === '' ? 0 : parseMoneyAmount(refundAmount);
     if (requestedRefund === null) return c.json({ success: false, error: 'INVALID_REFUND_AMOUNT' }, 400);
     if (requestedRefund > 0) return c.json({ success: false, error: 'REFUNDS_NOT_SUPPORTED' }, 410);
@@ -247,8 +242,6 @@ const handleVehicleDeleteOrRefund = async (c: any) => {
         aggregateType: 'vehicle',
         aggregateId: vehicleId,
         // Audit B3: always 'vehicle_deleted' — refunds are disabled.
-        // The 'vehicle_refunded' event type is still handled by
-        // financialReporting.ts for historical events.
         eventType: 'vehicle_deleted',
         actorUid: user?.uid || staffId || 'system',
         actorRole: callerRole || 'system',

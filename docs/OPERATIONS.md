@@ -73,16 +73,9 @@ carries `Server-Timing: check-in;dur=…` — read it off any production request
 test (`npm run ten-garage:load-test`) measures route p95/p99 but **requires operator
 infrastructure the audit sandbox does not have** (a staging URL + 10 synthetic tokens; it
 refuses production by design). What IS measured locally: the B-phase parallelization cut the
-check-in critical path from 3 serial round trips to 1 (ledger estimate ~5–15 ms/op intra-region);
-financial-report aggregation p95 is 2.6 ms for a 10-year report (16,064 modeled reads, ≤1.1 MB
-heap) — report CPU is nowhere near the critical path.
+check-in critical path from 3 serial round trips to 1 (ledger estimate ~5–15 ms/op intra-region).
 
-**Free-tier headroom (reads model + write math).** The committed capacity model
-(`tools/measurement-point-1-model.mjs`) puts the worst-case 10-garage read load at 23,460
-reads/day — 46.9% of the 50,000/day free budget, headroom 26,540, ceiling ≈52 garages at that
-pattern. It still counts the retired today-activity feed (+31 reads/garage-refresh), so the true
-number is lower (≈20,360 worst-case; ≈10,120 realistic founding-cohort 15-garage scenario = 20%
-of budget) — the model is a conservative ceiling. Writes: free 20,000/day saturates at ≈1,428
+**Free-tier headroom (write math).** Writes: free 20,000/day saturates at ≈1,428
 visits/day fleet-wide (14 ops/visit incl. cleanup deletes), ≈1,666 once the two TTL policies are
 enabled. At the two planning scenarios — 10 garages × 150 visits/day = 1,500 visits/day — today's
 code lands at 105% of the free write budget (90% with TTLs enabled: flip or upgrade, this is the
@@ -103,7 +96,7 @@ bounded — before them, `vehicles` accumulated every visit forever (547K docs/y
 | `daily_stats` | +3,650/year | +18,250/year | 1/garage/day, permanent **by design** — this is the visit history since D5 |
 | `maintained_summary/daily_*` | +3,650/year | +18,250/year | 1/garage/day — **no deleter exists**; only today's doc is ever read. The last unbounded daily collection: give it a TTL field or a D4 family (owner decision, cheap) |
 | `session_index` | 9,000–45,000 | same | device/PIN pairs, 90-day sweep |
-| `credit_ledger` | +18,250/year | +91,250/year | money records, keep forever by design; the 10-year benchmark proves reporting handles this class of volume in ~2.6 ms |
+| `credit_ledger` | +18,250/year | +91,250/year | money records, keep forever by design |
 
 Total steady-state after one year ≈ 59K docs at S10, ≈186K docs at S50 — at a labeled
 0.5–1 KiB/doc assumption that is ≈30–60 MB and ≈95–190 MB, far inside the 1 GiB free storage
@@ -112,9 +105,7 @@ allowance. Storage is not the constraint at any scale; the write quota is.
 **Tool inventory for reruns** (all committed): `npm run ten-garage:readiness` (synthetic read
 model + listener-churn telemetry — clean: 40 registered/40 released, 0 leaked),
 `npx vitest run src/__tests__/mp1-read-ledger.test.ts` (per-flow Worker-side read counts,
-divergence-warns at 20%), `npm run financial-report:benchmark` (report aggregation CPU/heap),
-`node tools/measurement-point-1-model.mjs` (reads/day capacity model),
-`npm run ten-garage:load-test` (staging HTTP p95 — operator-run only).
+divergence-warns at 20%), `npm run ten-garage:load-test` (staging HTTP p95 — operator-run only).
 
 ## Rendering performance plan (owner plan, 2026-12-01)
 

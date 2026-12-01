@@ -236,8 +236,6 @@ export function materializeCreditLedgerEntry(entry: Omit<CreditLedgerEntry, 'ent
 
 // ── Paid-credit-grant payload validation ──────────────────────────────────
 //
-// Audit ref: Phase 3 / A2 (consolidated audit, 2026-11-06).
-//
 // A paid-credit-grant event/ledger entry has two amount fields:
 //   - amount:           the EGP the customer paid
 //   - creditAmount:     the credits granted (= round(amount × creditRate))
@@ -246,24 +244,11 @@ export function materializeCreditLedgerEntry(entry: Omit<CreditLedgerEntry, 'ent
 // (e.g. 0.5, 0.8, 2, 10 — the admin-configurable presets), they legitimately
 // differ.
 //
-// Three consumers previously each rolled their own validation that included
-// an `amount === creditAmount` equality check:
-//   1. server/events.ts:140-154 — validateEventParams (event-shape check)
-//   2. server/financialReporting.ts:161-162 — cashCollectedTotal aggregation
-//   3. server/financialRoutes.ts:342 — delegate paid-grant history
-//
-// (1) was correctly relaxed when creditRate was introduced (commit 9ac062a),
-// but (2) and (3) were never updated. The result: when an admin picked any
-// non-1 preset (0.5/0.8/2/10), every prepaid-credit-grant event was
-// silently dropped from:
-//   - the financial report's cashCollectedTotal (under-counted revenue)
-//   - the delegate's all-time/monthly/current-cycle paid-grant totals
-//   - the delegate's recent-grants list
-//
 // This shared rule validates only shape (positive safe integers + non-empty
 // creditLedgerEntryId). It does NOT check the rate relationship — that's
 // the credit-grant route's job (it computes creditAmount = round(amount ×
-// creditRate) authoritatively). All three consumers now use this rule.
+// creditRate) authoritatively). Every consumer uses this one rule instead
+// of rolling a local shape check.
 
 export interface CreditGrantPaymentPayload {
   amount: number;            // EGP the customer paid
@@ -286,8 +271,7 @@ export type CreditGrantPayloadResult =
  * `creditLedgerEntryId` string.
  *
  * Use this everywhere you need to answer "is this a well-formed
- * paid-grant payload?" — events.ts (validation), financialReporting.ts
- * (filter), financialRoutes.ts (filter).
+ * paid-grant payload?" — call this rule instead of rolling a local check.
  */
 export function creditGrantPayloadRule(payload: unknown): CreditGrantPayloadResult {
   if (!payload || typeof payload !== 'object') return { ok: false, error: 'INVALID_CREDIT_GRANT_PAYMENT_PAYLOAD' };
