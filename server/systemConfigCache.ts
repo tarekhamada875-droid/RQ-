@@ -42,7 +42,7 @@ const DEFAULT_SYSTEM_CONFIG = {
   creditRate: 1
 };
 
-export function projectSystemConfig(config: Record<string, any>): Record<string, any> {
+function projectSystemConfig(config: Record<string, any>): Record<string, any> {
   const projected: Record<string, any> = {};
   for (const field of ACTIVE_SYSTEM_CONFIG_FIELDS) {
     if (Object.prototype.hasOwnProperty.call(config, field)) projected[field] = config[field];
@@ -53,7 +53,7 @@ export function projectSystemConfig(config: Record<string, any>): Record<string,
 // Owner's pick (2026-11-21): 1 month. This is a BACKSTOP only — correctness
 // comes from version bumping. If the version board ever became unreachable
 // (Cloudflare outage), worst-case staleness is bounded by this TTL.
-export const SYSTEM_CONFIG_CACHE_TTL_SECONDS = 30 * 24 * 60 * 60;
+const SYSTEM_CONFIG_CACHE_TTL_SECONDS = 30 * 24 * 60 * 60;
 
 const CACHE_KEY_PREFIX = 'https://rq-system-config-cache.internal/v';
 

@@ -43,7 +43,7 @@ The following features have been removed from the product entirely:
 - Legacy commission paths (recharge-based, no 500 EGP threshold).
 - Three-bucket credit balances (`creditBalance: { paid, referral, trial }`) — replaced by the single `credits` field on 2026-10-29. Browser writes to either `credits` or `creditBalance` are denied.
 - Payment references on credit grants — removed on 2026-10-29. Grants now require only an amount and a reason.
-- Recent-exit warning modal on the garage dashboard — removed 2026-11-14 (#755); check-out completes without the secondary warning step (the modal component file remains but is unwired).
+- Recent-exit warning modal on the garage dashboard — removed 2026-11-14 (#755); check-out completes without the secondary warning step.
 
 New writes must reject them. The server endpoints for these features no longer exist.
 

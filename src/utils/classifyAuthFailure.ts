@@ -27,14 +27,14 @@
  * authSessionService.ts were updated to drop the dead branches.
  */
 
-export type AuthFailureType =
+type AuthFailureType =
   | 'rate_limited'
   | 'pin_not_unique'
   | 'invalid_credentials'
   | 'connection_error'
   | 'unknown';
 
-export interface AuthFailureClassification {
+interface AuthFailureClassification {
   type: AuthFailureType;
   message: string;
 }

@@ -36,7 +36,7 @@ import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
  * direction — the old per-overlay dir="rtl" attributes were redundant.
  */
 
-export type ModalShellVariant = 'center' | 'sheet-flush' | 'sheet-padded';
+type ModalShellVariant = 'center' | 'sheet-flush' | 'sheet-padded';
 
 interface ModalShellProps {
   /** Called on Escape (and on backdrop click when closeOnBackdrop). Omit for a static overlay. */

@@ -12,20 +12,9 @@ import { SubscriberRenewModal, type SubscriberRenewType } from './modals/Subscri
  * of the structural refactor split each modal into its own file under
  * `./modals/` with its own focused props.
  *
- * This file re-exports the union shape so existing callers
- * (SubscribersView.tsx) keep working without changes. Each modal's
- * visibility is computed from the relevant prop (showAddModal /
+ * Each modal's visibility is computed from the relevant prop (showAddModal /
  * subscriberToDelete / showRenewModal + activeSubscriberForRenew).
- *
- * Re-exports the duration / renew types so callers that imported them
- * from this module's surface still resolve.
  */
-
-// Re-export for any external importer that previously did:
-//   import { Duration } from './SubscriberModals'
-// The new home is the Add/Edit modal file.
-export type Duration = SubscriberDuration;
-export type RenewType = SubscriberRenewType;
 
 interface SubscriberModalsProps {
   // Add/Edit modal
@@ -40,8 +29,8 @@ interface SubscriberModalsProps {
   setPhone: (v: string) => void;
   startDate: string;
   endDate: string;
-  selectedDuration: Duration;
-  setSelectedDuration: (v: Duration) => void;
+  selectedDuration: SubscriberDuration;
+  setSelectedDuration: (v: SubscriberDuration) => void;
   isPlateFocused: boolean;
   setIsPlateFocused: (v: boolean) => void;
   handleVirtualKeyPress: (key: string) => void;
@@ -58,7 +47,7 @@ interface SubscriberModalsProps {
   setShowRenewModal: (v: boolean) => void;
   activeSubscriberForRenew: Subscriber | null;
   setActiveSubscriberForRenew: (v: Subscriber | null) => void;
-  handleConfirmRenew: (type: RenewType) => void;
+  handleConfirmRenew: (type: SubscriberRenewType) => void;
   formatDisplayDate: (dateStr: string) => string;
 }
 

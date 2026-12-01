@@ -57,12 +57,6 @@ export function addRequestToCommand(
   };
 }
 
-export function renewRequestToDates(newDates: SubscriberDocument, dates: SubscriberDates): SubscriberDates {
-  // `dates` is already validated by the route; this helper makes the boundary explicit.
-  void newDates;
-  return { startDate: dates.startDate, endDate: dates.endDate };
-}
-
 export function updateRequestToCommand(
   mergedSubscriberData: SubscriberDocument,
   currentState: SubscriberState,

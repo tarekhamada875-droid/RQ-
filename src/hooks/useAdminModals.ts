@@ -56,7 +56,7 @@ const CLOSED_CONFIRM_DIALOG: AdminConfirmDialog = {
   onConfirm: () => {},
 };
 
-export interface UseAdminModalsResult {
+interface UseAdminModalsResult {
   showAddGarageModal: boolean;
   setShowAddGarageModal: Dispatch<SetStateAction<boolean>>;
   showAppearanceSettings: boolean;

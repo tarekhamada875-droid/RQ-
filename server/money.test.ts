@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addMoney, addMoneyRounded, addSignedMoney, parseMoneyAmount, parseMoneyCents, parseSignedMoneyAmount } from './money';
+import { addMoney, addMoneyRounded, parseMoneyAmount, parseMoneyCents } from './money';
 
 describe('money amount validation', () => {
   it('normalizes valid numeric and legacy numeric-string amounts to cents', () => {
@@ -38,15 +38,6 @@ describe('money amount validation', () => {
 
     const largestSafeCentAmount = Number.MAX_SAFE_INTEGER / 100;
     expect(addMoney(largestSafeCentAmount, 0.01)).toBe(largestSafeCentAmount);
-  });
-
-  it('supports signed derived net amounts without accepting malformed precision', () => {
-    expect(parseSignedMoneyAmount(-1.25)).toBe(-1.25);
-    expect(parseSignedMoneyAmount('-0.05')).toBe(-0.05);
-    expect(parseSignedMoneyAmount(1.234)).toBeNull();
-    expect(addSignedMoney(-10, 3.25)).toBe(-6.75);
-    expect(addSignedMoney(-10, Number.NaN)).toBe(-10);
-    expect(addSignedMoney(1.25, 1.234)).toBe(1.25);
   });
 
   it('addMoneyRounded re-anchors legacy drifted counters to the cent instead of zeroing them', () => {

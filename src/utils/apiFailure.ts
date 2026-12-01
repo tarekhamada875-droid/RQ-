@@ -1,6 +1,6 @@
 import { ApiError } from '../api/apiClient';
 
-export type ApiFailureCategory = 'network' | 'timeout' | 'server' | 'request' | 'unknown';
+type ApiFailureCategory = 'network' | 'timeout' | 'server' | 'request' | 'unknown';
 
 export function classifyApiFailure(error: unknown): ApiFailureCategory {
   if (!(error instanceof ApiError)) return 'unknown';

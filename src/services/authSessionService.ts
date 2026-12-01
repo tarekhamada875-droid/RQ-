@@ -2,7 +2,7 @@ import { EntityRole } from '../types';
 import { authService } from './authService';
 export type { EntityRole };
 
-export interface ClaimSessionParams {
+interface ClaimSessionParams {
   role: EntityRole;
   entityId: string;
   sessionId: string;
@@ -142,11 +142,6 @@ export const claimEntitySession = async ({ role, entityId, sessionId, uid, pin }
         notifyWorkerSessionReady();
         return;
       }
-      // REMOVED (2026-11-23): the `error === 'SESSION_OCCUPIED'` rethrow.
-      // The Worker's /api/auth/claim-admin-session route never returns
-      // SESSION_OCCUPIED — only INVALID_ADMIN_PIN or SERVER_ERROR. The
-      // rethrow was dead code; multi-device admin login is the actual
-      // behavior.
     } catch (err: any) {
       console.warn('Server admin session claim failed:', err);
     }

@@ -38,7 +38,6 @@ export const GarageSubscriptionCard = memo(({ garage }: GarageSubscriptionCardPr
     previousCredits.current = totalCredits;
   }, [totalCredits]);
 
-  // Legacy money-balance and time-based subscription UI was retired.
   if (garage.billingModel !== 'prepaid_credits' && typeof garage.credits !== 'number') return null;
 
   return (

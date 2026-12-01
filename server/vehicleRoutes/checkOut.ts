@@ -163,10 +163,11 @@ app.post('/api/vehicles/check-out', requireWorkerAuth, async (c) => {
       // PR E (wiring audit): no activity_logs write for check-out — the day's
       // daily_stats doc carries the same numbers for the one consumer that
       // read check_out logs. Owner decision 2026-11-30 (D2 stop both, D5
-      // diary retirement): the vehicle_exited diary event is gone too. The
-      // durable record of the visit is the vehicle doc itself plus the
-      // daily_stats counters written above. Money notes (commissions, credit
-      // ops) still write their own records elsewhere.
+      // diary retirement): the vehicle_exited diary event is gone too. With
+      // D5 the visit's vehicle doc is deleted in the transaction above, so
+      // the durable record of a finished visit is exactly the daily_stats
+      // counters written above. Money notes (commissions, credit ops) still
+      // write their own records elsewhere.
       if (idempotencyKey) {
         storeIdempotencyInTransaction(t, idempotencyKey, checkoutResult, '/api/vehicles/check-out', user?.uid, requestFingerprint);
       }

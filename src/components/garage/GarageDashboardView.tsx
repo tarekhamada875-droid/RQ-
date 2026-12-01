@@ -99,8 +99,6 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
     }).length;
   }, [todayCairoKey, subscriberPage.subscribers]);
 
-  // Announcements listener removed — feature retired by owner.
-
   useEffect(() => {
     const unsub = auth.onAuthStateChanged((user) => {
       setIsAuthenticated(!!user);
@@ -146,8 +144,6 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
 
 
   // Smart-action prompt fires only when the single prepaid balance is depleted.
-  // Legacy `billingModel: 'subscription'`, `balance`, and `activePackageName`
-  // paths were removed when the product collapsed to prepaid-credits-only.
   const prepaidCreditTotal = Number(garage?.credits ?? 0);
   const isBalanceDepleted = prepaidCreditsEnabled && prepaidCreditTotal <= 0;
   const shouldShowSmartPrompt = isBalanceDepleted;

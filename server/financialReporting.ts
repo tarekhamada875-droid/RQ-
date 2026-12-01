@@ -209,7 +209,7 @@ export function addFinancialReportEvent(accumulator: FinancialReportAccumulator,
 }
 
 /** Adds one ledger entry while retaining only bounded aggregate credit counts. */
-export function addFinancialReportCreditLedgerEntry(accumulator: FinancialReportAccumulator, entry: CreditLedgerReportEntry): void {
+function addFinancialReportCreditLedgerEntry(accumulator: FinancialReportAccumulator, entry: CreditLedgerReportEntry): void {
   const activity = accumulator.creditActivity;
   if (!activity || !inRange(entry.occurredAt, accumulator.options)) return;
   const amount = entry.amount;

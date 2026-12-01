@@ -70,14 +70,6 @@ export function canMutateGarageOwnedData(garage: Readonly<{ isDeleting?: unknown
   return garage?.isDeleting !== true;
 }
 
-export function canUpdateAdminPin(principal: AuthorizationPrincipal | null | undefined): boolean {
-  return principal?.role === 'admin';
-}
-
-export function canViewFinancialReport(principal: AuthorizationPrincipal | null | undefined): boolean {
-  return principal?.role === 'admin';
-}
-
 export function canSubmitGarageApplication(principal: AuthorizationPrincipal | null | undefined): boolean {
   return principal?.role === 'admin' || principal?.role === 'delegate';
 }
@@ -110,7 +102,7 @@ export function canManageGarageScopedData(
  * pure so Hono handlers and tests can share the decision without
  * importing HTTP or Firestore code.
  */
-export function resolveGarageOwnerGarageId(
+function resolveGarageOwnerGarageId(
   principal: AuthorizationPrincipal | null | undefined,
 ): string | null {
   if (typeof principal?.garageId === 'string' && principal.garageId) return principal.garageId;
@@ -131,29 +123,4 @@ export function canUpdateEntityPin(
   if (entityType !== 'garages') return false;
   if (typeof targetGarageId !== 'string' || !targetGarageId) return false;
   return resolveGarageOwnerGarageId(principal) === targetGarageId;
-}
-
-export {};
-
-export type ActiveAdminSession = Readonly<{
-  isActive?: unknown;
-  sessionId?: unknown;
-}>;
-
-export function canClaimAdminSession(input: Readonly<{
-  hasValidAdminPin: boolean;
-  activeSession: ActiveAdminSession | null;
-  requestedSessionId: string;
-}>): boolean {
-  if (input.hasValidAdminPin) return true;
-  return input.activeSession?.isActive === true && input.activeSession.sessionId === input.requestedSessionId;
-}
-
-export function canReleaseSession(input: Readonly<{
-  actorUid: unknown;
-  targetUid: unknown;
-  isActiveAdmin: boolean;
-}>): boolean {
-  if (input.actorUid === input.targetUid) return true;
-  return input.isActiveAdmin;
 }

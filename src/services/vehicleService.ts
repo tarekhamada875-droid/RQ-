@@ -6,14 +6,6 @@ import { apiFetch } from '../api/apiClient';
 import { getCairoDateKey } from '../../server/projections';
 import { generateIdempotencyKey } from '../types/apiContracts';
 
-// PR E (wiring audit): the today-transactions activity-log feed and its cap
-// constants are retired — the check-out route no longer writes check_out
-// activity logs, and the reports view's fallback stats now come from ONE
-// daily_stats doc read. (Owner decision 2026-11-30, D5: the movement diary
-// those logs once duplicated is retired entirely.) The remaining
-// activity_logs consumers (admin credit-grant view, daily report modal)
-// keep their shared classifier in activityLogShared.
-
 export const vehicleService = {
   checkInVehicle: async (garageId: string, vehicleData: any, idempotencyKey?: string) => {
     try {
@@ -27,7 +19,7 @@ export const vehicleService = {
           isSubscriber: vehicleData.isSubscriber,
           staffName: vehicleData.staffName,
           // accept a caller-provided idempotency key so retries can
-          // reuse the same key. If none provided, generate a fresh one (legacy).
+          // reuse the same key. If none provided, generate a fresh one.
           idempotencyKey: idempotencyKey || generateIdempotencyKey('vehicle_checkin')
         }
       });
@@ -51,7 +43,7 @@ export const vehicleService = {
           vehicleId,
           staffName,
           // accept a caller-provided idempotency key so retries can
-          // reuse the same key. If none provided, generate a fresh one (legacy).
+          // reuse the same key. If none provided, generate a fresh one.
           idempotencyKey: idempotencyKey || generateIdempotencyKey('vehicle_checkout')
         }
       });
@@ -116,15 +108,12 @@ export const vehicleService = {
   },
 
   /**
-   * PR E (wiring audit): the daily report's FALLBACK stats source — one
-   * direct read of today's daily_stats doc.
-   *
-   * The old fallback was an activity-log listener over up to 50 check_out
-   * logs; those logs are no longer written for check-outs. The daily_stats
-   * doc is the same doc the Worker summary read serves, so fallback numbers
-   * match the fresh summary exactly. Returns null when today's doc does not
-   * exist yet (no activity today) — the caller renders zeros. Throws on
-   * real failures so the caller can keep its error handling.
+   * The daily report's FALLBACK stats source — one direct read of today's
+   * daily_stats doc, the same doc the Worker summary read serves, so
+   * fallback numbers match the fresh summary exactly. Returns null when
+   * today's doc does not exist yet (no activity today) — the caller
+   * renders zeros. Throws on real failures so the caller can keep its
+   * error handling.
    */
   getTodayStatsFallback: async (garageId: string): Promise<Record<string, any> | null> => {
     const today = getCairoDateKey(new Date());

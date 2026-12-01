@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildActivityLogEntry, activityLogExpireAt, ACTIVITY_LOG_TTL_DAYS, ACTIVITY_LOG_TTL_MS } from './activityLogWriter';
+import { buildActivityLogEntry, ACTIVITY_LOG_TTL_DAYS, ACTIVITY_LOG_TTL_MS } from './activityLogWriter';
 
 describe('activityLogWriter', () => {
   describe('buildActivityLogEntry', () => {
@@ -92,21 +92,17 @@ describe('activityLogWriter', () => {
     });
   });
 
-  describe('activityLogExpireAt', () => {
-    it('returns a Date 30 days after the input', () => {
+  describe('expireAt TTL math', () => {
+    it('stamps a Date timestamp 30 days out', () => {
       const ts = new Date('2026-11-23T12:00:00Z');
-      const expire = activityLogExpireAt(ts);
-      expect(expire.getTime()).toBe(ts.getTime() + ACTIVITY_LOG_TTL_MS);
+      const entry = buildActivityLogEntry({ garageId: 'g', timestamp: ts });
+      expect((entry.expireAt as Date).getTime()).toBe(ts.getTime() + ACTIVITY_LOG_TTL_MS);
     });
 
-    it('accepts a Date number', () => {
-      const ms = new Date('2026-11-23T12:00:00Z').getTime();
-      expect(activityLogExpireAt(ms).getTime()).toBe(ms + ACTIVITY_LOG_TTL_MS);
-    });
-
-    it('accepts Firestore-Timestamp-shaped objects', () => {
+    it('accepts Firestore-Timestamp-shaped timestamps', () => {
       const ts = new Date('2026-11-23T12:00:00Z');
-      expect(activityLogExpireAt({ toDate: () => ts }).getTime()).toBe(ts.getTime() + ACTIVITY_LOG_TTL_MS);
+      const entry = buildActivityLogEntry({ garageId: 'g', timestamp: { toDate: () => ts } });
+      expect((entry.expireAt as Date).getTime()).toBe(ts.getTime() + ACTIVITY_LOG_TTL_MS);
     });
   });
 

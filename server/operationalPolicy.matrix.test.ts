@@ -4,7 +4,6 @@ import {
   ADMIN_ONLY_GARAGE_MAINTENANCE_OPERATIONS,
   canManageGarageScopedData,
   canRunGarageMaintenance,
-  canViewFinancialReport,
 } from './domain/authorization';
 
 const garage = { exists: true, name: 'Synthetic Garage' };
@@ -65,12 +64,5 @@ describe('non-financial operational policy matrix', () => {
     }
     expect(canManageGarageScopedData({ role: 'delegate', garageId: 'garage_1' }, 'garage_1')).toBe(false);
     expect(canManageGarageScopedData({ role: 'supervisor', garageId: 'garage_1' }, 'garage_1')).toBe(false);
-  });
-
-  it('keeps financial reports admin-only', () => {
-    expect(canViewFinancialReport({ role: 'admin' })).toBe(true);
-    for (const role of ['garage', 'delegate', 'supervisor', 'backend-operator']) {
-      expect(canViewFinancialReport({ role })).toBe(false);
-    }
   });
 });

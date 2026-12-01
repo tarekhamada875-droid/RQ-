@@ -85,10 +85,6 @@ export function useGarageApp() {
   const [garage, setGarage] = useLocalStorageState<Garage | null>('app_garage', null);
   const [delegate, setDelegate] = useLocalStorageState<any | null>('app_delegate', null);
 
-  // vehicles/todayTransactions state removed (PR2, 2026-11-23): the always-on
-  // active-vehicles stream was retired. RegistrationCard looks up plates
-  // server-side (1 read per typed plate) and the reports view fetches on open.
-
   const [loginPhone, setLoginPhone] = useState<string>('');
 
   const [selectedGarageForDetails, setSelectedGarageForDetails] = useLocalStorageState<Garage | null>('app_selected_garage_details', null);
