@@ -8,7 +8,6 @@ import { useSystemConfig } from './hooks/useSystemConfig';
 import { ErrorBoundary } from './components/layout/ErrorBoundary';
 import { LandscapeMobileView } from './components/layout/LandscapeMobileView';
 import { OfflineView } from './components/layout/OfflineView';
-import { NetworkStatusBanner } from './components/NetworkStatusBanner';
 import { logDiagnostic } from './utils/authDiagnosticLogger';
 import { useGarageApp } from './hooks/useGarageApp';
 import { useBackTrapping } from './hooks/useBackTrapping';
@@ -113,7 +112,6 @@ export default function App() {
     <AdminMutationsProvider value={adminManagement}>
     <VehicleOpsProvider value={vehicleOperations}>
     <ErrorBoundary>
-      <NetworkStatusBanner />
       <AppOverlays />
       <Suspense fallback={<DelayedFallback><PageSkeleton /></DelayedFallback>}>
         <AppRoutes />
