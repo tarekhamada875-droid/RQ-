@@ -8,7 +8,7 @@ import { recordDomainEventInTransaction } from './events';
 import { canManageGarageScopedData as decideGarageScope, canMutateGarageOwnedData } from './domain/authorization';
 import { decideSubscriberAdd, decideSubscriberDelete, decideSubscriberRenew, decideSubscriberUpdate } from './domain/subscriberLifecycle';
 import { debitSubscriberRenewal, materializeCreditLedgerEntry } from './domain/prepaidCreditLedger';
-import { addRequestToCommand, lifecycleErrorToLegacyError, subscriberDocumentToState, transitionToFirestoreUpdate, updateRequestToCommand } from './adapters/subscriberLifecycleAdapter';
+import { addRequestToCommand, subscriberDocumentToState, transitionToFirestoreUpdate, updateRequestToCommand } from './adapters/subscriberLifecycleAdapter';
 import { writeMaintainedGarageDailyDelta } from './workerMaintenance';
 import { lookupSubscriber } from './workerReadHelpers';
 import { getCairoDateKey } from './projections';
@@ -67,7 +67,7 @@ app.post('/api/subscribers/add', requireWorkerAuth, async (c) => {
       // 0 readers, UTC-instant math disagreed with the UI's Cairo-day status).
       // The subscribers UI classifies status itself from the subscriber docs.
       const decision = decideSubscriberAdd(null, addRequestToCommand(subscriberData, { plateNumber, plateRaw }, dates));
-      if (decision.ok === false) throw lifecycleErrorToLegacyError(decision.error);
+      if (decision.ok === false) throw new Error(decision.error);
       t.set(docRef, {
         ...subscriberFields,
         plateNumber,
@@ -144,7 +144,7 @@ app.post('/api/subscribers/renew', requireWorkerAuth, async (c) => {
       if (!currentSnap.exists) throw new Error('SUBSCRIBER_NOT_FOUND');
       const currentState = subscriberDocumentToState(currentSnap.data() || {});
       const decision = decideSubscriberRenew(currentState, dates);
-      if (decision.ok === false) throw lifecycleErrorToLegacyError(decision.error);
+      if (decision.ok === false) throw new Error(decision.error);
       const garageData = garageSnap.exists ? (garageSnap.data() || {}) : {};
       const prepaidCreditsEnabled = garageData.billingModel === 'prepaid_credits' || typeof garageData.credits === 'number';
 
@@ -317,7 +317,7 @@ app.post('/api/subscribers/update', requireWorkerAuth, async (c) => {
       const dates = validateDateRange(mergedData.startDate, mergedData.endDate);
       const currentState = subscriberDocumentToState(currentData);
       const decision = decideSubscriberUpdate(currentState, updateRequestToCommand(mergedData, currentState, dates));
-      if (decision.ok === false) throw lifecycleErrorToLegacyError(decision.error);
+      if (decision.ok === false) throw new Error(decision.error);
       t.update(subscriberRef, transitionToFirestoreUpdate(decision.value));
       recordDomainEventInTransaction(t, adminDb, {
         garageId: validatedGarageId,
@@ -378,7 +378,7 @@ app.post('/api/subscribers/delete', requireWorkerAuth, async (c) => {
       }
       const currentData = currentSnap.data() || {};
       const decision = decideSubscriberDelete(subscriberDocumentToState(currentData));
-      if (decision.ok === false) throw lifecycleErrorToLegacyError(decision.error);
+      if (decision.ok === false) throw new Error(decision.error);
       t.delete(subscriberRef);
       recordDomainEventInTransaction(t, adminDb, {
         garageId: validatedGarageId,

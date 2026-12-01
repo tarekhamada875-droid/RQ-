@@ -3,7 +3,6 @@ import { createRequestFingerprint } from './idempotency';
 import { mapDomainErrorToStatus } from './routes/helpers';
 import {
   addRequestToCommand,
-  lifecycleErrorToLegacyError,
   subscriberDocumentToState,
   transitionToFirestoreUpdate,
   updateRequestToCommand,
@@ -66,14 +65,14 @@ describe('production subscriber route characterization', () => {
       plateNumber: 'ABC 123', plateNumberRaw: 'ABC123', startDate: '2026-10-01', endDate: '2026-10-31',
     });
     expect(result).toEqual({ ok: false, error: 'SUBSCRIBER_ALREADY_EXISTS' });
-    expect(mapDomainErrorToStatus(lifecycleErrorToLegacyError('SUBSCRIBER_ALREADY_EXISTS'))).toMatchObject({ statusCode: 409, code: 'CONFLICT' });
+    expect(mapDomainErrorToStatus(new Error('SUBSCRIBER_ALREADY_EXISTS'))).toMatchObject({ statusCode: 409, code: 'CONFLICT' });
   });
 
   it('preserves renew dates and the missing-record contract', () => {
     const dates = { startDate: '2026-10-01', endDate: '2026-10-31' };
     expect(decideSubscriberRenew(currentState, dates)).toEqual({ ok: true, value: { kind: 'renewed', state: { ...currentState, ...dates } } });
     expect(decideSubscriberRenew(null, dates)).toEqual({ ok: false, error: 'SUBSCRIBER_NOT_FOUND' });
-    expect(mapDomainErrorToStatus(lifecycleErrorToLegacyError('SUBSCRIBER_NOT_FOUND'))).toMatchObject({ statusCode: 404, code: 'NOT_FOUND' });
+    expect(mapDomainErrorToStatus(new Error('SUBSCRIBER_NOT_FOUND'))).toMatchObject({ statusCode: 404, code: 'NOT_FOUND' });
   });
 
   it('limits update persistence to the existing route allowlist', () => {

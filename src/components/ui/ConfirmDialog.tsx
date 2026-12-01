@@ -4,12 +4,8 @@ import { useAsyncAction } from '../../hooks/useAsyncAction';
 import { ModalShell } from './ModalShell';
 
 /**
- * ConfirmDialog — the canonical confirm dialog (audit F-19, Phase 4c,
- * baseline: main a5a5fc9). Generalized from the admin-only
- * AdminConfirmDialog, which previously coexisted with five hand-rolled
- * confirm modals that disagreed on icon size, button layout, colors and
- * a11y coverage. Every confirm dialog in the app now renders through this
- * component, so:
+ * ConfirmDialog — the canonical confirm dialog. Every confirm dialog in
+ * the app renders through this component, so:
  *
  *   - tones are consistent (danger red / warning amber / success emerald)
  *   - Escape, focus trap, initial focus, backdrop click and body scroll
@@ -17,9 +13,7 @@ import { ModalShell } from './ModalShell';
  *     previously had NO a11y at all (delegate details inline confirms)
  *   - the confirm action is async-aware: the icon becomes a spinner and
  *     both buttons lock while the promise is in flight
- *
- * The old AdminConfirmDialog is a thin prop-mapping re-export of this
- * component, so its four consumers keep compiling unchanged.
+
  */
 
 export type ConfirmTone = 'danger' | 'warning' | 'success';

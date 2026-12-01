@@ -118,10 +118,6 @@ export function registerFoundationRoutes(workerApp: WorkerApp): void {
     const authorizationFailure = authorizeSpikeEndpoint(c);
     if (authorizationFailure) return authorizationFailure;
 
-    if (!adminDb) {
-      return c.json({ success: false, error: 'ADMIN_DB_NOT_INITIALIZED' }, 503);
-    }
-
     try {
       const docRef = adminDb.collection('_spike_tests').doc('synthetic_doc');
       const snap = await docRef.get();
@@ -145,10 +141,6 @@ export function registerFoundationRoutes(workerApp: WorkerApp): void {
   workerApp.post('/api/test-firestore-write', async (c) => {
     const authorizationFailure = authorizeSpikeEndpoint(c);
     if (authorizationFailure) return authorizationFailure;
-
-    if (!adminDb) {
-      return c.json({ success: false, error: 'ADMIN_DB_NOT_INITIALIZED' }, 503);
-    }
 
     try {
       const contentLengthHeader = c.req.header('content-length');

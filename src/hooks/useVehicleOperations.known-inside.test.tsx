@@ -119,18 +119,21 @@ describe('useVehicleOperations known-inside echo (owner perf plan 2026-12-01)', 
     expect(result.current.knownInsideVehicles).toEqual([]);
   });
 
-  it('does not add to the echo when the Worker rejects with ALREADY_INSIDE', async () => {
-    // The car is inside, but this device has no authoritative entry data
-    // (entryTime) — the next typing of the plate falls back to the normal
-    // server lookup instead of trusting a locally fabricated vehicle.
-    vi.mocked(vehicleService.checkInVehicle).mockRejectedValue(new Error('ALREADY_INSIDE'));
-    const { result } = renderOperations(createGarage());
+  it('does not add to the echo when the Worker rejects as already-inside without a payload', async () => {
+    // The server's conflict message is the mapped Arabic text (routes/helpers);
+    // without a conflict payload there is no authoritative entry data
+    // (entryTime) — the plate clears and the next typing of the plate falls
+    // back to the normal server lookup instead of trusting a locally
+    // fabricated vehicle.
+    vi.mocked(vehicleService.checkInVehicle).mockRejectedValue(new Error('هذه السيارة موجودة بالفعل بالداخل'));
+    const { result, showToast } = renderOperations(createGarage());
 
     let restore!: string | null;
     await act(async () => {
       restore = await result.current.handleCheckIn('hourly', 'س ج ط 1 2 3 4');
     });
 
+    expect(showToast).toHaveBeenCalledWith('هذه السيارة موجودة بالفعل بالداخل', 'error');
     expect(restore).toBeNull();
     expect(result.current.knownInsideVehicles).toEqual([]);
   });

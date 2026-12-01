@@ -72,8 +72,6 @@ const FINANCIAL_RATE_LIMIT_MAX_REQUESTS = 30;
 const FINANCIAL_RATE_LIMIT_WINDOW_MS = 60_000;
 
 async function consumeWorkerFinancialRateLimit(key: string, now = Date.now(), collection = 'rate_limits'): Promise<boolean> {
-  if (!adminDb) throw new Error('ADMIN_SDK_NOT_INITIALIZED');
-
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`fin:${key}`));
   const docId = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
   const ref = adminDb.doc(`${collection}/${docId}`);
@@ -98,10 +96,6 @@ async function consumeWorkerFinancialRateLimit(key: string, now = Date.now(), co
 }
 
 export async function enforceWorkerFinancialRateLimit(c: any, next: () => Promise<void>) {
-  // If the Admin SDK is unavailable, each protected route retains its existing
-  // unavailable-SDK response and cannot perform a business-data write.
-  if (!adminDb) return next();
-
   const user = c.get('user');
   const environment = String(c.env?.ENVIRONMENT || 'production').trim() || 'production';
   const actorKey = user?.uid || c.req.header('cf-connecting-ip') || c.req.header('x-forwarded-for') || 'unknown';

@@ -20,7 +20,7 @@ import { useBackHandler } from './backHandler';
  * 3 useState + 3 useBackHandler calls lived inline in AdminDashboard.tsx.
  */
 
-export type AdminConfirmDialog = {
+export type ConfirmDialogState = {
   isOpen: boolean;
   title: string;
   message: string;
@@ -49,7 +49,7 @@ const EMPTY_GARAGE_FORM: AdminGarageForm = {
   ownerPin: '',
 };
 
-const CLOSED_CONFIRM_DIALOG: AdminConfirmDialog = {
+const CLOSED_CONFIRM_DIALOG: ConfirmDialogState = {
   isOpen: false,
   title: '',
   message: '',
@@ -61,8 +61,8 @@ interface UseAdminModalsResult {
   setShowAddGarageModal: Dispatch<SetStateAction<boolean>>;
   showAppearanceSettings: boolean;
   setShowAppearanceSettings: Dispatch<SetStateAction<boolean>>;
-  confirmDialog: AdminConfirmDialog;
-  setConfirmDialog: Dispatch<SetStateAction<AdminConfirmDialog>>;
+  confirmDialog: ConfirmDialogState;
+  setConfirmDialog: Dispatch<SetStateAction<ConfirmDialogState>>;
   pinInput: string;
   setPinInput: Dispatch<SetStateAction<string>>;
   garageForm: AdminGarageForm;
@@ -75,7 +75,7 @@ interface UseAdminModalsResult {
 export function useAdminModals(): UseAdminModalsResult {
   const [showAddGarageModal, setShowAddGarageModal] = useState(false);
   const [showAppearanceSettings, setShowAppearanceSettings] = useState(false);
-  const [confirmDialog, setConfirmDialog] = useState<AdminConfirmDialog>(CLOSED_CONFIRM_DIALOG);
+  const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState>(CLOSED_CONFIRM_DIALOG);
   const [pinInput, setPinInput] = useState('');
   const [garageForm, setGarageForm] = useState<AdminGarageForm>(EMPTY_GARAGE_FORM);
 
