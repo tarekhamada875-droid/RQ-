@@ -116,6 +116,31 @@ divergence-warns at 20%), `npm run financial-report:benchmark` (report aggregati
 `node tools/measurement-point-1-model.mjs` (reads/day capacity model),
 `npm run ten-garage:load-test` (staging HTTP p95 — operator-run only).
 
+## Rendering performance plan (owner plan, 2026-12-01)
+
+Owner-directed 60fps upgrade for 2017–2020 Android (2–3GB RAM) with zero color/layout/theme
+changes. Three PRs, all guarded by contract tests:
+
+- **Instant checkout lookup (#903).** The red "إصدار فاتورة خروج" button now appears on the
+  keystroke itself for any plate this device has a Worker-confirmed check-in for — an in-memory
+  echo (`useKnownInsideVehicles`) fed by the check-in response payload and cleared by confirmed
+  check-outs/inside deletes. **Cost: zero extra Firestore reads.** The retired always-on
+  vehicles stream (PR2, 2026-11-23) is NOT re-added; the debounced server verification still
+  runs for every valid typed plate (same 1 read), so a stale echo is self-correcting and the
+  Worker's ALREADY_INSIDE/ALREADY_OUTSIDE guards remain the backstop. Plates checked in on other
+  devices fall back to the existing 250ms lookup path.
+- **GPU-only rendering (#904).** Transform-only tactile press (110ms, scale3d) on rate cards /
+  checkout button / keyboard keys; all `transition-all`/`transition-colors` utilities removed
+  (color changes are instant); `tabular-nums` on live numbers; `contain: layout style` on dense
+  cards; backdrop blur eliminated. Shadow/hover/theme-transition removals from earlier owner
+  decisions were verified, not re-implemented. Guard: `src/__tests__/gpuRenderingContract.test.ts`.
+- **Offline visual guide (#905).** The offline screen is a zero-dependency inline-SVG + CSS
+  loop teaching the pull-shade → tap-mobile-data gesture (tile flips to #22c55e with ✓, 4G ✕→✓,
+  held green 1.8s). Always-light mode, fixed-size `contain: strict` phone stage,
+  `will-change` limited to the 4 active guide elements. The pre-React splash in `index.html`
+  mirrors the component; Guard: `src/__tests__/offlineGuideContract.test.ts` (enforces the
+  class-inventory sync between component and splash).
+
 ## Index audit (E1, 2026-11-30)
 
 Every production query mapped to the index that serves it. Scope: `server/` — the client never
