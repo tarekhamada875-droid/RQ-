@@ -129,6 +129,16 @@ changes. Three PRs, all guarded by contract tests:
   runs for every valid typed plate (same 1 read), so a stale echo is self-correcting and the
   Worker's ALREADY_INSIDE/ALREADY_OUTSIDE guards remain the backstop. Plates checked in on other
   devices fall back to the existing 250ms lookup path.
+- **409-learn (owner DevTools find, 2026-12-01).** The owner's DevTools session showed the
+  dead-end: a re-check-in of an inside car returns the "هذه السيارة موجودة بالفعل بالداخل"
+  toast, clears the keyboard, and the attendant tries again (two 409s in one session). The
+  check-in 409 body now carries the existing vehicle (already read for the duplicate decision —
+  zero extra reads, no actor-identity fields); the client echo learns it and the typed plate is
+  KEPT, so the action area flips to the red checkout button (instant on the next keystroke,
+  ~250ms via the existing verification otherwise) instead of dead-ending. Mirror fix: a checkout
+  rejected with ALREADY_OUTSIDE (car left on another device) now drops the stale echo entry and
+  closes the modal. Deploy-skew safe: a 409 without a payload keeps the old clear-the-plate
+  behavior.
 - **GPU-only rendering (#904).** Transform-only tactile press (110ms, scale3d) on rate cards /
   checkout button / keyboard keys; all `transition-all`/`transition-colors` utilities removed
   (color changes are instant); `tabular-nums` on live numbers; `contain: layout style` on dense

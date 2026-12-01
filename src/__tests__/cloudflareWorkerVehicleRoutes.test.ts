@@ -159,6 +159,47 @@ describe('CF5 — Cloudflare Worker Vehicle Operational Routes', () => {
     expect(mockDb.records.get(`garages/${testGarageId}`)?.credits).toBe(7);
   });
 
+  it('returns the already-inside vehicle in the ALREADY_INSIDE 409 body so the client echo can learn (zero extra reads)', async () => {
+    // 409-learn (owner DevTools find 2026-12-01): the vehicle doc was already
+    // read for the duplicate decision — the conflict body carries it so the
+    // client's instant-lookup echo learns the car is inside and the red
+    // checkout button appears instead of a dead-end toast.
+    const headers = { 'Content-Type': 'application/json', Authorization: 'Bearer valid-admin-token' };
+    const checkInBody = JSON.stringify({ garageId: testGarageId, plateNumber: 'ZZZ 7777', plateRaw: 'ZZZ7777', type: 'hourly' });
+    const first = await api.fetch(new Request('http://localhost/api/vehicles/check-in', { method: 'POST', headers, body: checkInBody }), workerEnv);
+    expect(first.status).toBe(200);
+
+    const conflict = await api.fetch(new Request('http://localhost/api/vehicles/check-in', { method: 'POST', headers, body: checkInBody }), workerEnv);
+    expect(conflict.status).toBe(409);
+    const body = await conflict.json();
+    expect(body).toMatchObject({ success: false, error: 'هذه السيارة موجودة بالفعل بالداخل' });
+    expect(body.vehicle).toMatchObject({
+      id: 'ZZZ7777',
+      plateNumberRaw: 'ZZZ7777',
+      type: 'hourly',
+      status: 'inside',
+      isSubscriber: false,
+    });
+    expect(typeof body.vehicle.entryTime).toBe('string');
+    // PII: no actor identities travel on the error path.
+    expect(body.vehicle.staffId).toBeUndefined();
+    expect(body.vehicle.enteredByUid).toBeUndefined();
+    expect(body.vehicle.enteredByRole).toBeUndefined();
+  });
+
+  it('does not attach a vehicle payload to non-conflict 409s', async () => {
+    mockDb.seed(`garages/${testGarageId}`, { billingModel: 'prepaid_credits', credits: 0 });
+    const response = await api.fetch(new Request('http://localhost/api/vehicles/check-in', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer valid-admin-token' },
+      body: JSON.stringify({ garageId: testGarageId, plateNumber: 'YYY 2222', plateRaw: 'YYY2222' }),
+    }), workerEnv);
+    expect(response.status).toBe(409);
+    const body = await response.json();
+    expect(body.error).toBe('رصيد غير كافٍ لإتمام هذه العملية');
+    expect(body.vehicle).toBeUndefined();
+  });
+
   it('restores the consumed credit on an authorized vehicle deletion', async () => {
     mockDb.seed(`garages/${testGarageId}`, { billingModel: 'prepaid_credits', credits: 1 });
     const checkIn = await api.fetch(new Request('http://localhost/api/vehicles/check-in', {
