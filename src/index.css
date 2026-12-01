@@ -156,8 +156,7 @@
   body.dark,
   .dark #root,
   .dark .theme-logged-in,
-  .dark.theme-logged-in,
-  .dark-night-grid {
+  .dark.theme-logged-in {
     background-color: #0d0b06 !important;
   }
 
@@ -399,4 +398,343 @@ input[type="number"]::-webkit-outer-spin-button {
   white-space: normal !important;
   word-break: break-word !important;
   overflow-wrap: break-word !important;
+}
+
+/* ── Offline guide (owner perf plan 2026-12-01, Part 3) ─────────────────
+   Zero-dependency inline-SVG + CSS animation sequence that teaches how to
+   re-enable mobile data — built for users who cannot read. Always
+   high-contrast LIGHT mode (hard-coded hex, no dark: variants) regardless
+   of the app theme. No external animation library (no lottie).
+   Loop = 4.8s: chevrons hint (0–1.15s) → quick-settings shade pulls down
+   (1.2–1.54s) → yellow finger drags to the mobile-data tile (1.2–2.78s) →
+   tap pulse (2.88s) → tile + 4G flip to green #22c55e with a ✓ badge
+   (3.0s), held green for exactly 1.8s → shade closes (4.42–4.8s) → loop.
+   Every animated property is GPU-composited (translate3d / scale3d /
+   opacity; the tile color flip is a ~5ms state change, not an animation).
+   will-change appears on EXACTLY the 4 active elements (chevrons container,
+   shade, finger, mobile-data button) and nowhere else app-wide.
+   NOTE: the pre-React splash in index.html mirrors this markup + rules in
+   its own inline <style> (it renders before this stylesheet loads) — keep
+   the two copies in sync. */
+@keyframes offline-chevron-bob {
+  0% { opacity: 0.4; transform: translate3d(0, -4px, 0); }
+  10% { opacity: 1; transform: translate3d(0, 4px, 0); }
+  20% { opacity: 0.4; transform: translate3d(0, -4px, 0); }
+  24%, 100% { opacity: 0; transform: translate3d(0, -4px, 0); }
+}
+@keyframes offline-shade-move {
+  0%, 25% { transform: translate3d(0, -108%, 0); }
+  32%, 92% { transform: translate3d(0, 0, 0); }
+  100% { transform: translate3d(0, -108%, 0); }
+}
+@keyframes offline-finger-move {
+  0%, 25% { opacity: 0; transform: translate3d(0, -30px, 0); }
+  28%, 56% { opacity: 1; transform: translate3d(0, 0, 0); }
+  62%, 100% { opacity: 0; transform: translate3d(0, 6px, 0); }
+}
+@keyframes offline-data-tap {
+  0%, 60% { transform: scale3d(1, 1, 1); }
+  61.5% { transform: scale3d(0.85, 0.85, 1); }
+  63%, 100% { transform: scale3d(1, 1, 1); }
+}
+@keyframes offline-data-on {
+  0%, 62.4% { background-color: #e2e8f0; color: #475569; }
+  62.5%, 100% { background-color: #22c55e; color: #ffffff; }
+}
+@keyframes offline-badge-in {
+  0%, 62.4% { opacity: 0; transform: scale3d(0.4, 0.4, 1); }
+  63% { opacity: 1; transform: scale3d(1.15, 1.15, 1); }
+  66%, 100% { opacity: 1; transform: scale3d(1, 1, 1); }
+}
+@keyframes offline-signal-x {
+  0%, 62.4% { opacity: 1; }
+  62.5%, 100% { opacity: 0; }
+}
+@keyframes offline-signal-check {
+  0%, 62.4% { opacity: 0; }
+  62.5%, 100% { opacity: 1; }
+}
+@keyframes offline-pulse {
+  0%, 100% { opacity: 1; transform: scale3d(1, 1, 1); }
+  50% { opacity: 0.4; transform: scale3d(0.7, 0.7, 1); }
+}
+
+.offline-guide-root {
+  background-color: #f1f5f9;
+}
+.offline-guide-title {
+  color: #0f172a;
+  font-weight: 900;
+  font-size: 1.75rem;
+  line-height: 1.3;
+  margin: 0;
+}
+.offline-status-pill {
+  background-color: #fef3c7;
+  border: 1.5px solid #f59e0b;
+  color: #92400e;
+  border-radius: 999px;
+  padding: 0.625rem 1.125rem;
+  font-weight: 800;
+  font-size: 0.875rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.offline-status-dot {
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 999px;
+  background-color: #f59e0b;
+  flex-shrink: 0;
+  animation: offline-pulse 1.4s ease-in-out infinite;
+}
+
+/* Phone stage: fixed size + contain:strict (size/layout/paint/style) so the
+   shade slide is fully clipped and the browser skips offstage work. */
+.offline-phone-stage {
+  width: 248px;
+  height: 500px;
+  contain: strict;
+  flex-shrink: 0;
+}
+@media (max-height: 640px) {
+  .offline-phone-stage { transform: scale3d(0.82, 0.82, 1); }
+}
+.offline-phone {
+  width: 100%;
+  height: 100%;
+  background-color: #0f172a;
+  border-radius: 34px;
+  padding: 14px 10px 12px;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+}
+.offline-speaker {
+  width: 56px;
+  height: 5px;
+  border-radius: 999px;
+  background-color: #475569;
+  margin: 0 auto 8px;
+  flex-shrink: 0;
+}
+.offline-screen {
+  flex: 1;
+  background-color: #f1f5f9;
+  border-radius: 18px;
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.offline-statusbar {
+  height: 28px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 12px;
+  direction: ltr;
+}
+.offline-status-time {
+  font-size: 11px;
+  font-weight: 800;
+  color: #334155;
+  font-variant-numeric: tabular-nums;
+}
+.offline-status-right {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.offline-signal-text {
+  font-size: 10px;
+  font-weight: 900;
+  color: #334155;
+  letter-spacing: 0.02em;
+}
+.offline-signal-x,
+.offline-signal-check {
+  font-size: 10px;
+  font-weight: 900;
+  line-height: 1;
+}
+.offline-signal-x {
+  color: #dc2626;
+  animation: offline-signal-x 4.8s linear infinite;
+}
+.offline-signal-check {
+  color: #16a34a;
+  opacity: 0;
+  animation: offline-signal-check 4.8s linear infinite;
+}
+.offline-status-batt {
+  width: 15px;
+  height: 8px;
+  border: 1.5px solid #64748b;
+  border-radius: 2.5px;
+  background: linear-gradient(to right, #22c55e 0%, #22c55e 72%, transparent 72%);
+  display: inline-block;
+}
+/* App-content placeholder behind the shade — static, never animated. */
+.offline-app-ph {
+  flex: 1;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.offline-app-chip {
+  height: 34px;
+  border-radius: 10px;
+  background-color: #e2e8f0;
+}
+.offline-app-chip.short { width: 62%; }
+
+.offline-chevrons {
+  position: absolute;
+  top: 26px;
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  z-index: 30;
+  pointer-events: none;
+  color: #475569;
+  animation: offline-chevron-bob 4.8s ease-out infinite;
+  will-change: transform, opacity;
+}
+.offline-chevrons .offline-chevron + .offline-chevron {
+  margin-top: -7px;
+}
+.offline-chevron:nth-child(1) { opacity: 0.35; }
+.offline-chevron:nth-child(2) { opacity: 0.6; }
+.offline-chevron:nth-child(3) { opacity: 1; }
+
+.offline-shade {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 56%;
+  background-color: #ffffff;
+  border-bottom: 1px solid #e2e8f0;
+  border-radius: 0 0 20px 20px;
+  z-index: 20;
+  transform: translate3d(0, -108%, 0);
+  animation: offline-shade-move 4.8s ease-out infinite;
+  will-change: transform, opacity;
+  box-sizing: border-box;
+  padding-top: 8px;
+}
+.offline-shade-handle {
+  width: 44px;
+  height: 4px;
+  border-radius: 999px;
+  background-color: #cbd5e1;
+  margin: 0 auto 10px;
+}
+.offline-shade-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  padding: 0 10px;
+}
+.offline-qs {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.offline-qs-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  background-color: #e2e8f0;
+  color: #475569;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  padding: 0;
+}
+.offline-qs-label {
+  font-size: 9px;
+  font-weight: 800;
+  color: #64748b;
+  line-height: 1;
+}
+/* The mobile-data control: tap pulse + the ~5ms flip to green #22c55e. */
+.offline-qs-data-btn {
+  position: relative;
+  animation: offline-data-tap 4.8s ease-out infinite, offline-data-on 4.8s linear infinite;
+  will-change: transform, opacity;
+}
+.offline-data-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background-color: #ffffff;
+  border: 1.5px solid #22c55e;
+  color: #16a34a;
+  font-size: 10px;
+  font-weight: 900;
+  line-height: 12px;
+  text-align: center;
+  opacity: 0;
+  animation: offline-badge-in 4.8s linear infinite;
+}
+.offline-brightness {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 12px 0;
+}
+.offline-brightness-track {
+  flex: 1;
+  height: 6px;
+  border-radius: 999px;
+  background-color: #e2e8f0;
+  overflow: hidden;
+}
+.offline-brightness-fill {
+  display: block;
+  width: 62%;
+  height: 100%;
+  border-radius: 999px;
+  background-color: #f59e0b;
+}
+
+.offline-finger {
+  position: absolute;
+  top: 0;
+  /* RTL grid: the data tile is the 2nd column from the RIGHT. */
+  right: 72px;
+  z-index: 40;
+  pointer-events: none;
+  opacity: 0;
+  animation: offline-finger-move 4.8s ease-out infinite;
+  will-change: transform, opacity;
+}
+.offline-nav {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 34px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  background-color: #f1f5f9;
+  border-top: 1px solid #e2e8f0;
+  color: #475569;
+  font-size: 13px;
+  line-height: 1;
+  z-index: 10;
 }
