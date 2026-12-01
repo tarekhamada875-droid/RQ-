@@ -43,7 +43,7 @@ export const FullScreenSheet: React.FC<FullScreenSheetProps> = ({
 
   return (
     <div
-      className={`fixed inset-0 ${zIndex} bg-[#faf9f6] dark:bg-slate-950 flex flex-col pt-safe px-safe overflow-hidden ${className}`}
+      className={`fixed inset-0 ${zIndex} bg-[#faf9f6] dark:bg-slate-950 flex flex-col pt-safe px-safe overflow-hidden screen-arrive ${className}`}
       {...modalA11y.containerProps}
     >
       {children}

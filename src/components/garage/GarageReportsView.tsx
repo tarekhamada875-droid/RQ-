@@ -277,8 +277,12 @@ export const GarageReportsView = memo(({
                   );
                 })()}
 
-                {/* Row 1: Grid metrics — two presentational tiles. */}
-                <div className="grid grid-cols-2 gap-3.5">
+                {/* Row 1: Grid metrics — two presentational tiles.
+                    Physics pass (2026-12-01): the tiles arrive with a
+                    capped stagger — pure CSS via .arrive-group, the cards
+                    themselves animate directly (no wrapper divs, grid
+                    layout untouched). */}
+                <div className="grid grid-cols-2 gap-3.5 arrive-group">
                   <GarageReportStatCard
                     variant="revenue"
                     value={stats.todayRevenue}

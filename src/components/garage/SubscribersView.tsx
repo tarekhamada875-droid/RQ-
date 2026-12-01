@@ -10,6 +10,7 @@ import { SubscriberCard } from './subscribers/SubscriberCard';
 import { useSubscriberList } from './subscribers/useSubscriberList';
 import { useSubscriberForm } from './subscribers/useSubscriberForm';
 import { FastInput } from '../ui/FastInput';
+import { Arrive } from '../ui/Arrive';
 
 // Audit F-7 (Phase 3, 2026-11-26): the local parseDateKey copy was deleted —
 // the shared export from utils/dates.ts is now the single definition. Same
@@ -123,7 +124,7 @@ export const SubscribersView = memo(({ garage, onClose, showToast, subscriberPag
   }, [todayDateObj]);
 
   return (
-    <div className="fixed inset-0 bg-[#faf9f6] dark:bg-slate-950 z-[100] flex flex-col pt-safe px-safe overflow-hidden " dir="rtl">
+    <div className="fixed inset-0 bg-[#faf9f6] dark:bg-slate-950 z-[100] flex flex-col pt-safe px-safe overflow-hidden screen-arrive" dir="rtl">
       {/* Header */}
       <header className="relative bg-[#faf9f6] dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-6 py-3 z-40 w-full shrink-0">
         <div className="max-w-4xl mx-auto flex items-center gap-4 w-full">
@@ -191,15 +192,16 @@ export const SubscribersView = memo(({ garage, onClose, showToast, subscriberPag
               <p className="text-xs text-slate-500 mt-1">{searchQuery && hasMoreSubscribers ? 'حمّل المزيد للبحث في السجلات الأقدم' : 'اضغط على زر "مشترك جديد" لإضافة مشتركين'}</p>
             </div>
           ) : (
-            filteredSubscribers.map((subscriber: Subscriber) => (
-              <SubscriberCard
-                key={subscriber.id}
-                subscriber={subscriber}
-                status={getStatus(subscriber.endDate)}
-                onRenew={form.handleOpenRenew}
-                onEdit={form.handleOpenEdit}
-                onDelete={form.handleDelete}
-              />
+            filteredSubscribers.map((subscriber: Subscriber, index: number) => (
+              <Arrive key={subscriber.id} delay={Math.min(index, 8) * 35}>
+                <SubscriberCard
+                  subscriber={subscriber}
+                  status={getStatus(subscriber.endDate)}
+                  onRenew={form.handleOpenRenew}
+                  onEdit={form.handleOpenEdit}
+                  onDelete={form.handleDelete}
+                />
+              </Arrive>
             ))
           )}
         </div>
