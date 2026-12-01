@@ -194,7 +194,7 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = memo(({
                     </div>
                   ) : (
                     <>
-                      <span className="text-[5rem] sm:text-[7rem] md:text-[8rem] lg:text-[9rem] font-black text-slate-900 dark:text-slate-100 font-mono tracking-tighter leading-none">
+                      <span className="text-[5rem] sm:text-[7rem] md:text-[8rem] lg:text-[9rem] font-black text-slate-900 dark:text-slate-100 font-mono tracking-tighter leading-none tabular-nums">
                         {formatArabicDigits(calculateCost(selectedVehicle, garage, now))}
                       </span>
                     </>
@@ -217,7 +217,7 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = memo(({
                   <button 
                     onClick={onDelete}
                     disabled={isLoading}
-                    className="w-full h-14 sm:h-16 bg-red-600 text-white rounded-2xl font-black text-sm sm:text-base flex items-center justify-center gap-2 shadow-lg shadow-red-600/25 cursor-pointer"
+                    className="tactile-press touch-manipulation w-full h-14 sm:h-16 bg-red-600 text-white rounded-2xl font-black text-sm sm:text-base flex items-center justify-center gap-2 cursor-pointer"
                   >
                     {isLoading && loadingType === 'delete' ? (
                       <Spinner className="!text-white" />
@@ -230,7 +230,7 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = memo(({
               )}
 
               {/* Ticket Card Container */}
-              <div className="w-full bg-slate-50/50 dark:bg-slate-950/20 border-2 md:border-[3px] border-slate-900 dark:border-black rounded-xl p-3 sm:p-4 mb-2 sm:mb-4 overflow-hidden shrink-0">
+              <div className="self-contained w-full bg-slate-50/50 dark:bg-slate-950/20 border-2 md:border-[3px] border-slate-900 dark:border-black rounded-xl p-3 sm:p-4 mb-2 sm:mb-4 overflow-hidden shrink-0">
                 
                 {/* Grid / Bento layout for 4 items without icons to maximize text size */}
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
@@ -266,7 +266,7 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = memo(({
                       <span className="text-xs sm:text-sm font-black text-slate-500 dark:text-slate-400 tracking-wide">المدة</span>
                     </div>
                     {/* Body Block */}
-                    <div className="flex-1 flex flex-col items-center justify-center p-2 sm:p-3">
+                    <div className="flex-1 flex flex-col items-center justify-center p-2 sm:p-3 tabular-nums">
                       <div className="text-lg sm:text-2xl md:text-3xl lg:text-4xl font-black text-emerald-600 dark:text-emerald-400 font-sans flex flex-col items-center justify-center gap-1 leading-tight">
                         {(() => {
                           const totalMinutes = Math.floor(diffMs / 60000);

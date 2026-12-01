@@ -97,7 +97,7 @@ export const AdminConfigSyncView: React.FC<{ onBack: () => void }> = ({ onBack }
           type="button"
           onClick={handleSync}
           disabled={isSyncing}
-          className="w-full max-w-sm py-4 rounded-2xl bg-sky-600 hover:bg-sky-700 disabled:opacity-60 disabled:cursor-not-allowed text-white font-black text-base flex items-center justify-center gap-2 transition-colors"
+          className="w-full max-w-sm py-4 rounded-2xl bg-sky-600 hover:bg-sky-700 disabled:opacity-60 disabled:cursor-not-allowed tactile-press touch-manipulation text-white font-black text-base flex items-center justify-center gap-2"
         >
           {isSyncing ? (
             <>

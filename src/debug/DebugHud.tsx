@@ -63,7 +63,7 @@ export function DebugHud({ enabled = false }: { enabled?: boolean }) {
   return (
     <div className="fixed bottom-3 left-3 z-[9999] font-sans" dir="rtl" ref={panelRef}>
       {open && (
-        <div className="mb-2 w-64 rounded-xl bg-slate-900/95 p-3 text-slate-100 shadow-2xl backdrop-blur">
+        <div className="mb-2 w-64 rounded-xl bg-slate-900/95 p-3 text-slate-100">
           <p className="mb-2 text-[11px] font-bold text-slate-300">
             سجل التشخيص — {count} حدث
           </p>
@@ -107,7 +107,7 @@ export function DebugHud({ enabled = false }: { enabled?: boolean }) {
         type="button"
         onClick={() => setOpen((value) => !value)}
         aria-label="Debug recorder"
-        className="flex h-10 items-center gap-1 rounded-full bg-slate-900/70 px-3 text-[11px] font-bold text-slate-200 shadow-lg backdrop-blur active:bg-slate-900"
+        className="flex h-10 items-center gap-1 rounded-full bg-slate-900/70 px-3 text-[11px] font-bold text-slate-200 active:bg-slate-900"
       >
         <span aria-hidden="true">DBG</span>
         <span className="tabular-nums">{count}</span>

@@ -162,7 +162,7 @@ export const GarageReportsView = memo(({
         <div className="flex-1 flex flex-col items-center justify-center p-6 gap-4">
           <button
             onClick={() => setViewMode('daily')}
-            className="w-full max-w-sm flex items-center gap-4 p-5 bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-800 rounded-2xl hover:border-emerald-500 dark:hover:border-emerald-500 transition-all outline-none cursor-pointer active:scale-[0.98]"
+            className="w-full max-w-sm flex items-center gap-4 p-5 bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-800 rounded-2xl hover:border-emerald-500 dark:hover:border-emerald-500 tactile-press outline-none cursor-pointer"
           >
             <div className="w-12 h-12 bg-emerald-500/10 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 rounded-xl flex items-center justify-center shrink-0">
               <Calendar className="w-6 h-6" />
@@ -175,7 +175,7 @@ export const GarageReportsView = memo(({
 
           <button
             onClick={() => setViewMode('monthly')}
-            className="w-full max-w-sm flex items-center gap-4 p-5 bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-800 rounded-2xl hover:border-amber-500 dark:hover:border-amber-500 transition-all outline-none cursor-pointer active:scale-[0.98]"
+            className="w-full max-w-sm flex items-center gap-4 p-5 bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-800 rounded-2xl hover:border-amber-500 dark:hover:border-amber-500 tactile-press outline-none cursor-pointer"
           >
             <div className="w-12 h-12 bg-amber-500/10 dark:bg-amber-500/20 text-amber-600 dark:text-amber-400 rounded-xl flex items-center justify-center shrink-0">
               <CalendarDays className="w-6 h-6" />
