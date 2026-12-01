@@ -38,13 +38,6 @@ const formatDate = (timestamp: unknown) => safeDate(timestamp).toLocaleDateStrin
  *
  * So: drop the summary card. Keep the per-row card structure (which the
  * owner approved visually) with the full "الرصيد بعد الشحن:" label.
- *
- * Removed (still gone — pure noise):
- *   - Section header "عمليات الشحن"
- *   - Page subtitle
- *   - Card title "شحن رصيد" on every row
- *   - Green "تم الشحن" badge (status never varies)
- *   - Summary header card (duplicated dashboard data, v2 misstep)
  */
 export const CreditGrantHistoryView = memo(({ garage, onClose, showToast }: CreditGrantHistoryViewProps) => {
   const [grants, setGrants] = useState<CreditGrantRecord[]>([]);

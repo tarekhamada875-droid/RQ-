@@ -8,7 +8,7 @@ export type GarageDeletionProgress = {
   percentage?: number;
 };
 
-export type GarageDeletionStatus = {
+type GarageDeletionStatus = {
   status: 'not_started' | 'running' | 'completed' | 'failed' | 'stale' | 'unknown';
   phase?: string;
   processedRecords: number;
@@ -16,7 +16,7 @@ export type GarageDeletionStatus = {
   retryable: boolean;
 };
 
-export type GarageDeletionAttempt =
+type GarageDeletionAttempt =
   | { readonly ok: true }
   | {
       readonly ok: false;
@@ -41,7 +41,7 @@ function isAmbiguousDeletionError(error: unknown, errorCode: string): boolean {
   return typeof status === 'number' && status >= 500 && status < 600;
 }
 
-export function garageDeletionErrorCode(error: unknown): string {
+function garageDeletionErrorCode(error: unknown): string {
   if (typeof error === 'object' && error !== null) {
     const details = error as { code?: unknown; message?: unknown };
     if (typeof details.code === 'string' && details.code) return details.code;

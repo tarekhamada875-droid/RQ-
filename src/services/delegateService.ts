@@ -2,13 +2,13 @@ import { handleFirestoreError, OperationType } from '../firebase';
 import { apiFetch } from '../api/apiClient';
 import type { Delegate, Garage } from '../types';
 
-export interface DelegateDashboardData {
+interface DelegateDashboardData {
   delegate: Delegate;
   garages: Garage[];
   pagination: Record<DelegateDashboardSection, { hasMore: boolean; nextCursor: string | null }>;
 }
 
-export type DelegateDashboardSection = 'createdGarages' | 'referredGarages';
+type DelegateDashboardSection = 'createdGarages' | 'referredGarages';
 
 export interface DelegateCreditRequest {
   id: string;
@@ -39,7 +39,7 @@ export interface DelegateDashboardPage {
   nextCursor: string | null;
 }
 
-export interface DelegatePage {
+interface DelegatePage {
   delegates: Delegate[];
   lastDoc: string | null;
   hasMore: boolean;

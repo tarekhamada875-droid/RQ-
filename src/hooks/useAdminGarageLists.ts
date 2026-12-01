@@ -28,7 +28,7 @@ import { useBackHandler } from './backHandler';
  * in AdminDashboard.tsx.
  */
 
-export type AdminTab =
+type AdminTab =
   | 'overview' | 'garages' | 'packages' | 'people' | 'delegates'
   | 'requests' | 'trial_leads' | 'supervisors' | 'admin-pin'
   | 'catalog_settings' | 'active_sessions' | 'wallet_settings'
@@ -43,7 +43,7 @@ const SUB_TABS_RETURNING_TO_CATALOG: ReadonlySet<AdminTab> = new Set([
   'income',
 ]);
 
-export interface UseAdminGarageListsResult {
+interface UseAdminGarageListsResult {
   activeTab: AdminTab;
   setActiveTab: (tab: AdminTab) => void;
   adminSearch: string;

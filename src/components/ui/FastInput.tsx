@@ -65,7 +65,7 @@ export interface FastInputHandle {
   blur: () => void;
 }
 
-export interface FastInputProps
+interface FastInputProps
   extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'defaultValue' | 'onChange' | 'onInput' | 'children'> {
   /** Initial value (used as `defaultValue` on the underlying DOM input). */
   defaultValue?: string;

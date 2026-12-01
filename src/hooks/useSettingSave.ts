@@ -17,7 +17,7 @@ import { useEffect, useRef, useState } from 'react';
  * The options object is read through a ref: screens pass inline closures,
  * and freezing the first render's closures would risk stale-capture bugs.
  */
-export interface UseSettingSaveOptions<T> {
+interface UseSettingSaveOptions<T> {
   /**
    * Load the persisted value. Return null when there is nothing persisted
    * (value stays unset); throw to be warned and ignored; return the value

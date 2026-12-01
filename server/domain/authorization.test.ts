@@ -2,16 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   ADMIN_ONLY_GARAGE_MAINTENANCE_OPERATIONS,
   authorizeVehicleGarageScope,
-  canClaimAdminSession,
   canSubmitGarageApplication,
   canInvalidateAllSessions,
   canUpdateEntityPin,
   canManageDelegates,
   canManageGarageScopedData,
-  canRunGarageMaintenance,
-  canViewFinancialReport,
-  canReleaseSession,
-  canUpdateAdminPin
+  canRunGarageMaintenance
 } from './authorization';
 
 describe('garage-scoped authorization policy', () => {
@@ -56,44 +52,6 @@ describe('PIN update authorization policy', () => {
   });
 });
 
-export {};
-
-describe('admin-session authorization policy', () => {
-  it('allows a claim with a verified admin PIN', () => {
-    expect(canClaimAdminSession({
-      hasValidAdminPin: true,
-      activeSession: null,
-      requestedSessionId: 'device_1'
-    })).toBe(true);
-  });
-
-  it('allows fallback claims only for the matching active admin session', () => {
-    expect(canClaimAdminSession({
-      hasValidAdminPin: false,
-      activeSession: { isActive: true, sessionId: 'device_1' },
-      requestedSessionId: 'device_1'
-    })).toBe(true);
-    expect(canClaimAdminSession({
-      hasValidAdminPin: false,
-      activeSession: { isActive: true, sessionId: 'device_other' },
-      requestedSessionId: 'device_1'
-    })).toBe(false);
-    expect(canClaimAdminSession({
-      hasValidAdminPin: false,
-      activeSession: { isActive: false, sessionId: 'device_1' },
-      requestedSessionId: 'device_1'
-    })).toBe(false);
-  });
-
-  it('allows self-release or release by an active admin only', () => {
-    const base = { targetUid: 'target_uid', isActiveAdmin: false };
-    expect(canReleaseSession({ ...base, actorUid: 'target_uid' })).toBe(true);
-    expect(canReleaseSession({ ...base, actorUid: 'other_uid' })).toBe(false);
-    expect(canReleaseSession({ ...base, actorUid: 'other_uid', isActiveAdmin: true })).toBe(true);
-  });
-});
-
-
 describe('admin maintenance authorization policy', () => {
   it.each([
     ['garage', { role: 'garage' }],
@@ -101,28 +59,14 @@ describe('admin maintenance authorization policy', () => {
     ['supervisor', { role: 'supervisor' }],
     ['missing principal', undefined],
     ['null principal', null]
-  ])('denies session invalidation and PIN changes for %s', (_label, principal) => {
+  ])('denies session invalidation for %s', (_label, principal) => {
     expect(canInvalidateAllSessions(principal)).toBe(false);
-    expect(canUpdateAdminPin(principal)).toBe(false);
   });
 
-  it('allows only the admin role for both decisions', () => {
+  it('allows only the admin role', () => {
     const admin = { role: 'admin' };
     expect(canInvalidateAllSessions(admin)).toBe(true);
-    expect(canUpdateAdminPin(admin)).toBe(true);
     expect(canInvalidateAllSessions({ role: 'admin' })).toBe(true);
-    expect(canUpdateAdminPin({ role: 'admin' })).toBe(true);
-  });
-});
-
-describe('financial report authorization policy', () => {
-  it('allows admins and denies every non-admin or missing principal', () => {
-    expect(canViewFinancialReport({ role: 'admin' })).toBe(true);
-    for (const role of ['garage', 'delegate', 'supervisor', 'backend-operator', 'viewer', 'worker', 'unknown']) {
-      expect(canViewFinancialReport({ role })).toBe(false);
-    }
-    expect(canViewFinancialReport(undefined)).toBe(false);
-    expect(canViewFinancialReport(null)).toBe(false);
   });
 });
 

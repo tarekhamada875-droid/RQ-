@@ -28,9 +28,9 @@ export interface GarageDashboardSummary {
   };
 }
 
-export type GaragePageCursor = string;
+type GaragePageCursor = string;
 
-export interface GaragePage {
+interface GaragePage {
   garages: Garage[];
   lastDoc: GaragePageCursor | null;
   hasMore: boolean;

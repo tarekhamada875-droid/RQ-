@@ -101,7 +101,6 @@
     --color-blue-500: #3b82f6 !important;
   }
 
-  /* Theme transitions removed entirely for absolute maximum performance and zero stutter as chosen by user */
   .disable-transitions,
   .disable-transitions *,
   .disable-transitions *::before,
@@ -127,9 +126,6 @@
   #root {
     @apply h-full w-full flex flex-col overflow-hidden;
   }
-
-  /* (audit 2026-11-21) removed dead .laptop-view rules — the class was used nowhere */
-  /* (audit 2026-11-25) removed dead .btn-delete / .btn-close rules — no component renders these classes */
 }
 
 @layer utilities {

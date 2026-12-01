@@ -49,7 +49,6 @@ export const calculateCost = (vehicle: any, garage: any, referenceNow?: Date): n
     // Hourly billing is independent of overnight — no day-rate switch — but
     // the money TOTAL is clamped to MAX_STAY_COST_EGP like overnight (owner
     // directive 2026-11-19, supersedes the previous "no cap" directive).
-    // (Previous day-cap logic removed per owner directive.)
     const total = Math.min(MAX_STAY_COST_EGP, Math.max(1, hours) * hourlyRate);
     return Math.round(total * 100) / 100;
   }

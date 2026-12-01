@@ -26,7 +26,7 @@ export function maintainedGarageSummaryRef(garageId: string): any {
   return adminDb?.doc(`garages/${garageId}/maintained_summary/current`);
 }
 
-export function maintainedGarageDailySummaryRef(garageId: string, dateId: string): any {
+function maintainedGarageDailySummaryRef(garageId: string, dateId: string): any {
   return adminDb?.doc(`garages/${garageId}/maintained_summary/daily_${dateId}`);
 }
 
@@ -42,7 +42,7 @@ export function maintainedAdminSummaryRef(): any {
 // admin income view) are kept. The stale production doc, if any, can be
 // deleted manually in the Firestore console.
 
-export function writeMaintainedSummaryDelta(transaction: any, ref: any, delta: Record<string, number>, metadata: Record<string, any> = {}): void {
+function writeMaintainedSummaryDelta(transaction: any, ref: any, delta: Record<string, number>, metadata: Record<string, any> = {}): void {
   if (!ref) return;
   const increments = Object.fromEntries(Object.entries(delta).map(([field, value]) => [field, FieldValue.increment(Number(value || 0))]));
   transaction.set(ref, {

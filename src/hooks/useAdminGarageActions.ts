@@ -31,7 +31,7 @@ interface UseAdminGarageActionsArgs {
   setShowAddGarageModal: (open: boolean) => void;
 }
 
-export interface UseAdminGarageActionsResult {
+interface UseAdminGarageActionsResult {
   handleApproveGarage: (garage: Garage) => Promise<void>;
   handleRejectGarage: (garage: Garage) => Promise<void>;
   handleAddGarage: (e: React.FormEvent<HTMLFormElement>) => Promise<boolean>;

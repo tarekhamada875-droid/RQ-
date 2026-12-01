@@ -19,7 +19,7 @@ const EMPTY_SUBSCRIBER_PAGE: SharedSubscriberPage = {
   hasSnapshot: false,
 };
 
-export interface UseGarageDashboardLiveDataOptions {
+interface UseGarageDashboardLiveDataOptions {
   garageId?: string;
   isAuthenticated: boolean;
   shouldSubscribeToSubscribers: boolean;

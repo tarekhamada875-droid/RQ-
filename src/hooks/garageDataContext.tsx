@@ -16,7 +16,7 @@ import type { useLocalStorageState } from './useLocalStorage';
  * Now: App wraps the tree with GarageDataProvider; descendants call
  * useGarageData() to get what they need.
  */
-export type GarageDataSync = ReturnType<typeof useGarageSync>;
+type GarageDataSync = ReturnType<typeof useGarageSync>;
 
 export interface GarageDataContextValue extends GarageDataSync {
   garage: Garage | null;

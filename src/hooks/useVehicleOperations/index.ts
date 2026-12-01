@@ -98,12 +98,6 @@ export function useVehicleOperations({
     // "already inside" errors for cars that have since left. The server
     // already checks for duplicates and returns ALREADY_INSIDE — let it
     // be the source of truth.
-    //
-    // Recent-exit warning removed (2026-11-15, owner decision): the popup
-    // that warned about quick re-entries was removed because it required
-    // an always-on Firestore listener (subscribeToTodayTransactions) that
-    // cost ~50 reads/garage/day. The server-side VEHICLE_ALREADY_INSIDE
-    // check still catches real duplicates.
 
     let isSubscriber = false;
 
@@ -148,10 +142,6 @@ export function useVehicleOperations({
 
     // Keep the form pending until the Worker confirms the entry. The Worker
     // response contains the car count, daily count, and credit balance.
-    // READS (2026-11-23): the optimistic vehicles-cache insert
-    // was removed — nothing consumes a local vehicles cache anymore (the
-    // list is retired and RegistrationCard looks up plates server-side),
-    // so there is nothing to optimistically update here.
 
     try {
       // The key is stable per INTENT (garage + plate + type), not per

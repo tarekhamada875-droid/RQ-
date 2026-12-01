@@ -4,7 +4,6 @@ import { mapDomainErrorToStatus } from './routes/helpers';
 import {
   addRequestToCommand,
   lifecycleErrorToLegacyError,
-  renewRequestToDates,
   subscriberDocumentToState,
   transitionToFirestoreUpdate,
   updateRequestToCommand,
@@ -71,7 +70,7 @@ describe('production subscriber route characterization', () => {
   });
 
   it('preserves renew dates and the missing-record contract', () => {
-    const dates = renewRequestToDates({}, { startDate: '2026-10-01', endDate: '2026-10-31' });
+    const dates = { startDate: '2026-10-01', endDate: '2026-10-31' };
     expect(decideSubscriberRenew(currentState, dates)).toEqual({ ok: true, value: { kind: 'renewed', state: { ...currentState, ...dates } } });
     expect(decideSubscriberRenew(null, dates)).toEqual({ ok: false, error: 'SUBSCRIBER_NOT_FOUND' });
     expect(mapDomainErrorToStatus(lifecycleErrorToLegacyError('SUBSCRIBER_NOT_FOUND'))).toMatchObject({ statusCode: 404, code: 'NOT_FOUND' });

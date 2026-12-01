@@ -11,7 +11,7 @@
  */
 import { apiCall } from '../api/apiCall';
 
-export interface AdminIncomeSummary {
+interface AdminIncomeSummary {
   totalIncomeEgp: number;
   recounted?: boolean;
 }
@@ -28,7 +28,7 @@ export interface AdminIncomeRow {
   source?: string;
 }
 
-export interface AdminIncomeHistoryPage {
+interface AdminIncomeHistoryPage {
   rows: AdminIncomeRow[];
   hasMore: boolean;
   nextCursor: string | null;

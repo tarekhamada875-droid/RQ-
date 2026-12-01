@@ -16,7 +16,7 @@ import { formatArabicDigits } from '../../../utils/plates';
  * re-rendered on every parent state change including unrelated ones.
  */
 
-export type StatCardVariant = 'revenue' | 'departures';
+type StatCardVariant = 'revenue' | 'departures';
 
 interface GarageReportStatCardProps {
   variant: StatCardVariant;

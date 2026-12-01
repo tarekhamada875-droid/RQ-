@@ -92,7 +92,6 @@ const allowedDocsMarkdown = new Set([
   'LAST-PLAN-BEFORE-PRODUCTION.md',
   'RELEASES.md',
   'SECURITY.md',
-  'duplication-contract-tests.md',
   // Owner-approved design doc for the offline-mode build (PRs #748, #749, #750).
   // Latent issue: this entry was missing when the doc shipped, but production-gate's
   // Markdown-only scope detector skipped the maintainability check on those PRs

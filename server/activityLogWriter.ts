@@ -56,14 +56,6 @@ export function buildActivityLogEntry(payload: Record<string, any>): Record<stri
   return { ...payload, expireAt };
 }
 
-/**
- * Get the expireAt value for a given timestamp (for tests).
- */
-export function activityLogExpireAt(timestamp: Date | { toDate: () => Date } | { toMillis: () => number } | number | undefined | null): Date {
-  const ms = extractMs(timestamp) ?? Date.now();
-  return new Date(ms + ACTIVITY_LOG_TTL_MS);
-}
-
 function extractMs(timestamp: unknown): number | null {
   if (timestamp == null) return null;
   if (timestamp instanceof Date) return timestamp.getTime();

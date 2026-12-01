@@ -57,18 +57,9 @@ export function useGarageSync({
   setDelegate,
   selectedGarageForDetails,
   setSelectedGarageForDetails,
-  // setVehicles/setTodayTransactions removed (2026-11-23): the always-on
-  // active-vehicles stream was retired. The vehicles/todayTransactions state
-  // no longer exists — the RegistrationCard looks up plates server-side
-  // (1 read per typed plate) and the reports view manages its own listener.
-  // showToast removed (2026-11-15): the only use was the today-transactions
-  // listener's error toast, which was removed when the listener became
-  // on-demand. The reports view handles its own error toasts now.
   getLatestEntitySnapshot,
   onAccountRevoked,
 }: UseGarageSyncProps) {
-  // Packages state removed — feature retired by owner.
-
   // Keep transient garage data tied to the active role/entity (identity),
   // not the shared garage ID and NOT the session-ready phase. The phase
   // prefix used to wipe same-identity data exactly when the claim completed,
