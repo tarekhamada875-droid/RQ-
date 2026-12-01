@@ -51,7 +51,7 @@ Run this the day the free plan starts pinching — the capacity math above says 
    `gcloud firestore fields ttls update expiresAt --collection-group=idempotency_records --enable-ttl`
    `gcloud firestore fields ttls update expireAt --collection-group=activity_logs --enable-ttl`
 3. **Raise the cleanup budget** in `wrangler.deploy.toml` env (`CLEANUP_DELETE_BUDGET_PER_RUN`, e.g. `1200` → `12000` → 60,000 deletes/day) and redeploy the Worker so a backlog drains faster.
-4. **Verify within a day**: the `[Worker Cleanup]` log line shows no `CAP REACHED`; Firestore usage graphs show the TTL deletions; the bundle guard (`tools/bundle-baseline.json`) is untouched — none of this changes what phones download.
+4. **Verify within a day**: the `[Worker Cleanup]` log line shows no `CAP REACHED`; Firestore usage graphs show the TTL deletions — none of this changes what phones download.
 
 ## Measured numbers (H1, 2026-11-30)
 

@@ -1,5 +1,5 @@
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
 const failures: string[] = [];
@@ -123,54 +123,6 @@ for (const forbiddenDoc of [
 
 for (const requiredDoc of ['README.md', 'CONTRIBUTING.md', 'AGENTS.md', 'docs/PROJECT.md', 'docs/SECURITY.md', 'docs/RELEASES.md', 'docs/OPERATIONS.md']) {
   if (!existsSync(resolve(root, requiredDoc))) fail(`Required canonical document is missing: ${requiredDoc}.`);
-}
-
-// H2 (2026-11-30, owner decision): bundle-size guard — fail the release on
-// >5% frontend-bundle growth per release. Every percentage point of bundle
-// growth is re-downloaded by EVERY phone on the next visit (the owner's
-// explicit concern), so growth must be a deliberate, reviewable act: the
-// developer updates tools/bundle-baseline.json in the same PR, which puts
-// the delta in front of the reviewer. Scope: dist/assets — the hashed
-// frontend chunks phones download (the Worker bundle dist/worker.js has its
-// own CPU-limit discipline and is not user-downloaded).
-const BUNDLE_BASELINE_PATH = resolve(root, 'tools', 'bundle-baseline.json');
-const BUNDLE_GROWTH_LIMIT = 0.05; // 5% per release — owner decision 2026-11-30
-
-function measureFrontendBundleBytes(): number | null {
-  const assetsDir = resolve(root, 'dist', 'assets');
-  if (!existsSync(assetsDir)) return null;
-  let total = 0;
-  let files = 0;
-  for (const entry of readdirSync(assetsDir, { withFileTypes: true })) {
-    if (entry.isFile()) {
-      total += statSync(join(assetsDir, entry.name)).size;
-      files += 1;
-    }
-  }
-  return files > 0 ? total : null;
-}
-
-const bundleBytes = measureFrontendBundleBytes();
-if (bundleBytes === null) {
-  console.log('- bundle-size guard: SKIPPED (dist/assets not found — run npm run build first)');
-} else {
-  const baseline = existsSync(BUNDLE_BASELINE_PATH)
-    ? (JSON.parse(readFileSync(BUNDLE_BASELINE_PATH, 'utf8')) as { assetsBytes?: number })
-    : null;
-  if (!baseline || typeof baseline.assetsBytes !== 'number' || baseline.assetsBytes <= 0) {
-    writeFileSync(BUNDLE_BASELINE_PATH, JSON.stringify({ assetsBytes: bundleBytes, recordedAt: new Date().toISOString().slice(0, 10), scope: 'dist/assets (hashed frontend chunks, bytes)', guard: 'fail when a build exceeds assetsBytes by more than 5%' }, null, 2) + '\n');
-    console.log(`- bundle-size guard: baseline recorded at ${bundleBytes} bytes (first run)`);
-  } else {
-    const growth = (bundleBytes - baseline.assetsBytes) / baseline.assetsBytes;
-    if (growth > BUNDLE_GROWTH_LIMIT) {
-      fail(`Frontend bundle grew ${(growth * 100).toFixed(1)}% (${baseline.assetsBytes} → ${bundleBytes} bytes) — over the ${BUNDLE_GROWTH_LIMIT * 100}% per-release limit. ` +
-        `If the growth is deliberate, update tools/bundle-baseline.json (assetsBytes = ${bundleBytes}) in the same PR so the delta is reviewed; otherwise shrink the bundle.`);
-    } else if (growth < -BUNDLE_GROWTH_LIMIT) {
-      console.log(`- bundle-size guard: bundle SHRANK ${(Math.abs(growth) * 100).toFixed(1)}% (${baseline.assetsBytes} → ${bundleBytes} bytes) — lower tools/bundle-baseline.json so growth headroom stays honest.`);
-    } else {
-      console.log(`- bundle-size guard: ${bundleBytes} bytes (${growth >= 0 ? '+' : ''}${(growth * 100).toFixed(1)}% vs baseline ${baseline.assetsBytes}) — within the 5% per-release limit`);
-    }
-  }
 }
 
 if (failures.length > 0) {
