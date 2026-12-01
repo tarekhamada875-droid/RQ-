@@ -54,7 +54,7 @@ export const GarageSubscriptionCard = memo(({ garage }: GarageSubscriptionCardPr
             {isCriticalCredit ? 'آخر رصيد' : 'رصيدك بيخلص'}
           </div>
         )}
-        <div className={`relative z-10 py-1 text-4xl md:text-7xl font-black font-mono ${showDebitFeedback ? 'text-rose-600 dark:text-rose-400' : 'text-slate-900 dark:text-slate-100'}`} aria-live="polite">
+        <div className={`relative z-10 py-1 text-4xl md:text-7xl font-black font-mono tabular-nums ${showDebitFeedback ? 'text-rose-600 dark:text-rose-400' : 'text-slate-900 dark:text-slate-100'}`} aria-live="polite">
           {formatArabicDigits(formatNumberEn(totalCredits))}
         </div>
         {showDebitFeedback && (

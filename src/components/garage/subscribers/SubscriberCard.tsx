@@ -25,7 +25,7 @@ export const SubscriberCard = memo(
   ({ subscriber, status, onRenew, onEdit, onDelete }: SubscriberCardProps) => {
     return (
       <div
-        className={`bg-[#faf9f6] dark:bg-slate-900 rounded-2xl border flex flex-col md:flex-row md:items-center justify-between gap-4 relative overflow-hidden ${
+        className={`self-contained bg-[#faf9f6] dark:bg-slate-900 rounded-2xl border flex flex-col md:flex-row md:items-center justify-between gap-4 relative overflow-hidden ${
           status.isAlert
             ? 'border-red-500/90 dark:border-red-500/70 _4px_20px_rgba(239,68,68,0.12)] bg-red-50/5 dark:bg-red-950/5 pt-6 pb-4 px-4'
             : 'border-slate-200 dark:border-slate-800 p-4'

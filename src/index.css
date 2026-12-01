@@ -366,6 +366,33 @@ input[type="number"]::-webkit-outer-spin-button {
   to { opacity: 1; transform: translate3d(0, 0, 0); }
 }
 
+/* PERF (owner plan 2026-12-01, tactile press): 110ms press feedback on the
+   high-frequency controls (rate cards, checkout button, keyboard keys).
+   Transform is the ONLY animated property — compositor-safe (scale3d is a
+   3D transform, promoted to its own layer); colors stay instant so nothing
+   here animates paint. Touch action is deliberately NOT set in CSS: the
+   zoom-lock contract (zoomLockContract.test) reserves touch-action rules
+   for index.html; elements opt into the Tailwind `touch-manipulation`
+   utility class in JSX instead, which intersects with (and never weakens)
+   the html/body pan-x pan-y lock. */
+.tactile-press {
+  transition: transform 110ms ease-out;
+}
+
+.tactile-press:active {
+  transform: scale3d(0.97, 0.97, 1);
+}
+
+/* PERF (owner plan 2026-12-01): layout+style containment for dense,
+   self-drawn cards (subscriber rows, cars-inside card, checkout ticket).
+   The browser can skip style/layout work outside these boxes when their
+   internals update. Layout containment makes these elements the containing
+   block for fixed/absolute descendants — applied only to card roots that
+   are already `relative` with all absolute children inside them. */
+.self-contained {
+  contain: layout style;
+}
+
 
 
 .text-mobile-wrap {

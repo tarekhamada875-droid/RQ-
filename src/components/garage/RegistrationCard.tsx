@@ -229,7 +229,7 @@ export const RegistrationCard = memo(({
                   applyPlateChange(newPlateNumber.slice(0, -1));
                 }}
                 aria-label="حذف آخر حرف"
-                className="absolute bg-red-500 text-white rounded-2xl flex items-center justify-center focus-visible:ring-2 focus-visible:ring-white -top-3 -left-3 w-11 h-11 min-w-[44px] min-h-[44px] md:w-16 md:h-16 md:-top-6 md:-left-6 z-50 cursor-pointer "
+                className="tactile-press touch-manipulation absolute bg-red-500 text-white rounded-2xl flex items-center justify-center focus-visible:ring-2 focus-visible:ring-white -top-3 -left-3 w-11 h-11 min-w-[44px] min-h-[44px] md:w-16 md:h-16 md:-top-6 md:-left-6 z-50 cursor-pointer "
               >
                 <Delete className="w-6 h-6 md:w-8 md:h-8" />
               </button>
@@ -262,7 +262,7 @@ export const RegistrationCard = memo(({
                   <div className="flex-1 h-full min-w-0 flex justify-center items-center px-2">
                     <FitText
                       minFontSize={14}
-                      className={`font-mono font-black text-slate-950 tracking-tighter text-center ${
+                      className={`font-mono font-black text-slate-950 tracking-tighter text-center tabular-nums ${
                         newPlateNumber 
                           ? (plateParts.numbers.length >= 4
                               ? 'text-3xl sm:text-6xl md:text-7xl lg:text-8xl'
@@ -314,7 +314,7 @@ export const RegistrationCard = memo(({
                 <button
                   disabled={isLoading || isDebouncing}
                   onClick={() => handleGuardedCheckOut(insideVehicleForPlate)}
-                  className="w-full py-4 md:py-8 bg-red-500 text-white rounded-2xl md:rounded-[2rem] flex flex-col items-center justify-center gap-1 md:gap-2 focus-visible:ring-2 focus-visible:ring-white md:scale-[1.01] shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="tactile-press touch-manipulation w-full py-4 md:py-8 bg-red-500 text-white rounded-2xl md:rounded-[2rem] flex flex-col items-center justify-center gap-1 md:gap-2 focus-visible:ring-2 focus-visible:ring-white md:scale-[1.01] disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <div className="text-lg md:text-2xl font-black tracking-tight flex items-center justify-center gap-2">
                     {(isLoading || isDebouncing) ? <Loader2 className="w-5 h-5 md:w-6 md:h-6 text-white animate-spin" /> : 'إصدار فاتورة خروج'}
@@ -329,7 +329,7 @@ export const RegistrationCard = memo(({
                         <button 
                           disabled={!isPlateValidMemo || isLoading || isDebouncing}
                           onClick={() => handleGuardedCheckIn('hourly')}
-                          className={`${showOnlyHourly ? 'w-full' : 'flex-1'} py-4 md:py-8 rounded-2xl md:rounded-[2rem] flex flex-col items-center justify-center gap-1 md:gap-2 focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                          className={`tactile-press touch-manipulation ${showOnlyHourly ? 'w-full' : 'flex-1'} py-4 md:py-8 rounded-2xl md:rounded-[2rem] flex flex-col items-center justify-center gap-1 md:gap-2 focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                             isPlateValidMemo && !isLoading && !isDebouncing
                               ? 'bg-white dark:bg-slate-900 border-2 md:border-3 border-slate-900 dark:border-slate-100 text-slate-900 dark:text-slate-100 ' 
                               : 'bg-slate-100 dark:bg-slate-800/40 border-2 border-slate-200 dark:border-slate-800/80 text-slate-400 dark:text-slate-600 cursor-not-allowed opacity-50'
@@ -349,7 +349,7 @@ export const RegistrationCard = memo(({
                         <button 
                           disabled={!isPlateValidMemo || isLoading || isDebouncing}
                           onClick={() => handleGuardedCheckIn('overnight')}
-                          className={`${showOnlyOvernight ? 'w-full' : 'flex-1'} py-4 md:py-8 rounded-2xl md:rounded-[2rem] flex flex-col items-center justify-center gap-1 md:gap-2 focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                          className={`tactile-press touch-manipulation ${showOnlyOvernight ? 'w-full' : 'flex-1'} py-4 md:py-8 rounded-2xl md:rounded-[2rem] flex flex-col items-center justify-center gap-1 md:gap-2 focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                             isPlateValidMemo && !isLoading && !isDebouncing
                               ? 'bg-emerald-600 dark:bg-emerald-600 border-2 md:border-3 border-emerald-700 dark:border-emerald-500 text-white font-black ' 
                               : 'bg-slate-100 dark:bg-slate-800/40 border-2 border-slate-200 dark:border-slate-800/80 text-slate-400 dark:text-slate-600 cursor-not-allowed opacity-50'

@@ -568,7 +568,7 @@ export const GarageDailyReportModal = ({ garage, onClose }: GarageDailyReportMod
               disabled={isExporting}
               aria-expanded={pickerOpen}
               aria-controls="daily-report-day-list"
-              className="w-full flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-emerald-400 dark:hover:border-emerald-600 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed transition-colors text-right"
+              className="w-full flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-emerald-400 dark:hover:border-emerald-600 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed text-right"
             >
               <span className="text-sm font-black text-slate-900 dark:text-white">اختر يوماً</span>
               <ChevronDown className={`w-4 h-4 text-slate-400 shrink-0 ${pickerOpen ? 'rotate-180' : ''}`} />
@@ -590,7 +590,7 @@ export const GarageDailyReportModal = ({ garage, onClose }: GarageDailyReportMod
                   role="listitem"
                   onClick={() => handleTapDay(dateId, count)}
                   disabled={isExporting}
-                  className="w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-emerald-400 dark:hover:border-emerald-600 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed transition-colors text-right"
+                  className="w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-emerald-400 dark:hover:border-emerald-600 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed text-right"
                 >
                   <span className="min-w-0">
                     <span className="block text-sm font-black text-slate-900 dark:text-white">{dayLabel(dateId)}</span>

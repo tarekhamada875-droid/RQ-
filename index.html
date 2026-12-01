@@ -143,7 +143,7 @@
               updateToastShown = true;
               var bar = document.createElement('div');
               bar.setAttribute('dir', 'rtl');
-              bar.style.cssText = 'position:fixed;bottom:calc(14px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:2147483000;background:#0f172a;color:#f1f5f9;padding:10px 14px;border-radius:12px;font-size:13px;font-weight:700;box-shadow:0 8px 24px rgba(0,0,0,.28);display:flex;align-items:center;gap:10px;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;white-space:nowrap;';
+              bar.style.cssText = 'position:fixed;bottom:calc(14px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:2147483000;background:#0f172a;color:#f1f5f9;padding:10px 14px;border-radius:12px;font-size:13px;font-weight:700;display:flex;align-items:center;gap:10px;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;white-space:nowrap;';
               var msg = document.createElement('span');
               msg.textContent = 'إصدار جديد جاهز';
               var apply = document.createElement('button');
@@ -225,7 +225,7 @@
         background: white;
         padding: 2rem;
         border-radius: 1.5rem;
-        box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1);
+        border: 1px solid #e2e8f0;
         max-width: 400px;
         margin: 2rem auto;
       }
