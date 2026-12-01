@@ -1,4 +1,4 @@
-import { createRef } from 'react';
+import { createRef, memo } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RegistrationCard } from './RegistrationCard';
@@ -7,6 +7,22 @@ import type { Vehicle } from '../../types';
 vi.mock('../../utils/ThemeContext', () => ({
   useTheme: () => ({ theme: 'light' }),
 }));
+
+// PERF (owner plan 2026-12-01): render-count probe around the REAL keyboard.
+// The probe is memo-wrapped so it bails out under exactly the same condition
+// the real memoized LicensePlateKeyboard bails out (identical props) — i.e. it
+// observes whether RegistrationCard keeps the keyboard's props referentially
+// stable across background re-renders (garage snapshots, echo churn).
+const keyboardSpy = vi.hoisted(() => ({ renders: 0 }));
+vi.mock('./LicensePlateKeyboard', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./LicensePlateKeyboard')>();
+  const Actual = actual.LicensePlateKeyboard;
+  const Spy = memo((props: any) => {
+    keyboardSpy.renders += 1;
+    return <Actual {...props} />;
+  });
+  return { LicensePlateKeyboard: Spy as typeof actual.LicensePlateKeyboard };
+});
 
 const serviceMocks = vi.hoisted(() => ({
   getVehicleDocOnce: vi.fn(),
@@ -24,6 +40,17 @@ const INSIDE_VEHICLE: Vehicle = {
   plateNumber: 'س 5',
   plateNumberRaw: 'س5',
   entryTime: new Date() as any,
+  type: 'hourly',
+  garageId: 'garage-accessibility-test',
+  status: 'inside',
+} as any;
+
+// Echo row as the Worker check-in response records it (id = normalized raw).
+const ECHO_VEHICLE: Vehicle = {
+  id: 'س5',
+  plateNumber: 'س 5',
+  plateNumberRaw: 'س5',
+  entryTime: '2026-11-30T18:00:00.000Z' as any,
   type: 'hourly',
   garageId: 'garage-accessibility-test',
   status: 'inside',
@@ -193,5 +220,146 @@ describe('RegistrationCard already-inside mode (server lookup, PR2 2026-11-23)',
     });
 
     expect(getPlateText()).toContain('س');
+  });
+
+  it('restores the echo state with the restored plate (no stale red button)', async () => {
+    // Plate restore happens after a failed check-in; the echo check must run
+    // through the same canonical applyPlateChange path as keystrokes.
+    const handleCheckIn = vi.fn().mockResolvedValue('س 5');
+    renderRegistrationCard({
+      isInputFocused: true,
+      handleCheckIn,
+      knownInsideVehicles: [],
+    });
+
+    typePlateSa5();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /^ساعة/ }));
+    });
+
+    expect(getPlateText()).toContain('س');
+    expect(screen.queryByText('إصدار فاتورة خروج')).toBeNull();
+  });
+});
+
+describe('RegistrationCard instant echo checkout (owner perf plan 2026-12-01)', () => {
+  beforeEach(() => {
+    vi.stubGlobal('ResizeObserver', class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    });
+    serviceMocks.getVehicleDocOnce.mockReset();
+    serviceMocks.getVehicleDocOnce.mockResolvedValue(null);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('shows the red checkout button on the keystroke itself when the plate is locally known — with no server read before it', async () => {
+    const onCheckOut = vi.fn();
+    // The server verification agrees with the echo (the car really is inside).
+    serviceMocks.getVehicleDocOnce.mockResolvedValue(INSIDE_VEHICLE);
+    renderRegistrationCard({
+      isInputFocused: true,
+      onCheckOut,
+      knownInsideVehicles: [ECHO_VEHICLE],
+    });
+
+    typePlateSa5();
+
+    // Same beat as the keystroke — synchronous, no waitFor, no debounce,
+    // no network wait.
+    expect(screen.getByRole('button', { name: /إصدار فاتورة خروج/ })).toBeInTheDocument();
+    expect(screen.getByText('السيارة موجودة حالياً بالداخل')).toBeInTheDocument();
+    // Zero reads were needed to produce the instant button.
+    expect(serviceMocks.getVehicleDocOnce).not.toHaveBeenCalled();
+
+    // The debounced server verification still runs afterwards for the same
+    // plate (authoritative correction pass — read count unchanged vs before).
+    await waitFor(() => {
+      expect(serviceMocks.getVehicleDocOnce).toHaveBeenCalledWith('garage-accessibility-test', 'س5');
+    });
+    // The server agrees — the banner persists (now backed by the real doc).
+    expect(screen.getByRole('button', { name: /إصدار فاتورة خروج/ })).toBeInTheDocument();
+
+    // The checkout intent carries the authoritative vehicle doc.
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /إصدار فاتورة خروج/ }));
+    });
+    expect(onCheckOut).toHaveBeenCalledWith(INSIDE_VEHICLE);
+  });
+
+  it('corrects a stale echo hit when the server verification says the car is not inside', async () => {
+    // Echo claims inside (e.g. car left via another device after this device
+    // checked it in), server doc disagrees → the red button must disappear.
+    renderRegistrationCard({
+      isInputFocused: true,
+      knownInsideVehicles: [ECHO_VEHICLE],
+    });
+
+    typePlateSa5();
+    expect(screen.getByRole('button', { name: /إصدار فاتورة خروج/ })).toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(screen.queryByText('إصدار فاتورة خروج')).toBeNull();
+    });
+  });
+
+  it('does not show the red button from the echo when the draft is only partially typed', () => {
+    // Exact-match rule: the echo answers only when the typed characters
+    // match the plate raw exactly — partial input never flips the banner.
+    renderRegistrationCard({
+      isInputFocused: true,
+      knownInsideVehicles: [ECHO_VEHICLE],
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'حرف س' }));
+
+    expect(screen.queryByText('إصدار فاتورة خروج')).toBeNull();
+    expect(screen.getByRole('button', { name: /^ساعة/ })).toBeInTheDocument();
+  });
+
+  it('keeps the keyboard render-stable across background garage updates', () => {
+    // Background Firestore snapshots give the garage prop a new object
+    // identity. The keyboard must NOT re-render for those — its props
+    // (onKeyPress identity, currentValue) must stay referentially stable.
+    const { view } = renderRegistrationCard({ isInputFocused: true });
+    const rendersAfterMount = keyboardSpy.renders;
+    expect(rendersAfterMount).toBeGreaterThan(0);
+
+    // A keystroke legitimately re-renders the keyboard (selected-key state).
+    fireEvent.click(screen.getByRole('button', { name: 'رقم ١' }));
+    const rendersAfterKeystroke = keyboardSpy.renders;
+    expect(rendersAfterKeystroke).toBe(rendersAfterMount + 1);
+
+    // Background garage snapshot (new object, same values) → zero keyboard renders.
+    view.rerender(<RegistrationCard
+      isInputFocused={true}
+      setIsInputFocused={vi.fn()}
+      plateInputRef={createRef<HTMLInputElement>()}
+      garage={{ id: 'garage-accessibility-test', hourlyRate: 10, overnightRate: 20 } as any}
+      handleCheckIn={vi.fn()}
+      onCheckOut={vi.fn()}
+      closeKeyboard={vi.fn()}
+      inputRef={createRef<HTMLDivElement>()}
+    /> as any);
+    expect(keyboardSpy.renders).toBe(rendersAfterKeystroke);
+
+    // An echo update (check-in confirmed) is a legitimate keyboard render —
+    // one, not a cascade.
+    view.rerender(<RegistrationCard
+      isInputFocused={true}
+      setIsInputFocused={vi.fn()}
+      plateInputRef={createRef<HTMLInputElement>()}
+      garage={{ id: 'garage-accessibility-test', hourlyRate: 10, overnightRate: 20 } as any}
+      handleCheckIn={vi.fn()}
+      onCheckOut={vi.fn()}
+      closeKeyboard={vi.fn()}
+      inputRef={createRef<HTMLDivElement>()}
+      knownInsideVehicles={[ECHO_VEHICLE]}
+    /> as any);
+    expect(keyboardSpy.renders).toBe(rendersAfterKeystroke + 1);
   });
 });

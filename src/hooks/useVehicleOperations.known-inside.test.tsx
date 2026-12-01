@@ -1,0 +1,241 @@
+import { act, cleanup, renderHook } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { useState } from 'react';
+import type { Garage, Vehicle } from '../types';
+import { vehicleService } from '../services';
+import { useVehicleOperations } from './useVehicleOperations';
+import { ServerTimeProvider } from './serverTimeContext';
+
+vi.mock('../services', () => { const _svc = {
+    checkInVehicle: vi.fn(),
+    checkOutVehicle: vi.fn(),
+    deleteVehicle: vi.fn(),
+    getSubscriberByPlateOnce: vi.fn(),
+  }; return { garageService: _svc, garageDeletionService: _svc, vehicleService: _svc, delegateService: _svc, adminService: _svc, authService: _svc }; });
+
+vi.mock('../utils/sounds', () => ({
+  soundManager: { play: vi.fn() },
+}));
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+function createDeferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((resolvePromise) => {
+    resolve = resolvePromise;
+  });
+  return { promise, resolve };
+}
+
+function createGarage(overrides: Partial<Garage> = {}): Garage {
+  return {
+    id: 'garage_known_inside',
+    name: 'جراج الاختبار',
+    credits: 5,
+    carsInside: 0,
+    todayCount: 0,
+    todayRevenue: 0,
+    totalVehiclesOut: 0,
+    totalRevenue: 0,
+    hasMonthlySubscribers: false,
+    billingModel: 'prepaid_credits',
+    ...overrides,
+  } as Garage;
+}
+
+function renderOperations(initialGarage: Garage) {
+  const showToast = vi.fn();
+  const closeKeyboard = vi.fn();
+
+  const hook = renderHook(() => {
+    const [garage, setGarage] = useState<Garage | null>(initialGarage);
+    const operations = useVehicleOperations({
+      garage,
+      setGarage,
+      isOnline: true,
+      showToast,
+      closeKeyboard,
+    });
+    return { garage, ...operations };
+  }, { wrapper: ({ children }) => <ServerTimeProvider>{children}</ServerTimeProvider> });
+
+  return { ...hook, showToast };
+}
+
+describe('useVehicleOperations known-inside echo (owner perf plan 2026-12-01)', () => {
+  it('adds the Worker-confirmed vehicle to the echo on check-in success', async () => {
+    const deferred = createDeferred<any>();
+    vi.mocked(vehicleService.checkInVehicle).mockReturnValue(deferred.promise);
+    const { result } = renderOperations(createGarage());
+
+    expect(result.current.knownInsideVehicles).toEqual([]);
+
+    let operation!: Promise<string | null>;
+    act(() => {
+      operation = result.current.handleCheckIn('hourly', 'س ج ط 1 2 3 4');
+    });
+
+    await act(async () => {
+      deferred.resolve({
+        success: true,
+        data: {
+          vehicle: {
+            plateNumberRaw: 'سجط1234',
+            plateNumber: 'س ج ط 1 2 3 4',
+            type: 'hourly',
+            entryTime: '2026-11-30T18:00:00.000Z',
+            isSubscriber: false,
+          },
+          carsInside: 1,
+          credits: 4,
+        },
+      });
+      await operation;
+    });
+
+    expect(result.current.knownInsideVehicles).toHaveLength(1);
+    const echoed = result.current.knownInsideVehicles[0];
+    // The echo is keyed like the vehicle doc: id IS the normalized plate raw.
+    expect(echoed.id).toBe('سجط1234');
+    expect(echoed.plateNumberRaw).toBe('سجط1234');
+    expect(echoed.status).toBe('inside');
+    expect(echoed.type).toBe('hourly');
+    expect(echoed.entryTime).toBe('2026-11-30T18:00:00.000Z'); // server value, not a local guess
+    expect(echoed.garageId).toBe('garage_known_inside');
+  });
+
+  it('does not add to the echo when the check-in fails with a retryable error', async () => {
+    vi.mocked(vehicleService.checkInVehicle).mockRejectedValue(new Error('NETWORK_TIMEOUT'));
+    const { result, showToast } = renderOperations(createGarage());
+
+    await act(async () => {
+      await result.current.handleCheckIn('hourly', 'س ج ط 1 2 3 4');
+    });
+
+    expect(showToast).toHaveBeenCalled();
+    expect(result.current.knownInsideVehicles).toEqual([]);
+  });
+
+  it('does not add to the echo when the Worker rejects with ALREADY_INSIDE', async () => {
+    // The car is inside, but this device has no authoritative entry data
+    // (entryTime) — the next typing of the plate falls back to the normal
+    // server lookup instead of trusting a locally fabricated vehicle.
+    vi.mocked(vehicleService.checkInVehicle).mockRejectedValue(new Error('ALREADY_INSIDE'));
+    const { result } = renderOperations(createGarage());
+
+    let restore!: string | null;
+    await act(async () => {
+      restore = await result.current.handleCheckIn('hourly', 'س ج ط 1 2 3 4');
+    });
+
+    expect(restore).toBeNull();
+    expect(result.current.knownInsideVehicles).toEqual([]);
+  });
+
+  it('removes the vehicle from the echo on confirmed check-out', async () => {
+    const insideVehicle = {
+      id: 'سجط1234',
+      plateNumber: 'س ج ط 1 2 3 4',
+      plateNumberRaw: 'سجط1234',
+      garageId: 'garage_known_inside',
+      type: 'hourly',
+      status: 'inside',
+      entryTime: new Date('2026-11-30T17:00:00.000Z'),
+    } as Vehicle;
+    const deferred = createDeferred<any>();
+    vi.mocked(vehicleService.checkOutVehicle).mockReturnValue(deferred.promise);
+    const { result } = renderOperations(createGarage());
+
+    act(() => {
+      result.current.setSelectedVehicle(insideVehicle);
+      result.current.setShowCheckOutModal(true);
+    });
+
+    let operation!: Promise<void>;
+    act(() => {
+      operation = result.current.confirmCheckOut();
+    });
+
+    await act(async () => {
+      deferred.resolve({ success: true, cost: 15, carsInside: 0 });
+      await operation;
+    });
+
+    expect(result.current.showCheckOutModal).toBe(false);
+    expect(result.current.knownInsideVehicles).toEqual([]);
+  }, 20000); // check-in + check-out, each behind the 3s transaction-lock floor
+
+  it('keeps the echo entry when the check-out fails (car is still inside)', async () => {
+    // Seed the echo with a Worker-confirmed check-in first — a failed
+    // checkout must not clear a car that never actually left.
+    const inDeferred = createDeferred<any>();
+    vi.mocked(vehicleService.checkInVehicle).mockReturnValue(inDeferred.promise);
+    const { result } = renderOperations(createGarage());
+
+    let checkin!: Promise<string | null>;
+    act(() => {
+      checkin = result.current.handleCheckIn('hourly', 'س ج ط 1 2 3 4');
+    });
+    await act(async () => {
+      inDeferred.resolve({
+        success: true,
+        data: {
+          vehicle: {
+            plateNumberRaw: 'سجط1234',
+            plateNumber: 'س ج ط 1 2 3 4',
+            type: 'hourly',
+            entryTime: '2026-11-30T17:00:00.000Z',
+          },
+        },
+      });
+      await checkin;
+    });
+    expect(result.current.knownInsideVehicles).toHaveLength(1);
+
+    vi.mocked(vehicleService.checkOutVehicle).mockRejectedValue(new Error('NETWORK_TIMEOUT'));
+    act(() => {
+      result.current.setSelectedVehicle(result.current.knownInsideVehicles[0]);
+      result.current.setShowCheckOutModal(true);
+    });
+
+    await act(async () => {
+      await result.current.confirmCheckOut();
+    });
+
+    // The modal stays open on transport errors and the echo is untouched —
+    // the car never actually left.
+    expect(result.current.showCheckOutModal).toBe(true);
+    expect(result.current.knownInsideVehicles).toHaveLength(1);
+  }, 20000); // two operations × the 3s transaction-lock floor
+
+  it('removes an inside vehicle from the echo on confirmed delete', async () => {
+    const insideVehicle = {
+      id: 'سجط1234',
+      plateNumberRaw: 'سجط1234',
+      garageId: 'garage_known_inside',
+      type: 'hourly',
+      status: 'inside',
+      entryTime: new Date('2026-11-30T17:00:00.000Z'),
+      enteredByEntityId: 'garage_known_inside',
+      enteredByRole: 'garage',
+    } as Vehicle;
+    vi.mocked(vehicleService.deleteVehicle).mockResolvedValue(true as any);
+    const { result } = renderOperations(
+      createGarage({ carsInside: 1 }),
+    );
+
+    act(() => {
+      result.current.setSelectedVehicle(insideVehicle);
+      result.current.setShowCheckOutModal(true);
+    });
+
+    await act(async () => {
+      await result.current.handleDeleteVehicle();
+    });
+
+    expect(result.current.knownInsideVehicles).toEqual([]);
+  }, 15000); // one operation behind the 3s transaction-lock floor
+});

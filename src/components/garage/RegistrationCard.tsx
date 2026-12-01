@@ -16,10 +16,16 @@ interface RegistrationCardProps {
   closeKeyboard: () => void;
   inputRef: React.RefObject<HTMLDivElement>;
   isLoading?: boolean;
+  /** PERF (owner plan 2026-12-01): Worker-confirmed echo of inside
+   *  vehicles from useVehicleOperations — powers the instant (zero-debounce,
+   *  zero-read) red checkout button for plates this device checked in. */
+  knownInsideVehicles?: Vehicle[];
 }
 
 /** Debounce for the server plate lookup — one read fires after the
- *  keystrokes settle, not one read per letter. */
+ *  keystrokes settle, not one read per letter. The instant-lookup echo
+ *  below answers BEFORE this debounce with zero reads; the server lookup
+ *  remains the authoritative verification for every valid typed plate. */
 const PLATE_LOOKUP_DEBOUNCE_MS = 250;
 
 export const RegistrationCard = memo(({
@@ -31,7 +37,8 @@ export const RegistrationCard = memo(({
   onCheckOut,
   closeKeyboard,
   inputRef,
-  isLoading = false
+  isLoading = false,
+  knownInsideVehicles
 }: RegistrationCardProps) => {
   // Pure state — no <input> element. Like the logout keypad: buttons → state.
   // This eliminates: hidden input sync, onChange handler, onMouseDown
@@ -54,6 +61,23 @@ export const RegistrationCard = memo(({
   const [insideVehicleForPlate, setInsideVehicleForPlate] = useState<Vehicle | null>(null);
   const lookupGenerationRef = useRef(0);
 
+  // PERF (owner plan 2026-12-01, instant zero-delay checkout lookup):
+  // O(1) Map keyed by the normalized plate raw (the vehicle doc ID). Built
+  // with useMemo and rebuilt only when the echo list itself changes (a
+  // Worker-confirmed check-in / check-out / delete) — NOT on keystrokes.
+  // The keystroke handler does a synchronous Map.get() so the red checkout
+  // button appears on the same beat as the keystroke, with no debounce and
+  // no network wait. The debounced server verification below still runs
+  // afterwards for every valid plate (same 1 read as before), so a stale
+  // echo is corrected by the server response.
+  const knownInsideMap = useMemo(() => {
+    const map = new Map<string, Vehicle>();
+    for (const v of knownInsideVehicles ?? []) {
+      if (v?.plateNumberRaw && v.status === 'inside') map.set(v.plateNumberRaw, v);
+    }
+    return map;
+  }, [knownInsideVehicles]);
+
   // Memoize plate parsing — previously getPlateParts was called 4+ times
   // and getRawPlate/isPlateValid ran in an inline IIFE on every render
   // (i.e. on every keystroke into the plate input).
@@ -68,6 +92,10 @@ export const RegistrationCard = memo(({
   useEffect(() => {
     // Only complete, valid plates are worth a read. Anything else resets
     // the action area to the ساعة/مبيت buttons (same as the old map miss).
+    // The instant-lookup echo has already answered synchronously in the
+    // keystroke handler when it could; this server verification remains
+    // the authoritative answer for every valid typed plate (1 read, same
+    // as before the echo existed).
     if (!garage?.id || !isPlateValidMemo || !rawPlate) {
       lookupGenerationRef.current += 1; // invalidate any in-flight lookup
       setInsideVehicleForPlate(null);
@@ -117,7 +145,7 @@ export const RegistrationCard = memo(({
     const restorePlate = await handleCheckIn(type, submittedPlate);
     isSubmittingRef.current = false;
     if (restorePlate) {
-      setNewPlateNumber(restorePlate);
+      applyPlateChange(restorePlate);
     }
   };
 
@@ -151,17 +179,31 @@ export const RegistrationCard = memo(({
     };
   }, [isInputFocused, setIsInputFocused, inputRef]);
 
-  // PERF (audit 2026-11-08): memoized so LicensePlateKeyboard's memo
-  // doesn't bail out on every render (which would re-render all 19 keys).
-  const handleVirtualKeyPress = useCallback((key: string) => {
+  // PERF (owner plan 2026-12-01): one canonical draft-update path. Besides
+  // updating the draft it synchronously checks the instant-lookup echo Map
+  // — the red checkout button state is decided IN the keystroke handler,
+  // same beat as the key press, with zero debounce and zero reads.
+  const applyPlateChange = useCallback((next: string) => {
     // Use getCleanPlate (display-safe, preserves Alef variants like أ)
     // NOT getRawPlate (which normalizes أ → ا for server-side matching).
     // Pre-fix: this called getRawPlate first, which normalized أ → ا,
     // then passed the normalized result to getCleanPlate — so the display
     // always showed ا instead of the typed أ.
-    const clean = getCleanPlate(newPlateNumber + key);
+    const clean = getCleanPlate(next);
     setNewPlateNumber(clean);
-  }, [newPlateNumber, setNewPlateNumber]);
+    const raw = getRawPlate(clean);
+    setInsideVehicleForPlate(
+      raw && isPlateValid(clean)
+        ? knownInsideMap.get(raw) ?? null
+        : null,
+    );
+  }, [knownInsideMap]);
+
+  // PERF (audit 2026-11-08): memoized so LicensePlateKeyboard's memo
+  // doesn't bail out on every render (which would re-render all 19 keys).
+  const handleVirtualKeyPress = useCallback((key: string) => {
+    applyPlateChange(newPlateNumber + key);
+  }, [newPlateNumber, applyPlateChange]);
 
   return (
     <div
@@ -184,7 +226,7 @@ export const RegistrationCard = memo(({
                 }}
                 onClick={(e) => {
                   e.stopPropagation();
-                  setNewPlateNumber(newPlateNumber.slice(0, -1));
+                  applyPlateChange(newPlateNumber.slice(0, -1));
                 }}
                 aria-label="حذف آخر حرف"
                 className="absolute bg-red-500 text-white rounded-2xl flex items-center justify-center focus-visible:ring-2 focus-visible:ring-white -top-3 -left-3 w-11 h-11 min-w-[44px] min-h-[44px] md:w-16 md:h-16 md:-top-6 md:-left-6 z-50 cursor-pointer "
@@ -268,7 +310,7 @@ export const RegistrationCard = memo(({
               </div>
             </div>
             {insideVehicleForPlate ? (
-              <div className="overflow-hidden mt-2">
+              <div className="overflow-hidden mt-2 plate-checkout-in">
                 <button
                   disabled={isLoading || isDebouncing}
                   onClick={() => handleGuardedCheckOut(insideVehicleForPlate)}

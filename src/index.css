@@ -353,6 +353,20 @@ input[type="number"]::-webkit-outer-spin-button {
    prefers-reduced-motion gate here — the red balance/border state is the
    non-motion cue, the falling arrows are the motion cue, and both run. */
 
+/* PERF (owner plan 2026-12-01): the red "إصدار فاتورة خروج" checkout banner
+   mounts in with a GPU-only rise — transform/opacity compositor properties
+   only (no top/left/width/height/margin/box-shadow animation), 120ms
+   ease-out. Colors are unchanged; the banner's layout itself never animates. */
+.plate-checkout-in {
+  animation: plate-checkout-in 120ms ease-out both;
+}
+
+@keyframes plate-checkout-in {
+  from { opacity: 0; transform: translate3d(0, 8px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+
 
 .text-mobile-wrap {
   white-space: normal !important;

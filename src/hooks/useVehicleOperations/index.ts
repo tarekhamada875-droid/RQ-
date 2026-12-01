@@ -5,10 +5,11 @@
  *   - asyncLock.ts             module-level one-at-a-time operation lock
  *   - useTransactionLock.ts    the shared 3s-floor transaction lock
  *   - useVehicleOverlayState.ts overlay/loading state with the D6 rule
+ *   - useKnownInsideVehicles.ts Worker-confirmed instant-lookup echo (perf plan 2026-12-01)
  * The three operation handlers stay here — they compose the clusters.
  */
 import { useRef, useCallback, useMemo } from 'react';
-import { Garage } from '../../types';
+import { Garage, Vehicle } from '../../types';
 import { adminService, vehicleService } from '../../services';
 import { soundManager } from '../../utils/sounds';
 import { useServerTimeGetNow } from '../serverTimeContext';
@@ -21,6 +22,7 @@ import { getCairoDateKey } from '../../domain/garage/businessDay';
 import { withAsyncLock } from './asyncLock';
 import { useTransactionLock } from './useTransactionLock';
 import { useVehicleOverlayState } from './useVehicleOverlayState';
+import { useKnownInsideVehicles } from './useKnownInsideVehicles';
 
 interface UseVehicleOperationsProps {
   garage: Garage | null;
@@ -51,6 +53,11 @@ export function useVehicleOperations({
   // re-renders RegistrationCard, not the whole app.
   const overlay = useVehicleOverlayState();
   const { isTransactionLocked, acquireTransactionLock, releaseTransactionLock } = useTransactionLock(overlay.isLoading);
+  // PERF (owner plan 2026-12-01): Worker-confirmed echo of inside vehicles,
+  // so RegistrationCard can show the red checkout button on the keystroke
+  // itself (zero debounce / zero network wait) with zero extra Firestore
+  // reads. See useKnownInsideVehicles.ts for the full rationale.
+  const { knownInside, markCheckedIn, markLeft } = useKnownInsideVehicles();
 
   const deletingVehicleRef = useRef<string | null>(null);
 
@@ -189,6 +196,38 @@ export function useVehicleOperations({
       }
       soundManager.play('checkIn');
 
+      // PERF (owner plan 2026-12-01): record the Worker-confirmed vehicle in
+      // the instant-lookup echo. The response payload is authoritative
+      // (server entryTime / type / isSubscriber); the local fallback only
+      // covers a Worker response that omits the vehicle object. This makes
+      // the NEXT typing of this plate flip to the red checkout button on
+      // the keystroke itself, with no read and no wait.
+      const confirmedVehicle = (serverData as any)?.vehicle;
+      if (confirmedVehicle?.plateNumberRaw || confirmedVehicle?.id) {
+        markCheckedIn({
+          id: confirmedVehicle.id ?? confirmedVehicle.plateNumberRaw,
+          plateNumberRaw: confirmedVehicle.plateNumberRaw ?? raw,
+          plateNumber: confirmedVehicle.plateNumber ?? formatted,
+          entryTime: confirmedVehicle.entryTime ?? getNow(),
+          type: confirmedVehicle.type ?? type,
+          garageId: garage.id,
+          status: 'inside',
+          isSubscriber: confirmedVehicle.isSubscriber ?? isSubscriber,
+        } as Vehicle);
+      } else {
+        markCheckedIn({
+          id: raw,
+          plateNumberRaw: raw,
+          plateNumber: formatted,
+          entryTime: getNow(),
+          type,
+          garageId: garage.id,
+          status: 'inside',
+          staffName: 'مدير الجراج',
+          isSubscriber,
+        } as Vehicle);
+      }
+
       // Apply credits + arrows SIMULTANEOUSLY with the count change.
       // Pre-fix: a 600ms delay separated count change from credit update
       // to create a "staggered" effect. The user hated it — they want
@@ -254,7 +293,7 @@ export function useVehicleOperations({
       overlay.setIsLoading(false);
       overlay.setLoadingType(null);
     }
-  }, [isOnline, garage, setGarage, overlay.isLoading, closeKeyboard, showToast, isTransactionLocked, acquireTransactionLock, releaseTransactionLock, overlay.setIsLoading, overlay.setLoadingType, overlay.setSubscriberWarningPlate, overlay.setShowSubscriberWarning]);
+  }, [isOnline, garage, setGarage, overlay.isLoading, closeKeyboard, showToast, isTransactionLocked, acquireTransactionLock, releaseTransactionLock, overlay.setIsLoading, overlay.setLoadingType, overlay.setSubscriberWarningPlate, overlay.setShowSubscriberWarning, markCheckedIn, getNow]);
   // The plate value is a parameter, not state — no plate dep.
   // (2026-11-23): vehicles/setVehicles removed from deps — the local
   // vehicles cache is gone.
@@ -311,6 +350,10 @@ export function useVehicleOperations({
       overlay.setShowCheckOutModal(false);
       overlay.setSelectedVehicle(null);
       soundManager.play('checkOut');
+      // PERF (owner plan 2026-12-01): the car left — drop it from the
+      // instant-lookup echo so retyping the plate does not flash the red
+      // checkout button for a car that is already outside.
+      markLeft(vehicleToOut.id);
       // Intent resolved — clear the ref so a later checkout of a newly
       // re-entered vehicle always gets a fresh idempotency key.
       if (checkoutIntentKeyRef.current?.idempotencyKey === idempotencyKey) checkoutIntentKeyRef.current = null;
@@ -361,7 +404,7 @@ export function useVehicleOperations({
       overlay.setIsLoading(false);
       overlay.setLoadingType(null);
     }
-  }, [isOnline, garage, overlay.selectedVehicle, overlay.isLoading, closeKeyboard, showToast, getNow, setGarage, isTransactionLocked, acquireTransactionLock, releaseTransactionLock, overlay.setShowCheckOutModal, overlay.setSelectedVehicle, overlay.setIsLoading, overlay.setLoadingType]);
+  }, [isOnline, garage, overlay.selectedVehicle, overlay.isLoading, closeKeyboard, showToast, getNow, setGarage, isTransactionLocked, acquireTransactionLock, releaseTransactionLock, overlay.setShowCheckOutModal, overlay.setSelectedVehicle, overlay.setIsLoading, overlay.setLoadingType, markLeft]);
 
   // Delete Vehicle — receipt-mode (mirrors check-in/check-out).
   //
@@ -456,6 +499,9 @@ export function useVehicleOperations({
         } : prev);
       }
       showToast('اللوحة اتمسحت بنجاح', 'success');
+      // PERF (owner plan 2026-12-01): a deleted inside car is gone — drop
+      // it from the instant-lookup echo too.
+      if (isInside) markLeft(vehicleToDelete.id);
       // Intent resolved — clear the ref so a later delete of another
       // vehicle always gets a fresh idempotency key.
       if (deleteIntentKeyRef.current?.idempotencyKey === deleteIdempotencyKey) deleteIntentKeyRef.current = null;
@@ -475,7 +521,7 @@ export function useVehicleOperations({
       overlay.setIsLoading(false);
       overlay.setLoadingType(null);
     }
-  }, [isOnline, garage, overlay.selectedVehicle, showToast, setGarage, isTransactionLocked, acquireTransactionLock, releaseTransactionLock, overlay.setShowCheckOutModal, overlay.setSelectedVehicle, overlay.setIsLoading, overlay.setLoadingType]);
+  }, [isOnline, garage, overlay.selectedVehicle, showToast, setGarage, isTransactionLocked, acquireTransactionLock, releaseTransactionLock, overlay.setShowCheckOutModal, overlay.setSelectedVehicle, overlay.setIsLoading, overlay.setLoadingType, markLeft]);
 
   // Memoize the return value. Context compares the value
   // prop by Object.is; a new object reference re-renders ALL consumers
@@ -498,6 +544,7 @@ export function useVehicleOperations({
     handleCheckIn,
     confirmCheckOut,
     handleDeleteVehicle,
+    knownInsideVehicles: knownInside,
   }), [
     overlay.selectedVehicle,
     overlay.setSelectedVehicle,
@@ -514,5 +561,6 @@ export function useVehicleOperations({
     handleCheckIn,
     confirmCheckOut,
     handleDeleteVehicle,
+    knownInside,
   ]);
 }
