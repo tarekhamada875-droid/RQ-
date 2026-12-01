@@ -124,4 +124,75 @@ describe('GPU-only rendering contract (owner perf plan 2026-12-01)', () => {
       .map(({ path }) => path);
     expect(offenders).toEqual([]);
   });
+
+  // ── Physics feel pass (owner request 2026-12-01) ────────────────────
+  // Mistral-grade arrival/spring motion ON the low-end-Android constraint:
+  // compositor properties only, ≤180ms, fill-mode backwards (nothing
+  // lingers), reduced-motion honored, and the will-change quota (4, all
+  // offline-guide) untouched.
+  it('defines the arrival physics as transform+opacity compositor animations', () => {
+    expect(indexCss).toMatch(/\.screen-arrive\s*\{[^}]*animation:\s*arrive-in-kf\s+150ms\s+ease-out\s+backwards/);
+    expect(indexCss).toMatch(/\.arrive-in\s*\{[^}]*animation:\s*arrive-in-kf\s+140ms\s+ease-out\s+backwards/);
+    expect(indexCss).toMatch(/\.arrive-pending\s*\{[^}]*opacity:\s*0/);
+    expect(indexCss).toMatch(/\.digit-roll-in\s*\{[^}]*animation:\s*digit-roll-in-kf\s+130ms/);
+    for (const name of ['arrive-in-kf', 'digit-roll-in-kf']) {
+      const keyframes = indexCss.match(new RegExp(`@keyframes ${name}\\s*\\{[\\s\\S]*?\\n\\}`))?.[0] ?? '';
+      expect(keyframes).toContain('translate3d');
+      expect(keyframes).toContain('opacity');
+      expect(keyframes).not.toMatch(/\b(top|left|right|bottom|width|height|margin|padding|box-shadow|background)\b/);
+    }
+  });
+
+  it('springs dialogs in with a capped overshoot curve and fades the backdrop', () => {
+    expect(indexCss).toMatch(/\.modal-arrive\s*\{[^}]*animation:\s*modal-arrive-kf\s+150ms\s+cubic-bezier\(0\.34,\s*1\.3,\s*0\.64,\s*1\)\s+backwards/);
+    expect(indexCss).toMatch(/\.backdrop-arrive\s*\{[^}]*animation:\s*backdrop-arrive-kf\s+150ms\s+ease-out\s+backwards/);
+    const modalKf = indexCss.match(/@keyframes modal-arrive-kf\s*\{[\s\S]*?\n\}/)?.[0] ?? '';
+    expect(modalKf).toContain('scale3d');
+    expect(modalKf).not.toMatch(/\b(top|left|width|height|margin|box-shadow)\b/);
+    // One choke point: every dialog in the app inherits the physics.
+    const shell = readFileSync(join(root, 'src/components/ui/ModalShell.tsx'), 'utf8');
+    expect(shell).toContain('modal-arrive');
+    expect(shell).toContain('backdrop-arrive');
+  });
+
+  it('caps the pure-CSS stagger so groups never queue up', () => {
+    expect(indexCss).toMatch(/\.arrive-group > \*/);
+    const delays = [...indexCss.matchAll(/\.arrive-group > \*:nth-child\((?:\d+|n\+\d+)\)\s*\{\s*animation-delay:\s*(\d+)ms/g)].map((m) => Number(m[1]));
+    expect(delays.length).toBeGreaterThanOrEqual(3);
+    for (const delay of delays) expect(delay).toBeLessThanOrEqual(140);
+  });
+
+  it('gates the physics under prefers-reduced-motion (content stays visible)', () => {
+    const block = indexCss.match(/@media \(prefers-reduced-motion: reduce\)\s*\{[\s\S]*?\n\}/)?.[0] ?? '';
+    for (const cls of ['.screen-arrive', '.arrive-group > *', '.arrive-in', '.modal-arrive', '.backdrop-arrive', '.digit-roll-in']) {
+      expect(block).toContain(cls);
+    }
+    expect(block).toMatch(/\.arrive-pending\s*\{[^}]*opacity:\s*1/);
+  });
+
+  it('keeps the will-change quota: 4 offline-guide + 1 legacy debit arrow, none added', () => {
+    // Strip comments first — prose mentions of will-change must not count.
+    const cssWithoutComments = indexCss.replace(/\/\*[\s\S]*?\*\//g, '');
+    const occurrences = cssWithoutComments.match(/will-change:/g)?.length ?? 0;
+    expect(occurrences).toBe(5);
+    // The physics pass adds no will-change of its own.
+    for (const file of ['src/components/ui/Arrive.tsx', 'src/components/ui/ModalShell.tsx', 'src/components/ui/FlipNumber.tsx']) {
+      expect(readFileSync(join(root, file), 'utf8')).not.toContain('will-change');
+    }
+  });
+
+  it('rolls FlipNumber digits into their tiles and staggers IO-gated lists', () => {
+    const flip = readFileSync(join(root, 'src/components/ui/FlipNumber.tsx'), 'utf8');
+    expect(flip).toContain('digit-roll-in');
+    // Exactly ONE digit span — the animated wrapper replaced the static one.
+    expect(flip.match(/data-testid="flip-number-digit"/g)?.length).toBe(1);
+    const arrive = readFileSync(join(root, 'src/components/ui/Arrive.tsx'), 'utf8');
+    expect(arrive).toContain('arrive-pending');
+    expect(arrive).toContain('arrive-in');
+    expect(arrive).toContain('IntersectionObserver');
+    const subscribers = readFileSync(join(root, 'src/components/garage/SubscribersView.tsx'), 'utf8');
+    expect(subscribers).toContain('screen-arrive');
+    expect(subscribers).toContain('<Arrive');
+    expect(subscribers).toMatch(/Math\.min\(index,\s*8\)\s*\*\s*35/);
+  });
 });

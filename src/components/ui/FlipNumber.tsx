@@ -85,12 +85,20 @@ const FlipDigit = React.memo(({ digit, size = 'md', color = 'default', displayDi
     <div
       className={`relative ${sizeClasses[size]} ${colors.bg} overflow-hidden border ${colors.border} flex items-center justify-center select-none `}
     >
-      <span
-        data-testid="flip-number-digit"
-        className={`${colors.text} ${fontClasses[size]} font-black font-mono leading-none tracking-tight -translate-y-1 tabular-nums`}
-      >
-        {displayChar}
-      </span>
+      {/* Physics pass (owner request 2026-12-01): the digit rolls UP into
+          its tile on every digit change — the FlipDigit key includes the
+          digit value, so a new digit remounts and replays the entrance.
+          The wrapper carries the animation so the span's static
+          -translate-y-1 offset is never overridden by a keyframe fill;
+          the tile and hairline stay put (compositor-only, 130ms). */}
+      <div className="absolute inset-0 flex items-center justify-center digit-roll-in pointer-events-none">
+        <span
+          data-testid="flip-number-digit"
+          className={`${colors.text} ${fontClasses[size]} font-black font-mono leading-none tracking-tight -translate-y-1 tabular-nums`}
+        >
+          {displayChar}
+        </span>
+      </div>
       {/* Subtle center hairline for clean scoreboard card division */}
       <div className={`absolute inset-x-0 top-1/2 -translate-y-1/2 h-[1px] ${colors.sep} pointer-events-none opacity-40`} />
     </div>

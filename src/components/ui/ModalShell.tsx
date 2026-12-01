@@ -96,10 +96,10 @@ export const ModalShell: React.FC<ModalShellProps> = ({
     >
       <div
         onClick={closeOnBackdrop ? onClose : undefined}
-        className={`absolute inset-0 ${backdropClassName}`}
+        className={`absolute inset-0 backdrop-arrive ${backdropClassName}`}
       />
       <div
-        className={`relative ${panelClassName}`}
+        className={`relative modal-arrive ${panelClassName}`}
         style={panelStyle}
         aria-label={panelAriaLabel}
         {...modalA11y.containerProps}
