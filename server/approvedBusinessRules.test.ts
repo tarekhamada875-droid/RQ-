@@ -142,7 +142,7 @@ describe('approved business rules', () => {
         actorUid: 'admin_1',
         actorRole: 'admin',
         eventCollectionPath: 'delegates/del_99/events',
-        payload: { delegateId: 'del_99', commissionAmount: 100, sourceRechargeId: 'req_1', earnedAt: '2026-09-15T00:00:00.000Z' }
+        payload: { delegateId: 'del_99', commissionAmount: 100, sourceCreditGrantId: 'grant_1', earnedAt: '2026-09-15T00:00:00.000Z' }
       });
       expect(event.eventType).toBe('commission_earned');
     });
