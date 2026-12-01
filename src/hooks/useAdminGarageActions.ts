@@ -3,7 +3,7 @@ import { garageService } from '../services';
 import { deleteGarageWithRecovery, garageDeletionFailureMessage } from '../services/garageDeletionService';
 import { soundManager } from '../utils/sounds';
 import type { Garage } from '../types';
-import type { AdminConfirmDialog, AdminGarageForm } from './useAdminModals';
+import type { ConfirmDialogState, AdminGarageForm } from './useAdminModals';
 
 /**
  * useAdminGarageActions
@@ -27,7 +27,7 @@ interface UseAdminGarageActionsArgs {
   onRefreshAdminLists?: () => Promise<void>;
   createNewGarage: (e: React.FormEvent<HTMLFormElement>) => Promise<boolean>;
   showToast?: (msg: string, type?: 'success' | 'error') => void;
-  setConfirmDialog: (update: AdminConfirmDialog | ((prev: AdminConfirmDialog) => AdminConfirmDialog)) => void;
+  setConfirmDialog: (update: ConfirmDialogState | ((prev: ConfirmDialogState) => ConfirmDialogState)) => void;
   setShowAddGarageModal: (open: boolean) => void;
 }
 

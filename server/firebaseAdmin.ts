@@ -153,9 +153,7 @@ export const adminAuth: any = new Proxy({}, {
  * requests. Use this for honest health checks and for guards that prefer a
  * boolean over throwing.
  *
- * The traditional `if (!getAdminDb())` and `if (!adminDb)` guards remain
- * no-ops (the Proxy is always truthy) for backwards compatibility — but
- * any actual property access on adminDb/adminAuth will throw
+ * Any actual property access on adminDb/adminAuth will throw
  * `ADMIN_SDK_NOT_INITIALIZED` if the SDK is genuinely down, which the global
  * error handler maps to a clean 500.
  */

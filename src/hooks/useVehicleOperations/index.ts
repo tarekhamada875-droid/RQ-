@@ -14,7 +14,6 @@ import { adminService, vehicleService } from '../../services';
 import { soundManager } from '../../utils/sounds';
 import { useServerTimeGetNow } from '../serverTimeContext';
 import { generateIdempotencyKey } from '../../types/apiContracts';
-import { calculateCost } from '../../utils/cost';
 import { safeDate } from '../../utils/dates';
 import { getRawPlate, formatPlateNumber } from '../../utils/plates';
 import { getCairoDateKey } from '../../domain/garage/businessDay';
@@ -40,8 +39,7 @@ export function useVehicleOperations({
   closeKeyboard,
 }: UseVehicleOperationsProps) {
   // AUDIT F-1 (2026-11-26): the hook no longer subscribes to the 60-second
-  // server-time tick. confirmCheckOut needs the corrected time only when it
-  // RUNS (for the cost calculation), so it reads getNow() at confirm time.
+  // server-time tick. Entry timestamps read getNow() at confirm time.
   // Previously `now` sat in confirmCheckOut's dependency array, so every tick
   // produced a new callback → a new memoized operations object → new context
   // values → a full re-render of the active dashboard (~1,440 wasted renders
@@ -160,8 +158,6 @@ export function useVehicleOperations({
           plateNumberRaw: raw,
           type: type,
           garageId: garage.id,
-          staffId: null,
-          staffName: 'مدير الجراج',
           isSubscriber: isSubscriber
         }, idempotencyKey)
       );
@@ -263,13 +259,7 @@ export function useVehicleOperations({
       // they need to type a new one. With a payload (409-learn, 2026-12-01),
       // the plate is KEPT: the echo learns the car is inside and the action
       // area flips to the red checkout button.
-      if (
-        message === 'ALREADY_INSIDE' ||
-        message === 'VEHICLE_ALREADY_INSIDE' ||
-        message.includes('مسجلة بالفعل') ||
-        message.includes('موجودة بالفعل بالداخل') ||
-        message.includes('conflicts with the current state')
-      ) {
+      if (message.includes('موجودة بالفعل بالداخل')) {
         showToast('هذه السيارة موجودة بالفعل بالداخل', 'error');
         // 409-learn (owner DevTools find 2026-12-01): the Worker's conflict
         // body carries the existing vehicle (it was already read for the
@@ -332,7 +322,6 @@ export function useVehicleOperations({
     closeKeyboard();
 
     const vehicleToOut = overlay.selectedVehicle;
-    const cost = calculateCost(vehicleToOut, garage, getNow());
     overlay.setIsLoading(true);
     overlay.setLoadingType('checkout');
     acquireTransactionLock();
@@ -349,9 +338,6 @@ export function useVehicleOperations({
         vehicleService.checkOutVehicle(
           garage.id,
           vehicleToOut.id,
-          cost,
-          'مدير الجراج',
-          undefined,
           idempotencyKey
         )
       );
@@ -507,9 +493,6 @@ export function useVehicleOperations({
       const success = await vehicleService.deleteVehicle(
         garage.id,
         vehicleToDelete.id,
-        todayYMD,
-        'مدير الجراج',
-        undefined,
         deleteIdempotencyKey
       );
 

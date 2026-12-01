@@ -17,7 +17,6 @@ export const vehicleService = {
           plateRaw: vehicleData.plateNumberRaw || vehicleData.id,
           type: vehicleData.type,
           isSubscriber: vehicleData.isSubscriber,
-          staffName: vehicleData.staffName,
           // accept a caller-provided idempotency key so retries can
           // reuse the same key. If none provided, generate a fresh one.
           idempotencyKey: idempotencyKey || generateIdempotencyKey('vehicle_checkin')
@@ -34,14 +33,13 @@ export const vehicleService = {
     }
   },
   
-  checkOutVehicle: async (garageId: string, vehicleId: string, _cost: number, staffName?: string, _staffId?: string, idempotencyKey?: string) => {
+  checkOutVehicle: async (garageId: string, vehicleId: string, idempotencyKey?: string) => {
     try {
       const data = await apiFetch('/api/vehicles/check-out', {
         method: 'POST',
         body: {
           garageId,
           vehicleId,
-          staffName,
           // accept a caller-provided idempotency key so retries can
           // reuse the same key. If none provided, generate a fresh one.
           idempotencyKey: idempotencyKey || generateIdempotencyKey('vehicle_checkout')
@@ -66,7 +64,7 @@ export const vehicleService = {
   // a key generated here would change on every attempt and defeat the
   // server-side dedup for ambiguous network retries. Falls back to a fresh
   // key when a caller invokes this directly without one.
-  deleteVehicle: async (garageId: string, vehicleId: string, _passedTodayYMD?: string, staffName?: string, _staffId?: string, idempotencyKey?: string) => {
+  deleteVehicle: async (garageId: string, vehicleId: string, idempotencyKey?: string) => {
     try {
       await apiFetch('/api/vehicles/delete', {
         method: 'POST',
@@ -74,7 +72,6 @@ export const vehicleService = {
           garageId,
           vehicleId,
           refundAmount: 0,
-          staffName,
           idempotencyKey: idempotencyKey || generateIdempotencyKey('vehicle_delete')
         }
       });

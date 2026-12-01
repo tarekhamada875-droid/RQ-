@@ -85,15 +85,6 @@ export function useAdminGarageLists(allGarages: Garage[]): UseAdminGarageListsRe
     }
   }, [activeTab]);
 
-  // Reset pagination size when the tab changes (kept for parity with the
-  // old behavior — the active-vehicles list uses itemsPerPage, this
-  // reset effect mirrors the same pattern for admin lists).
-  useEffect(() => {
-    // No-op for now; tab change triggers above scroll-to-top.
-    // Kept as a placeholder so future per-tab resets live next to the
-    // tab owner.
-  }, [activeTab]);
-
   const approvedGarages = useMemo(
     () => sortGaragesNewestFirst(allGarages.filter(g => g.status !== 'pending')),
     [allGarages],

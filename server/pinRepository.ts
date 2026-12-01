@@ -62,8 +62,6 @@ export async function saveEntityPinInTransaction(
   cleanInputPin: string
 ): Promise<void> {
   if (!cleanInputPin || !docId) return;
-  if (!adminDb) throw new Error('ADMIN_SDK_NOT_INITIALIZED');
-
   const newScrypt = hashPinWithUniqueSalt(cleanInputPin);
   const lookupHash = computeLookupHash(cleanInputPin);
   const pinDocId = collName === 'admin_settings' ? 'auth_pin' : docId;
@@ -173,9 +171,6 @@ export async function saveEntityPin(collName: string, docId: string, cleanInputP
   if (!cleanInputPin || !docId) return;
 
   try {
-    if (!adminDb) {
-      throw new Error('ADMIN_SDK_NOT_INITIALIZED');
-    }
     await adminDb.runTransaction((transaction: any) =>
       saveEntityPinInTransaction(transaction, collName, docId, cleanInputPin)
     );
@@ -187,9 +182,6 @@ export async function saveEntityPin(collName: string, docId: string, cleanInputP
 
 export async function migratePinToHash(collName: string, docId: string, cleanInputPin: string): Promise<void> {
   try {
-    if (!adminDb) {
-      throw new Error('ADMIN_SDK_NOT_INITIALIZED');
-    }
     await saveEntityPin(collName, docId, cleanInputPin);
 
     const targetDocRef = collName === 'admin_settings'
@@ -218,9 +210,6 @@ export async function migratePinToHash(collName: string, docId: string, cleanInp
 
 export async function getAdminPin(): Promise<string> {
   try {
-    if (!adminDb) {
-      throw new Error('ADMIN_SDK_NOT_INITIALIZED');
-    }
     const privSnap = await adminDb.doc('private_pins/auth_pin').get();
     if (privSnap.exists && privSnap.data()?.pin) {
       return String(privSnap.data().pin);
@@ -258,9 +247,6 @@ export async function queryAccountWherePin(
   const seenIds = new Set<string>();
 
   try {
-    if (!adminDb) {
-      throw new Error('ADMIN_SDK_NOT_INITIALIZED');
-    }
 
     // Try the active salt first; if no matches and migration is in
     // progress, try the legacy salt.
@@ -301,9 +287,6 @@ export async function queryAccountWherePin(
 
 export async function queryDelegatesWherePhone(normPhone: string): Promise<Array<{ id: string; data: any }>> {
   try {
-    if (!adminDb) {
-      throw new Error('ADMIN_SDK_NOT_INITIALIZED');
-    }
     const snap = await adminDb.collection('delegates').where('phone', '==', normPhone).limit(5).get();
     return snap.docs.map((d: any) => ({ id: d.id, data: d.data() }));
   } catch (e) {

@@ -1,13 +1,9 @@
 /**
  * Shared route combinators — reduce boilerplate across route handlers.
  *
- * Audit ref: Phase 7 / C3 (consolidated audit, 2026-11-06).
- *
- * C3: withErrorHandler replaces 18+ try/catch blocks with consistent
- * error formatting. Also eliminates the dead `if (!adminDb)` guards
- * (the Proxy is always truthy after Phase 0/N1; the try/catch in
- * withErrorHandler catches the ADMIN_SDK_NOT_INITIALIZED throw from
- * the Proxy on first property access).
+ * withErrorHandler replaces per-route try/catch blocks with consistent
+ * error formatting, and catches the ADMIN_SDK_NOT_INITIALIZED throw
+ * from the adminDb/adminAuth Proxy on first property access.
  */
 
 /**

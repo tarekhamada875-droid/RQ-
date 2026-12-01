@@ -64,7 +64,7 @@ export const authService = {
     firebaseIdToken?: string;
   }): Promise<{
     success: boolean;
-    role?: 'admin' | 'supervisor' | 'delegate' | 'garage';
+    role?: 'admin' | 'delegate' | 'garage';
     accountId?: string;
     account?: any;
     sessionClaimed?: boolean;

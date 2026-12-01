@@ -26,7 +26,7 @@ import { useAdminGarageActions } from '../../hooks/useAdminGarageActions';
 // initial bundle with modal code that may never be needed.
 const AppearanceSettingsModal = lazyWithRetry(() => import('../modals/AppearanceSettingsModal').then(m => ({ default: m.AppearanceSettingsModal })));
 const AdminAddGarageModal = lazyWithRetry(() => import('./AdminAddGarageModal').then(m => ({ default: m.AdminAddGarageModal })));
-const AdminConfirmDialog = lazyWithRetry(() => import('./AdminConfirmDialog').then(m => ({ default: m.AdminConfirmDialog })));
+const ConfirmDialog = lazyWithRetry(() => import('../ui/ConfirmDialog').then(m => ({ default: m.ConfirmDialog })));
 // Owner's manual config-cache sync page (perf plan 2026-11-21): opens
 // FULLSCREEN over the dashboard from the corner-menu drawer — same pattern
 // as the garage reports page. Lazy so its chunk loads only on first open.
@@ -200,7 +200,7 @@ export const AdminDashboard = memo(({
       </main>
 
       {/* PR-G: lazy-loaded modals wrapped in Suspense.
-          UX-C: AdminAddGarageModal/AdminConfirmDialog render unconditionally
+          UX-C: AdminAddGarageModal/ConfirmDialog render unconditionally
           (isOpen prop) — this boundary silently pre-warms their chunks at
           dashboard mount, so it keeps fallback={null} (a visible backdrop
           would flash on every admin dashboard open). The conditional
@@ -221,7 +221,7 @@ export const AdminDashboard = memo(({
       />
 
       {/* Custom Confirmation Dialog */}
-      <AdminConfirmDialog
+      <ConfirmDialog
         isOpen={confirmDialog.isOpen}
         title={confirmDialog.title}
         message={confirmDialog.message}
@@ -232,7 +232,7 @@ export const AdminDashboard = memo(({
         }}
         confirmText={confirmDialog.confirmText}
         cancelText={confirmDialog.cancelText}
-        type={confirmDialog.type}
+        tone={confirmDialog.type}
       />
       </Suspense>
 

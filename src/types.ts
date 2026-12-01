@@ -87,7 +87,6 @@ export interface Garage {
   shimmerColor?: string;
   activePlates?: Record<string, any>;
   carsInside?: number;
-  recentExits?: any[];
   createdByDelegateId?: string | null;
   createdByDelegateName?: string | null;
   hasMonthlySubscribers?: boolean;

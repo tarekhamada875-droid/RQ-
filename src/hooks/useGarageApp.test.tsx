@@ -59,8 +59,6 @@ vi.mock('./useVehicleOperations', () => ({
     setIsLoading: vi.fn(),
     loadingType: null,
     setLoadingType: vi.fn(),
-    showRecentExitWarning: false,
-    setShowRecentExitWarning: vi.fn(),
     recentVehicle: null,
     setRecentVehicle: vi.fn(),
     showSubscriberWarning: false,

@@ -18,9 +18,6 @@ export async function startGarageDeletionRoute(context: any) {
     const user = context.get('user');
     const body = await context.req.json().catch(() => ({}));
     const garageId = validateId(body?.garageId, 'garageId', true);
-    if (!adminDb) {
-      return context.json({ success: false, code: 'ADMIN_SDK_NOT_INITIALIZED', error: 'ADMIN_SDK_NOT_INITIALIZED', statusCode: 500 }, 500);
-    }
 
     const claim = await claimGarageDeletion(
       adminDb,
@@ -74,10 +71,6 @@ export async function startGarageDeletionRoute(context: any) {
 
 export async function advanceGarageDeletionRoute(context: any) {
   const user = context.get('user');
-  if (!adminDb) {
-    return context.json({ success: false, code: 'ADMIN_SDK_NOT_INITIALIZED', error: 'ADMIN_SDK_NOT_INITIALIZED', statusCode: 500 }, 500);
-  }
-
   const body = await context.req.json().catch(() => ({}));
   let garageId = '';
   try {
@@ -124,9 +117,6 @@ export async function advanceGarageDeletionRoute(context: any) {
 
 export async function readGarageDeletionStatusRoute(context: any) {
   try {
-    if (!adminDb) {
-      return context.json({ success: false, code: 'ADMIN_SDK_NOT_INITIALIZED', error: 'ADMIN_SDK_NOT_INITIALIZED', statusCode: 500 }, 500);
-    }
     const garageId = validateId(context.req.query('garageId'), 'garageId', true);
     const snapshot = await adminDb.doc(`garage_deletion_jobs/${garageId}`).get();
     if (!snapshot.exists) {

@@ -62,8 +62,8 @@ vi.mock('./AdminAddGarageModal', () => ({
     );
   }
 }));
-vi.mock('./AdminConfirmDialog', () => ({
-  AdminConfirmDialog: ({ isOpen, onConfirm, onCancel }: any) => {
+vi.mock('../ui/ConfirmDialog', () => ({
+  ConfirmDialog: ({ isOpen, onConfirm, onCancel }: any) => {
     if (!isOpen) return null;
     return (
       <>

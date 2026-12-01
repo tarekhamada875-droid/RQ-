@@ -1,7 +1,7 @@
 import React from 'react';
 import { CheckCircle2, Clock3, Laptop2, Loader2, LogOut, RefreshCw, ShieldCheck, Smartphone, Tablet, XCircle } from 'lucide-react';
 import { ActiveSession, sessionService } from '../../services/sessionService';
-import { AdminConfirmDialog } from './AdminConfirmDialog';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
 
 interface AdminActiveSessionsViewProps {
   onLogout: () => void;
@@ -149,9 +149,9 @@ export const AdminActiveSessionsView: React.FC<AdminActiveSessionsViewProps> = (
         </div>
       )}
 
-      <AdminConfirmDialog
+      <ConfirmDialog
         isOpen={confirmTarget !== null}
-        type="danger"
+        tone="danger"
         title={confirmTarget?.isCurrent ? 'تسجيل الخروج من هذا الجهاز' : 'إلغاء جلسة الجهاز'}
         message={confirmTarget?.isCurrent
           ? 'سيتم تسجيل خروجك من هذا الجهاز فوراً. هل تريد المتابعة؟'

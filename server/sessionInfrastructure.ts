@@ -82,7 +82,6 @@ function writeSessionIndex(transaction: any | null, sessionData: Record<string, 
 }
 
 function updateSessionIndex(uid: string, sessionId: string, updates: Record<string, any>): Promise<any> {
-  if (!adminDb) return Promise.resolve();
   return adminDb.doc(sessionIndexPath(uid, sessionId)).set({ ...updates, updatedAt: new Date() }, { merge: true });
 }
 
@@ -306,7 +305,6 @@ export const requireWorkerAuth: WorkerAuthMiddleware = async function requireWor
       return c.json({ success: false, error: 'SESSION_REVOKED' }, 401);
     }
     if (!options.skipRoleResolution && sessionId) {
-      if (!adminDb) return c.json({ success: false, error: 'SESSION_VALIDATION_UNAVAILABLE' }, 503);
       // PR-F: check the session cache before doing the session reads.
       // Cache hit → 0 Firestore reads for session resolution. The cached
       // WorkerUser is returned directly (no entity-doc re-validation) —

@@ -1,7 +1,6 @@
 import type {
   AddSubscriberCommand,
   SubscriberDates,
-  SubscriberLifecycleError,
   SubscriberState,
   SubscriberTransition,
   UpdateSubscriberCommand,
@@ -89,6 +88,3 @@ export function transitionToFirestoreUpdate(
   };
 }
 
-export function lifecycleErrorToLegacyError(error: SubscriberLifecycleError): Error {
-  return new Error(error);
-}
