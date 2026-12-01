@@ -33,7 +33,12 @@ export const vehicleService = {
       });
       return { success: true, data: data.data };
     } catch (err: any) {
-      return { success: false, error: err.message };
+      // 409-learn (owner DevTools find 2026-12-01): the Worker's
+      // ALREADY_INSIDE conflict body carries the existing vehicle —
+      // preserve the parsed envelope so the caller's instant-lookup
+      // echo can learn the car is inside and flip the red checkout
+      // button instead of dead-ending on a toast.
+      return { success: false, error: err.message, envelope: err.envelope };
     }
   },
   

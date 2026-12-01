@@ -177,7 +177,13 @@ export function useVehicleOperations({
       );
 
       if (!res.success) {
-        throw new Error(res.error);
+        // 409-learn (owner DevTools find 2026-12-01): carry the Worker's
+        // parsed response envelope (the ALREADY_INSIDE conflict body
+        // includes the existing vehicle) on the thrown error so the
+        // catch below can feed the instant-lookup echo.
+        const failure = new Error(res.error) as Error & { envelope?: Record<string, unknown> };
+        failure.envelope = (res as { envelope?: Record<string, unknown> }).envelope;
+        throw failure;
       }
 
       const serverData = (res as any).data;
@@ -262,8 +268,11 @@ export function useVehicleOperations({
       }
 
       // On error, return formatted so RegistrationCard restores the plate.
-      // Exception: "already inside" returns null (clears the plate) because
-      // the user can't retry the same plate — they need to type a new one.
+      // Exception: "already inside" WITHOUT a conflict payload returns null
+      // (clears the plate) because the user can't retry the same plate —
+      // they need to type a new one. With a payload (409-learn, 2026-12-01),
+      // the plate is KEPT: the echo learns the car is inside and the action
+      // area flips to the red checkout button.
       if (
         message === 'ALREADY_INSIDE' ||
         message === 'VEHICLE_ALREADY_INSIDE' ||
@@ -272,7 +281,32 @@ export function useVehicleOperations({
         message.includes('conflicts with the current state')
       ) {
         showToast('هذه السيارة موجودة بالفعل بالداخل', 'error');
-        return null; // clear the plate — user needs to type a different one
+        // 409-learn (owner DevTools find 2026-12-01): the Worker's conflict
+        // body carries the existing vehicle (it was already read for the
+        // decision — zero extra reads). Feed the instant-lookup echo and
+        // KEEP the typed plate: the restored draft flips the action area to
+        // the red checkout button — instant on the next keystroke, and the
+        // existing debounced server verification confirms it within ~250ms —
+        // instead of dead-ending on a toast with an empty keyboard (the two
+        // 409s the owner saw in DevTools). No payload (deploy skew / legacy
+        // Worker) → keep the old clear-the-plate behavior unchanged.
+        const conflictVehicle = (error as any)?.envelope?.vehicle as
+          | { id?: string; plateNumberRaw?: string; plateNumber?: string; type?: string; entryTime?: string; isSubscriber?: boolean }
+          | undefined;
+        if (conflictVehicle?.plateNumberRaw || conflictVehicle?.id) {
+          markCheckedIn({
+            id: conflictVehicle.id ?? conflictVehicle.plateNumberRaw ?? raw,
+            plateNumberRaw: conflictVehicle.plateNumberRaw ?? raw,
+            plateNumber: conflictVehicle.plateNumber ?? formatted,
+            entryTime: conflictVehicle.entryTime ?? getNow(),
+            type: conflictVehicle.type === 'overnight' ? 'overnight' : type,
+            garageId: garage.id,
+            status: 'inside',
+            isSubscriber: Boolean(conflictVehicle.isSubscriber),
+          } as Vehicle);
+          return formatted; // keep the plate — red checkout takes over
+        }
+        return null; // no payload — user needs to type a different plate (unchanged)
       } else if (message.includes('INSUFFICIENT_ELIGIBLE_CREDITS') || message.includes('INSUFFICIENT_PAID_CREDITS') || message.includes('رصيدك خلص')) {
         showToast('رصيدك خلص — يرجى شحن الرصيد قبل إدخال سيارات جديدة', 'error');
         return formatted;
@@ -363,6 +397,7 @@ export function useVehicleOperations({
       }
 
       let errMsg: string;
+      let alreadyOutside = false;
 
       try {
         const message = error?.message || '';
@@ -370,6 +405,7 @@ export function useVehicleOperations({
           const parsed = JSON.parse(message);
           const rawErr = parsed.error;
           if (rawErr === 'ALREADY_OUTSIDE') {
+            alreadyOutside = true;
             errMsg = 'هذه السيارة تم تسجيل خروجها بالفعل (من جهاز آخر)';
           } else if (rawErr === 'VEHICLE_NOT_FOUND') {
             errMsg = 'لم يتم العثور على بيانات السيارة';
@@ -380,19 +416,31 @@ export function useVehicleOperations({
           }
         } else {
           errMsg = message || 'حدث خطأ أثناء الخروج';
+          // Current Worker conflict message for a cross-device checkout
+          // (mapDomainErrorToStatus → 'تم تسجيل خروج هذه السيارة بالفعل').
+          // Scoped to this exact phrase: 'تم تسجيل خروجك' (session revoked)
+          // must NOT match — the car is still inside in that case.
+          if (errMsg.includes('تم تسجيل خروج هذه السيارة')) alreadyOutside = true;
         }
       } catch {
         errMsg = error?.message || 'حدث خطأ أثناء الخروج';
       }
 
       showToast(errMsg, 'error');
+      // 409-learn mirror (owner DevTools find 2026-12-01): the car left on
+      // another device — drop the stale echo entry so retyping the plate
+      // cannot flash the red checkout button again, and close the modal
+      // (retrying checkout is pointless).
+      if (alreadyOutside) {
+        markLeft(vehicleToOut.id);
+      }
       // on ambiguous/network errors, keep the modal open so the user
       // can retry with the same context. Only close on definite business
       // failures (ALREADY_OUTSIDE, VEHICLE_NOT_FOUND, etc.) where retry is
       // pointless. The error classification above already extracts the
       // business error code — if we got a business error, close; if it's a
       // network/transport error, keep the modal open.
-      const isBusinessError = errMsg.includes('تم تسجيل خروجها') || errMsg.includes('لم يتم العثور') || errMsg.includes('مشكلة في البيانات');
+      const isBusinessError = alreadyOutside || errMsg.includes('تم تسجيل خروجها') || errMsg.includes('لم يتم العثور') || errMsg.includes('مشكلة في البيانات');
       if (isBusinessError) {
         overlay.setShowCheckOutModal(false);
         overlay.setSelectedVehicle(null);

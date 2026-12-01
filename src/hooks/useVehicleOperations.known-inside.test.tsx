@@ -135,6 +135,44 @@ describe('useVehicleOperations known-inside echo (owner perf plan 2026-12-01)', 
     expect(result.current.knownInsideVehicles).toEqual([]);
   });
 
+  it('learns the echo from the ALREADY_INSIDE conflict payload and keeps the plate (409-learn)', async () => {
+    // 409-learn (owner DevTools find 2026-12-01): the Worker's conflict body
+    // carries the existing vehicle with authoritative entryTime — the echo
+    // learns it and the plate is KEPT so RegistrationCard's restore flips
+    // the action area to the red checkout button instead of dead-ending on
+    // a toast with an empty keyboard.
+    vi.mocked(vehicleService.checkInVehicle).mockResolvedValue({
+      success: false,
+      error: 'هذه السيارة موجودة بالفعل بالداخل',
+      envelope: {
+        vehicle: {
+          id: 'سجط1234',
+          plateNumberRaw: 'سجط1234',
+          plateNumber: 'س ج ط 1 2 3 4',
+          type: 'hourly',
+          status: 'inside',
+          entryTime: '2026-11-30T18:00:00.000Z',
+          isSubscriber: false,
+        },
+      },
+    } as any);
+    const { result, showToast } = renderOperations(createGarage());
+
+    let restore!: string | null;
+    await act(async () => {
+      restore = await result.current.handleCheckIn('hourly', 'س ج ط 1 2 3 4');
+    });
+
+    expect(showToast).toHaveBeenCalledWith('هذه السيارة موجودة بالفعل بالداخل', 'error');
+    expect(restore).not.toBeNull(); // plate kept — red checkout takes over
+    expect(result.current.knownInsideVehicles).toHaveLength(1);
+    const echoed = result.current.knownInsideVehicles[0];
+    expect(echoed.plateNumberRaw).toBe('سجط1234');
+    expect(echoed.status).toBe('inside');
+    expect(echoed.entryTime).toBe('2026-11-30T18:00:00.000Z'); // server value, not a local guess
+    expect(echoed.garageId).toBe('garage_known_inside');
+  });
+
   it('removes the vehicle from the echo on confirmed check-out', async () => {
     const insideVehicle = {
       id: 'سجط1234',
@@ -209,6 +247,50 @@ describe('useVehicleOperations known-inside echo (owner perf plan 2026-12-01)', 
     // the car never actually left.
     expect(result.current.showCheckOutModal).toBe(true);
     expect(result.current.knownInsideVehicles).toHaveLength(1);
+  }, 20000); // two operations × the 3s transaction-lock floor
+
+  it('clears the echo when checkout rejects ALREADY_OUTSIDE (car left on another device)', async () => {
+    // 409-learn mirror: the checkout conflict means the car left elsewhere —
+    // the stale echo entry must be dropped so retyping the plate cannot
+    // flash the red checkout button again, and the modal closes (retrying
+    // checkout is pointless).
+    const inDeferred = createDeferred<any>();
+    vi.mocked(vehicleService.checkInVehicle).mockReturnValue(inDeferred.promise);
+    const { result, showToast } = renderOperations(createGarage({ carsInside: 1 }));
+
+    let checkin!: Promise<string | null>;
+    act(() => {
+      checkin = result.current.handleCheckIn('hourly', 'س ج ط 1 2 3 4');
+    });
+    await act(async () => {
+      inDeferred.resolve({
+        success: true,
+        data: {
+          vehicle: {
+            plateNumberRaw: 'سجط1234',
+            plateNumber: 'س ج ط 1 2 3 4',
+            type: 'hourly',
+            entryTime: '2026-11-30T17:00:00.000Z',
+          },
+        },
+      });
+      await checkin;
+    });
+    expect(result.current.knownInsideVehicles).toHaveLength(1);
+
+    vi.mocked(vehicleService.checkOutVehicle).mockResolvedValue({ success: false, error: 'تم تسجيل خروج هذه السيارة بالفعل' } as any);
+    act(() => {
+      result.current.setSelectedVehicle(result.current.knownInsideVehicles[0]);
+      result.current.setShowCheckOutModal(true);
+    });
+
+    await act(async () => {
+      await result.current.confirmCheckOut();
+    });
+
+    expect(showToast).toHaveBeenCalledWith('تم تسجيل خروج هذه السيارة بالفعل', 'error');
+    expect(result.current.showCheckOutModal).toBe(false);
+    expect(result.current.knownInsideVehicles).toEqual([]);
   }, 20000); // two operations × the 3s transaction-lock floor
 
   it('removes an inside vehicle from the echo on confirmed delete', async () => {

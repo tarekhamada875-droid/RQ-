@@ -17,16 +17,41 @@ import { garageDocumentToCheckInState, vehicleDocumentToCheckInState } from '../
 import { authorizeVehicleGarageScope } from '../domain/authorization';
 import { debitRegularEntry, materializeCreditLedgerEntry } from '../domain/prepaidCreditLedger';
 import { writeMaintainedGarageDelta, writeMaintainedGarageDailyDelta } from '../workerMaintenance';
-import { lookupSubscriber } from '../workerReadHelpers';
+import { lookupSubscriber, safeDateMillis } from '../workerReadHelpers';
 import { getCairoDateKey } from '../projections';
 import { emptyDailyReportAggregate } from '../reportAggregate';
 
 const SUPPORTED_VEHICLE_TYPES = new Set(['hourly', 'overnight']);
 
+/**
+ * 409-learn (owner DevTools find 2026-12-01): shape the ALREADY_INSIDE
+ * conflict vehicle for the client's instant-lookup echo. Only the fields
+ * the echo needs — no actor identities (staffId / enteredBy*) travel on
+ * an error path. entryTime is normalized to ISO so the checkout modal's
+ * live-cost display parses it exactly like a success-response vehicle.
+ */
+function serializeConflictVehicle(data: Record<string, any>): Record<string, unknown> {
+  const entryMs = safeDateMillis(data.entryTime);
+  return {
+    id: data.id ?? data.plateNumberRaw,
+    plateNumber: data.plateNumber ?? data.plate,
+    plateNumberRaw: data.plateNumberRaw ?? data.id,
+    type: data.type === 'overnight' ? 'overnight' : 'hourly',
+    status: 'inside',
+    entryTime: entryMs ? new Date(entryMs).toISOString() : new Date().toISOString(),
+    isSubscriber: Boolean(data.isSubscriber),
+  };
+}
+
 export function registerVehicleCheckIn(app: WorkerApp): void {
 // Route 1: POST /api/vehicles/check-in
 app.post('/api/vehicles/check-in', requireWorkerAuth, async (c) => {
   const requestStartedAt = Date.now();
+  // 409-learn: captured from the transaction's already-read vehicle doc
+  // when the decision is VEHICLE_ALREADY_INSIDE — attached to the 409
+  // body in the catch below. Declared at function scope because the
+  // catch block is a SIBLING scope of the try block. Zero extra reads.
+  let conflictVehicle: Record<string, any> | null = null;
   try {
     const user = c.get('user');
     const body = await c.req.json().catch(() => ({}));
@@ -115,6 +140,14 @@ app.post('/api/vehicles/check-in', requireWorkerAuth, async (c) => {
       const checkInVehicle = vehicleDocumentToCheckInState(vehicleSnap.exists ? vehicleSnap.data() || {} : null);
       const decision = decideVehicleCheckIn({ today }, checkInGarage, checkInVehicle);
       if (decision.ok === false) {
+        // 409-learn (owner DevTools find 2026-12-01): the vehicle doc was
+        // already read for this decision — attach it to the ALREADY_INSIDE
+        // conflict body so the client's instant-lookup echo can learn the
+        // car is inside and flip the red checkout button instead of
+        // dead-ending on a toast. Zero extra reads.
+        if (decision.error === 'VEHICLE_ALREADY_INSIDE' && vehicleSnap.exists) {
+          conflictVehicle = vehicleSnap.data() || null;
+        }
         throw new Error(decision.error);
       }
       const { isNewDay } = decision.value;
@@ -252,7 +285,13 @@ app.post('/api/vehicles/check-in', requireWorkerAuth, async (c) => {
   } catch (err: any) {
     console.error('[Worker] Check-in error:', err);
     const { statusCode, message } = mapDomainErrorToStatus(err);
-    return c.json({ success: false, error: message }, statusCode as any);
+    const body: Record<string, unknown> = { success: false, error: message };
+    // 409-learn: only the ALREADY_INSIDE conflict carries the vehicle —
+    // other 409s (credits, capacity) and non-409 errors stay payload-free.
+    if (statusCode === 409 && conflictVehicle) {
+      body.vehicle = serializeConflictVehicle(conflictVehicle);
+    }
+    return c.json(body, statusCode as any);
   }
 });
 }
