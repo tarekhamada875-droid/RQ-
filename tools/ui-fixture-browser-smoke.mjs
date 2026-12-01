@@ -19,13 +19,12 @@ const viewportProfiles = {
 const viewport = viewportProfiles[viewportName];
 if (!viewport) throw new Error(`Unsupported RQ_FIXTURE_VIEWPORT: ${viewportName}`);
 const scenarios = {
-  // All roles now log in through the single LoginView ('/#/admin' only sets
-  // the view to admin_login; the confirm button is 'تسجيل الدخول' for every
-  // role). The old per-role entry buttons ('دخول المندوب') and labels
-  // ('دخول', 'دخول للوحة الشحن') were removed from the UI.
-  garage: { pin: '52841', route: '/', entryText: null, loginText: 'تسجيل الدخول', expectedText: 'UI Fixture Garage', output: 'garage-mobile-authenticated' },
-  admin: { pin: '47159', route: '/#/admin', entryText: null, loginText: 'تسجيل الدخول', expectedText: 'لوحة تحكم النظام', output: 'admin-mobile-authenticated' },
-  delegate: { pin: '83614', route: '/', entryText: null, loginText: 'تسجيل الدخول', expectedText: 'لوحة المندوب', output: 'delegate-mobile-authenticated' },
+  // All roles log in through the single LoginView ('/#/admin' only sets
+  // the view to admin_login; the confirm button is 'تسجيل الدخول' for
+  // every role).
+  garage: { pin: '52841', route: '/', loginText: 'تسجيل الدخول', expectedText: 'UI Fixture Garage', output: 'garage-mobile-authenticated' },
+  admin: { pin: '47159', route: '/#/admin', loginText: 'تسجيل الدخول', expectedText: 'لوحة تحكم النظام', output: 'admin-mobile-authenticated' },
+  delegate: { pin: '83614', route: '/', loginText: 'تسجيل الدخول', expectedText: 'لوحة المندوب', output: 'delegate-mobile-authenticated' },
 };
 const scenario = scenarios[role];
 if (!scenario) throw new Error(`Unsupported RQ_FIXTURE_ROLE: ${role}`);
@@ -192,10 +191,9 @@ async function main() {
       throw new Error(`${error.message}; page=${JSON.stringify(diagnostic)}`);
     }
     await sleep(2_000);
-    if (scenario.entryText) await clickButtonByText(page, scenario.entryText);
     await clickPinDigits(page, scenario.pin);
     const displayedPin = await evaluate(page, `document.body.innerText.includes(${JSON.stringify(scenario.pin)}) || document.querySelectorAll('button').length > 0`);
-    if (!displayedPin) throw new Error('The eight-digit fixture PIN was not displayed before login');
+    if (!displayedPin) throw new Error('The five-digit fixture PIN was not displayed before login');
     const loginInteractionStartedAt = await evaluate(page, 'performance.now()');
     await clickButtonByText(page, scenario.loginText);
     try {
