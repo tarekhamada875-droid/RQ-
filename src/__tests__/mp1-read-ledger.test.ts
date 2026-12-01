@@ -12,10 +12,9 @@
  * WORKER-SIDE Firestore reads only (reads that go through the Cloudflare
  * Worker's mockDb). The client app ALSO reads Firestore directly (11 files
  * use firebase/firestore onSnapshot/getDocs directly). Those client-side
- * reads are NOT counted here. They were bounded in the MP-1 capacity
- * model (tools/measurement-point-1-model.mjs) and PR-E's persistent IDB
- * cache kills most repeat client reads, so the 27% budget figure is
- * trustworthy — but this harness's numbers are Worker-side only.
+ * reads are NOT counted here; PR-E's persistent IDB cache kills most
+ * repeat client reads, so the 27% budget figure is trustworthy — but
+ * this harness's numbers are Worker-side only.
  *
  * Acceptance (per supervisor): per-flow table, measured vs. model, warn at
  * 20% divergence on any flow. Failure mode is "warn" (console.warn), not
