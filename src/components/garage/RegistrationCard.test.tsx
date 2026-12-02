@@ -440,4 +440,38 @@ describe('RegistrationCard fly-to-plate slots (owner spec 2026-12-02)', () => {
 
     expect(plateDisplay.className).toContain('border-emerald-600');
   });
+
+  // AUDIT (owner request 2026-12-02): unmounting the card mid-flight (garage
+  // switch, logout) must cancel every tracked Web Animation — no onfinish
+  // closure may run against detached DOM or dead state after teardown.
+  describe('unmount teardown (audit 2026-12-02)', () => {
+    const fakeAnims: Array<{ cancel: ReturnType<typeof vi.fn> }> = [];
+
+    beforeEach(() => {
+      // jsdom has no Element.animate — install a stub that records cancel()s.
+      (HTMLElement.prototype as any).animate = function () {
+        const anim = { finished: { catch: () => {} }, cancel: vi.fn(), onfinish: null };
+        fakeAnims.push(anim);
+        return anim;
+      };
+    });
+
+    afterEach(() => {
+      delete (HTMLElement.prototype as any).animate;
+      fakeAnims.length = 0;
+    });
+
+    it('cancels every in-flight animation when the card unmounts mid-flight — nothing leaks past teardown', () => {
+      const { view } = renderRegistrationCard({ isInputFocused: true });
+
+      fireEvent.click(screen.getByRole('button', { name: 'حرف س' }));
+      fireEvent.click(screen.getByRole('button', { name: 'رقم ٥' }));
+      expect(fakeAnims).toHaveLength(2); // one flight per keystroke, both tracked
+
+      view.unmount();
+
+      expect(fakeAnims.length).toBeGreaterThan(0);
+      expect(fakeAnims.every((a) => a.cancel.mock.calls.length === 1)).toBe(true);
+    });
+  });
 });
