@@ -69,10 +69,7 @@ code): **−20%**, and the visit doc + both diary/log copies stop existing entir
 are 0 per request on a warm auth cache (5-min window) and 8 cold.
 
 **Latency.** The only honest p95 check-in number comes from real traffic: every check-in response
-carries `Server-Timing: check-in;dur=…` — read it off any production request. The staging load
-test (`npm run ten-garage:load-test`) measures route p95/p99 but **requires operator
-infrastructure the audit sandbox does not have** (a staging URL + 10 synthetic tokens; it
-refuses production by design). What IS measured locally: the B-phase parallelization cut the
+carries `Server-Timing: check-in;dur=…` — read it off any production request. (The synthetic staging load-test tooling was removed on 2026-12-02; production `Server-Timing` is the authoritative latency source.) What IS measured locally: the B-phase parallelization cut the
 check-in critical path from 3 serial round trips to 1 (ledger estimate ~5–15 ms/op intra-region).
 
 **Free-tier headroom (write math).** Writes: free 20,000/day saturates at ≈1,428
@@ -102,10 +99,7 @@ Total steady-state after one year ≈ 59K docs at S10, ≈186K docs at S50 — a
 0.5–1 KiB/doc assumption that is ≈30–60 MB and ≈95–190 MB, far inside the 1 GiB free storage
 allowance. Storage is not the constraint at any scale; the write quota is.
 
-**Tool inventory for reruns** (all committed): `npm run ten-garage:readiness` (synthetic read
-model + listener-churn telemetry — clean: 40 registered/40 released, 0 leaked),
-`npx vitest run src/__tests__/mp1-read-ledger.test.ts` (per-flow Worker-side read counts,
-divergence-warns at 20%), `npm run ten-garage:load-test` (staging HTTP p95 — operator-run only).
+**Tool inventory for reruns**: `npx vitest run src/__tests__/mp1-read-ledger.test.ts` (per-flow Worker-side read counts, divergence-warns at 20%). The ten-garage readiness/load-test and pagination-benchmark tools were removed on 2026-12-02; production `Server-Timing` covers latency checks.
 
 ## Rendering performance plan (owner plan, 2026-12-01)
 
