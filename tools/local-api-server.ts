@@ -1,0 +1,94 @@
+/**
+ * Dev-only local API server (E2E browser smoke + local development).
+ *
+ * The production backend is the Cloudflare Worker (server/cloudflareWorker.ts),
+ * built with tools/build-cloudflare.mjs and deployed from dist/worker.js. That
+ * bundle uses the REST client (server/firebaseWorkerAdmin.ts), which talks to
+ * googleapis.com only and can never reach the Firebase emulators. This harness
+ * exists solely to run the same real Worker route graph under Node, where the
+ * firebase-admin dev facade (server/firebaseAdmin.ts) honors
+ * FIRESTORE_EMULATOR_HOST and FIREBASE_AUTH_EMULATOR_HOST.
+ *
+ * It lives in tools/, is started with `npm run dev:api`, and is never deployed.
+ * It must not gain production duties, deployment paths, or a duplicate route
+ * graph. Requires emulator env from the caller:
+ * FIRESTORE_EMULATOR_HOST, FIREBASE_AUTH_EMULATOR_HOST, FIREBASE_PROJECT_ID,
+ * FIREBASE_DATABASE_ID (see tools/ui-fixture-browser-smoke.mjs).
+ */
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { api } from '../server/api';
+
+const port = Number(process.env.PORT) || 8787;
+const MAX_REQUEST_BODY_BYTES = 1_048_576; // same 1 MiB limit the production Worker enforces
+
+const localEnv: Record<string, unknown> = {
+  ENVIRONMENT: 'local',
+  FIREBASE_PROJECT_ID: process.env.FIREBASE_PROJECT_ID,
+  FIREBASE_DATABASE_ID: process.env.FIREBASE_DATABASE_ID,
+  ALLOWED_ORIGINS: process.env.ALLOWED_ORIGINS ?? '',
+  // Local stand-in for the PIN_RATE_LIMITER Durable Object binding: always allow.
+  PIN_RATE_LIMITER: {
+    idFromName: (name: string) => name,
+    get: () => ({
+      fetch: async () => new Response(JSON.stringify({ success: true, allowed: true }), {
+        headers: { 'content-type': 'application/json' },
+      }),
+    }),
+  },
+};
+
+function readBody(request: IncomingMessage): Promise<Buffer | undefined> {
+  const method = (request.method || 'GET').toUpperCase();
+  if (method === 'GET' || method === 'HEAD') return Promise.resolve(undefined);
+  return new Promise((resolveBody, reject) => {
+    const chunks: Buffer[] = [];
+    let total = 0;
+    request.on('data', (chunk: Buffer) => {
+      total += chunk.length;
+      if (total > MAX_REQUEST_BODY_BYTES) {
+        request.destroy();
+        reject(new Error('REQUEST_BODY_TOO_LARGE'));
+        return;
+      }
+      chunks.push(chunk);
+    });
+    request.once('end', () => resolveBody(Buffer.concat(chunks, total)));
+    request.once('error', reject);
+  });
+}
+
+async function handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
+  const url = new URL(request.url || '/', `http://${request.headers.host || `127.0.0.1:${port}`}`);
+  const method = (request.method || 'GET').toUpperCase();
+  const body = await readBody(request);
+  const fetchRequest = new Request(url, {
+    method,
+    headers: request.headers as Record<string, string>,
+    body,
+  });
+  const fetchResponse = await api.fetch(fetchRequest, localEnv as never);
+  response.statusCode = fetchResponse.status;
+  fetchResponse.headers.forEach((value, key) => response.setHeader(key, value));
+  response.end(fetchResponse.body ? Buffer.from(await fetchResponse.arrayBuffer()) : undefined);
+}
+
+const server = createServer((request, response) => {
+  handle(request, response).catch((error) => {
+    const tooLarge = error instanceof Error && error.message === 'REQUEST_BODY_TOO_LARGE';
+    if (!response.headersSent) {
+      response.statusCode = tooLarge ? 413 : 500;
+      response.setHeader('content-type', 'application/json');
+    }
+    if (!response.writableEnded) {
+      response.end(JSON.stringify({
+        success: false,
+        error: tooLarge ? 'REQUEST_BODY_TOO_LARGE' : 'LOCAL_API_SERVER_ERROR',
+        message: error instanceof Error ? error.message : String(error),
+      }));
+    }
+  });
+});
+
+server.listen(port, '127.0.0.1', () => {
+  console.log(`[RQ local API server] listening on http://127.0.0.1:${port} (dev-only harness; production is the Cloudflare Worker)`);
+});

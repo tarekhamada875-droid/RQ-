@@ -1,6 +1,6 @@
 # RQ project model
 
-RQ is an Arabic-only garage-management PWA. Production architecture is Cloudflare Pages → Cloudflare Worker using Hono → Firebase Authentication and Firestore. The backend is Cloudflare Workers only; the Node HTTP adapter and dual-runtime parity layer were removed on 2026-12-02 and must not be reintroduced.
+RQ is an Arabic-only garage-management PWA. Production architecture is Cloudflare Pages → Cloudflare Worker using Hono → Firebase Authentication and Firestore. The backend is Cloudflare Workers only; the Node HTTP adapter and dual-runtime parity layer were removed on 2026-12-02 and must not be reintroduced. A dev-only local API harness (`tools/local-api-server.ts`, `npm run dev:api`) runs the same route graph under Node against the Firebase emulators for E2E tests and local development; it is never deployed.
 
 ## Active product model
 

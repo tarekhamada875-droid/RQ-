@@ -4,7 +4,7 @@ Current product rules live in `docs/PROJECT.md`.
 
 - Preserve the current UI/UX, Arabic-only behavior, Egyptian license-plate identity, RTL layout, and responsive behavior unless explicitly approved otherwise.
 - The Worker/API is authoritative for authentication, authorization, garage scope, money, subscriber eligibility, counters, and financial reports.
-- The backend is Cloudflare Workers only (`server/cloudflareWorker.ts`, deployed from `dist/worker.js`). The Node HTTP adapter, the Node dev server, and dual-runtime parity layers were removed on 2026-12-02; do not reintroduce Node runtime code, local adapters, or parity suites.
+- The production backend is Cloudflare Workers only (`server/cloudflareWorker.ts`, deployed from `dist/worker.js`). The Node HTTP adapter, the Node dev server, and dual-runtime parity layers were removed on 2026-12-02; do not reintroduce production Node runtime code or parity suites. The one sanctioned exception is the dev-only emulator harness `tools/local-api-server.ts` (`npm run dev:api`), used by the E2E browser smoke and local development; it must not gain deployment paths, production duties, or a duplicate route graph.
 - Use atomic Firestore transactions for multi-document business mutations and idempotency for retried user intents.
 - Never trust role, garage, amount, credit, or financial fields supplied by the browser without server validation.
 - Use one canonical business rule instead of competing client/server or legacy runtime paths.

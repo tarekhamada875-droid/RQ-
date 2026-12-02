@@ -80,7 +80,10 @@ for (const strayLock of ['bun.lock', 'bun.lockb', 'yarn.lock', 'pnpm-lock.yaml']
 
 // Cloudflare-only backend (2026-12-02): the Node HTTP adapter, the Node dev
 // server, and their dual-runtime parity layer were deliberately removed. These
-// guards keep them from silently returning.
+// guards keep them from silently returning. Sanctioned exception: the dev-only
+// emulator harness tools/local-api-server.ts (npm run dev:api) runs the Worker
+// route graph under Node for E2E tests and local development; it must never
+// gain production or deployment duties.
 for (const retiredArtifact of ['server.ts', 'server/nodeAdapter.ts', 'server/nodeAdapter.test.ts']) {
   if (existsSync(resolve(root, retiredArtifact))) fail(`Retired Node runtime artifact must not return: ${retiredArtifact}. The backend is Cloudflare Workers only.`);
 }

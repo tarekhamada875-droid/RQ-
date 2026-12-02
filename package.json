@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "vite",
     "dev:worker": "npm run build:cloudflare && npx wrangler dev dist/worker.js",
+    "dev:api": "tsx tools/local-api-server.ts",
     "build:web": "vite build",
     "build:cloudflare": "node tools/build-cloudflare.mjs",
     "build": "vite build && npm run build:cloudflare",
