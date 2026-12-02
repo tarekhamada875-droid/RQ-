@@ -10,6 +10,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { debugRecorder } from './debugRecorder';
+import { getNetworkProbeSnapshot, startNetworkProbe, type ProbeSnapshot } from './networkProbe';
 
 type HudPhase = 'idle' | 'exporting' | 'done';
 
@@ -20,6 +21,7 @@ export function DebugHud({ enabled = false }: { enabled?: boolean }) {
   // `enabled` is fixed at boot from the URL; hooks below run unconditionally
   // (rules of hooks) and the early return sits after them.
   const [count, setCount] = useState(debugRecorder.count);
+  const [net, setNet] = useState<ProbeSnapshot | null>(null);
   const [open, setOpen] = useState(false);
   const [phase, setPhase] = useState<HudPhase>('idle');
   const [note, setNote] = useState<string | null>(null);
@@ -27,7 +29,15 @@ export function DebugHud({ enabled = false }: { enabled?: boolean }) {
 
   useEffect(() => {
     if (!enabled) return undefined;
-    const timer = window.setInterval(() => setCount(debugRecorder.count), 1500);
+    // Bandwidth audit (2026-12-02): with ?debug=1 also arm the network probe
+    // so the owner can watch the Firestore channel without DevTools. The
+    // observer starts once (idempotent) and buffers the full resource
+    // timeline since page load.
+    startNetworkProbe();
+    const timer = window.setInterval(() => {
+      setCount(debugRecorder.count);
+      setNet(getNetworkProbeSnapshot());
+    }, 1500);
     return () => window.clearInterval(timer);
   }, [enabled]);
 
@@ -67,6 +77,20 @@ export function DebugHud({ enabled = false }: { enabled?: boolean }) {
           <p className="mb-2 text-[11px] font-bold text-slate-300">
             سجل التشخيص — {count} حدث
           </p>
+          {net && (
+            <div className="mb-2 rounded-lg bg-slate-800/80 p-2 text-[11px] leading-5" dir="rtl">
+              <p className="font-bold text-slate-200">مراقب الشبكة (آخر دقيقة)</p>
+              <p className={net.stormSuspected ? 'text-rose-300' : 'text-slate-300'}>{net.verdict}</p>
+              <p className="text-slate-400 tabular-nums">
+                قناة Firestore: {net.firestoreChannel.count60s} دورة مكتملة ·
+                أطول اتصال {Math.round(net.firestoreChannel.maxDurationMs60s / 1000)}s ·
+                إجمالي منذ الفتح {net.firestoreChannel.totalSinceBoot}
+              </p>
+              <p className="text-slate-400 tabular-nums">
+                Worker API: {net.apiRequests60s} طلب · أخرى: {net.otherRequests60s}
+              </p>
+            </div>
+          )}
           <button
             type="button"
             onClick={handleDownload}

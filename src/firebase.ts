@@ -67,7 +67,20 @@ function createPersistentCacheWithFallback(): FirestoreLocalCache {
 }
 
 export const db = initializeFirestore(app, {
-  experimentalAutoDetectLongPolling: true,
+  // Bandwidth audit (2026-12-02, owner report): REMOVED
+  // `experimentalAutoDetectLongPolling: true` here. The flag was added
+  // incidentally by the Nov 3 #579 DelegateDashboardContext refactor when
+  // this file was (re)created — the pre-#579 config ran the default
+  // WebChannel streaming and had no such flag, so it was never a deliberate
+  // connectivity fix. Its auto-detect can permanently lock a session into
+  // HTTP long-polling on proxied/CGNAT mobile networks, and known SDK
+  // regressions (firebase-js-sdk #7686, #8176) keep it there — the owner
+  // saw a constant 100→150 KB/s drain on every device with the dashboard
+  // open and an otherwise idle app (client audit: one garage-doc listener,
+  // hourly heartbeat, 6h clock sync, zero client writes, no polling).
+  // Default streaming transport is restored; src/debug/networkProbe.ts
+  // (?debug=1 HUD) can now prove the channel mode on-device if the symptom
+  // ever returns.
   localCache: createPersistentCacheWithFallback(),
 }, firestoreDatabaseId);
 
