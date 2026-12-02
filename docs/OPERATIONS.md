@@ -158,6 +158,34 @@ changes. Three PRs, all guarded by contract tests:
   keyframes, spring curve, stagger cap, reduced-motion gate, will-change quota at 5 = 4 offline
   + 1 legacy debit arrow, ModalShell choke point, FlipNumber/Arrive wiring).
 
+## Garage feed listener churn (owner debug export, 2026-12-02)
+
+The owner's `?debug=1` export (`rq-debug-2026-12-02-17-02-51.json`, garage dashboard idle) captured
+1,200 listener events in a 421ms window — every one an unregister/register pair of the SAME
+`garages/{id}` key (~1,400 pairs/second), with zero Worker API calls in the session. That churn is
+the wire-level signature behind the "constant 100–150 KB/s background drain" report: each
+re-subscription of the last watch target tears the channel down and re-adds it, so the connection
+never settles and every cycle re-pushes the garage doc. For contrast, the pre-F-4 exports of
+Nov 19–20 show 3–13 registers over minutes.
+
+Mechanism (all production wiring): every snapshot hands `setGarage` a new object; `handleLogout`
+(useLogoutFlow) lists the `garage` object in its useCallback deps; `handleAccountRevoked` depends on
+`handleLogout`; and the feed effect (useGarageSync/garageFeed.ts) listed `onAccountRevoked` in its
+deps — so every snapshot re-rendered, changed the callback identity, re-ran the effect, and each
+re-subscription delivered another cached snapshot (persistentLocalCache fires one per attach),
+self-sustaining at render speed. Dating: the loop machinery is byte-identical between #908 (the
+Dec 1 "fine" bundle) and #920 — it predates the fly-to-plate animation and the transport flag; the
+#920 long-polling removal removed a real wire-level aggravator but not the churn.
+
+Fix: the feed reads `onAccountRevoked` through a latest-ref; the subscription is keyed only by its
+real target (`isAuthReady`, `view`, `garage?.id`, and the stable raw `setGarage` setter). Zero
+behavior change otherwise — account-revoked detection still fires on the first fresh non-existence
+snapshot under the same `accountRevokedRef` guard. Guard: `src/hooks/useGarageSync.listener-churn.test.tsx`
+(two tests: a faithful production-wiring harness proving the storm and asserting ≤3 attaches for a
+stable target; and a contract pin that changing only the callback identity never re-subscribes).
+Verification method for the owner after deploy: with the dashboard open, the ?debug=1 DBG panel's
+`مراقب الشبكة` verdict stays healthy and idle data drain stays ~0.
+
 ## Index audit (E1, 2026-11-30)
 
 Every production query mapped to the index that serves it. Scope: `server/` — the client never

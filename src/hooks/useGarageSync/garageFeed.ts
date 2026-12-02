@@ -75,6 +75,26 @@ export function useGarageFeed({
   // subscription target changes (garageId/view) via the effect below.
   const accountRevokedRef = useRef(false);
 
+  // Churn-loop fix (owner debug export rq-debug-2026-12-02-17-02-51.json):
+  // onAccountRevoked used to be a dependency of the subscription effect. In
+  // production its identity changes on every garage-state update
+  // (handleAccountRevoked → handleLogout → the `garage` object in its
+  // useCallback deps), and every snapshot delivers setGarage a new object —
+  // so every snapshot re-ran the effect, every re-subscription delivered
+  // another cached snapshot, and the cycle sustained itself at render speed:
+  // the capture holds 600 register/unregister pairs of the SAME
+  // garages/{id} listener inside 421 ms (~1,400 pairs/second) — the
+  // wire-level signature behind the owner's "constant 100–150 KB/s
+  // background drain" report. The callback is now read through a latest-ref
+  // and the subscription is keyed only by its real target: auth readiness,
+  // view, and the garage id. This sync effect must stay ABOVE the
+  // subscription effect so the ref is current before any (re)subscription
+  // reads it. Guarded by useGarageSync.listener-churn.test.tsx.
+  const onAccountRevokedRef = useRef(onAccountRevoked);
+  useEffect(() => {
+    onAccountRevokedRef.current = onAccountRevoked;
+  });
+
   // Ownership-change reset (F1 split): this is the feed half of the
   // coordinator's dataOwnerKey useLayoutEffect body — same mutations, same
   // order, moved verbatim so the coordinator can invoke it per cluster.
@@ -123,9 +143,9 @@ export function useGarageFeed({
           // fromCache rule. Once fired, the re-entrance guard prevents repeat
           // toasts/logout from subsequent snapshots during teardown.
           if (!updatedGarage) {
-            if (!fromCache && !accountRevokedRef.current && onAccountRevoked) {
+            if (!fromCache && !accountRevokedRef.current && onAccountRevokedRef.current) {
               accountRevokedRef.current = true;
-              onAccountRevoked();
+              onAccountRevokedRef.current();
             }
             return;
           }
@@ -210,7 +230,7 @@ export function useGarageFeed({
       garageSubscriptionCurrent = false;
       unsubCurrentGarage();
     };
-  }, [isAuthReady, view, garage?.id, setGarage, onAccountRevoked]);
+  }, [isAuthReady, view, garage?.id, setGarage]);
 
   return {
     isInitialSyncComplete,
