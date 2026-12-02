@@ -363,3 +363,80 @@ describe('RegistrationCard instant echo checkout (owner perf plan 2026-12-01)', 
     expect(keyboardSpy.renders).toBe(rendersAfterKeystroke + 1);
   });
 });
+
+describe('RegistrationCard fly-to-plate slots (owner spec 2026-12-02)', () => {
+  beforeEach(() => {
+    vi.stubGlobal('ResizeObserver', class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    });
+    serviceMocks.getVehicleDocOnce.mockResolvedValue(null);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const getSlot = (key: string) => document.querySelector(`[data-slot="${key}"]`) as HTMLElement | null;
+
+  it('fills number slots left-to-right and letter slots right-to-left (Arabic reading order)', () => {
+    renderRegistrationCard({ isInputFocused: true });
+
+    // first letter lands in the rightmost slot of the letters half
+    fireEvent.click(screen.getByRole('button', { name: 'حرف س' }));
+    fireEvent.click(screen.getByRole('button', { name: 'حرف ج' }));
+    fireEvent.click(screen.getByRole('button', { name: 'رقم ١' }));
+    fireEvent.click(screen.getByRole('button', { name: 'رقم ٢' }));
+
+    expect(getSlot('l0')!.textContent).toBe('س'); // DOM l0 = visual rightmost (dir=rtl)
+    expect(getSlot('l1')!.textContent).toBe('ج');
+    expect(getSlot('l2')!.textContent).toBe('');
+    expect(getSlot('n0')!.textContent).toBe('١'); // leftmost first
+    expect(getSlot('n1')!.textContent).toBe('٢');
+    expect(getSlot('n2')!.textContent).toBe('');
+  });
+
+  it('delete removes the most recently typed character across both halves', () => {
+    renderRegistrationCard({ isInputFocused: true });
+
+    fireEvent.click(screen.getByRole('button', { name: 'رقم ٥' }));
+    fireEvent.click(screen.getByRole('button', { name: 'حرف س' }));
+    fireEvent.click(screen.getByRole('button', { name: 'حذف آخر حرف' }));
+
+    // most recent was the letter — it goes first, the digit stays
+    expect(getSlot('l0')!.textContent).toBe('');
+    expect(getSlot('n0')!.textContent).toBe('٥');
+
+    fireEvent.click(screen.getByRole('button', { name: 'حذف آخر حرف' }));
+    expect(getSlot('n0')!.textContent).toBe('');
+    expect(screen.queryByRole('button', { name: 'حذف آخر حرف' })).toBeNull();
+  });
+
+  it('blocks the 4th letter (keyboard gate) and keeps the letters half at 3 slots', () => {
+    renderRegistrationCard({ isInputFocused: true });
+
+    for (const name of ['حرف س', 'حرف ص', 'حرف ط']) {
+      fireEvent.click(screen.getByRole('button', { name }));
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'حرف ع' })); // 4th — blocked + shake, no state change
+
+    expect(getSlot('l2')!.textContent).toBe('ط');
+    expect(getSlot('l1')!.textContent).toBe('ص');
+    expect(getSlot('l0')!.textContent).toBe('س');
+    expect(screen.queryByRole('button', { name: /^ساعة/ })).toBeInTheDocument(); // still valid → ready
+  });
+
+  it('highlights the plate as ready (emerald border) once it has 1+ digit and 1+ letter', () => {
+    renderRegistrationCard({ isInputFocused: true });
+
+    const plateDisplay = screen.getByRole('textbox', { name: 'رقم لوحة السيارة' });
+    expect(plateDisplay.className).toContain('border-slate-900');
+    expect(plateDisplay.className).not.toContain('border-emerald-600');
+
+    fireEvent.click(screen.getByRole('button', { name: 'حرف س' }));
+    fireEvent.click(screen.getByRole('button', { name: 'رقم ٥' }));
+
+    expect(plateDisplay.className).toContain('border-emerald-600');
+  });
+});

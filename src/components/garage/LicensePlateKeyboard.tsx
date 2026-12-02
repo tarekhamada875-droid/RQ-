@@ -2,9 +2,13 @@ import React, { memo, useMemo } from 'react';
 import { formatArabicDigits } from '../../utils/plates';
 
 interface LicensePlateKeyboardProps {
-  onKeyPress: (key: string) => void;
+  /** sourceRect: the pressed key's bounding box — the fly-to-plate flight origin (owner spec 2026-12-02). */
+  onKeyPress: (key: string, sourceRect?: DOMRect) => void;
   currentValue: string;
   compact?: boolean;
+  /** Fired when a tap hits a full half (5th digit / 4th letter). The plate host
+   *  turns this into the full-section shake. Without it, blocked taps are silent no-ops. */
+  onBlockedPress?: (type: 'n' | 'l') => void;
 }
 
 const NUMBERS = [
@@ -19,6 +23,31 @@ const LETTERS = [
   ['ه', 'و', 'ي']
 ];
 
+// Letters half holds up to 3 letters (owner spec 2026-12-02: the Egyptian
+// plate's letters section). Numbers stay at 4.
+const LETTER_LIMIT = 3;
+
+// Key-press flash: green background + white text for 120ms, applied with
+// inline styles so the pressed button's className never changes (the
+// keyboard's no-transition/no-shadow styling contract stays intact) and no
+// React re-render is spent on a 120ms paint.
+const FLASH_MS = 120;
+const flashTimers = new WeakMap<HTMLElement, number>();
+const flashKey = (el: HTMLElement) => {
+  const prev = flashTimers.get(el);
+  if (prev !== undefined) window.clearTimeout(prev);
+  el.style.backgroundColor = '#059669';
+  el.style.color = '#ffffff';
+  el.style.borderColor = 'transparent';
+  const timer = window.setTimeout(() => {
+    el.style.backgroundColor = '';
+    el.style.color = '';
+    el.style.borderColor = '';
+    flashTimers.delete(el);
+  }, FLASH_MS);
+  flashTimers.set(el, timer);
+};
+
 interface KeyButtonProps {
   char: string;
   isNumber?: boolean;
@@ -26,14 +55,15 @@ interface KeyButtonProps {
   isSelected: boolean;
   isDisabled: boolean;
   compact: boolean;
-  onKeyPress: (key: string) => void;
+  onKeyPress: (key: string, sourceRect?: DOMRect) => void;
+  onBlockedPress?: (type: 'n' | 'l') => void;
 }
 
 // KeyButton is defined at module scope (not inside the component) so its
 // component type stays stable across renders. When it was defined inside,
 // every keystroke created a new component type, causing React to unmount
 // and remount all 14-19 keys — the single biggest source of typing lag.
-const KeyButton = memo(({ char, isNumber, className = "", isSelected, isDisabled, compact, onKeyPress }: KeyButtonProps) => {
+const KeyButton = memo(({ char, isNumber, className = "", isSelected, isDisabled, compact, onKeyPress, onBlockedPress }: KeyButtonProps) => {
   const heightClass = compact
     ? 'h-8 sm:h-9 md:h-10'
     : 'h-11 sm:h-14 md:h-18 lg:h-22';
@@ -48,7 +78,13 @@ const KeyButton = memo(({ char, isNumber, className = "", isSelected, isDisabled
       aria-label={isNumber ? `رقم ${formatArabicDigits(char)}` : `حرف ${char}`}
       onClick={(e) => {
         e.preventDefault();
-        if (!isDisabled) onKeyPress(char);
+        if (isDisabled) {
+          // Full half: the tap is blocked — the host shakes that plate half.
+          if (onBlockedPress) onBlockedPress(isNumber ? 'n' : 'l');
+          return;
+        }
+        flashKey(e.currentTarget);
+        onKeyPress(char, e.currentTarget.getBoundingClientRect());
       }}
       className={`${heightClass} w-full flex items-center justify-center touch-manipulation tactile-press select-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${fontClass} ${
         isSelected
@@ -66,7 +102,8 @@ KeyButton.displayName = 'KeyButton';
 export const LicensePlateKeyboard: React.FC<LicensePlateKeyboardProps> = memo(({
   onKeyPress,
   currentValue,
-  compact = false
+  compact = false,
+  onBlockedPress
 }) => {
   // Compute counts once per render instead of running regex inside each key.
   const { numbersCount, lettersCount } = useMemo(() => ({
@@ -77,7 +114,7 @@ export const LicensePlateKeyboard: React.FC<LicensePlateKeyboardProps> = memo(({
   const renderKey = (char: string, isNumber: boolean) => {
     const isSelected = currentValue.includes(char);
     const isNumberLimitReached = isNumber && numbersCount >= 4 && !isSelected;
-    const isLetterLimitReached = !isNumber && lettersCount >= 4 && !isSelected;
+    const isLetterLimitReached = !isNumber && lettersCount >= LETTER_LIMIT && !isSelected;
     return (
       <KeyButton
         key={char}
@@ -87,6 +124,7 @@ export const LicensePlateKeyboard: React.FC<LicensePlateKeyboardProps> = memo(({
         isDisabled={isNumberLimitReached || isLetterLimitReached}
         compact={compact}
         onKeyPress={onKeyPress}
+        onBlockedPress={onBlockedPress}
       />
     );
   };
