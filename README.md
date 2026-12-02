@@ -21,6 +21,14 @@ npm ci
 npm run dev
 ```
 
+The backend is Cloudflare Workers only. `npm run dev` starts the Vite frontend; on localhost it proxies `/api` to `http://127.0.0.1:8787`. To run the API locally, build it exactly as production does and serve it under wrangler:
+
+```bash
+npm run dev:worker
+```
+
+The API's behavior is exercised continuously by the test suite (`npm run test`), which runs the real Worker route graph against an in-memory Firestore mock.
+
 Full local validation (clean install, tests, rules, typecheck, production build, artifact smoke, and maintainability):
 
 ```bash

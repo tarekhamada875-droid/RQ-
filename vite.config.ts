@@ -206,6 +206,12 @@ export default defineConfig(() => {
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
       // Do not modifyâfile watching is disabled to prevent flickering during agent edits.
       hmr: process.env.DISABLE_HMR !== 'true',
+      // Cloudflare-only backend (2026-12-02): with the Node dev server gone,
+      // localhost /api needs an explicit target. `npm run dev:worker` serves the
+      // production-built Worker under wrangler on 127.0.0.1:8787.
+      proxy: {
+        '/api': 'http://127.0.0.1:8787',
+      },
     },
   };
 });

@@ -78,6 +78,15 @@ for (const strayLock of ['bun.lock', 'bun.lockb', 'yarn.lock', 'pnpm-lock.yaml']
   if (existsSync(resolve(root, strayLock))) fail(`Secondary lockfile ${strayLock} must not exist; project is standardized on npm.`);
 }
 
+// Cloudflare-only backend (2026-12-02): the Node HTTP adapter, the Node dev
+// server, and their dual-runtime parity layer were deliberately removed. These
+// guards keep them from silently returning.
+for (const retiredArtifact of ['server.ts', 'server/nodeAdapter.ts', 'server/nodeAdapter.test.ts']) {
+  if (existsSync(resolve(root, retiredArtifact))) fail(`Retired Node runtime artifact must not return: ${retiredArtifact}. The backend is Cloudflare Workers only.`);
+}
+const devScript = packageJson.scripts?.['dev'] ?? '';
+if (/(^|\s)tsx\s+server\.ts/.test(devScript)) fail('package.json "dev" must not run the retired Node server (tsx server.ts); it is the Vite frontend dev server.');
+
 const allowedRootMarkdown = new Set(['README.md', 'AGENTS.md', 'CONTRIBUTING.md']);
 for (const entry of readdirSync(root)) {
   if (entry.endsWith('.md') && !allowedRootMarkdown.has(entry)) {
