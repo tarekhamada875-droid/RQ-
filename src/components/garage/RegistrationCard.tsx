@@ -57,9 +57,19 @@ const digitCount = (s: string) => {
 };
 // getCleanPlate output is letters+numbers only, so letters = length - digits.
 const letterCount = (s: string) => s.length - digitCount(s);
+// AUDIT (owner request 2026-12-02, low-RAM Android): the reduced-motion media
+// query used to be re-created on EVERY keystroke — a MediaQueryList allocation
+// plus a media evaluation per tap. It is now created once at module scope;
+// reading .matches from a cached MQL stays live (the browser re-evaluates it
+// for free), so a mid-session OS setting change is still respected while the
+// per-tap cost drops to a boolean read.
+const REDUCED_MOTION_QUERY =
+  typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? window.matchMedia('(prefers-reduced-motion: reduce)')
+    : null;
 const supportsFlight = () =>
   typeof HTMLElement !== 'undefined' && typeof HTMLElement.prototype.animate === 'function'
-  && !(typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  && !(REDUCED_MOTION_QUERY?.matches ?? false);
 
 export const RegistrationCard = memo(({
   isInputFocused,
@@ -97,6 +107,20 @@ export const RegistrationCard = memo(({
   const numHalfRef = useRef<HTMLDivElement | null>(null);
   const letHalfRef = useRef<HTMLDivElement | null>(null);
   const ghostRefs = useRef<(HTMLDivElement | null)[]>([]);
+  // AUDIT (owner request 2026-12-02): every Web Animation created by the fly
+  // physics is tracked here so a mid-flight unmount (garage switch, logout)
+  // cancels them deterministically. Without the teardown below, finished
+  // animations keep ticking on detached ghosts for ~300ms and their onfinish
+  // closures touch state after the component is gone.
+  const activeAnimsRef = useRef<Set<Animation>>(new Set());
+  // .finished guard: cancel() on unmount rejects the animation's finished
+  // promise with the expected AbortError — silenced here, not per-call-site.
+  const playTracked = useCallback((ghost: HTMLDivElement, keyframes: Keyframe[], options: KeyframeAnimationOptions): Animation => {
+    const anim = ghost.animate(keyframes, options);
+    activeAnimsRef.current.add(anim);
+    anim.finished.catch(() => {});
+    return anim;
+  }, []);
 
   const releaseGhost = (ghost: HTMLDivElement) => {
     ghost.style.visibility = '';
@@ -252,6 +276,22 @@ export const RegistrationCard = memo(({
     };
   }, [isInputFocused, setIsInputFocused, inputRef]);
 
+  // AUDIT (owner request 2026-12-02): deterministic teardown. Unmounting while
+  // a ghost is mid-flight cancels every tracked animation immediately — no
+  // onfinish closure ever runs against detached DOM or dead state. Claims are
+  // dropped with it, so nothing can un-hide a slot after the card is gone.
+  useEffect(() => {
+    const anims = activeAnimsRef.current;
+    const claims = inFlightRef.current;
+    return () => {
+      for (const a of anims) {
+        try { a.cancel(); } catch { /* animation already gone (test stubs) */ }
+      }
+      anims.clear();
+      claims.clear();
+    };
+  }, []);
+
   // PERF (owner plan 2026-12-01): one canonical draft-update path. Besides
   // updating the draft it synchronously checks the instant-lookup echo Map
   // — the red checkout button state is decided IN the keystroke handler,
@@ -325,24 +365,28 @@ export const RegistrationCard = memo(({
     ghost.className = `${GHOST_BASE} ${isDigit ? NUM_CHAR_CLASSES : LET_CHAR_CLASSES} text-slate-950`;
     ghost.style.transform = start;
     ghost.style.visibility = 'visible';
-    ghost.animate([{ transform: start }, { transform: end }], { duration: FLIGHT_MS, easing: FLIGHT_EASE })
-      .onfinish = () => {
-        if (inFlightRef.current.get(slotKey) !== claim) {
-          // slot was deleted (or retyped) mid-flight — drop the ghost
-          releaseGhost(ghost);
-          return;
-        }
-        inFlightRef.current.delete(slotKey);
-        setHiddenSlots((prev) => {
-          const s = new Set(prev);
-          s.delete(slotKey);
-          return s;
-        });
-        // Impact & swap: the real character renders underneath the ghost
-        // (identical glyphs, same font) while the ghost plays the settle.
-        ghost.animate([{ transform: settleStart }, { transform: end }], { duration: SETTLE_MS, easing: 'ease-out' })
-          .onfinish = () => releaseGhost(ghost);
+    const flight = playTracked(ghost, [{ transform: start }, { transform: end }], { duration: FLIGHT_MS, easing: FLIGHT_EASE });
+    flight.onfinish = () => {
+      activeAnimsRef.current.delete(flight);
+      if (inFlightRef.current.get(slotKey) !== claim) {
+        // slot was deleted (or retyped) mid-flight — drop the ghost
+        releaseGhost(ghost);
+        return;
+      }
+      inFlightRef.current.delete(slotKey);
+      setHiddenSlots((prev) => {
+        const s = new Set(prev);
+        s.delete(slotKey);
+        return s;
+      });
+      // Impact & swap: the real character renders underneath the ghost
+      // (identical glyphs, same font) while the ghost plays the settle.
+      const settle = playTracked(ghost, [{ transform: settleStart }, { transform: end }], { duration: SETTLE_MS, easing: 'ease-out' });
+      settle.onfinish = () => {
+        activeAnimsRef.current.delete(settle);
+        releaseGhost(ghost);
       };
+    };
   }, [newPlateNumber, applyPlateChange]);
 
   const handleDelete = useCallback(() => {
@@ -406,8 +450,11 @@ export const RegistrationCard = memo(({
     ghost.className = `${GHOST_BASE} ${isDigit ? NUM_CHAR_CLASSES : LET_CHAR_CLASSES} text-slate-950`;
     ghost.style.transform = base;
     ghost.style.visibility = 'visible';
-    ghost.animate([{ transform: `${base} scale(1)` }, { transform: `${base} scale(0)` }], { duration: SHRINK_MS, easing: 'ease-in' })
-      .onfinish = () => releaseGhost(ghost);
+    const shrink = playTracked(ghost, [{ transform: `${base} scale(1)` }, { transform: `${base} scale(0)` }], { duration: SHRINK_MS, easing: 'ease-in' });
+    shrink.onfinish = () => {
+      activeAnimsRef.current.delete(shrink);
+      releaseGhost(ghost);
+    };
   }, [newPlateNumber, applyPlateChange]);
 
   return (
@@ -463,7 +510,7 @@ export const RegistrationCard = memo(({
 
                 {/* Plate Content — isolated slots (owner spec 2026-12-02).
                     Numbers: 4 slots filled left→right (visual left half).
-                    Letters: 3 slots, DOM order = visual right→left via dir=rtl,
+                    Letters: 4 slots, DOM order = visual right→left via dir=rtl,
                     so the first typed letter lands in the rightmost slot —
                     Arabic reading order — and letters never connect cursively. */}
                 <div className="flex-1 flex items-stretch justify-between bg-[#ffffff] overflow-hidden">
