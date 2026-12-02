@@ -5,7 +5,8 @@
   "packageManager": "npm@10.8.2",
   "type": "module",
   "scripts": {
-    "dev": "tsx server.ts",
+    "dev": "vite",
+    "dev:worker": "npm run build:cloudflare && npx wrangler dev dist/worker.js",
     "build:web": "vite build",
     "build:cloudflare": "node tools/build-cloudflare.mjs",
     "build": "vite build && npm run build:cloudflare",
@@ -24,7 +25,6 @@
   },
   "dependencies": {
     "firebase": "^12.12.0",
-    "firebase-admin": "^14.5.0",
     "hono": "^4.13.12",
     "lucide-react": "^0.546.0",
     "react": "^19.0.0",
@@ -45,6 +45,7 @@
     "@vitejs/plugin-react": "^5.0.4",
     "autoprefixer": "^10.5.6",
     "esbuild": "^0.28.2",
+    "firebase-admin": "^14.5.0",
     "firebase-tools": "^15.35.0",
     "jsdom": "^30.0.1",
     "postcss": "^8.5.28",
