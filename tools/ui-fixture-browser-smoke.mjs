@@ -8,6 +8,7 @@ import { spawnProcessTree, stopProcessTree } from './process-tree.mjs';
 const root = resolve(new URL('..', import.meta.url).pathname);
 const outputDir = resolve(process.env.RQ_FIXTURE_SMOKE_DIR || join(root, 'tmp/ui-fixture-smoke'));
 const appPort = 4174;
+const apiPort = 8787;
 const debugPort = 9224;
 const projectId = 'demo-rq-ui-fixtures';
 const role = process.env.RQ_FIXTURE_ROLE || 'garage';
@@ -160,13 +161,18 @@ async function clickPinDigits(page, pin) {
 async function main() {
   await mkdir(outputDir, { recursive: true });
   const emulator = run('npx', ['firebase', 'emulators:start', '--only', 'auth,firestore', '--project', projectId]);
-  const server = run('npm', ['run', 'dev']);
+  // Dev-only Worker route graph on Node (emulator-aware). The production bundle
+  // under wrangler cannot talk to the emulators (REST client hits googleapis.com).
+  const apiServer = run('npm', ['run', 'dev:api'], { ...emulatorEnv, PORT: String(apiPort) });
+  // Vite ignores the PORT env that the retired Node server used to read; pass it explicitly.
+  const server = run('npm', ['run', 'dev', '--', '--port', String(appPort), '--strictPort']);
   const userDataDir = join(tmpdir(), `rq-fixture-smoke-${process.pid}`);
   const browser = run('chromium', ['--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars', `--remote-debugging-port=${debugPort}`, `--user-data-dir=${userDataDir}`, 'about:blank'], process.env);
   let page;
   try {
     await waitForReachable('http://127.0.0.1:8080/');
     await waitForReachable('http://127.0.0.1:9099/');
+    await waitFor(`http://127.0.0.1:${apiPort}/api/health`);
     const seed = run('npm', ['run', 'ui-fixtures:seed']);
     await waitForOutput(seed, /seeded/);
     await waitFor(`http://127.0.0.1:${appPort}/`);
@@ -255,7 +261,7 @@ async function main() {
     page.close();
     browserCdp.close();
   } finally {
-    await Promise.all([browser, server, emulator].map(child => stopProcessTree(child)));
+    await Promise.all([browser, server, apiServer, emulator].map(child => stopProcessTree(child)));
     await rm(userDataDir, { recursive: true, force: true }).catch(() => {});
   }
 }
