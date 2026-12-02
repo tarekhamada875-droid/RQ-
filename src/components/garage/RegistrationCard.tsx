@@ -1,9 +1,8 @@
-import React, { memo, useCallback, useDeferredValue, useMemo, useState, useRef, useEffect } from 'react';
+import React, { memo, useCallback, useDeferredValue, useEffect, useMemo, useState, useRef } from 'react';
 import { Delete, Loader2 } from 'lucide-react';
 import { getCleanPlate, getRawPlate, getPlateParts, isPlateValid, formatArabicDigits } from '../../utils/plates';
 import { Garage, Vehicle } from '../../types';
 import { LicensePlateKeyboard } from './LicensePlateKeyboard';
-import { FitText } from '../ui/FitText';
 import { vehicleService } from '../../services';
 
 interface RegistrationCardProps {
@@ -28,6 +27,40 @@ interface RegistrationCardProps {
  *  remains the authoritative verification for every valid typed plate. */
 const PLATE_LOOKUP_DEBOUNCE_MS = 250;
 
+/* ── Fly-to-plate physics (owner spec 2026-12-02) ─────────────────────────
+ * Keys launch a ghost character from the key's center to the target slot's
+ * center. GPU-only: ghosts animate transform ONLY (translate3d + scale),
+ * never fontSize/width/height/top/left, 50% 50% origin, flat (no shadow or
+ * blur). The pool is fixed — nothing is created or destroyed on taps, so a
+ * burst of rapid taps costs zero garbage collection on 2017 Android.
+ * State remains the single source of truth: the character is committed to
+ * newPlateNumber at launch; the flight only hides the slot until impact. */
+const FLIGHT_MS = 200;
+const SETTLE_MS = 100;
+const SHRINK_MS = 100;
+const SHAKE_MS = 150;
+const GHOST_POOL_SIZE = 6;
+const NUM_SLOTS = 4;
+const LET_SLOTS = 3; // letters half holds up to 3 — the Egyptian plate's letters section
+const FLIGHT_EASE = 'cubic-bezier(0.33, 1, 0.68, 1)';
+const GHOST_BASE =
+  'fixed left-0 top-0 z-[70] pointer-events-none flex items-center justify-center invisible '
+  + 'w-10 h-12 sm:w-14 sm:h-16 md:w-20 md:h-24 will-change-transform [backface-visibility:hidden]';
+const NUM_CHAR_CLASSES = 'font-mono font-black tabular-nums text-2xl sm:text-4xl md:text-5xl lg:text-6xl';
+const LET_CHAR_CLASSES = 'font-black text-2xl sm:text-4xl md:text-5xl lg:text-6xl';
+
+const isDigitChar = (c: string) => /[0-9\u0660-\u0669\u06F0-\u06F9]/.test(c);
+const digitCount = (s: string) => {
+  let n = 0;
+  for (const c of s) if (isDigitChar(c)) n++;
+  return n;
+};
+// getCleanPlate output is letters+numbers only, so letters = length - digits.
+const letterCount = (s: string) => s.length - digitCount(s);
+const supportsFlight = () =>
+  typeof HTMLElement !== 'undefined' && typeof HTMLElement.prototype.animate === 'function'
+  && !(typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
 export const RegistrationCard = memo(({
   isInputFocused,
   setIsInputFocused,
@@ -46,6 +79,40 @@ export const RegistrationCard = memo(({
   const [newPlateNumber, setNewPlateNumber] = useState<string>('');
   const [isDebouncing, setIsDebouncing] = React.useState(false);
   const isSubmittingRef = useRef(false);
+
+  // Fly-to-plate: slots hidden while their ghost is in flight (the character
+  // is already committed to newPlateNumber — it only becomes visible on
+  // impact). inFlightRef maps slotKey → claim id; a delete invalidates the
+  // claim so a ghost landing on a freed slot drops silently.
+  const [hiddenSlots, setHiddenSlots] = useState<Set<string>>(new Set());
+  const inFlightRef = useRef<Map<string, number>>(new Map());
+  const claimRef = useRef(0);
+  // Typing order across both halves ('n'|'l' per accepted key). newPlateNumber
+  // is canonical letters+numbers (getCleanPlate reorders), so the string alone
+  // can't answer "which character was typed last" — this stack can. Reset on
+  // submit; if a restored plate is edited with an empty stack, delete falls
+  // back to the string's last character.
+  const typeOrderRef = useRef<Array<'n' | 'l'>>([]);
+  const slotRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const numHalfRef = useRef<HTMLDivElement | null>(null);
+  const letHalfRef = useRef<HTMLDivElement | null>(null);
+  const ghostRefs = useRef<(HTMLDivElement | null)[]>([]);
+
+  const releaseGhost = (ghost: HTMLDivElement) => {
+    ghost.style.visibility = '';
+    ghost.style.transform = 'translate3d(-9999px,-9999px,0)';
+    ghost.textContent = '';
+    delete ghost.dataset.busy;
+  };
+  const acquireGhost = () => {
+    for (const g of ghostRefs.current) {
+      if (g && !g.dataset.busy) {
+        g.dataset.busy = '1';
+        return g;
+      }
+    }
+    return null; // pool exhausted → caller lands the character instantly
+  };
 
   // READS (PR2, 2026-11-23): the inside-car check is now a server lookup
   // instead of the always-on vehicles stream. The vehicle doc ID IS the
@@ -142,6 +209,9 @@ export const RegistrationCard = memo(({
     // puts the plate back (warnings, retryable errors).
     const submittedPlate = newPlateNumber;
     setNewPlateNumber('');
+    typeOrderRef.current = [];
+    inFlightRef.current.clear(); // ghosts still flying land onto empty slots and drop
+    setHiddenSlots(new Set());
     const restorePlate = await handleCheckIn(type, submittedPlate);
     isSubmittingRef.current = false;
     if (restorePlate) {
@@ -155,6 +225,9 @@ export const RegistrationCard = memo(({
     setTimeout(() => setIsDebouncing(false), 300);
     closeKeyboard();
     setNewPlateNumber('');
+    typeOrderRef.current = [];
+    inFlightRef.current.clear();
+    setHiddenSlots(new Set());
     onCheckOut(vehicle);
   };
 
@@ -201,8 +274,140 @@ export const RegistrationCard = memo(({
 
   // PERF (audit 2026-11-08): memoized so LicensePlateKeyboard's memo
   // doesn't bail out on every render (which would re-render all 19 keys).
-  const handleVirtualKeyPress = useCallback((key: string) => {
-    applyPlateChange(newPlateNumber + key);
+  const shakeHalf = useCallback((type: 'n' | 'l') => {
+    const half = type === 'n' ? numHalfRef.current : letHalfRef.current;
+    if (!half || !supportsFlight()) return;
+    half.animate([
+      { transform: 'translateX(0)' }, { transform: 'translateX(-6px)' },
+      { transform: 'translateX(6px)' }, { transform: 'translateX(-6px)' },
+      { transform: 'translateX(6px)' }, { transform: 'translateX(0)' }
+    ], { duration: SHAKE_MS, easing: 'ease-in-out' });
+  }, []);
+
+  const handleVirtualKeyPress = useCallback((key: string, sourceRect?: DOMRect) => {
+    // Use getCleanPlate (display-safe, preserves Alef variants like أ)
+    // NOT getRawPlate (which normalizes أ → ا for server-side matching).
+    const current = newPlateNumber;
+    const next = getCleanPlate(current + key);
+    if (next === current) return; // full half — the keyboard already shook it
+    const isDigit = isDigitChar(key);
+    const count = isDigit ? digitCount(next) : letterCount(next);
+    const slotKey = isDigit ? `n${count - 1}` : `l${count - 1}`;
+    typeOrderRef.current.push(isDigit ? 'n' : 'l');
+    // Commit first: state is the source of truth, the flight is decoration.
+    // applyPlateChange is the canonical draft path — it also syncs the
+    // instant inside-vehicle echo on the same beat as the keystroke.
+    applyPlateChange(next);
+    if (!supportsFlight() || !sourceRect) return; // instant land (reduced motion, jsdom, no rect)
+    const slotEl = slotRefs.current[slotKey];
+    const ghost = slotEl ? acquireGhost() : null;
+    if (!slotEl || !ghost) return; // no slot / pool exhausted → instant land, never block a keypress
+    const claim = ++claimRef.current;
+    inFlightRef.current.set(slotKey, claim);
+    setHiddenSlots((prev) => {
+      const s = new Set(prev);
+      s.add(slotKey);
+      return s;
+    });
+    // Read layout once, then write — no thrash. Ghost font classes match the
+    // slot's final font size, so scale(1) at impact is the true landing size.
+    const gw = ghost.offsetWidth;
+    const gh = ghost.offsetHeight;
+    const target = slotEl.getBoundingClientRect();
+    const x1 = sourceRect.left + sourceRect.width / 2 - gw / 2;
+    const y1 = sourceRect.top + sourceRect.height / 2 - gh / 2;
+    const x2 = target.left + target.width / 2 - gw / 2;
+    const y2 = target.top + target.height / 2 - gh / 2;
+    const start = `translate3d(${x1}px,${y1}px,0) scale(0.6)`;
+    const end = `translate3d(${x2}px,${y2}px,0) scale(1)`;
+    const settleStart = `translate3d(${x2}px,${y2}px,0) scale(1.12)`;
+    ghost.textContent = isDigit ? formatArabicDigits(key) : key;
+    ghost.className = `${GHOST_BASE} ${isDigit ? NUM_CHAR_CLASSES : LET_CHAR_CLASSES} text-slate-950`;
+    ghost.style.transform = start;
+    ghost.style.visibility = 'visible';
+    ghost.animate([{ transform: start }, { transform: end }], { duration: FLIGHT_MS, easing: FLIGHT_EASE })
+      .onfinish = () => {
+        if (inFlightRef.current.get(slotKey) !== claim) {
+          // slot was deleted (or retyped) mid-flight — drop the ghost
+          releaseGhost(ghost);
+          return;
+        }
+        inFlightRef.current.delete(slotKey);
+        setHiddenSlots((prev) => {
+          const s = new Set(prev);
+          s.delete(slotKey);
+          return s;
+        });
+        // Impact & swap: the real character renders underneath the ghost
+        // (identical glyphs, same font) while the ghost plays the settle.
+        ghost.animate([{ transform: settleStart }, { transform: end }], { duration: SETTLE_MS, easing: 'ease-out' })
+          .onfinish = () => releaseGhost(ghost);
+      };
+  }, [newPlateNumber, applyPlateChange]);
+
+  const handleDelete = useCallback(() => {
+    const current = newPlateNumber;
+    if (!current) return;
+    // Most-recent-first across both halves. The canonical string is
+    // letters+numbers (getCleanPlate reorders), so the typing order comes
+    // from typeOrderRef; without it (restored plate), fall back to the
+    // string's last character.
+    let poppedType: 'n' | 'l';
+    if (typeOrderRef.current.length) {
+      poppedType = typeOrderRef.current.pop()!;
+    } else {
+      const last = current.slice(-1);
+      poppedType = isDigitChar(last) ? 'n' : 'l';
+    }
+    const isDigit = poppedType === 'n';
+    const count = isDigit ? digitCount(current) : letterCount(current);
+    const slotKey = isDigit ? `n${count - 1}` : `l${count - 1}`;
+    // Remove the LAST character of that type from the canonical string and
+    // keep what was removed for the shrink ghost.
+    let popped = '';
+    let next = current;
+    if (isDigit) {
+      const digits = current.match(/[0-9\u0660-\u0669\u06F0-\u06F9]/g) || [];
+      popped = digits[digits.length - 1] || '';
+      const idx = popped ? current.lastIndexOf(popped) : -1;
+      if (idx >= 0) next = current.slice(0, idx) + current.slice(idx + 1);
+    } else {
+      for (let i = current.length - 1; i >= 0; i--) {
+        if (!isDigitChar(current[i])) {
+          popped = current[i];
+          next = current.slice(0, i) + current.slice(i + 1);
+          break;
+        }
+      }
+    }
+    if (next === current) return; // nothing of that type actually removed
+    applyPlateChange(next); // canonical path — the inside-car echo stays in sync on delete
+    if (inFlightRef.current.has(slotKey)) {
+      // character was still flying: kill the swap — the slot is already empty
+      inFlightRef.current.delete(slotKey);
+      setHiddenSlots((prev) => {
+        const s = new Set(prev);
+        s.delete(slotKey);
+        return s;
+      });
+      return;
+    }
+    if (!supportsFlight()) return; // jsdom / reduced motion: React clears the char, no shrink
+    const slotEl = slotRefs.current[slotKey];
+    const ghost = slotEl ? acquireGhost() : null;
+    if (!slotEl || !ghost) return; // pool exhausted → instant clear
+    // Delete shrink: a pool ghost renders the character at the slot and
+    // scales to 0 while React clears the real one — same pixels, no flicker.
+    const gw = ghost.offsetWidth;
+    const gh = ghost.offsetHeight;
+    const target = slotEl.getBoundingClientRect();
+    const base = `translate3d(${target.left + target.width / 2 - gw / 2}px,${target.top + target.height / 2 - gh / 2}px,0)`;
+    ghost.textContent = isDigit ? formatArabicDigits(popped) : popped;
+    ghost.className = `${GHOST_BASE} ${isDigit ? NUM_CHAR_CLASSES : LET_CHAR_CLASSES} text-slate-950`;
+    ghost.style.transform = base;
+    ghost.style.visibility = 'visible';
+    ghost.animate([{ transform: `${base} scale(1)` }, { transform: `${base} scale(0)` }], { duration: SHRINK_MS, easing: 'ease-in' })
+      .onfinish = () => releaseGhost(ghost);
   }, [newPlateNumber, applyPlateChange]);
 
   return (
@@ -226,7 +431,7 @@ export const RegistrationCard = memo(({
                 }}
                 onClick={(e) => {
                   e.stopPropagation();
-                  applyPlateChange(newPlateNumber.slice(0, -1));
+                  handleDelete();
                 }}
                 aria-label="حذف آخر حرف"
                 className="tactile-press touch-manipulation absolute bg-red-500 text-white rounded-2xl flex items-center justify-center focus-visible:ring-2 focus-visible:ring-white -top-3 -left-3 w-11 h-11 min-w-[44px] min-h-[44px] md:w-16 md:h-16 md:-top-6 md:-left-6 z-50 cursor-pointer "
@@ -240,9 +445,9 @@ export const RegistrationCard = memo(({
                 استخدم لوحة المفاتيح الظاهرة لإدخال أحرف وأرقام اللوحة المصرية.
               </span>
 
-              <div className={`absolute inset-0 w-full h-full bg-white border-slate-900 rounded-xl overflow-hidden flex flex-col z-10 ${
+              <div className={`absolute inset-0 w-full h-full bg-white rounded-xl overflow-hidden flex flex-col z-10 ${
                 isInputFocused ? 'border-[3px] ring-2 ring-blue-500/20' : 'border-2 md:border-[3px]'
-              }`} dir="ltr" role="textbox" aria-label="رقم لوحة السيارة" aria-describedby="registration-plate-input-description">
+              } ${isPlateValidMemo ? 'border-emerald-600' : 'border-slate-900'}`} dir="ltr" role="textbox" aria-label="رقم لوحة السيارة" aria-describedby="registration-plate-input-description">
                 {/* Authentic Egyptian Plate Header */}
                 <div className="flex items-center justify-between px-3 sm:px-6 font-black bg-[#0057b7] text-white shrink-0 h-8 sm:h-11 md:h-14 border-b-2 border-slate-900/20 select-none">
                   {/* Left Screw Rivet */}
@@ -256,50 +461,50 @@ export const RegistrationCard = memo(({
                   </div>
                 </div>
 
-                {/* Plate Content */}
-                <div className="flex-1 flex items-center justify-between bg-[#ffffff] overflow-hidden">
+                {/* Plate Content — isolated slots (owner spec 2026-12-02).
+                    Numbers: 4 slots filled left→right (visual left half).
+                    Letters: 3 slots, DOM order = visual right→left via dir=rtl,
+                    so the first typed letter lands in the rightmost slot —
+                    Arabic reading order — and letters never connect cursively. */}
+                <div className="flex-1 flex items-stretch justify-between bg-[#ffffff] overflow-hidden">
                   {/* Numbers Section (Left) */}
-                  <div className="flex-1 h-full min-w-0 flex justify-center items-center px-2">
-                    <FitText
-                      minFontSize={14}
-                      className={`font-mono font-black text-slate-950 tracking-tighter text-center tabular-nums ${
-                        newPlateNumber 
-                          ? (plateParts.numbers.length >= 4
-                              ? 'text-3xl sm:text-6xl md:text-7xl lg:text-8xl'
-                              : 'text-4xl sm:text-7xl md:text-8xl lg:text-9xl') 
-                          : 'text-2xl sm:text-4xl md:text-5xl text-slate-300 font-sans font-normal'
-                      }`}
-                    >
-                      {formatArabicDigits(plateParts.numbers)}
-                    </FitText>
+                  <div ref={numHalfRef} className="flex-1 h-full min-w-0 grid grid-cols-4 gap-1 px-2 sm:px-3 items-center">
+                    {Array.from({ length: NUM_SLOTS }, (_, i) => {
+                      const slotKey = `n${i}`;
+                      const ch = !hiddenSlots.has(slotKey) && plateParts.numbers[i]
+                        ? formatArabicDigits(plateParts.numbers[i]) : '';
+                      return (
+                        <div
+                          key={slotKey}
+                          data-slot={slotKey}
+                          ref={(el) => { slotRefs.current[slotKey] = el; }}
+                          className="h-3/4 min-h-0 flex items-center justify-center border-b-2 border-slate-200 dark:border-slate-700"
+                        >
+                          {ch ? <span className={`inline-block select-none text-slate-950 ${NUM_CHAR_CLASSES}`}>{ch}</span> : null}
+                        </div>
+                      );
+                    })}
                   </div>
 
                   {/* Vertical Divider */}
-                  <div className="w-[2px] md:w-[3px] h-[70%] bg-slate-300 rounded-full" />
+                  <div className="w-[2px] md:w-[3px] h-[70%] bg-slate-300 rounded-full self-center shrink-0" />
 
                   {/* Letters Section (Right) */}
-                  <div className="flex-1 h-full min-w-0 flex justify-center items-center px-2" dir="rtl">
-                    <FitText
-                      minFontSize={14}
-                      className={`font-black text-slate-950 text-center ${
-                        newPlateNumber
-                          ? (plateParts.letters.length >= 4
-                              ? 'text-2xl sm:text-4xl md:text-5xl lg:text-6xl tracking-normal'
-                              : 'text-4xl sm:text-6xl md:text-7xl lg:text-8xl tracking-[0.1em]') 
-                          : 'text-2xl sm:text-4xl md:text-5xl text-slate-300 font-sans font-normal'
-                      }`}
-                    >
-                      {plateParts.letters ? (
-                        plateParts.letters.split('').map((char, idx) => (
-                          <span 
-                            key={idx} 
-                            className={`inline-block select-none ${plateParts.letters.length >= 4 ? 'mx-[0.125em]' : 'mx-[0.25em]'}`}
-                          >
-                            {char}
-                          </span>
-                        ))
-                      ) : null}
-                    </FitText>
+                  <div ref={letHalfRef} dir="rtl" className="flex-1 h-full min-w-0 grid grid-cols-3 gap-1 px-2 sm:px-3 items-center">
+                    {Array.from({ length: LET_SLOTS }, (_, i) => {
+                      const slotKey = `l${i}`;
+                      const ch = !hiddenSlots.has(slotKey) ? plateParts.letters[i] || '' : '';
+                      return (
+                        <div
+                          key={slotKey}
+                          data-slot={slotKey}
+                          ref={(el) => { slotRefs.current[slotKey] = el; }}
+                          className="h-3/4 min-h-0 flex items-center justify-center border-b-2 border-slate-200 dark:border-slate-700"
+                        >
+                          {ch ? <span className={`inline-block select-none text-slate-950 ${LET_CHAR_CLASSES}`}>{ch}</span> : null}
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
  
@@ -371,6 +576,7 @@ export const RegistrationCard = memo(({
                       <div className="mt-4 md:mt-8">
                         <LicensePlateKeyboard 
                           onKeyPress={handleVirtualKeyPress}
+                          onBlockedPress={shakeHalf}
                           currentValue={newPlateNumber}
                         />
                       </div>
@@ -379,6 +585,15 @@ export const RegistrationCard = memo(({
             ) : null}
           </div>
         </div>
+
+      {/* Fly-to-plate ghost pool: 6 pre-created invisible overlay elements.
+          Nothing is created or destroyed on taps (zero GC on 2017 Android).
+          GPU-only transforms, flat, non-interactive. */}
+      <div aria-hidden="true">
+        {Array.from({ length: GHOST_POOL_SIZE }, (_, i) => (
+          <div key={i} ref={(el) => { ghostRefs.current[i] = el; }} className={GHOST_BASE} />
+        ))}
+      </div>
     </div>
   );
 });

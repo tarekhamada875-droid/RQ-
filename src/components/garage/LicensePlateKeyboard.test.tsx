@@ -32,12 +32,42 @@ describe('LicensePlateKeyboard interaction styling', () => {
     expect(key.className).not.toMatch(/transition-|scale-|shadow-/);
   });
 
-  it('still sends the pressed character to the parent', () => {
+  it('still sends the pressed character to the parent, with the key box as flight origin', () => {
     const onKeyPress = vi.fn();
     render(<LicensePlateKeyboard onKeyPress={onKeyPress} currentValue="" />);
 
     fireEvent.click(screen.getByRole('button', { name: 'حرف ب' }));
 
-    expect(onKeyPress).toHaveBeenCalledWith('ب');
+    expect(onKeyPress).toHaveBeenCalledTimes(1);
+    expect(onKeyPress).toHaveBeenCalledWith('ب', expect.anything());
+  });
+
+  it('caps the letters half at 3 and reports blocked taps to the plate host', () => {
+    const onKeyPress = vi.fn();
+    const onBlockedPress = vi.fn();
+    render(<LicensePlateKeyboard onKeyPress={onKeyPress} onBlockedPress={onBlockedPress} currentValue="سصط" />);
+
+    // 4th letter: blocked, reported — no keypress reaches the parent
+    fireEvent.click(screen.getByRole('button', { name: 'حرف ع' }));
+    expect(onBlockedPress).toHaveBeenCalledWith('l');
+    expect(onKeyPress).not.toHaveBeenCalled();
+  });
+
+  it('caps the numbers half at 4 and reports the 5th digit as a blocked tap', () => {
+    const onKeyPress = vi.fn();
+    const onBlockedPress = vi.fn();
+    render(<LicensePlateKeyboard onKeyPress={onKeyPress} onBlockedPress={onBlockedPress} currentValue="1234" />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'رقم ٥' }));
+    expect(onBlockedPress).toHaveBeenCalledWith('n');
+    expect(onKeyPress).not.toHaveBeenCalled();
+  });
+
+  it('keeps blocked taps silent when no plate host listens (existing consumers)', () => {
+    const onKeyPress = vi.fn();
+    render(<LicensePlateKeyboard onKeyPress={onKeyPress} currentValue="سصط" />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'حرف ع' }));
+    expect(onKeyPress).not.toHaveBeenCalled();
   });
 });
