@@ -41,7 +41,7 @@ const SHRINK_MS = 100;
 const SHAKE_MS = 150;
 const GHOST_POOL_SIZE = 6;
 const NUM_SLOTS = 4;
-const LET_SLOTS = 3; // letters half holds up to 3 — the Egyptian plate's letters section
+const LET_SLOTS = 4; // letters half holds up to 4 — same cap the keypad always had (plates.ts getCleanPlate)
 const FLIGHT_EASE = 'cubic-bezier(0.33, 1, 0.68, 1)';
 const GHOST_BASE =
   'fixed left-0 top-0 z-[70] pointer-events-none flex items-center justify-center invisible '
@@ -490,7 +490,7 @@ export const RegistrationCard = memo(({
                   <div className="w-[2px] md:w-[3px] h-[70%] bg-slate-300 rounded-full self-center shrink-0" />
 
                   {/* Letters Section (Right) */}
-                  <div ref={letHalfRef} dir="rtl" className="flex-1 h-full min-w-0 grid grid-cols-3 gap-1 px-2 sm:px-3 items-center">
+                  <div ref={letHalfRef} dir="rtl" className="flex-1 h-full min-w-0 grid grid-cols-4 gap-1 px-2 sm:px-3 items-center">
                     {Array.from({ length: LET_SLOTS }, (_, i) => {
                       const slotKey = `l${i}`;
                       const ch = !hiddenSlots.has(slotKey) ? plateParts.letters[i] || '' : '';

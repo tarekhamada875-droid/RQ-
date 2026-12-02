@@ -42,13 +42,13 @@ describe('LicensePlateKeyboard interaction styling', () => {
     expect(onKeyPress).toHaveBeenCalledWith('ب', expect.anything());
   });
 
-  it('caps the letters half at 3 and reports blocked taps to the plate host', () => {
+  it('caps the letters half at 4 and reports blocked taps to the plate host', () => {
     const onKeyPress = vi.fn();
     const onBlockedPress = vi.fn();
-    render(<LicensePlateKeyboard onKeyPress={onKeyPress} onBlockedPress={onBlockedPress} currentValue="سصط" />);
+    render(<LicensePlateKeyboard onKeyPress={onKeyPress} onBlockedPress={onBlockedPress} currentValue="سصطع" />);
 
-    // 4th letter: blocked, reported — no keypress reaches the parent
-    fireEvent.click(screen.getByRole('button', { name: 'حرف ع' }));
+    // 5th letter (one not already on the plate): blocked, reported — no keypress reaches the parent
+    fireEvent.click(screen.getByRole('button', { name: 'حرف م' }));
     expect(onBlockedPress).toHaveBeenCalledWith('l');
     expect(onKeyPress).not.toHaveBeenCalled();
   });
@@ -65,9 +65,9 @@ describe('LicensePlateKeyboard interaction styling', () => {
 
   it('keeps blocked taps silent when no plate host listens (existing consumers)', () => {
     const onKeyPress = vi.fn();
-    render(<LicensePlateKeyboard onKeyPress={onKeyPress} currentValue="سصط" />);
+    render(<LicensePlateKeyboard onKeyPress={onKeyPress} currentValue="سصطع" />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'حرف ع' }));
+    fireEvent.click(screen.getByRole('button', { name: 'حرف م' }));
     expect(onKeyPress).not.toHaveBeenCalled();
   });
 });
