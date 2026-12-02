@@ -413,17 +413,18 @@ describe('RegistrationCard fly-to-plate slots (owner spec 2026-12-02)', () => {
     expect(screen.queryByRole('button', { name: 'حذف آخر حرف' })).toBeNull();
   });
 
-  it('blocks the 4th letter (keyboard gate) and keeps the letters half at 3 slots', () => {
+  it('caps the letters half at 4 (same as before the animation) — 5th letter is blocked with shake', () => {
     renderRegistrationCard({ isInputFocused: true });
 
-    for (const name of ['حرف س', 'حرف ص', 'حرف ط']) {
+    for (const name of ['حرف س', 'حرف ص', 'حرف ط', 'حرف ع']) {
       fireEvent.click(screen.getByRole('button', { name }));
     }
-    fireEvent.click(screen.getByRole('button', { name: 'حرف ع' })); // 4th — blocked + shake, no state change
+    fireEvent.click(screen.getByRole('button', { name: 'حرف م' })); // 5th — blocked + shake, no state change
 
-    expect(getSlot('l2')!.textContent).toBe('ط');
-    expect(getSlot('l1')!.textContent).toBe('ص');
     expect(getSlot('l0')!.textContent).toBe('س');
+    expect(getSlot('l1')!.textContent).toBe('ص');
+    expect(getSlot('l2')!.textContent).toBe('ط');
+    expect(getSlot('l3')!.textContent).toBe('ع');
     expect(screen.queryByRole('button', { name: /^ساعة/ })).toBeInTheDocument(); // still valid → ready
   });
 

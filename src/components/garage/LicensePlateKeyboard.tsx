@@ -6,7 +6,7 @@ interface LicensePlateKeyboardProps {
   onKeyPress: (key: string, sourceRect?: DOMRect) => void;
   currentValue: string;
   compact?: boolean;
-  /** Fired when a tap hits a full half (5th digit / 4th letter). The plate host
+  /** Fired when a tap hits a full half (5th digit / 5th letter). The plate host
    *  turns this into the full-section shake. Without it, blocked taps are silent no-ops. */
   onBlockedPress?: (type: 'n' | 'l') => void;
 }
@@ -23,9 +23,10 @@ const LETTERS = [
   ['ه', 'و', 'ي']
 ];
 
-// Letters half holds up to 3 letters (owner spec 2026-12-02: the Egyptian
-// plate's letters section). Numbers stay at 4.
-const LETTER_LIMIT = 3;
+// Letters half holds up to 4 letters — EXACTLY what the keypad allowed before
+// the fly-to-plate work (getCleanPlate caps letters at 4, plates.ts). The
+// animation adds no new limits. Numbers stay at 4.
+const LETTER_LIMIT = 4;
 
 // Key-press flash: green background + white text for 120ms, applied with
 // inline styles so the pressed button's className never changes (the
