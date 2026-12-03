@@ -1,10 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 // The growth cleanup (audit 2026-11-21) piggybacks on the scheduled handler.
-// Its Firebase calls are inert here — the keep-warm tests pin the clock to a
-// time OUTSIDE the cleanup's once-a-day Cairo window (04:00-04:04) so the
-// assertions stay deterministic; the in-window behavior is covered by
-// growthCleanup.test.ts and the dedicated in-window test below.
+// Its Firebase calls are inert here — the clock is pinned to a time INSIDE the
+// cleanup's once-a-day Cairo window (04:00-04:04) so the assertion stays
+// deterministic; in-window behavior is covered by growthCleanup.test.ts.
 vi.mock('./firebaseAdmin', () => ({
   adminDb: {
     collection: vi.fn(() => {
@@ -27,57 +26,30 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const SELF_URL = 'https://rq.tarekhamada875.workers.dev';
-
-describe('keep-warm scheduled handler', () => {
-  it('self-pings /api/version when WORKER_SELF_URL is configured', async () => {
-    const fetchMock = vi.fn(() => Promise.resolve(new Response('{}')));
-    vi.stubGlobal('fetch', fetchMock);
-    const waitUntil = vi.fn();
-
-    // Pinned to Cairo 13:30 — far outside the 04:00-04:04 cleanup window.
-    await scheduled({}, { WORKER_SELF_URL: SELF_URL }, { waitUntil }, new Date(Date.UTC(2026, 0, 15, 11, 30)));
-
-    expect(waitUntil).toHaveBeenCalledTimes(1);
-    await (waitUntil.mock.calls[0] as unknown as [Promise<void>])[0];
-    expect(fetchMock).toHaveBeenCalledWith(`${SELF_URL}/api/version`, {
-      headers: { 'x-rq-keep-warm': '1' }
-    });
-  });
-
-  it('does nothing when WORKER_SELF_URL is missing', async () => {
-    const fetchMock = vi.fn();
-    vi.stubGlobal('fetch', fetchMock);
-    const waitUntil = vi.fn();
-
-    await scheduled({}, {}, { waitUntil });
-
-    expect(waitUntil).not.toHaveBeenCalled();
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-
-  it('swallows ping failures so cron runs never error', async () => {
-    const fetchMock = vi.fn(() => Promise.reject(new Error('offline')));
-    vi.stubGlobal('fetch', fetchMock);
-    const waitUntil = vi.fn();
-
-    await scheduled({}, { WORKER_SELF_URL: SELF_URL }, { waitUntil });
-
-    // The waitUntil promise is guarded internally: resolving it must not throw.
-    await expect((waitUntil.mock.calls[0] as unknown as [Promise<void>])[0]).resolves.toBeUndefined();
-  });
-});
-
-describe('growth cleanup piggyback (audit 2026-11-21)', () => {
-  it('waits on the cleanup when the pinned time is inside the daily window', async () => {
-    const fetchMock = vi.fn(() => Promise.resolve(new Response('{}')));
-    vi.stubGlobal('fetch', fetchMock);
+describe('nightly maintenance cron', () => {
+  it('runs the growth cleanup when the pinned time is inside the daily window', async () => {
     const waitUntil = vi.fn(async (promise: Promise<unknown>) => { await promise; });
     // Pinned to Cairo 04:02 (UTC 02:02 in winter) — inside 04:00-04:04.
     const inWindow = new Date(Date.UTC(2026, 0, 15, 2, 2));
 
-    await scheduled({}, { WORKER_SELF_URL: SELF_URL }, { waitUntil }, inWindow);
+    await scheduled({}, {}, { waitUntil }, inWindow);
 
-    expect(waitUntil).toHaveBeenCalledTimes(2);
+    expect(waitUntil).toHaveBeenCalledTimes(1);
+  });
+
+  it('does nothing when the pinned time is outside the cleanup window', async () => {
+    const waitUntil = vi.fn();
+    // Pinned to Cairo 13:30 — far outside the 04:00-04:04 cleanup window.
+    await scheduled({}, {}, { waitUntil }, new Date(Date.UTC(2026, 0, 15, 11, 30)));
+
+    expect(waitUntil).not.toHaveBeenCalled();
+  });
+
+  it('never surfaces cleanup failures from the cron run', async () => {
+    const waitUntil = vi.fn(async (promise: Promise<unknown>) => { await promise; });
+    const inWindow = new Date(Date.UTC(2026, 0, 15, 2, 2));
+
+    // Resolving the waitUntil promise must not throw even if cleanup rejects.
+    await expect(scheduled({}, {}, { waitUntil }, inWindow)).resolves.toBeUndefined();
   });
 });

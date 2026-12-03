@@ -316,28 +316,11 @@ registerIncomeRoutes(workerApp);
 
 export { workerApp };
 
-// Keep-warm heartbeat (resume-latency audit 2026-11-17): after long idle (the
-// owner's tab reopened 9h later) the first API call paid ~0.9s of server time
-// — full isolate boot + Firebase Admin init + Firestore REST connection setup.
-// Cloudflare aggressively evicts idle isolates on the free plan (measured
-// elevated first-call latency even after 15-77s gaps), so a 1-minute cron
-// (wrangler.deploy.toml [triggers]) self-pings the static /api/version route
-// to keep an isolate recently exercised. Best-effort by nature: cron invocations
-// may run in a different PoP than user traffic and eviction is never fully
-// guaranteed off — this narrows the window, it cannot close it.
-export async function scheduled(_event: unknown, env: { WORKER_SELF_URL?: string; CLEANUP_DELETE_BUDGET_PER_RUN?: string }, ctx: { waitUntil: (p: Promise<unknown>) => void }, now: Date = new Date()) {
-  const selfUrl = env?.WORKER_SELF_URL;
-  if (!selfUrl) return;
-  try {
-    ctx.waitUntil(
-      fetch(`${selfUrl}/api/version`, { headers: { 'x-rq-keep-warm': '1' } }).then(
-        () => undefined,
-        () => undefined
-      )
-    );
-  } catch {
-    // Keep-warm is best-effort; never surface cron failures.
-  }
+// Nightly maintenance cron (wrangler.deploy.toml [triggers]). The former
+// keep-warm self-ping was removed on 2026-12-03: it cost 1,440 invocations/day
+// to shave a one-time ~0.9s resume latency, which is not worth a permanent
+// moving part. The cron itself stays — both cleanups below depend on it.
+export async function scheduled(_event: unknown, env: { CLEANUP_DELETE_BUDGET_PER_RUN?: string }, ctx: { waitUntil: (p: Promise<unknown>) => void }, now: Date = new Date()) {
   // Growth cleanup (audit 2026-11-21): idempotency_records and deactivated
   // session_index docs were written forever. The helper self-gates to a
   // once-a-day Cairo window and bounds its page count; failures must never
