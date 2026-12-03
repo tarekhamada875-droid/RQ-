@@ -40,5 +40,15 @@ new_sqlite_classes = ["PinRateLimiterDurableObject"]
 # scheduled handler in server/cloudflareWorker.ts. The former keep-warm
 # self-ping was removed on 2026-12-03; this cron must not be dropped while
 # those cleanups run from it.
+# PERF (2026-12-04): replaced the every-minute trigger (1,440 wake-ups/day,
+# ~2 useful) with four daily ticks. Both cleanups self-gate to Africa/Cairo
+# windows (growth 04:00-04:04, anon-auth 04:30-04:34) computed with the
+# DST-aware Intl timezone, and Egypt alternates between UTC+2 and UTC+3:
+#   - UTC+3 (summer): 01:00 UTC = 04:00 Cairo, 01:30 UTC = 04:30 Cairo
+#   - UTC+2 (winter): 02:00 UTC = 04:00 Cairo, 02:30 UTC = 04:30 Cairo
+# So each day exactly two ticks land inside the windows and run the
+# cleanups; the other two are no-ops rejected by the self-gates. The
+# in-code windows remain the source of truth — these ticks only need to
+# intersect them.
 [triggers]
-crons = ["* * * * *"]
+crons = ["0 1 * * *", "30 1 * * *", "0 2 * * *", "30 2 * * *"]

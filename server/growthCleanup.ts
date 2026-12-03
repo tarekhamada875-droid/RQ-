@@ -18,8 +18,10 @@ import { getCairoDateKey } from './projections';
  *     money events (commission_earned, vehicle_deleted, credit/settlement
  *     events) are the owner's books and are NEVER touched here.)
  *
- * Scheduling: piggybacks on the existing every-minute scheduled cron and
- * self-gates to a once-a-day window (Cairo 04:00–04:04, ≈5 invocations/day,
+ * Scheduling: piggybacks on the scheduled cron (four daily UTC ticks whose
+ * intersection with the DST-shifted Cairo windows is guaranteed — see
+ * wrangler.deploy.toml) and
+ * self-gates to a once-a-day window (Cairo 04:00–04:04, ≈2 useful cron ticks/day,
  * all idempotent page deletes).
  *
  * D4 capacity contract (numbers in docs/OPERATIONS.md):
@@ -163,8 +165,8 @@ export async function runGrowthCleanupOncePerDay(now: Date = new Date(), opts?: 
     familyErrors: []
   };
 
-  // Self-gate: the cron fires every minute; only act in the 04:00–04:04 Cairo
-  // window (≈5 invocations/day, all idempotent page deletes).
+  // Self-gate: only act in the 04:00–04:04 Cairo window (≈2 useful cron
+  // invocations/day, all idempotent page deletes).
   if (!isGrowthCleanupWindow(now)) {
     const { hour, minute } = cairoClockParts(now);
     result.reason = `outside_daily_window(cairo ${hour}:${String(minute).padStart(2, '0')})`;
