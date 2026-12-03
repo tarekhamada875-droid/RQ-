@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
-import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
+import { initializeTestEnvironment, assertFails } from '@firebase/rules-unit-testing';
 import { collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, query, where, orderBy, limit, writeBatch, runTransaction } from 'firebase/firestore';
 
 const firestoreIndexes = JSON.parse(fs.readFileSync(new URL('../firestore.indexes.json', import.meta.url), 'utf8'));
@@ -45,6 +45,20 @@ for (const [collectionGroup, equalityField] of [
   );
   assert.ok(pageIndex, `firestore.indexes.json must include ${collectionGroup}.${equalityField}/createdAt descending for cursor pages`);
 }
+
+// Phase 7a (BFF end-state): the rules file must remain a pure deny-all. Any
+// allow statement without an `if false` guard is a client grant and a
+// regression — browsers reach data only through the Worker (Admin SDK).
+const rulesText = fs.readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8');
+const permissiveAllow = rulesText
+  .split('\n')
+  .filter((line) => !line.includes('if false'))
+  .some((line) => /\ballow\b/.test(line));
+assert.equal(
+  permissiveAllow,
+  false,
+  'firestore.rules must contain no grants beyond deny-all (allow ... if false) — client Firestore access is retired; add Worker routes instead'
+);
 
 const env = await initializeTestEnvironment({
   projectId: 'demo-rq-unified-hono',
@@ -173,8 +187,8 @@ try {
 
   });
 
-  // A positive assertion plus a negative assertion proves the checked-in rules
-  // file is actually loaded by the emulator rather than relying on JS policy mocks.
+  // The rules deny every client read. These contexts exist to prove the
+  // denial for each role, including the roles the old rules used to grant.
   const adminDb = env.authenticatedContext('admin-uid').firestore();
   const ownerDb = env.authenticatedContext('owner-uid').firestore();
   const fallbackOwnerDb = env.authenticatedContext('fallback-owner-uid').firestore();
@@ -186,35 +200,41 @@ try {
   const delegateDb = env.authenticatedContext('delegate-uid').firestore();
   const unauthenticatedDb = env.unauthenticatedContext().firestore();
 
-  const orderedActivityLogs = await getDocs(query(
-    collection(adminDb, 'activity_logs'),
-    where('garageId', '==', 'g-1'),
-    where('timestamp', '>=', new Date('2026-10-15T00:00:00.000Z')),
-    orderBy('timestamp', 'desc'),
-    limit(200)
-  ));
-  assert.equal(orderedActivityLogs.size, 200, 'activity history query must retain its documented 200-record cap');
-  assert.equal(orderedActivityLogs.docs[0].id, 'activity-index-000', 'activity history must return the newest matching record first');
-  assert.equal(orderedActivityLogs.docs[199].id, 'activity-index-199', 'the final record must still be within the newest 200');
-  assert.ok(orderedActivityLogs.docs.every((log) => log.data().garageId === 'g-1'), 'activity history must remain garage-scoped');
+  // The activity-history query (composite index garageId/timestamp desc) is
+  // still exercised, but through the Admin SDK path, which bypasses rules
+  // yet still requires the index to exist.
+  await env.withSecurityRulesDisabled(async (context) => {
+    const serverDb = context.firestore();
+    const orderedActivityLogs = await getDocs(query(
+      collection(serverDb, 'activity_logs'),
+      where('garageId', '==', 'g-1'),
+      where('timestamp', '>=', new Date('2026-10-15T00:00:00.000Z')),
+      orderBy('timestamp', 'desc'),
+      limit(200)
+    ));
+    assert.equal(orderedActivityLogs.size, 200, 'activity history query must retain its documented 200-record cap');
+    assert.equal(orderedActivityLogs.docs[0].id, 'activity-index-000', 'activity history must return the newest matching record first');
+    assert.equal(orderedActivityLogs.docs[199].id, 'activity-index-199', 'the final record must still be within the newest 200');
+    assert.ok(orderedActivityLogs.docs.every((log) => log.data().garageId === 'g-1'), 'activity history must remain garage-scoped');
+  });
 
-  // Admin, owner, and delegate access stays scoped to the expected records.
-  // A session-less authenticated user gets nothing.
-  await assertSucceeds(getDoc(doc(adminDb, 'garages/g-1')));
-  await assertSucceeds(getDocs(collection(adminDb, 'garages')));
-  await assertSucceeds(getDoc(doc(ownerDb, 'garages/g-1')));
+  // Phase 7a: every previously granted client read is now denied for every
+  // role — admin, owner, delegate, session-less user, unauthenticated.
+  await assertFails(getDoc(doc(adminDb, 'garages/g-1')));
+  await assertFails(getDocs(collection(adminDb, 'garages')));
+  await assertFails(getDoc(doc(ownerDb, 'garages/g-1')));
   await assertFails(getDoc(doc(ownerDb, 'garages/g-2')));
   await assertFails(getDoc(doc(plainUserDb, 'garages/g-1')));
   await assertFails(getDoc(doc(plainUserDb, 'garages/g-2')));
-  await assertSucceeds(getDoc(doc(delegateDb, 'garages/g-1')));
+  await assertFails(getDoc(doc(delegateDb, 'garages/g-1')));
   await assertFails(getDoc(doc(delegateDb, 'garages/g-2')));
-  await assertSucceeds(getDoc(doc(delegateDb, 'delegates/del-1')));
+  await assertFails(getDoc(doc(delegateDb, 'delegates/del-1')));
   await assertFails(getDoc(doc(delegateDb, 'delegates/del-2')));
   await assertFails(getDoc(doc(unauthenticatedDb, 'garages/g-1')));
 
-  // Admin settings are private to the Admin role; retired wallet settings are no longer public reads.
-  await assertSucceeds(getDoc(doc(adminDb, 'admin_settings/wallet_number')));
-  await assertSucceeds(getDoc(doc(adminDb, 'admin_settings/subscription_prices')));
+  // Admin settings are unreadable by every client role, including Admin sessions.
+  await assertFails(getDoc(doc(adminDb, 'admin_settings/wallet_number')));
+  await assertFails(getDoc(doc(adminDb, 'admin_settings/subscription_prices')));
   await assertFails(getDoc(doc(ownerDb, 'admin_settings/wallet_number')));
   await assertFails(getDoc(doc(ownerDb, 'admin_settings/subscription_prices')));
   await assertFails(getDoc(doc(ownerDb, 'admin_settings/private_setting')));
@@ -245,8 +265,8 @@ try {
   await assertFails(updateDoc(doc(ownerDb, 'garages/g-2'), { hourlyRate: 2 }));
   await assertFails(updateDoc(doc(adminDb, 'garages/g-2'), { hourlyRate: 3 }));
 
-  // Session records remain server-created and immutable except for the caller's heartbeat.
-  await assertSucceeds(getDoc(doc(ownerDb, 'garage_sessions/owner-uid')));
+  // Session records remain server-created and are never readable by clients.
+  await assertFails(getDoc(doc(ownerDb, 'garage_sessions/owner-uid')));
   await assertFails(updateDoc(doc(ownerDb, 'garage_sessions/owner-uid'), { lastActive: new Date() }));
   await assertFails(updateDoc(doc(ownerDb, 'garage_sessions/owner-uid'), { isActive: false }));
   await assertFails(setDoc(doc(ownerDb, 'garage_sessions/new-owner'), session('new-owner', 'garage', 'g-1')));
@@ -264,7 +284,7 @@ try {
     'fallback-match-uid-session',
     'g-fallback-match'
   ));
-  await assertSucceeds(getDoc(doc(ownerDb, 'garage_sessions/owner-uid')));
+  await assertFails(getDoc(doc(ownerDb, 'garage_sessions/owner-uid')));
 
   // Browser roles must use the Worker projection; nobody reads the raw private config document.
   for (const signedInDb of [adminDb, ownerDb, plainUserDb, delegateDb]) {
@@ -274,22 +294,22 @@ try {
   await assertFails(updateDoc(doc(adminDb, 'system_config/safe-config'), { startupNotice: 'admin-update' }));
   await assertFails(updateDoc(doc(plainUserDb, 'system_config/safe-config'), { startupNotice: 'unauthorized-update' }));
 
-  // Subscriber reads: owner and admin only. Delegates are denied
-  // (owner rule: delegates see garages and commission, never cars or customer data).
+  // Subscriber reads are denied for every client role, including owner and
+  // admin (owner rule: customer data reaches browsers only via the Worker).
   // Every subscriber mutation is Worker-only.
   const subscriberPath = 'garages/g-1/subscribers/sub-1';
   for (const readerDb of [adminDb, ownerDb]) {
-    await assertSucceeds(getDoc(doc(readerDb, subscriberPath)));
-    await assertSucceeds(getDocs(collection(readerDb, 'garages/g-1/subscribers')));
+    await assertFails(getDoc(doc(readerDb, subscriberPath)));
+    await assertFails(getDocs(collection(readerDb, 'garages/g-1/subscribers')));
   }
   await assertFails(getDoc(doc(delegateDb, subscriberPath)));
   await assertFails(getDocs(collection(delegateDb, 'garages/g-1/subscribers')));
 
 
-  // Vehicle records: owner and admin only. Delegates are denied the same way.
+  // Vehicle records: denied for every client role, same as subscribers.
   for (const readerDb of [adminDb, ownerDb]) {
-    await assertSucceeds(getDoc(doc(readerDb, 'garages/g-1/vehicles/ABC123')));
-    await assertSucceeds(getDocs(collection(readerDb, 'garages/g-1/vehicles')));
+    await assertFails(getDoc(doc(readerDb, 'garages/g-1/vehicles/ABC123')));
+    await assertFails(getDocs(collection(readerDb, 'garages/g-1/vehicles')));
   }
   await assertFails(getDoc(doc(delegateDb, 'garages/g-1/vehicles/ABC123')));
   await assertFails(getDocs(collection(delegateDb, 'garages/g-1/vehicles')));
@@ -346,7 +366,7 @@ try {
     assert.deepEqual((await getDoc(doc(storedDb, 'supervisors/sup-1'))).data(), legacySupervisor);
   });
 
-  console.log('Firestore rules emulator matrix passed: owner/admin/delegate scopes, activity-log composite indexes and ordering, retired supervisor full-deny, raw config-read denial, Worker-only subscriber mutations, cross-garage denials.');
+  console.log('Firestore rules emulator matrix passed: full client deny-all (all roles, all collections), activity-log composite index and ordering via the Admin SDK path, retired supervisor full-deny, Worker-only mutations everywhere.');
 } finally {
   await env.cleanup();
 }

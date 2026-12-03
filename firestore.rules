@@ -4,6 +4,15 @@
 //
 // For the current data model and product rules, see docs/PROJECT.md.
 //
+// BFF end-state (PRs #926-#933, tightened in Phase 7a): the browser performs
+// ZERO Firestore reads or writes at runtime. Every data path goes through the
+// Cloudflare Worker (server/*), which uses the Firebase Admin SDK — and the
+// Admin SDK bypasses security rules entirely. These rules are therefore a
+// fail-closed backstop: any future regression that reintroduces direct client
+// Firestore access fails immediately instead of silently widening the data
+// path. If a browser feature ever needs new data, add a Worker route
+// (server/garageRoutes/) — do NOT re-open a per-collection grant here.
+//
 // Summary of the current prepaid-credits model:
 //   - All garages use prepaid credits (billingModel: 'prepaid_credits').
 //   - The subscription/hourly billing model has been retired.
@@ -22,207 +31,76 @@ service cloud.firestore {
   match /databases/{database}/documents {
 
     // ===============================================================
-    // Global Deny & Catch-All
+    // Global Deny-All
+    // No client — authenticated or not — may read or write any document
+    // directly. The Worker's Admin SDK bypasses these rules and is the
+    // only data path (see header).
     // ===============================================================
     match /{document=**} {
       allow read, write: if false;
     }
 
     // ===============================================================
-    // Helper Functions
+    // Per-collection deny blocks (documentation only — the catch-all
+    // above already denies everything). Kept explicit so intent stays
+    // greppable and an accidental future grant cannot hide.
     // ===============================================================
 
-    function isValidId(id) {
-      return id is string && id.size() > 0 && id.size() <= 128;
-    }
-
-    function isSignedIn() {
-      return request.auth != null && request.auth.uid != null;
-    }
-
-    // ===============================================================
-    // Zero-Trust Cryptographic Session Matching Helpers
-    // ===============================================================
-
-    function isAdmin() {
-      return isSignedIn() && activeSessionExists(/databases/$(database)/documents/admin_sessions/$(request.auth.uid));
-    }
-
-
-    function isDelegate() {
-      return isSignedIn() && activeSessionExists(/databases/$(database)/documents/delegate_sessions/$(request.auth.uid));
-    }
-
-    function isGarageOwner(garageId) {
-      return isSignedIn() &&
-             activeSessionExists(/databases/$(database)/documents/garage_sessions/$(request.auth.uid)) &&
-             get(/databases/$(database)/documents/garage_sessions/$(request.auth.uid)).data.entityId == garageId;
-    }
-
-    function isGarageSession(garageId) {
-      return isGarageOwner(garageId);
-    }
-
-
-    function isDelegateSession(delegateId) {
-      return isSignedIn() && activeSessionExists(/databases/$(database)/documents/delegate_sessions/$(request.auth.uid)) &&
-             get(/databases/$(database)/documents/delegate_sessions/$(request.auth.uid)).data.entityId == delegateId;
-    }
-
-    function getDelegateIdFromSession() {
-      return get(/databases/$(database)/documents/delegate_sessions/$(request.auth.uid)).data.entityId;
-    }
-
-    function isDelegateForGarage(garageId) {
-      return isDelegate() &&
-        exists(/databases/$(database)/documents/garages/$(garageId)) &&
-        (
-          (('createdByDelegateId' in get(/databases/$(database)/documents/garages/$(garageId)).data) &&
-           get(/databases/$(database)/documents/garages/$(garageId)).data.createdByDelegateId == getDelegateIdFromSession()) ||
-          (('referrerId' in get(/databases/$(database)/documents/garages/$(garageId)).data) &&
-           get(/databases/$(database)/documents/garages/$(garageId)).data.referrerId == getDelegateIdFromSession())
-        );
-    }
-
-    function incoming() {
-      return request.resource.data;
-    }
-
-    function existing() {
-      return resource.data;
-    }
-
-    // ===============================================================
-    // PR E (wiring audit): 24h session freshness — mirror the Worker's
-    // own 24h idle rule (sessionInfrastructure.ts resolveWorkerSessionUser,
-    // sessionTimeoutMs). The rules engine can only see the ROOT session doc:
-    // the per-device doc path embeds the sessionId, which rules never learn.
-    // The heartbeat (validate-or-refresh-session) refreshes the root doc's
-    // lastActive too, so a live session always stays inside the window. A
-    // session whose lastActive is missing or older than 24h is expired
-    // exactly when the Worker's own device-doc check would return
-    // SESSION_EXPIRED — cleanup lag can no longer keep a dead session's
-    // rule access alive indefinitely. Fail-closed on a missing field, the
-    // same way the Worker treats a missing lastActive as expired.
-    // ===============================================================
-
-    function sessionFreshEnough(sessionData) {
-      return sessionData.get('lastActive', null) != null &&
-             request.time.toMillis() - sessionData.get('lastActive', null).toMillis() < 24 * 60 * 60 * 1000;
-    }
-
-    function activeSessionExists(sessionPath) {
-      return exists(sessionPath) &&
-             get(sessionPath).data.isActive == true &&
-             sessionFreshEnough(get(sessionPath).data);
-    }
-
-    // ===============================================================
-    // Cryptographic Secure Sessions Mapping Rules (Server-Authoritative Only)
-    // ===============================================================
-
+    // Session records are created, heartbeated, and revoked only by the
+    // Worker (server/workerSessionRoutes/).
     match /admin_sessions/{sessionUid} {
-      allow get: if isSignedIn() && (sessionUid == request.auth.uid || isAdmin());
-      allow create, update, delete: if false; // Server-only: written by the Worker (Admin SDK)
+      allow read, write: if false;
     }
-
-    match /admin_settings/{settingId} {
-      allow get: if isSignedIn() && isAdmin();
-      allow write: if false; // Server-only Admin SDK
-    }
-
     match /delegate_sessions/{sessionUid} {
-      allow get: if isSignedIn() && (sessionUid == request.auth.uid || isAdmin());
-      allow list: if isAdmin();
-      allow create, update, delete: if false; // Server-only: written by the Worker (Admin SDK)
-    }
-
-    match /supervisor_sessions/{sessionUid} {
-      // Retired-role sessions are preserved but inaccessible through client rules.
       allow read, write: if false;
     }
-
     match /garage_sessions/{sessionDocId} {
-      allow get: if isSignedIn() && (sessionDocId == request.auth.uid || isAdmin());
-      allow list: if isAdmin();
-      allow create, update, delete: if false; // Server-only: written by the Worker (Admin SDK)
+      allow read, write: if false;
     }
-
-    // ===============================================================
-    // Business Collection Rules
-    // ===============================================================
-
-    match /recharge_requests/{requestId} {
-      // Retired billing model: history is preserved but inaccessible from any
-      // browser (same pattern as supervisors/). The deletion cleanup adapter
-      // touches it via the Admin SDK, which bypasses rules.
+    // Retired-role sessions are preserved but inaccessible through client rules.
+    match /supervisor_sessions/{sessionUid} {
       allow read, write: if false;
     }
 
-    match /activity_logs/{logId} {
-      allow read: if isAdmin() || (isGarageSession(resource.data.garageId));
-      allow create, update, delete: if false; // Server-only
+    // Admin/config documents are projected to browsers through Worker
+    // field projections, never read raw by clients.
+    match /admin_settings/{settingId} {
+      allow read, write: if false;
     }
-
     match /system_config/{configId} {
-      allow read: if false; // Browser clients must use the Worker field projection
-      allow create, update: if false; // Worker only: /api/admin/update-system-config
-      allow delete: if false;
-    }
-
-    match /private_pins/{docId} {
-      allow read, write: if false; // Server-only
-    }
-
-    match /retired_pins/{docId} {
-      allow read, write: if false; // Server-only — permanent PIN history
-    }
-
-    match /supervisors/{supervisorId} {
-      // Role retirement is non-destructive: keep existing records but deny client access.
       allow read, write: if false;
     }
 
+    // Entity documents are created, updated, and deleted only by the Worker
+    // (/api/admin/*, /api/delegates/*, /api/garages/*, /api/vehicles/*).
     match /delegates/{delegateId} {
-      allow read: if isSignedIn() && (isAdmin() || isDelegateSession(delegateId));
-      allow create, update, delete: if false; // Worker only: /api/delegates/*
+      allow read, write: if false;
     }
-
     match /garages/{garageId} {
-      allow get: if isValidId(garageId) && (
-        isAdmin() ||
-        isGarageSession(garageId) ||
-        isDelegateForGarage(garageId)
-      );
-      allow list: if isAdmin();
-      allow create: if false; // Garages are strictly created via server API
-      allow delete: if false; // Server-only via Admin SDK
-
-      allow update: if false; // Garage documents are written only by the Worker
-
-      match /vehicles/{vehicleId} {
-        // Delegates never read vehicle records (owner rule: delegates see
-        // garages and commission, never cars or customer data). Vehicle data
-        // flows to browsers only through the Worker for admin/garage sessions.
-        allow read: if isValidId(garageId) && (
-          isAdmin() ||
-          isGarageSession(garageId)
-        );
-        allow create, update, delete: if false; // Replaced by server-side API
-      }
-
-      match /subscribers/{subscriberId} {
-        // Delegates never read subscriber records (plates, phones, owner names).
-        allow get: if isSignedIn() && isValidId(subscriberId) && (isGarageSession(garageId) || isAdmin());
-        allow list: if isSignedIn() && (isGarageSession(garageId) || isAdmin());
-        allow create, update, delete: if false; // All mutations must use the Worker
+      allow read, write: if false;
+      match /{subCollection}/{docId} {
+        allow read, write: if false;
       }
     }
 
-    // === SERVER-ONLY COLLECTIONS (explicit deny for documentation) ===
-    // These collections are written exclusively by the Worker via Admin SDK.
-    // The global deny-all above also protects them, but explicit rules document
-    // the intent and prevent accidental exposure if a permissive rule is added later.
+    // Activity history flows to browsers through Worker report routes.
+    match /activity_logs/{logId} {
+      allow read, write: if false;
+    }
+
+    // Server-only security and billing internals.
+    match /private_pins/{docId} {
+      allow read, write: if false;
+    }
+    match /retired_pins/{docId} {
+      allow read, write: if false;
+    }
+    match /supervisors/{supervisorId} {
+      allow read, write: if false;
+    }
+    match /recharge_requests/{requestId} {
+      allow read, write: if false;
+    }
     match /credit_ledger/{entryId} {
       allow read, write: if false;
     }
@@ -242,7 +120,6 @@ service cloud.firestore {
       allow read, write: if false;
     }
     match /credit_requests/{requestId} {
-      // Server-only — delegates create via Worker, admin reads/approves/rejects via Worker.
       allow read, write: if false;
     }
     match /settlements/{settlementId} {
@@ -256,30 +133,6 @@ service cloud.firestore {
     }
     match /pin_reservations/{pinId} {
       allow read, write: if false;
-    }
-    match /garages/{garageId}/events/{eventId} {
-      allow read, write: if false;
-    }
-
-    // === DAILY COUNTER RULES (Phase 1) ===
-    match /garages/{garageId}/daily_counts/{dateId} {
-      allow get: if isSignedIn() && isValidId(garageId) && isValidId(dateId) &&
-        (isGarageSession(garageId) || isAdmin() ||
-         isDelegateForGarage(garageId));
-      allow list: if isAdmin();
-
-      allow create, update: if false; // Server-only daily counters
-
-      allow delete: if isAdmin();
-    }
-
-    match /garages/{garageId}/daily_stats/{dateId} {
-      allow read: if isValidId(garageId) && (
-        isAdmin() ||
-        isGarageSession(garageId) ||
-        isDelegateForGarage(garageId)
-      );
-      allow create, update, delete: if false; // Server-only
     }
   }
 }
