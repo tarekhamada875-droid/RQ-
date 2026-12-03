@@ -21,8 +21,6 @@ import { adminDb } from './firebaseAdmin';
 import {
   hashPinWithUniqueSalt,
   computeLookupHash,
-  computeLegacyLookupHash,
-  isPinLookupSaltMigrated,
   verifyDocMatch,
   verifyPinMatch,
 } from './pinCrypto';
@@ -180,34 +178,6 @@ export async function saveEntityPin(collName: string, docId: string, cleanInputP
   }
 }
 
-export async function migratePinToHash(collName: string, docId: string, cleanInputPin: string): Promise<void> {
-  try {
-    await saveEntityPin(collName, docId, cleanInputPin);
-
-    const targetDocRef = collName === 'admin_settings'
-      ? adminDb.doc('admin_settings/auth_pin')
-      : adminDb.collection(collName).doc(docId);
-
-    const docSnap = await targetDocRef.get();
-    if (docSnap.exists) {
-      const data = docSnap.data() || {};
-      const updates: Record<string, any> = {};
-      if ('pin' in data) updates.pin = null;
-      if ('ownerPin' in data) updates.ownerPin = null;
-      if ('adminPin' in data) updates.adminPin = null;
-      if ('pinLookupHash' in data) updates.pinLookupHash = null;
-
-      if (Object.keys(updates).length > 0) {
-        await targetDocRef.set(updates, { merge: true });
-      }
-    }
-
-    console.log(`[Server Auth] Auto-migrated credentials to private_pins for ${collName}/${docId}`);
-  } catch (e) {
-    console.error(`[Server Auth] Error auto-migrating PIN for ${collName}/${docId}:`, e);
-  }
-}
-
 export async function getAdminPin(): Promise<string> {
   try {
     const privSnap = await adminDb.doc('private_pins/auth_pin').get();
@@ -221,59 +191,36 @@ export async function getAdminPin(): Promise<string> {
   }
 }
 
-export interface PrecomputedPinLookupHashes {
-  active: string;
-  legacy?: string | null;
-}
-
 export async function queryAccountWherePin(
   collName: string,
   normPin: string,
-  precomputed?: PrecomputedPinLookupHashes
-): Promise<Array<{ id: string; data: any; isLegacyMatch: boolean }>> {
+  precomputedHash?: string
+): Promise<Array<{ id: string; data: any }>> {
   // PERF (owner debug audit 2026-11-17, finding F3): callers that query several
-  // collections for the same PIN (login flow, availability check) now pass the
-  // hashes computed once for the whole request, instead of re-running scrypt
-  // per collection.
-  const lookupHash = precomputed?.active ?? computeLookupHash(normPin);
-  // Audit N22: when the operator has migrated PIN_LOOKUP_SALT, existing
-  // private_pins docs have pinLookupHash computed with the LEGACY salt.
-  // Lookups by the active salt would miss them. Fall back to the legacy
-  // salt for read lookups so existing PINs continue to verify.
-  const legacyLookupHash = precomputed
-    ? (precomputed.legacy ?? null)
-    : (isPinLookupSaltMigrated() ? computeLegacyLookupHash(normPin) : null);
-  const matches: Array<{ id: string; data: any; isLegacyMatch: boolean }> = [];
+  // collections for the same PIN (login flow, availability check) pass the
+  // hash computed once for the whole request, instead of re-running scrypt
+  // per collection. The memoized computeLookupHash makes recomputation cheap
+  // anyway.
+  const lookupHash = precomputedHash ?? computeLookupHash(normPin);
+  const matches: Array<{ id: string; data: any }> = [];
   const seenIds = new Set<string>();
 
   try {
+    const privSnap = await adminDb.collection('private_pins')
+      .where('entityType', '==', collName)
+      .where('pinLookupHash', '==', lookupHash)
+      .limit(5)
+      .get();
 
-    // Try the active salt first; if no matches and migration is in
-    // progress, try the legacy salt.
-    const lookupHashesToTry = legacyLookupHash ? [lookupHash, legacyLookupHash] : [lookupHash];
-
-    for (const tryHash of lookupHashesToTry) {
-      const privSnap = await adminDb.collection('private_pins')
-        .where('entityType', '==', collName)
-        .where('pinLookupHash', '==', tryHash)
-        .limit(5)
-        .get();
-
-      for (const privDoc of privSnap.docs) {
-        const privData = privDoc.data() || {};
-        const entityId = privData.entityId || privDoc.id;
-        const check = verifyDocMatch(normPin, privData);
-        if (check.matches && !seenIds.has(entityId)) {
-          seenIds.add(entityId);
-          const entitySnap = await adminDb.collection(collName).doc(entityId).get();
-          if (entitySnap.exists) {
-            matches.push({ id: entityId, data: entitySnap.data(), isLegacyMatch: check.isLegacy });
-          }
+    for (const privDoc of privSnap.docs) {
+      const privData = privDoc.data() || {};
+      const entityId = privData.entityId || privDoc.id;
+      if (verifyDocMatch(normPin, privData).matches && !seenIds.has(entityId)) {
+        seenIds.add(entityId);
+        const entitySnap = await adminDb.collection(collName).doc(entityId).get();
+        if (entitySnap.exists) {
+          matches.push({ id: entityId, data: entitySnap.data() });
         }
-      }
-
-      if (matches.length > 0) {
-        return matches;
       }
     }
 
@@ -318,22 +265,16 @@ export async function checkPinAvailabilityAcrossAll(
   ];
 
   const lookupHash = computeLookupHash(normPin);
-  // Audit N22: when the salt has been migrated, retired_pins docs may have
-  // been written with the legacy salt. Check both paths so a previously-
-  // retired PIN can't be silently reused just because the salt changed.
-  const legacyLookupHash = isPinLookupSaltMigrated() ? computeLegacyLookupHash(normPin) : null;
-  const precomputed = { active: lookupHash, legacy: legacyLookupHash };
 
-  const [adminPinStored, retiredSnap, retiredLegacySnap, ...collectionResults] = await Promise.all([
+  const [adminPinStored, retiredSnap, ...collectionResults] = await Promise.all([
     getAdminPin(),
     adminDb ? adminDb.doc(`retired_pins/${lookupHash}`).get() : Promise.resolve(null),
-    (adminDb && legacyLookupHash) ? adminDb.doc(`retired_pins/${legacyLookupHash}`).get() : Promise.resolve(null),
-    ...collectionsToCheck.map((coll) => queryAccountWherePin(coll.name, normPin, precomputed))
+    ...collectionsToCheck.map((coll) => queryAccountWherePin(coll.name, normPin, lookupHash))
   ]);
 
   // Permanent retirement check — this PIN was used by some entity in the
-  // past and is forever blocked from reuse. Either salt-path counts.
-  if ((retiredSnap && retiredSnap.exists) || (retiredLegacySnap && retiredLegacySnap.exists)) {
+  // past and is forever blocked from reuse.
+  if (retiredSnap && retiredSnap.exists) {
     return {
       taken: true,
       role: 'رمز مستخدم سابقاً',

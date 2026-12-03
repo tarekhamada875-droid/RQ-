@@ -17,7 +17,7 @@ describe('Phase 02: Server Security Hardening & Session Boundaries', () => {
       expect(verifySingleFieldValue('', null).matches).toBe(false);
       expect(verifySingleFieldValue('1234', undefined).matches).toBe(false);
       expect(verifySingleFieldValue('1234', '$scrypt$invalid$format').matches).toBe(false);
-      expect(verifySingleFieldValue('1234', '1234')).toEqual({ matches: false, isLegacy: false });
+      expect(verifySingleFieldValue('1234', '1234')).toEqual({ matches: false });
       expect(verifyScryptHash('1234', 'malformed_hash')).toBe(false);
     });
   });

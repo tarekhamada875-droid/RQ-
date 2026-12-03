@@ -45,63 +45,17 @@ export function normalizePhone(raw: any): string {
 
 // ── PIN lookup salt ────────────────────────────────────────────────────────
 //
-// Audit ref: Phase 1 / N22 (consolidated audit, 2026-11-06).
+// SECURITY NOTE: this salt is public knowledge (it ships in source), so an
+// attacker who reads a pinLookupHash could precompute rainbow tables over the
+// 100,000 5-digit PIN space. This is accepted because pinLookupHash values
+// live only in the server-only private_pins / pin_reservations / retired_pins
+// collections, which the deny-all firestore.rules hide from every client.
+// The credential itself (private_pins.pin) is a per-PIN uniquely-salted
+// scrypt hash and is not weakened by this salt.
 //
-// SECURITY NOTE: the previous version hardcoded this salt in source, making
-// it public knowledge. An attacker who reads the salt can precompute rainbow
-// tables for all 100,000 5-digit PINs once, then look up any pinLookupHash
-// they read (via a Firestore rules bug, leaked log, etc.) to recover the
-// plaintext PIN.
-//
-// Migration path:
-//   1. (default) If env.PIN_LOOKUP_SALT is unset, the LEGACY hardcoded
-//      value is used. This preserves backward compat with existing
-//      pinLookupHash values in the DB. Production keeps working but the
-//      salt is still effectively public.
-//   2. (operator action) Set the PIN_LOOKUP_SALT secret binding in
-//      Cloudflare (wrangler.toml [vars] OR `wrangler secret put
-//      PIN_LOOKUP_SALT`) to a fresh, random 32+ character string.
-//      After this deploys, NEW pinLookupHash values are computed with
-//      the new salt. EXISTING pinLookupHash values were computed with
-//      the legacy salt and will not match the new computation — so PIN
-//      lookups will fall back to the legacy salt (see computeLookupHash
-//      + computeLegacyLookupHash below).
-//   3. (operator action, optional) Force-rotate all existing PINs to
-//      rehash with the new salt. After this, the legacy salt can be
-//      removed entirely.
-//
-// To generate a fresh salt: `openssl rand -hex 32` (64 hex chars = 32 bytes).
-const LEGACY_PIN_LOOKUP_SALT = 'ark_garage_secure_pin_lookup_salt_v2';
-
-// The active salt is resolved lazily on first use, then cached. Tests that
-// mock pinCrypto don't need to worry about this — they don't read env.
-let cachedActiveSalt: string | null = null;
-let cachedActiveSaltEnv: string | null = null;
-
-function resolveActiveSalt(): string {
-  // Read from Cloudflare Worker env (preferred) or fall back to the legacy
-  // hardcoded value. We can't import the WorkerEnv type here without a
-  // circular dependency, so we read from `globalThis` / `process.env` /
-  // the worker env injected onto globalThis.
-  //
-  // Note: in Cloudflare Workers, env vars are passed to the fetch handler,
-  // not made available on globalThis by default. The Worker entry
-  // (cloudflareWorker.ts) is responsible for setting
-  // globalThis.__RQ_PIN_LOOKUP_SALT__ from env.PIN_LOOKUP_SALT before
-  // any PIN auth route runs. See cloudflareWorker.ts.
-  const envSalt =
-    (typeof globalThis !== 'undefined' && (globalThis as any).__RQ_PIN_LOOKUP_SALT__) ||
-    (typeof process !== 'undefined' && process.env && process.env.PIN_LOOKUP_SALT) ||
-    null;
-  if (envSalt && typeof envSalt === 'string' && envSalt.trim().length >= 16) {
-    if (cachedActiveSaltEnv !== envSalt) {
-      cachedActiveSalt = envSalt.trim();
-      cachedActiveSaltEnv = envSalt;
-    }
-    return cachedActiveSalt!;
-  }
-  return LEGACY_PIN_LOOKUP_SALT;
-}
+// This value is the lookup index for every existing PIN — changing it would
+// silently break all PIN logins. Never change it.
+const PIN_LOOKUP_SALT = 'ark_garage_secure_pin_lookup_salt_v2';
 
 export function hashPinWithUniqueSalt(cleanPinStr: string, saltHex?: string): string {
   if (!cleanPinStr) return '';
@@ -141,8 +95,8 @@ function memoizeLookupHash(cacheKey: string, compute: () => string): string {
   return value;
 }
 
-function cacheKeyFor(salt: string, cleanPinStr: string): string {
-  return crypto.createHash('sha256').update(`${salt}|${cleanPinStr}`).digest('hex');
+function cacheKeyFor(cleanPinStr: string): string {
+  return crypto.createHash('sha256').update(cleanPinStr).digest('hex');
 }
 
 // Test-only: reset the memo cache (salt-rotation tests recompute from scratch).
@@ -151,36 +105,12 @@ export function __resetLookupHashCacheForTests(): void {
 }
 
 /**
- * Computes the lookup hash using the ACTIVE salt (env-derived if set,
- * legacy hardcoded value otherwise). Use this when STORING a new
- * pinLookupHash — so that new PINs always use the strongest available
- * salt.
+ * Computes the deterministic lookup hash used as the private_pins /
+ * pin_reservations / retired_pins document index for a PIN.
  */
 export function computeLookupHash(cleanPinStr: string): string {
   if (!cleanPinStr) return '';
-  const salt = resolveActiveSalt();
-  return memoizeLookupHash(cacheKeyFor(salt, cleanPinStr), () => crypto.scryptSync(cleanPinStr, salt, 32).toString('hex'));
-}
-
-/**
- * Computes the lookup hash using the LEGACY hardcoded salt. Use this
- * when LOOKING UP an existing PIN by hash, to handle the migration case
- * where the DB still contains pinLookupHash values computed with the
- * legacy salt. After all PINs have been rehashed with the new salt
- * (operator-driven rotation), this can be removed.
- */
-export function computeLegacyLookupHash(cleanPinStr: string): string {
-  if (!cleanPinStr) return '';
-  return memoizeLookupHash(cacheKeyFor(LEGACY_PIN_LOOKUP_SALT, cleanPinStr), () => crypto.scryptSync(cleanPinStr, LEGACY_PIN_LOOKUP_SALT, 32).toString('hex'));
-}
-
-/**
- * Returns true if the active salt differs from the legacy salt — i.e. the
- * operator has configured PIN_LOOKUP_SALT and new hashes are being
- * computed with the migrated salt. Useful for tests + migration tooling.
- */
-export function isPinLookupSaltMigrated(): boolean {
-  return resolveActiveSalt() !== LEGACY_PIN_LOOKUP_SALT;
+  return memoizeLookupHash(cacheKeyFor(cleanPinStr), () => crypto.scryptSync(cleanPinStr, PIN_LOOKUP_SALT, 32).toString('hex'));
 }
 
 function safeCompare(a: string, b: string): boolean {
@@ -216,24 +146,24 @@ export function verifyScryptHash(inputCleanPin: string, scryptStr: string): bool
   return false;
 }
 
-export function verifySingleFieldValue(inputCleanPin: string, storedVal: any): { matches: boolean; isLegacy: boolean } {
-  if (!inputCleanPin || storedVal === undefined || storedVal === null) return { matches: false, isLegacy: false };
+export function verifySingleFieldValue(inputCleanPin: string, storedVal: any): { matches: boolean } {
+  if (!inputCleanPin || storedVal === undefined || storedVal === null) return { matches: false };
   const strVal = String(storedVal).trim();
-  if (!strVal) return { matches: false, isLegacy: false };
+  if (!strVal) return { matches: false };
 
   if (strVal.startsWith('$scrypt$') && verifyScryptHash(inputCleanPin, strVal)) {
-    return { matches: true, isLegacy: false };
+    return { matches: true };
   }
 
-  return { matches: false, isLegacy: false };
+  return { matches: false };
 }
 
-export function verifyPinMatch(inputCleanPin: string, storedPin: any): { matches: boolean; isLegacy: boolean } {
+export function verifyPinMatch(inputCleanPin: string, storedPin: any): { matches: boolean } {
   return verifySingleFieldValue(inputCleanPin, storedPin);
 }
 
-export function verifyDocMatch(inputCleanPin: string, docData: any): { matches: boolean; isLegacy: boolean } {
-  if (!docData) return { matches: false, isLegacy: false };
+export function verifyDocMatch(inputCleanPin: string, docData: any): { matches: boolean } {
+  if (!docData) return { matches: false };
   const candidateFields = [docData.pin, docData.ownerPin, docData.adminPin, docData.pinLookupHash];
   for (const fieldVal of candidateFields) {
     const check = verifySingleFieldValue(inputCleanPin, fieldVal);
@@ -241,5 +171,5 @@ export function verifyDocMatch(inputCleanPin: string, docData: any): { matches: 
       return check;
     }
   }
-  return { matches: false, isLegacy: false };
+  return { matches: false };
 }

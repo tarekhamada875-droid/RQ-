@@ -2,20 +2,19 @@
  * PIN login route — POST /api/auth/verify-pin.
  *
  * The authentication hot path: per-target-PIN rate limiting, parallel
- * collection lookups with precomputed scrypt hashes, legacy-hash migration,
- * and the two-write session claim (device doc is the authentication
- * record). Split from workerSessionRoutes.ts (F1, pure move).
+ * collection lookups with precomputed scrypt hashes, and the two-write
+ * session claim (device doc is the authentication record). Split from
+ * workerSessionRoutes.ts (F1, pure move).
  */
 import type { WorkerApp } from '../cloudflareWorker';
 import { adminDb } from '../firebaseAdmin';
-import { computeLookupHash, computeLegacyLookupHash, isPinLookupSaltMigrated } from '../pinCrypto';
+import { computeLookupHash } from '../pinCrypto';
 import {
   requireWorkerAuth,
   writeSessionIndex,
   workerSessionDefinition,
   cleanPin,
   verifyPinMatch,
-  migratePinToHash,
   queryAccountWherePin,
   getAdminPin,
   isValidSessionId,
@@ -88,22 +87,18 @@ export function registerPinAuthRoutes(workerApp: WorkerApp): void {
       // lookup hashes once for the whole request and pass them to every
       // collection query — they used to be recomputed per collection (~4 extra
       // scryptSync runs of ~100ms CPU each inside the isolate).
-      const precomputedHashes = {
-        active: computeLookupHash(normalizedPin),
-        legacy: isPinLookupSaltMigrated() ? computeLegacyLookupHash(normalizedPin) : null
-      };
+      const precomputedHash = computeLookupHash(normalizedPin);
       const [adminPinStored, ...collectionResults] = await Promise.all([
         getAdminPin(),
-        ...collectionsToCheck.map((collection) => queryAccountWherePin(collection.name, normalizedPin, precomputedHashes))
+        ...collectionsToCheck.map((collection) => queryAccountWherePin(collection.name, normalizedPin, precomputedHash))
       ]);
       const pinLookupMs = Date.now() - pinLookupStartedAt;
 
       const matchResolutionStartedAt = Date.now();
-      const matches: Array<{ role: 'admin' | 'delegate' | 'garage'; id: string; account?: any; isLegacyMatch?: boolean }> = [];
+      const matches: Array<{ role: 'admin' | 'delegate' | 'garage'; id: string; account?: any }> = [];
       const adminCheck = verifyPinMatch(normalizedPin, adminPinStored);
       if (adminCheck.matches) {
-        matches.push({ role: 'admin', id: 'admin', isLegacyMatch: adminCheck.isLegacy });
-        if (adminCheck.isLegacy && !expectedRole) await migratePinToHash('admin_settings', 'auth_pin', normalizedPin);
+        matches.push({ role: 'admin', id: 'admin' });
       }
 
       for (let index = 0; index < collectionsToCheck.length; index += 1) {
@@ -114,10 +109,7 @@ export function registerPinAuthRoutes(workerApp: WorkerApp): void {
           delete account.ownerPin;
           delete account.adminPin;
           delete account.pinLookupHash;
-          matches.push({ role: collection.role, id: docSnap.id, account: { id: docSnap.id, ...account }, isLegacyMatch: docSnap.isLegacyMatch });
-          if (docSnap.isLegacyMatch && !expectedRole) {
-            await migratePinToHash(collection.name, docSnap.id, normalizedPin);
-          }
+          matches.push({ role: collection.role, id: docSnap.id, account: { id: docSnap.id, ...account } });
         }
       }
       const matchResolutionMs = Date.now() - matchResolutionStartedAt;
@@ -129,10 +121,6 @@ export function registerPinAuthRoutes(workerApp: WorkerApp): void {
       if (expectedRole && match.role !== expectedRole) {
         return c.json({ success: false, error: 'بيانات الدخول غير صحيحة' });
       }
-      if (expectedRole === 'delegate' && match.isLegacyMatch) {
-        await migratePinToHash('delegates', match.id, normalizedPin);
-      }
-
       const sessionDef = workerSessionDefinition(match.role);
       const secColl = sessionDef?.sessions || '';
       const entityDocId = match.role === 'admin' ? 'auth_pin' : match.id;
