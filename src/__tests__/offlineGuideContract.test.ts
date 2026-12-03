@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
  * read: a 2017–2020 Android phone demonstrates pulling down the quick-
  * settings shade and tapping the mobile-data tile, which turns green with a
  * ✓ badge and the 4G ✕ flips to ✓. Rules pinned here:
- *   1. Copy is minimal — the bold title and the waiting pill, nothing else.
+ *   1. Copy is minimal — the bold title, one short reason line, and the pill.
  *   2. Always high-contrast LIGHT mode regardless of app theme.
  *   3. Pure inline SVG + CSS — no external animation library.
  *   4. Phone stage is fixed-size with contain: strict.
@@ -38,7 +38,7 @@ const KEYFRAME_ONLY = new Set([
 ]);
 
 const OFFLINE_CLASSES = [
-  'offline-guide-root', 'offline-guide-title', 'offline-status-pill', 'offline-status-dot',
+  'offline-guide-root', 'offline-guide-title', 'offline-guide-sub', 'offline-status-pill', 'offline-status-dot',
   'offline-phone-stage', 'offline-phone', 'offline-speaker', 'offline-screen',
   'offline-statusbar', 'offline-status-time', 'offline-status-right',
   'offline-signal-text', 'offline-signal-x', 'offline-signal-check', 'offline-status-batt',
@@ -50,9 +50,11 @@ const OFFLINE_CLASSES = [
 ];
 
 describe('offline guide contract (owner perf plan 2026-12-01)', () => {
-  it('shows only the bold title and the waiting status pill', () => {
+  it('shows the bold title, one short reason line, and the waiting status pill', () => {
     expect(offlineView).toContain('افتح بيانات الهاتف');
     expect(offlineView).toContain('في انتظار تشغيل الإنترنت...');
+    expect(offlineView).toContain('انقطع الاتصال بالإنترنت');
+    expect(indexHtml).toContain('انقطع الاتصال بالإنترنت');
     // The old text-heavy layout is gone (no subtitle paragraphs).
     expect(offlineView).not.toContain('البرنامج بيشتغل بالنت بس');
     expect(offlineView).not.toContain('جاري فحص الاتصال بالشبكة');
@@ -124,5 +126,10 @@ describe('offline guide contract (owner perf plan 2026-12-01)', () => {
 
   it('keeps the pre-React splash free of diffuse shadows', () => {
     expect(indexHtml).not.toContain('box-shadow');
+  });
+
+  it('freezes the loop under prefers-reduced-motion in both copies', () => {
+    expect(guideCss).toMatch(/@media \(prefers-reduced-motion: reduce\)/);
+    expect(indexHtml).toContain('@media (prefers-reduced-motion: reduce)');
   });
 });

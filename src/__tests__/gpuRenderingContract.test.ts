@@ -163,7 +163,10 @@ describe('GPU-only rendering contract (owner perf plan 2026-12-01)', () => {
   });
 
   it('gates the physics under prefers-reduced-motion (content stays visible)', () => {
-    const block = indexCss.match(/@media \(prefers-reduced-motion: reduce\)\s*\{[\s\S]*?\n\}/)?.[0] ?? '';
+    // Scope to the Physics feel section — the offline guide has its own
+    // reduced-motion freeze earlier in the file.
+    const physicsCss = indexCss.slice(indexCss.indexOf('Physics feel'));
+    const block = physicsCss.match(/@media \(prefers-reduced-motion: reduce\)\s*\{[\s\S]*?\n\}/)?.[0] ?? '';
     for (const cls of ['.screen-arrive', '.arrive-group > *', '.arrive-in', '.modal-arrive', '.backdrop-arrive', '.digit-roll-in']) {
       expect(block).toContain(cls);
     }

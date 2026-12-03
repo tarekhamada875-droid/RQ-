@@ -269,17 +269,19 @@
         @keyframes offline-pulse { 0%,100% { opacity: 1; transform: scale3d(1,1,1); } 50% { opacity: 0.4; transform: scale3d(0.7,0.7,1); } }
         .offline-guide-root { position: fixed; inset: 0; z-index: 9999; background-color: #f1f5f9; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.25rem; padding: 1.25rem; direction: rtl; text-align: center; font-family: system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif; user-select: none; }
         .offline-guide-title { color: #0f172a; font-weight: 900; font-size: 1.75rem; line-height: 1.3; margin: 0; }
+        .offline-guide-sub { color: #475569; font-weight: 700; font-size: 1rem; line-height: 1.5; margin: 0; }
         .offline-status-pill { background-color: #fef3c7; border: 1.5px solid #f59e0b; color: #92400e; border-radius: 999px; padding: 0.625rem 1.125rem; font-weight: 800; font-size: 0.875rem; display: flex; align-items: center; gap: 0.5rem; }
         .offline-status-dot { width: 0.625rem; height: 0.625rem; border-radius: 999px; background-color: #f59e0b; flex-shrink: 0; animation: offline-pulse 1.4s ease-in-out infinite; }
         .offline-phone-stage { width: 248px; height: 500px; contain: strict; flex-shrink: 0; }
         @media (max-height: 640px) { .offline-phone-stage { transform: scale3d(0.82,0.82,1); } }
+        @media (min-height: 720px) { .offline-phone-stage { transform: scale3d(1.1,1.1,1); } }
         .offline-phone { width: 100%; height: 100%; background-color: #0f172a; border-radius: 34px; padding: 14px 10px 12px; display: flex; flex-direction: column; box-sizing: border-box; }
         .offline-speaker { width: 56px; height: 5px; border-radius: 999px; background-color: #475569; margin: 0 auto 8px; flex-shrink: 0; }
         .offline-screen { flex: 1; background-color: #f1f5f9; border-radius: 18px; position: relative; overflow: hidden; display: flex; flex-direction: column; }
         .offline-statusbar { height: 28px; flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; padding: 0 12px; direction: ltr; }
         .offline-status-time { font-size: 11px; font-weight: 800; color: #334155; font-variant-numeric: tabular-nums; }
         .offline-status-right { display: flex; align-items: center; gap: 4px; }
-        .offline-signal-text { font-size: 10px; font-weight: 900; color: #334155; }
+        .offline-signal-text { font-size: 10px; font-weight: 900; color: #334155; letter-spacing: 0.02em; }
         .offline-signal-x, .offline-signal-check { font-size: 10px; font-weight: 900; line-height: 1; }
         .offline-signal-x { color: #dc2626; animation: offline-signal-x 4.8s linear infinite; }
         .offline-signal-check { color: #16a34a; opacity: 0; animation: offline-signal-check 4.8s linear infinite; }
@@ -296,7 +298,7 @@
         .offline-shade-handle { width: 44px; height: 4px; border-radius: 999px; background-color: #cbd5e1; margin: 0 auto 10px; }
         .offline-shade-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; padding: 0 10px; }
         .offline-qs { display: flex; flex-direction: column; align-items: center; gap: 4px; }
-        .offline-qs-btn { width: 44px; height: 44px; border-radius: 999px; background-color: #e2e8f0; color: #475569; display: flex; align-items: center; justify-content: center; }
+        .offline-qs-btn { width: 44px; height: 44px; border-radius: 999px; background-color: #e2e8f0; color: #475569; display: flex; align-items: center; justify-content: center; border: none; padding: 0; }
         .offline-qs-label { font-size: 9px; font-weight: 800; color: #64748b; line-height: 1; }
         .offline-qs-data-btn { position: relative; animation: offline-data-tap 4.8s ease-out infinite, offline-data-on 4.8s linear infinite; will-change: transform, opacity; }
         .offline-data-badge { position: absolute; top: -4px; right: -4px; width: 16px; height: 16px; border-radius: 999px; background-color: #ffffff; border: 1.5px solid #22c55e; color: #16a34a; font-size: 10px; font-weight: 900; line-height: 12px; text-align: center; opacity: 0; animation: offline-badge-in 4.8s linear infinite; }
@@ -305,9 +307,11 @@
         .offline-brightness-fill { display: block; width: 62%; height: 100%; border-radius: 999px; background-color: #f59e0b; }
         .offline-finger { position: absolute; top: 0; right: 72px; z-index: 40; pointer-events: none; opacity: 0; animation: offline-finger-move 4.8s ease-out infinite; will-change: transform, opacity; }
         .offline-nav { position: absolute; bottom: 0; left: 0; right: 0; height: 34px; flex-shrink: 0; display: flex; align-items: center; justify-content: space-around; background-color: #f1f5f9; border-top: 1px solid #e2e8f0; color: #475569; font-size: 13px; line-height: 1; z-index: 10; }
+        @media (prefers-reduced-motion: reduce) { .offline-chevrons, .offline-finger { display: none; } .offline-shade { animation: none; transform: translate3d(0,0,0); } .offline-qs-data-btn { animation: none; background-color: #22c55e; color: #ffffff; } .offline-data-badge { animation: none; opacity: 1; transform: none; } .offline-signal-x { animation: none; opacity: 0; } .offline-signal-check { animation: none; opacity: 1; } .offline-status-dot { animation: none; } }
       </style>
       <div class="offline-guide-root" role="alert">
         <h1 class="offline-guide-title">افتح بيانات الهاتف</h1>
+        <p class="offline-guide-sub">انقطع الاتصال بالإنترنت</p>
         <div class="offline-phone-stage" aria-hidden="true">
           <div class="offline-phone">
             <div class="offline-speaker"></div>
