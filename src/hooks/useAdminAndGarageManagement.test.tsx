@@ -12,8 +12,6 @@ const mocks = vi.hoisted(() => ({
     getIdToken: vi.fn()
   },
   db: {},
-  doc: vi.fn(),
-  getDoc: vi.fn(),
   releaseEntitySession: vi.fn(),
   claimEntitySession: vi.fn(),
   signInAnonymously: vi.fn(),
@@ -45,10 +43,6 @@ vi.mock('../firebase', () => ({
   db: mocks.db
 }));
 vi.mock('firebase/auth', () => ({ signInAnonymously: mocks.signInAnonymously }));
-vi.mock('firebase/firestore', () => ({
-  doc: mocks.doc,
-  getDoc: mocks.getDoc
-}));
 vi.mock('../utils', () => ({
   safeDate: () => new Date(0),
   normalizeDigits: (value: string) => value,
@@ -92,8 +86,6 @@ const garageAuthResult = {
 beforeEach(() => {
   mocks.authenticateUserCredentials.mockReset().mockResolvedValue(garageAuthResult);
   mocks.currentUser.getIdToken.mockReset().mockResolvedValue('test-token');
-  mocks.doc.mockReset().mockReturnValue({ path: 'garages/garage-1' });
-  mocks.getDoc.mockReset();
   mocks.releaseEntitySession.mockReset().mockResolvedValue(undefined);
   mocks.claimEntitySession.mockReset();
   mocks.signInAnonymously.mockReset();
