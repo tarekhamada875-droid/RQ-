@@ -1,10 +1,5 @@
-import { db, handleFirestoreError, OperationType } from '../firebase';
-import { apiFetch } from '../api/apiClient';
-import {
-  onSnapshot,
-  doc,
-  getDoc,
-} from 'firebase/firestore';
+import { handleFirestoreError, OperationType } from '../firebase';
+import { apiFetch, ApiError } from '../api/apiClient';
 import type { Garage } from '../types';
 import { validateGarageCreation } from '../domain/garage/validation';
 import { listenerTracker } from '../utils/listenerTracker';
@@ -69,27 +64,66 @@ export const garageService = {
     }
   },
 
+  // BFF refresh (Phase 5): the current-garage doc is polled from the Worker
+  // (GET /api/garages/:id) instead of a live Firestore onSnapshot. Same
+  // callback contract as before, with metadata always reporting a fresh
+  // fetch (fromCache: false, hasPendingWrites: false — nothing is written
+  // through this path). Null is still delivered when the Worker answers
+  // 404 so the feed's account-deletion/eviction detection keeps working;
+  // detection latency is bounded by the poll cadence instead of snapshot
+  // push. Polling cadence follows the supervisor rule recorded on the
+  // delegate dashboard ("30s polls → piggyback or 90s"): 90s interval,
+  // 60s minimum gap, only while the tab is visible, and slow polls never
+  // overlap — mirroring useGarageSync/delegateDashboard's refresh pattern.
   subscribeToGarage: (
     garageId: string,
     callback: (garage: Garage | null, metadata?: { fromCache: boolean; hasPendingWrites: boolean }) => void
   ) => {
     const trackerUnsub = listenerTracker.register(`garages/${garageId}`);
-    const unsub = onSnapshot(doc(db, 'garages', garageId), (snapshot) => {
-      const metadata = { fromCache: snapshot.metadata.fromCache, hasPendingWrites: snapshot.metadata.hasPendingWrites };
-      // Audit F-4 (Phase 3b, 2026-11-26): deliver null on non-existence so the
-      // feed (useGarageSync) can detect account deletion/disabling — the role
-      // previously filled by the session guard's separate onSnapshot. Only the
-      // feed acts on null (guarded by !fromCache); existing callers that only
-      // handle non-null are unaffected (null is a no-op for them).
-      if (snapshot.exists()) {
-        callback({ id: snapshot.id, ...snapshot.data() } as Garage, metadata);
-      } else {
-        callback(null, metadata);
+    let cancelled = false;
+    let requestInFlight = false;
+    let lastLoadAt = 0;
+
+    const deliver = (garage: Garage | null) => {
+      if (!cancelled) callback(garage, { fromCache: false, hasPendingWrites: false });
+    };
+
+    const loadOnce = async () => {
+      if (requestInFlight) return;
+      requestInFlight = true;
+      lastLoadAt = Date.now();
+      try {
+        const data = await apiFetch<{ success: boolean; garage: Garage }>(`/api/garages/${encodeURIComponent(garageId)}`);
+        deliver((data.garage as Garage) ?? null);
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 404) {
+          deliver(null);
+        } else if (!cancelled) {
+          // Polls are best-effort refreshes — a transient failure must not
+          // toast on every tick; the feed's initial-sync timeout and the
+          // next poll recover. Same stance as delegateDashboard polling.
+          console.warn(`[garageService] garage refresh failed for ${garageId}:`, err);
+        }
+      } finally {
+        requestInFlight = false;
       }
-    }, (err) => handleFirestoreError(err, OperationType.GET, `garages/${garageId}`));
+    };
+
+    void loadOnce();
+    const GARAGE_REFRESH_MS = 90_000;
+    const GARAGE_MIN_GAP_MS = 60_000;
+    const refreshIfVisible = () => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      if (Date.now() - lastLoadAt < GARAGE_MIN_GAP_MS) return;
+      void loadOnce();
+    };
+    const refresh = window.setInterval(refreshIfVisible, GARAGE_REFRESH_MS);
+    document.addEventListener('visibilitychange', refreshIfVisible);
 
     return () => {
-      unsub();
+      cancelled = true;
+      window.clearInterval(refresh);
+      document.removeEventListener('visibilitychange', refreshIfVisible);
       trackerUnsub();
     };
   },
@@ -143,12 +177,14 @@ export const garageService = {
     }
   },
 
-  getGarageById: async (id: string) => {
+  // BFF read (Phase 5): the Worker's garage detail route is the single read
+  // path; a 404 maps to null exactly like the removed direct getDoc.
+  getGarageById: async (id: string): Promise<Garage | null> => {
     try {
-      const snapshot = await getDoc(doc(db, 'garages', id));
-      if (!snapshot.exists()) return null;
-      return { id: snapshot.id, ...snapshot.data() } as Garage;
+      const data = await apiFetch<{ success: boolean; garage: Garage }>(`/api/garages/${encodeURIComponent(id)}`);
+      return (data.garage as Garage) ?? null;
     } catch (error) {
+      if (error instanceof ApiError && error.status === 404) return null;
       handleFirestoreError(error, OperationType.GET, `garages/${id}`);
       throw error;
     }
