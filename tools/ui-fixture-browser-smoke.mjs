@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { createWriteStream } from 'node:fs';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -44,11 +45,18 @@ const emulatorEnv = {
   PORT: String(appPort),
 };
 
-function run(command, args, env = emulatorEnv) {
-  return spawnProcessTree(command, args, { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] });
+// Every long-running child gets its output drained and teed to a log file.
+// Undrained pipes silently freeze a child once its ~64KB buffer fills; the
+// teed files also serve as the E2E evidence published on failure.
+function run(name, command, args, env = emulatorEnv) {
+  const child = spawnProcessTree(command, args, { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  const logStream = createWriteStream(join(outputDir, name + '.log'), { flags: 'a' });
+  child.stdout?.pipe(logStream);
+  child.stderr?.pipe(logStream);
+  return child;
 }
 
-async function waitFor(url, timeoutMs = 60_000) {
+async function waitFor(url, timeoutMs = 60_000, logFile = null) {
   const started = Date.now();
   while (Date.now() - started < timeoutMs) {
     try {
@@ -57,7 +65,11 @@ async function waitFor(url, timeoutMs = 60_000) {
     } catch {}
     await sleep(200);
   }
-  throw new Error(`Timed out waiting for ${url}`);
+  let tail = '';
+  if (logFile) {
+    try { tail = (await readFile(logFile, 'utf8')).slice(-2000); } catch {}
+  }
+  throw new Error(`Timed out waiting for ${url}${tail ? '\n--- process log tail ---\n' + tail : ''}`);
 }
 
 async function waitForReachable(url, timeoutMs = 60_000) {
@@ -160,22 +172,24 @@ async function clickPinDigits(page, pin) {
 
 async function main() {
   await mkdir(outputDir, { recursive: true });
-  const emulator = run('npx', ['firebase', 'emulators:start', '--only', 'auth,firestore', '--project', projectId]);
+  const emulator = run('emulator', 'npx', ['firebase', 'emulators:start', '--only', 'auth,firestore', '--project', projectId]);
   // Dev-only Worker route graph on Node (emulator-aware). The production bundle
   // under wrangler cannot talk to the emulators (REST client hits googleapis.com).
-  const apiServer = run('npm', ['run', 'dev:api'], { ...emulatorEnv, PORT: String(apiPort) });
+  const apiServer = run('api', 'npm', ['run', 'dev:api'], { ...emulatorEnv, PORT: String(apiPort) });
   // Vite ignores the PORT env that the retired Node server used to read; pass it explicitly.
-  const server = run('npm', ['run', 'dev', '--', '--port', String(appPort), '--strictPort']);
+  // Bind IPv4 explicitly: Vite's default host is `localhost`, which resolves to
+  // ::1 on GitHub runners, so every 127.0.0.1 poll below would be refused.
+  const server = run('vite', 'npm', ['run', 'dev', '--', '--host', '127.0.0.1', '--port', String(appPort), '--strictPort']);
   const userDataDir = join(tmpdir(), `rq-fixture-smoke-${process.pid}`);
-  const browser = run('chromium', ['--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars', `--remote-debugging-port=${debugPort}`, `--user-data-dir=${userDataDir}`, 'about:blank'], process.env);
+  const browser = run('browser', 'chromium', ['--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars', `--remote-debugging-port=${debugPort}`, `--user-data-dir=${userDataDir}`, 'about:blank'], process.env);
   let page;
   try {
     await waitForReachable('http://127.0.0.1:8080/');
     await waitForReachable('http://127.0.0.1:9099/');
-    await waitFor(`http://127.0.0.1:${apiPort}/api/health`);
-    const seed = run('npm', ['run', 'ui-fixtures:seed']);
+    await waitFor(`http://127.0.0.1:${apiPort}/api/health`, 60_000, join(outputDir, 'api.log'));
+    const seed = run('seed', 'npm', ['run', 'ui-fixtures:seed']);
     await waitForOutput(seed, /seeded/);
-    await waitFor(`http://127.0.0.1:${appPort}/`);
+    await waitFor(`http://127.0.0.1:${appPort}/`, 60_000, join(outputDir, 'vite.log'));
     await waitFor(`http://127.0.0.1:${debugPort}/json/version`);
     const version = await (await fetch(`http://127.0.0.1:${debugPort}/json/version`)).json();
     const browserCdp = connectCdp(version.webSocketDebuggerUrl);

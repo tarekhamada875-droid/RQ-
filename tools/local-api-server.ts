@@ -68,23 +68,32 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
   });
   const fetchResponse = await api.fetch(fetchRequest, localEnv as never);
   response.statusCode = fetchResponse.status;
-  fetchResponse.headers.forEach((value, key) => response.setHeader(key, value));
+  // Headers.forEach merges repeated Set-Cookie values into one comma-joined
+  // string, which corrupts cookie attributes; forward them natively instead.
+  const headersWithGetSetCookie = fetchResponse.headers as Headers & { getSetCookie?: () => string[] };
+  const setCookies = typeof headersWithGetSetCookie.getSetCookie === 'function' ? headersWithGetSetCookie.getSetCookie() : [];
+  fetchResponse.headers.forEach((value, key) => { if (key.toLowerCase() !== 'set-cookie') response.setHeader(key, value); });
+  if (setCookies.length > 0) response.setHeader('set-cookie', setCookies.length === 1 ? setCookies[0] : setCookies);
   response.end(fetchResponse.body ? Buffer.from(await fetchResponse.arrayBuffer()) : undefined);
 }
 
 const server = createServer((request, response) => {
   handle(request, response).catch((error) => {
-    const tooLarge = error instanceof Error && error.message === 'REQUEST_BODY_TOO_LARGE';
-    if (!response.headersSent) {
-      response.statusCode = tooLarge ? 413 : 500;
-      response.setHeader('content-type', 'application/json');
-    }
-    if (!response.writableEnded) {
-      response.end(JSON.stringify({
-        success: false,
-        error: tooLarge ? 'REQUEST_BODY_TOO_LARGE' : 'LOCAL_API_SERVER_ERROR',
-        message: error instanceof Error ? error.message : String(error),
-      }));
+    try {
+      const tooLarge = error instanceof Error && error.message === 'REQUEST_BODY_TOO_LARGE';
+      if (!response.headersSent) {
+        response.statusCode = tooLarge ? 413 : 500;
+        response.setHeader('content-type', 'application/json');
+      }
+      if (!response.writableEnded) {
+        response.end(JSON.stringify({
+          success: false,
+          error: tooLarge ? 'REQUEST_BODY_TOO_LARGE' : 'LOCAL_API_SERVER_ERROR',
+          message: error instanceof Error ? error.message : String(error),
+        }));
+      }
+    } catch {
+      // The client may already be gone; nothing useful to write.
     }
   });
 });
