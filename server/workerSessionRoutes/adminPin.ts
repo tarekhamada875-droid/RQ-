@@ -105,17 +105,22 @@ export function registerAdminPinRoutes(workerApp: WorkerApp): void {
       if (!effectiveUid || !uid || !sessionId) return c.json({ success: false, error: 'INVALID_PARAMS' }, 400);
       if (!isValidSessionId(sessionId)) return c.json({ success: false, error: 'INVALID_SESSION_ID' }, 400);
       if (uid !== effectiveUid) return c.json({ success: false, error: 'UID_MISMATCH' }, 401);
-      const existing = await adminDb.doc(`admin_sessions/${effectiveUid}`).get();
-      const existingData = existing.exists ? existing.data() || {} : {};
+      // PIN-less re-claim is allowed only for THIS device's own still-active
+      // session doc (device-doc authority). The retired root doc must never
+      // authorize a claim: a kicked device's root doc stayed isActive:true
+      // (kicks deactivate the device doc only), so a root-based check let a
+      // kicked admin device silently resurrect its session by navigating.
+      const ownDevice = await adminDb.doc(`admin_sessions/${effectiveUid}/sessions/${sessionId}`).get();
+      const ownDeviceData = ownDevice.exists ? ownDevice.data() || {} : {};
       const pinCheck = body.pin ? verifyPinMatch(cleanPin(body.pin), await getAdminPin()) : { matches: false };
-      if (!pinCheck.matches && !(existingData.isActive === true && existingData.sessionId === sessionId)) return c.json({ success: false, error: 'INVALID_ADMIN_PIN' }, 403);
+      if (!pinCheck.matches && !(ownDeviceData.isActive === true && ownDeviceData.sessionId === sessionId)) return c.json({ success: false, error: 'INVALID_ADMIN_PIN' }, 403);
       // C2 (owner decision 2026-11-29: one PIN may be live on several devices):
       // re-claiming the admin session creates/refreshes THIS device's session
-      // only — no entity markers, no eviction of any other device.
+      // only — no entity markers, no eviction of any other device. Root session
+      // docs are retired (#937).
       const now = new Date();
       const sessionData = { uid: effectiveUid, role: 'admin', entityId: 'auth_pin', sessionId, isActive: true, lastActive: now, createdAt: now };
       await Promise.all([
-        adminDb.doc(`admin_sessions/${effectiveUid}`).set(sessionData, { merge: true }),
         adminDb.doc(`admin_sessions/${effectiveUid}/sessions/${sessionId}`).set(sessionData, { merge: true }),
         Promise.resolve(writeSessionIndex(null, sessionData)),
       ]);

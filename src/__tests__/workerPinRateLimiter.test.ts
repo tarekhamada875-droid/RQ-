@@ -227,7 +227,10 @@ describe('Worker PIN rate limiter', () => {
         expect(requestedPaths).not.toContain('supervisor_sessions/worker-uid');
         expect(requestedPaths).not.toContain('delegate_sessions/worker-uid');
         expect(requestedPaths).not.toContain('garage_sessions/worker-uid');
-        expect(requestedPaths.filter((path) => path === 'admin_sessions/worker-uid')).toHaveLength(1);
+        // Root session docs are retired (#937): the login claim writes the
+        // device doc + index entry, and never touches the root doc.
+        expect(requestedPaths.filter((path) => path === 'admin_sessions/worker-uid/sessions/anonymous-login-session')).toHaveLength(1);
+        expect(requestedPaths).not.toContain('admin_sessions/worker-uid');
       } finally {
         docSpy.mockRestore();
       }
@@ -257,7 +260,8 @@ describe('Worker PIN rate limiter', () => {
 
       expect(response.status).toBe(200);
       expect(await response.json()).toMatchObject({ success: true, role: 'delegate', accountId: 'qa-delegate', sessionClaimed: true });
-      expect(mockDb.records.get('delegate_sessions/worker-uid')).toMatchObject({ role: 'delegate', entityId: 'qa-delegate', isActive: true });
+      expect(mockDb.records.get('delegate_sessions/worker-uid/sessions/delegate-scoped-session')).toMatchObject({ role: 'delegate', entityId: 'qa-delegate', isActive: true });
+      expect(mockDb.records.has('delegate_sessions/worker-uid')).toBe(false);
       expect(mockDb.records.has('admin_sessions/worker-uid')).toBe(false);
     });
 

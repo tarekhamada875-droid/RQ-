@@ -15,23 +15,6 @@ import {
   SESSION_IDLE_EXPIRY_MS,
 } from '../sessionInfrastructure';
 
-// C2-b: the marker arrays are gone, so the release paths derive "is another
-// device still live?" from the device subcollection itself (one cold-path
-// query per release/logout — never on the money hot path). Returns the id of
-// the most recently active surviving device, or null when none remain.
-async function nextActiveDeviceSummary(sessionsRoot: string, uid: string, releasedSessionId: string): Promise<string | null> {
-  const devicesSnap = await adminDb!.collection(`${sessionsRoot}/${uid}/sessions`).get();
-  const toMs = (value: any): number => {
-    if (!value) return 0;
-    if (typeof value?.toDate === 'function') return value.toDate().getTime();
-    if (value instanceof Date) return value.getTime();
-    return new Date(value).getTime() || 0;
-  };
-  const survivors = devicesSnap.docs
-    .filter((doc: any) => doc.id !== releasedSessionId && (doc.data() || {}).isActive === true)
-    .sort((a: any, b: any) => toMs((b.data() || {}).lastActive) - toMs((a.data() || {}).lastActive));
-  return survivors[0]?.id ?? null;
-}
 
 export function registerSessionLifecycleRoutes(workerApp: WorkerApp): void {
   workerApp.post('/api/auth/validate-or-refresh-session', async (c) => {
@@ -51,20 +34,18 @@ export function registerSessionLifecycleRoutes(workerApp: WorkerApp): void {
       const entityColl = sessionDef?.entity || '';
       if (!secColl || !entityColl) return c.json({ success: false, valid: false, error: 'INVALID_ROLE' });
 
-      const rootRef = adminDb.doc(`${secColl}/${effectiveUid}`);
       const deviceRef = adminDb.doc(`${secColl}/${effectiveUid}/sessions/${sessionId}`);
-      const rootSnap = await rootRef.get();
       const deviceSnap = await deviceRef.get();
-      const sessionSnap = deviceSnap.exists ? deviceSnap : rootSnap;
-      if (!sessionSnap.exists) return c.json({ success: false, valid: false, error: 'SESSION_NOT_FOUND' });
-      const sessionData = sessionSnap.data() || {};
+      if (!deviceSnap.exists) return c.json({ success: false, valid: false, error: 'SESSION_NOT_FOUND' });
+      const sessionData = deviceSnap.data() || {};
       if (!sessionData.isActive || sessionData.sessionId !== sessionId) return c.json({ success: false, valid: false, error: 'SESSION_INVALID' });
       if (sessionData.role && sessionData.role !== role) return c.json({ success: false, valid: false, error: 'INVALID_ROLE' });
 
       const lastActiveValue = sessionData.lastActive;
       const lastActive = lastActiveValue?.toDate ? lastActiveValue.toDate().getTime() : new Date(lastActiveValue || 0).getTime();
       if (!lastActive || Date.now() - lastActive > SESSION_IDLE_EXPIRY_MS) {
-        await rootRef.set({ isActive: false }, { merge: true });
+        await deviceRef.set({ isActive: false }, { merge: true });
+        await updateSessionIndex(effectiveUid, sessionId, { isActive: false });
         return c.json({ success: false, valid: false, error: 'SESSION_EXPIRED' });
       }
 
@@ -84,9 +65,9 @@ export function registerSessionLifecycleRoutes(workerApp: WorkerApp): void {
         const entitySnap = await adminDb.doc(`${entityColl}/${targetEntityId}`).get();
         if (!entitySnap.exists) {
           // The account is gone — terminal for every session under it. This
-          // device's doc + index entry are deactivated now; the root doc (if
-          // any) is left alone and goes stale by the rules' 24h freshness
-          // window, since no live heartbeat remains to refresh it.
+          // device's doc + index entry are deactivated now; the legacy root
+          // doc (if any) is left alone and is drained by the nightly
+          // growthCleanup retention sweep.
           await deviceRef.set({ isActive: false }, { merge: true });
           await updateSessionIndex(effectiveUid, sessionId, { isActive: false });
           return c.json({ success: false, valid: false, error: 'SESSION_REVOKED' });
@@ -98,19 +79,6 @@ export function registerSessionLifecycleRoutes(workerApp: WorkerApp): void {
       const now = new Date();
       await deviceRef.set({ lastActive: now, isActive: true }, { merge: true });
       await updateSessionIndex(effectiveUid, sessionId, { isActive: true, lastActive: now });
-      // Wiring audit: the firestore.rules session helpers read the ROOT
-      // session doc — rules cannot reach the per-device doc, because its path
-      // embeds the sessionId which rules never learn. The root's lastActive
-      // used to be stamped only at login, so a live session older than 24h
-      // since LOGIN would fail the rules' 24h freshness window while the Worker
-      // (device-doc lastActive) still passed. Any live device's heartbeat keeps
-      // the root fresh now; >24h of heartbeat silence means every device is
-      // expired by the Worker's own 24h idle rule, so both gates agree.
-      // Guarded: never create or resurrect a root doc here (device-doc-only
-      // legacy sessions keep working; the Worker never gates on the root doc).
-      if (rootSnap.exists && (rootSnap.data() || {}).isActive === true) {
-        await rootRef.set({ lastActive: now }, { merge: true });
-      }
       return c.json({ success: true, valid: true });
     } catch (error: any) {
       console.error('[Worker Auth] Error validating session:', error);
@@ -142,24 +110,9 @@ export function registerSessionLifecycleRoutes(workerApp: WorkerApp): void {
       if (!definition) return c.json({ success: false, error: 'INVALID_ROLE' }, 400);
 
       // C2-b (owner decision 2026-11-29): no entity marker bookkeeping — the
-      // entity doc is never written by session lifecycle routes. Whether another
-      // device is still live comes from the device subcollection itself, not
-      // from a shared array (the 2026-11-13 incident showed how unreliable that
-      // array was).
-      const rootRef = adminDb.doc(`${definition.sessions}/${targetUid}`);
-      const rootSnap = await rootRef.get();
-      if (rootSnap.exists && (rootSnap.data() || {}).sessionId === sessionId) {
-        // The released session was the root pointer: hand the pointer to the
-        // most recently active surviving device, or close the root out. The
-        // rules' 24h freshness gate reads this root doc, so it must stay active
-        // while any other device lives and go inactive when none do.
-        const nextSessionId = await nextActiveDeviceSummary(definition.sessions, targetUid, sessionId);
-        await rootRef.set({
-          sessionId: nextSessionId,
-          isActive: nextSessionId !== null,
-          lastActive: new Date()
-        }, { merge: true });
-      }
+      // entity doc is never written by session lifecycle routes. Root session
+      // docs are retired (#937): the release deactivates the device doc and
+      // the index entry, nothing else.
       await adminDb.doc(`${definition.sessions}/${targetUid}/sessions/${sessionId}`).set({ isActive: false, lastActive: new Date() }, { merge: true });
       await updateSessionIndex(targetUid, sessionId, { isActive: false });
       return c.json({ success: true });
@@ -180,16 +133,7 @@ export function registerSessionLifecycleRoutes(workerApp: WorkerApp): void {
       if (!verifiedUid || !targetUid || !sessionId) return c.json({ success: false, error: 'MISSING_PARAMETERS' }, 400);
       if (!isValidSessionId(sessionId)) return c.json({ success: false, error: 'INVALID_SESSION_ID' }, 400);
       if (verifiedUid !== targetUid || c.get('user')?.role !== 'admin') return c.json({ success: false, error: 'FORBIDDEN' }, 403);
-      // C2-b: no entity marker write, and no stub root doc creation — the root
-      // is updated only when it already exists (same guard the heartbeat uses).
-      // The pointer hands to the most recently active surviving admin device,
-      // or closes out when none remain.
-      const rootRef = adminDb.doc(`admin_sessions/${targetUid}`);
-      const rootSnap = await rootRef.get();
-      if (rootSnap.exists) {
-        const nextSessionId = await nextActiveDeviceSummary('admin_sessions', targetUid, sessionId);
-        await rootRef.set({ sessionId: nextSessionId, isActive: nextSessionId !== null, lastActive: new Date() }, { merge: true });
-      }
+      // C2-b: no entity marker write; root session docs are retired (#937).
       await adminDb.doc(`admin_sessions/${targetUid}/sessions/${sessionId}`).set({ isActive: false, lastActive: new Date() }, { merge: true });
       await updateSessionIndex(targetUid, sessionId, { isActive: false });
       return c.json({ success: true });

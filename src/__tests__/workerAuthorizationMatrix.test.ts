@@ -40,7 +40,8 @@ async function call(path: string, token: string, init: RequestInit = {}) {
       : token === 'valid-delegate-token'
         ? { uid: 'delegate-uid', role: 'delegate', entityId: 'delegate-a', sessions: 'delegate_sessions', collection: 'delegates', documentId: 'delegate-a' }
         : { uid: 'garage-uid-garage-a', role: 'garage', entityId: 'garage-a', sessions: 'garage_sessions', collection: 'garages', documentId: 'garage-a' };
-    mockDb.seed(`${roleDetails.sessions}/${roleDetails.uid}`, {
+    // Root session docs are retired (#937) — the device doc is the auth record.
+    mockDb.seed(`${roleDetails.sessions}/${roleDetails.uid}/sessions/${sessionId}`, {
       uid: roleDetails.uid,
       role: roleDetails.role,
       entityId: roleDetails.entityId,
@@ -105,7 +106,8 @@ describe('Worker role and garage-scope authorization matrix', () => {
       const response = await call('/api/garages/garage-a', tokens.garage);
       expect(response.status).toBe(200);
       const requestedPaths = documentPathSpy.mock.calls.map(([path]) => path);
-      expect(requestedPaths).toContain('garage_sessions/garage-uid-garage-a');
+      expect(requestedPaths).toContain('garage_sessions/garage-uid-garage-a/sessions/matrix-session-valid-garage-token-garage-a');
+      expect(requestedPaths).not.toContain('garage_sessions/garage-uid-garage-a');
       expect(requestedPaths).not.toContain('admin_sessions/garage-uid-garage-a');
       expect(requestedPaths).not.toContain('delegate_sessions/garage-uid-garage-a');
     } finally {
@@ -254,7 +256,7 @@ describe('Worker role and garage-scope authorization matrix', () => {
   });
 
   it('resolves a PIN-authenticated anonymous garage owner from the active server session', async () => {
-    mockDb.seed('garage_sessions/worker-uid', {
+    mockDb.seed('garage_sessions/worker-uid/sessions/garage-session-a', {
       uid: 'worker-uid',
       role: 'garage',
       entityId: 'garage-a',
@@ -279,7 +281,7 @@ describe('Worker role and garage-scope authorization matrix', () => {
   });
 
   it('resolves a PIN-authenticated anonymous admin from the active server session', async () => {
-    mockDb.seed('admin_sessions/worker-uid', {
+    mockDb.seed('admin_sessions/worker-uid/sessions/admin-session-a', {
       uid: 'worker-uid',
       role: 'admin',
       entityId: 'auth_pin',
@@ -313,7 +315,7 @@ describe('Worker role and garage-scope authorization matrix', () => {
 
   it('rejects a PIN session whose last active time is beyond the 24-hour limit', async () => {
     const sessionId = 'garage-session-expired';
-    mockDb.seed('garage_sessions/worker-uid', {
+    mockDb.seed(`garage_sessions/worker-uid/sessions/${sessionId}`, {
       uid: 'worker-uid', role: 'garage', entityId: 'garage-a', garageId: 'garage-a',
       sessionId, isActive: true, lastActive: new Date(Date.now() - 25 * 60 * 60 * 1000)
     });
@@ -332,10 +334,6 @@ describe('Worker role and garage-scope authorization matrix', () => {
     // revoke a device whose own session doc is active and fresh. The device
     // doc is the auth record; the entity marker is advisory bookkeeping.
     const sessionId = 'garage-session-marker-lost';
-    mockDb.seed('garage_sessions/worker-uid', {
-      uid: 'worker-uid', role: 'garage', entityId: 'garage-a', garageId: 'garage-a',
-      sessionId, isActive: true, lastActive: new Date()
-    });
     mockDb.seed(`garage_sessions/worker-uid/sessions/${sessionId}`, {
       uid: 'worker-uid', role: 'garage', entityId: 'garage-a', garageId: 'garage-a',
       sessionId, isActive: true, lastActive: new Date()
@@ -350,10 +348,6 @@ describe('Worker role and garage-scope authorization matrix', () => {
 
   it('resolves a fresh active per-device PIN session', async () => {
     const sessionId = 'garage-device-session-a';
-    mockDb.seed('garage_sessions/worker-uid', {
-      uid: 'worker-uid', role: 'garage', entityId: 'garage-a',
-      sessionId: 'another-session', isActive: true, lastActive: new Date()
-    });
     mockDb.seed(`garage_sessions/worker-uid/sessions/${sessionId}`, {
       uid: 'worker-uid', role: 'garage', entityId: 'garage-a', garageId: 'garage-a',
       sessionId, isActive: true, lastActive: new Date()

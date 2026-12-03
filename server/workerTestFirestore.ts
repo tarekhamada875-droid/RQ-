@@ -447,7 +447,7 @@ export function installDefaultWorkerTestSessionHeaders(api: { fetch: (...args: a
     }
     if (!principal || input.headers.has('x-session-id')) return originalFetch(input, ...rest);
 
-    const sessionPath = `${principal.sessions}/${principal.uid}`;
+    const sessionPath = `${principal.sessions}/${principal.uid}/sessions/${principal.sessionId}`;
     const entityPath = `${principal.entityCollection}/${principal.entityId}`;
     const existingEntity = db.records.get(entityPath) || {};
     db.setVirtualDocument(sessionPath, {

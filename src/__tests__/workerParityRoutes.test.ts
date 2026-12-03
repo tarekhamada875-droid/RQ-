@@ -57,7 +57,8 @@ describe('Worker Route Parity Suite', () => {
 
   describe('0. Delegate dashboard replacement', () => {
     it('serves the scoped dashboard through Hono without exposing PIN fields', async () => {
-      mockDb.seed('delegate_sessions/delegate-uid', {
+      // Root session docs are retired (#937) — the device doc is the auth record.
+      mockDb.seed('delegate_sessions/delegate-uid/sessions/delegate-session', {
         uid: 'delegate-uid', role: 'delegate', entityId: 'delegate-a', sessionId: 'delegate-session', isActive: true, lastActive: new Date()
       });
       mockDb.seed('delegates/delegate-a', {

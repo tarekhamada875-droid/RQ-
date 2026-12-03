@@ -180,13 +180,14 @@ async function resolveWorkerSessionUser(
     : Object.entries(WORKER_SESSION_DEFINITIONS);
 
   for (const [role, definition] of roleEntries) {
-    const rootRef = adminDb.doc(`${definition.sessions}/${uid}`);
+    // Root session docs are retired (#937): the device doc is the only auth
+    // record. Legacy root-only sessions all predate the 24h idle window and
+    // are expired regardless.
     const deviceRef = adminDb.doc(`${definition.sessions}/${uid}/sessions/${sessionId}`);
-    const [rootSnap, deviceSnap] = await Promise.all([rootRef.get(), deviceRef.get()]);
-    const sessionSnap = deviceSnap.exists ? deviceSnap : rootSnap;
-    if (!sessionSnap.exists) continue;
+    const deviceSnap = await deviceRef.get();
+    if (!deviceSnap.exists) continue;
 
-    const sessionData = sessionSnap.data() || {};
+    const sessionData = deviceSnap.data() || {};
     if (sessionData.uid !== uid || sessionData.isActive !== true || sessionData.sessionId !== sessionId || (sessionData.role && sessionData.role !== role)) continue;
 
     const rawLastActive = sessionData.lastActive;

@@ -270,8 +270,9 @@ export function useGarageSession({
 
       // Each heartbeat costs Firestore writes on the Worker. The session timeout is
       // 24h, so a 60-minute interval (24 heartbeats/session) is more than enough to
-      // keep it fresh. The Worker now only writes the session_index doc on heartbeat
-      // (not the entity/root docs), so each heartbeat is 1 write instead of 3.
+      // keep it fresh. The heartbeat writes the device session doc + session_index
+      // (root session docs are retired server-side, #937; entity docs are never
+      // touched).
       const HEARTBEAT_INTERVAL_MS = 60 * 60 * 1000;
       const HEARTBEAT_RESUME_GAP_MS = 30 * 60 * 1000;
       heartbeatTimer = setInterval(sendHeartbeat, HEARTBEAT_INTERVAL_MS);

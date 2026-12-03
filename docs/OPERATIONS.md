@@ -31,6 +31,7 @@ Every record family has a lifecycle. The Worker's growth cleanup runs once a day
 | `idempotency_records` | 2 per visit (check-in + check-out) | ~3,000/day | ≤6,000/day | TTL policy on `expiresAt` (recommended — deletes become quota-free) |
 | `activity_logs` | money ops only (commissions, credit ops, deletes) | ~50/day | ≤6,000/day | TTL policy on `expireAt` (primary mechanism; enable once) |
 | `session_index` | one doc per device + PIN pair | ~100–500/day | ≤6,000/day | worker 90-day sweep (a TTL policy needs an `expiresAt` field on session docs first) |
+| root session docs (`admin_sessions/{uid}`, `delegate_sessions/{uid}`, `garage_sessions/{uid}`) | none since #937 (retired — the device doc + `session_index` are the only session records) | 0 — one-time legacy stock | ≤6,000/day | drains via the worker 90-day `lastActive` sweep, then idles |
 | `garages/{id}/vehicles` legacy `status:'outside'` shells | none since 2026-11-30 (check-out deletes the visit doc) | 0 — one-time legacy stock | ≤6,000/day | drains, then idles |
 | `garages/{id}/events` retired diary types | none since 2026-11-30 | 0 — one-time legacy stock | ≤2,400/day | drains, then idles; money event types are never swept |
 
