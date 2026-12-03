@@ -250,21 +250,21 @@ jobs:
         if: steps.scope.outputs.docs_only != 'true'
         run: npm ci --ignore-scripts --no-audit --no-fund
 
-      # The smoke spawns `chromium` from PATH. Runner images ship Google
-      # Chrome but not a `chromium` binary, so link one into place; fall
-      # back to a Playwright-managed Chromium if no Chrome is present.
-      - name: Link a Chromium binary onto PATH
+      # The smoke launches the browser through Playwright. Runner images ship
+      # Google Chrome but not a `chromium` binary, so point RQ_CHROMIUM_PATH at
+      # one; fall back to a Playwright-managed Chromium if no Chrome is present.
+      - name: Resolve a Chromium binary for Playwright
         if: steps.scope.outputs.docs_only != 'true'
         shell: bash
         run: |
           set -euo pipefail
           BROWSER="$(command -v chromium || command -v chromium-browser || command -v google-chrome || command -v google-chrome-stable || true)"
           if [[ -z "$BROWSER" ]]; then
-            npx --yes playwright@1.49.1 install chromium
+            npx playwright install chromium
             BROWSER="$(find "$HOME/.cache/ms-playwright" -type f -path '*chrome-linux/chrome' | head -n 1)"
           fi
-          sudo ln -sf "$BROWSER" /usr/local/bin/chromium
-          chromium --version
+          echo "RQ_CHROMIUM_PATH=$BROWSER" >> "$GITHUB_ENV"
+          "$BROWSER" --version
 
       - name: E2E smoke — garage role
         if: steps.scope.outputs.docs_only != 'true'

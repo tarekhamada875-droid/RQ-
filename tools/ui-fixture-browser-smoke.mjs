@@ -1,16 +1,15 @@
 #!/usr/bin/env node
 import { createWriteStream } from 'node:fs';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { tmpdir } from 'node:os';
+import { chromium } from 'playwright';
 import { spawnProcessTree, stopProcessTree } from './process-tree.mjs';
 
 const root = resolve(new URL('..', import.meta.url).pathname);
 const outputDir = resolve(process.env.RQ_FIXTURE_SMOKE_DIR || join(root, 'tmp/ui-fixture-smoke'));
 const appPort = 4174;
 const apiPort = 8787;
-const debugPort = 9224;
 const projectId = 'demo-rq-ui-fixtures';
 const role = process.env.RQ_FIXTURE_ROLE || 'garage';
 const viewportName = process.env.RQ_FIXTURE_VIEWPORT || 'mobile';
@@ -106,54 +105,36 @@ async function waitForOutput(process, pattern, timeoutMs = 60_000) {
   });
 }
 
-let messageId = 0;
-function connectCdp(wsUrl) {
-  const socket = new WebSocket(wsUrl);
-  const pending = new Map();
-  const ready = new Promise((resolveReady, reject) => {
-    socket.addEventListener('open', resolveReady);
-    socket.addEventListener('error', reject);
+// The browser is Playwright-managed Chromium (RQ_CHROMIUM_PATH overrides the
+// executable, e.g. the runner's system Google Chrome). Console, page errors,
+// and /api/ responses are echoed to stdout for the smoke evidence trail.
+async function launchPage() {
+  const browser = await chromium.launch({
+    headless: true,
+    executablePath: process.env.RQ_CHROMIUM_PATH || undefined,
+    args: ['--no-sandbox', '--disable-gpu', '--hide-scrollbars'],
   });
-  socket.addEventListener('message', event => {
-    const message = JSON.parse(event.data);
-    if (message.method === 'Runtime.consoleAPICalled') {
-      const values = (message.params.args || []).map(arg => arg.value ?? arg.description ?? '').join(' ');
-      console.log(`[browser:${message.params.type}] ${values}`);
-    }
-    if (message.method === 'Log.entryAdded') console.log(`[browser:log] ${message.params.entry.text}`);
-    if (message.method === 'Network.responseReceived' && /\/api\//.test(message.params.response.url)) {
-      console.log(`[browser:api] ${message.params.response.status} ${message.params.response.url}`);
-    }
-    if (!message.id || !pending.has(message.id)) return;
-    const item = pending.get(message.id);
-    pending.delete(message.id);
-    if (message.error) item.reject(new Error(message.error.message));
-    else item.resolve(message.result);
+  const context = await browser.newContext({
+    viewport: { width: viewport.width, height: viewport.height },
+    deviceScaleFactor: viewport.deviceScaleFactor,
+    isMobile: viewport.mobile,
   });
-  const send = async (method, params = {}) => {
-    await ready;
-    const id = ++messageId;
-    return new Promise((resolveResult, reject) => {
-      pending.set(id, { resolve: resolveResult, reject });
-      socket.send(JSON.stringify({ id, method, params }));
-    });
-  };
-  return { send, close: () => socket.close() };
-}
-
-async function evaluate(page, expression, awaitPromise = true) {
-  const result = await page.send('Runtime.evaluate', { expression, awaitPromise, returnByValue: true });
-  if (result.exceptionDetails) throw new Error(result.exceptionDetails.text || 'Browser evaluation failed');
-  return result.result?.value;
+  const page = await context.newPage();
+  page.on('console', message => console.log(`[browser:${message.type()}] ${message.text()}`));
+  page.on('pageerror', error => console.log(`[browser:pageerror] ${error.message}`));
+  page.on('requestfailed', request => console.log(`[browser:requestfailed] ${request.failure()?.errorText} ${request.url()}`));
+  page.on('response', response => {
+    if (/\/api\//.test(response.url())) console.log(`[browser:api] ${response.status()} ${response.url()}`);
+  });
+  return { browser, page };
 }
 
 async function waitForBrowserCondition(page, expression, timeoutMs = 30_000, pollIntervalMs = 200) {
-  const started = Date.now();
-  while (Date.now() - started < timeoutMs) {
-    if (await evaluate(page, expression)) return;
-    await sleep(pollIntervalMs);
-  }
-  throw new Error(`Timed out waiting for browser condition: ${expression}`);
+  await page.waitForFunction(expression, undefined, { timeout: timeoutMs, polling: pollIntervalMs });
+}
+
+async function evaluate(page, expression) {
+  return page.evaluate(expression);
 }
 
 async function clickButtonByText(page, text) {
@@ -180,9 +161,8 @@ async function main() {
   // Bind IPv4 explicitly: Vite's default host is `localhost`, which resolves to
   // ::1 on GitHub runners, so every 127.0.0.1 poll below would be refused.
   const server = run('vite', 'npm', ['run', 'dev', '--', '--host', '127.0.0.1', '--port', String(appPort), '--strictPort']);
-  const userDataDir = join(tmpdir(), `rq-fixture-smoke-${process.pid}`);
-  const browser = run('browser', 'chromium', ['--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars', `--remote-debugging-port=${debugPort}`, `--user-data-dir=${userDataDir}`, 'about:blank'], process.env);
-  let page;
+  let browserHandle = null;
+  let page = null;
   try {
     await waitForReachable('http://127.0.0.1:8080/');
     await waitForReachable('http://127.0.0.1:9099/');
@@ -190,20 +170,11 @@ async function main() {
     const seed = run('seed', 'npm', ['run', 'ui-fixtures:seed']);
     await waitForOutput(seed, /seeded/);
     await waitFor(`http://127.0.0.1:${appPort}/`, 60_000, join(outputDir, 'vite.log'));
-    await waitFor(`http://127.0.0.1:${debugPort}/json/version`);
-    const version = await (await fetch(`http://127.0.0.1:${debugPort}/json/version`)).json();
-    const browserCdp = connectCdp(version.webSocketDebuggerUrl);
-    const target = await (await fetch(`http://127.0.0.1:${debugPort}/json/new?${encodeURIComponent('about:blank')}`, { method: 'PUT' })).json();
-    page = connectCdp(target.webSocketDebuggerUrl);
-    await page.send('Page.enable');
-    await page.send('Runtime.enable');
-    await page.send('Log.enable');
-    await page.send('Network.enable');
-    await page.send('Performance.enable');
-    page.send('Runtime.consoleAPICalled', {}).catch(() => {});
-    await page.send('Emulation.setDeviceMetricsOverride', viewport);
-    const navigation = await page.send('Page.navigate', { url: `http://127.0.0.1:${appPort}${scenario.route}` });
-    console.log(`browser navigation: ${JSON.stringify(navigation)}`);
+    const { browser, page: contextPage } = await launchPage();
+    browserHandle = browser;
+    page = contextPage;
+    const navigation = await page.goto(`http://127.0.0.1:${appPort}${scenario.route}`, { waitUntil: 'load', timeout: 30_000 });
+    console.log(`browser navigation: ${JSON.stringify({ url: navigation?.url(), status: navigation?.status() })}`);
     try {
       await waitForBrowserCondition(page, `document.querySelectorAll('button').length > 0`);
     } catch (error) {
@@ -267,16 +238,15 @@ async function main() {
     if (role === 'garage' && result.firestoreListenerCount === null) {
       throw new Error('Garage fixture listener diagnostics are unavailable; refusing to record an incomplete baseline');
     }
-    const screenshot = await page.send('Page.captureScreenshot', { format: 'png', fromSurface: true });
     const outputName = scenario.output.replace('mobile', viewportName);
-    await writeFile(join(outputDir, `${outputName}.png`), Buffer.from(screenshot.data, 'base64'));
-    await writeFile(join(outputDir, `${outputName}.json`), `${JSON.stringify({ generatedAt: new Date().toISOString(), browser: version.Browser, viewport: { width: viewport.width, height: viewport.height }, fixture: `ui-fixture-${role}`, result }, null, 2)}\n`);
+    await page.screenshot({ path: join(outputDir, `${outputName}.png`), type: 'png' });
+    await writeFile(join(outputDir, `${outputName}.json`), `${JSON.stringify({ generatedAt: new Date().toISOString(), browser: `chromium/${browser.version()}`, viewport: { width: viewport.width, height: viewport.height }, fixture: `ui-fixture-${role}`, result }, null, 2)}\n`);
     console.log(JSON.stringify(result, null, 2));
-    page.close();
-    browserCdp.close();
   } finally {
-    await Promise.all([browser, server, apiServer, emulator].map(child => stopProcessTree(child)));
-    await rm(userDataDir, { recursive: true, force: true }).catch(() => {});
+    if (browserHandle) await browserHandle.close().catch(() => {});
+    await Promise.all([server, apiServer, emulator].map(child =>
+      stopProcessTree(child).catch(error => console.error(`[cleanup] ${error.message}`))
+    ));
   }
 }
 
