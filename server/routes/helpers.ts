@@ -51,8 +51,8 @@ export function mapDomainErrorToStatus(err: any): { statusCode: number; code: st
   if (errMsg.includes('GARAGE_DELETION_IN_PROGRESS')) {
     return { statusCode: 409, code: 'CONFLICT', message: 'جاري حذف بيانات الجراج، العمليات متوقفة' };
   }
-  if (errMsg.includes('DAILY_DELETION_LIMIT_REACHED') || errMsg.includes('reached_daily_deletion_limit')) {
-    return { statusCode: 409, code: 'CONFLICT', message: 'تم الوصول للحد الأقصى اليومي لعمليات الحذف' };
+  if (errMsg.includes('VEHICLE_DELETE_WINDOW_EXPIRED')) {
+    return { statusCode: 409, code: 'CONFLICT', message: 'انتهت مدة الحذف (5 دقائق من دخول السيارة)' };
   }
   if (errMsg.includes('REQUEST_ALREADY_PROCESSED') || errMsg.includes('IDEMPOTENCY_KEY_REUSE')) {
     return { statusCode: 409, code: 'CONFLICT', message: 'تمت معالجة هذا الطلب بالفعل' };

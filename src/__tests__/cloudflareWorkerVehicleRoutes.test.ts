@@ -200,7 +200,7 @@ describe('CF5 — Cloudflare Worker Vehicle Operational Routes', () => {
     expect(body.vehicle).toBeUndefined();
   });
 
-  it('restores the consumed credit on an authorized vehicle deletion', async () => {
+  it('permanently consumes the credit on vehicle deletion — no restore even within the window', async () => {
     mockDb.seed(`garages/${testGarageId}`, { billingModel: 'prepaid_credits', credits: 1 });
     const checkIn = await api.fetch(new Request('http://localhost/api/vehicles/check-in', {
       method: 'POST',
@@ -214,8 +214,10 @@ describe('CF5 — Cloudflare Worker Vehicle Operational Routes', () => {
       body: JSON.stringify({ garageId: testGarageId, vehicleId: 'ABC3333', refundAmount: 0 }),
     }), workerEnv);
     expect(deletion.status).toBe(200);
-    expect(mockDb.records.get(`garages/${testGarageId}`)?.credits).toBe(1);
-    expect([...mockDb.records.values()].some((record: any) => record.kind === 'authorized_deletion_restore' && record.amount === 1)).toBe(true);
+    // Owner rule (2026-12-04): the credit consumed at check-in is never
+    // returned — deletion is a records correction, not a refund.
+    expect(mockDb.records.get(`garages/${testGarageId}`)?.credits).toBe(0);
+    expect([...mockDb.records.values()].some((record: any) => record.kind === 'authorized_deletion_restore')).toBe(false);
   });
 
   it('allows the same garage entity to correct its entry after re-login with a new Firebase UID', async () => {
@@ -251,7 +253,7 @@ describe('CF5 — Cloudflare Worker Vehicle Operational Routes', () => {
     expect(correction.status).toBe(200);
   });
 
-  it('denies peer and unidentified legacy corrections to garage while preserving Admin correction access', async () => {
+  it('denies peer, unidentified-legacy, and admin corrections — only the entrant account may delete', async () => {
     const legacyPath = `garages/${testGarageId}/vehicles/LEGACY123`;
     mockDb.seed(legacyPath, {
       plateNumber: 'LEGACY 123',
@@ -285,35 +287,76 @@ describe('CF5 — Cloudflare Worker Vehicle Operational Routes', () => {
     expect(peerDenied.status).toBe(403);
     expect(mockDb.records.get(peerPath)?.status).toBe('outside');
 
+    // Owner rule (2026-12-04): no role bypasses the entrant rule — admin
+    // correction access is gone.
     const adminCorrection = await api.fetch(new Request('http://localhost/api/vehicles/delete', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer valid-admin-token', 'x-idempotency-key': 'admin-legacy-correction' },
       body: JSON.stringify({ garageId: testGarageId, vehicleId: 'LEGACY123', refundAmount: 0 })
     }), workerEnv);
-    expect(adminCorrection.status).toBe(200);
+    expect(adminCorrection.status).toBe(403);
   });
 
-  it('shares the three-event Cairo-day correction allowance across garage-owner operations', async () => {
+  it('allows unlimited deletes within the 5-minute window and rejects afterwards', async () => {
     const garageToken = `Bearer valid-garage-token-${testGarageId}`;
-    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-    mockDb.seed(`garages/${testGarageId}`, { dailyDeletionCount: 0, lastDeletionDate: today });
-    for (let index = 1; index <= 4; index += 1) {
-      mockDb.seed(`garages/${testGarageId}/vehicles/garage-error-${index}`, {
-        plateNumber: `garage-error-${index}`,
-        plateNumberRaw: `garage-error-${index}`,
+    const now = Date.now();
+    // No daily cap: 5 deletes inside the window all succeed (old limit was 3).
+    for (let index = 1; index <= 5; index += 1) {
+      mockDb.seed(`garages/${testGarageId}/vehicles/fresh-error-${index}`, {
+        plateNumber: `fresh-error-${index}`,
+        plateNumberRaw: `fresh-error-${index}`,
         status: 'outside',
+        entryTime: new Date(now - 30_000).toISOString(),
         enteredByUid: `garage-uid-${testGarageId}`,
         enteredByEntityId: testGarageId,
         enteredByRole: 'garage',
       });
       const response = await api.fetch(new Request('http://localhost/api/vehicles/delete', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: garageToken, 'x-idempotency-key': `garage-correction-${index}` },
-        body: JSON.stringify({ garageId: testGarageId, vehicleId: `garage-error-${index}`, refundAmount: 0 }),
+        headers: { 'Content-Type': 'application/json', Authorization: garageToken, 'x-idempotency-key': `fresh-correction-${index}` },
+        body: JSON.stringify({ garageId: testGarageId, vehicleId: `fresh-error-${index}`, refundAmount: 0 }),
       }), workerEnv);
-      expect(response.status).toBe(index <= 3 ? 200 : 409);
+      expect(response.status).toBe(200);
     }
-    expect(mockDb.records.get(`garages/${testGarageId}`)?.dailyDeletionCount).toBe(3);
+    expect(mockDb.records.get(`garages/${testGarageId}`)?.dailyDeletionCount).toBeUndefined();
+
+    // Past the window: locked in for everyone — 409 with the Arabic message.
+    const stalePath = `garages/${testGarageId}/vehicles/STALE123`;
+    mockDb.seed(stalePath, {
+      plateNumber: 'STALE 123',
+      plateNumberRaw: 'STALE123',
+      status: 'outside',
+      entryTime: new Date(now - 6 * 60_000).toISOString(),
+      enteredByUid: `garage-uid-${testGarageId}`,
+      enteredByEntityId: testGarageId,
+      enteredByRole: 'garage',
+    });
+    const staleDelete = await api.fetch(new Request('http://localhost/api/vehicles/delete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: garageToken, 'x-idempotency-key': 'stale-correction' },
+      body: JSON.stringify({ garageId: testGarageId, vehicleId: 'STALE123', refundAmount: 0 }),
+    }), workerEnv);
+    expect(staleDelete.status).toBe(409);
+    expect((await staleDelete.json()).error).toBe('انتهت مدة الحذف (5 دقائق من دخول السيارة)');
+    expect(mockDb.records.get(stalePath)).toBeDefined();
+
+    // Fail-closed: a record with no parseable entryTime is undeletable.
+    const noTimePath = `garages/${testGarageId}/vehicles/NOTIME123`;
+    mockDb.seed(noTimePath, {
+      plateNumber: 'NOTIME 123',
+      plateNumberRaw: 'NOTIME123',
+      status: 'outside',
+      enteredByUid: `garage-uid-${testGarageId}`,
+      enteredByEntityId: testGarageId,
+      enteredByRole: 'garage',
+    });
+    const noTimeDelete = await api.fetch(new Request('http://localhost/api/vehicles/delete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: garageToken, 'x-idempotency-key': 'notime-correction' },
+      body: JSON.stringify({ garageId: testGarageId, vehicleId: 'NOTIME123', refundAmount: 0 }),
+    }), workerEnv);
+    expect(noTimeDelete.status).toBe(409);
+    expect(mockDb.records.get(noTimePath)).toBeDefined();
   });
 
   it('resolves deterministic subscribers inside the transaction and bounds legacy fallback reads', async () => {

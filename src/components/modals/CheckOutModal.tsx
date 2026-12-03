@@ -7,7 +7,6 @@ import { safeDate, formatEntryTimeParts, AR_DAY } from '../../utils/dates';
 import { calculateCost } from '../../utils/cost';
 import { formatArabicDigits } from '../../utils/plates';
 import { isWithinEntryErrorWindow } from '../../utils/graceWindow';
-import { getCairoDateKey } from '../../domain/garage/businessDay';
 import { useServerTimeNow } from '../../hooks/serverTimeContext';
 import { useAsyncAction } from '../../hooks/useAsyncAction';
 import { ModalShell } from '../ui/ModalShell';
@@ -41,14 +40,11 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = memo(({
   const canDelete = selectedVehicle.enteredByEntityId === entrantEntityId && selectedVehicle.enteredByRole === entrantRole;
   // During grace window: only delete is allowed (no checkout). After grace:
   // only checkout is allowed (no delete). This prevents 0-EGP checkouts that
-  // look broken in reports. Delete respects the 3/day limit from the Worker.
-  // If daily deletions are exhausted, the user must wait out the grace window
-  // and then checkout normally.
-  const todayYMD = getCairoDateKey(new Date());
-  const deletionsToday = garage.lastDeletionDate === todayYMD ? (garage.dailyDeletionCount || 0) : 0;
-  const deletionsRemaining = Math.max(0, 3 - deletionsToday);
-  const showDeleteButton = isInitialMinute && canDelete && deletionsRemaining > 0;
-  const showCheckoutButtons = !isInitialMinute || !canDelete || deletionsRemaining === 0;
+  // look broken in reports. The Worker enforces the same 5-minute window for
+  // deletes with NO daily cap, and deletion never returns the credit
+  // (owner rule 2026-12-04) — the client shows no extra counter.
+  const showDeleteButton = isInitialMinute && canDelete;
+  const showCheckoutButtons = !isInitialMinute || !canDelete;
 
   const [confirmingSide, setConfirmingSide] = React.useState<'left' | 'right' | null>(null);
   const [showLargeButton, setShowLargeButton] = React.useState(false);
