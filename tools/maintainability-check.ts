@@ -16,9 +16,9 @@ if (!existsSync(wranglerConfig) || statSync(wranglerConfig).size === 0) {
 }
 
 // Audit fix (2026-11-21): deploys use wrangler.deploy.toml (dist/worker.js +
-// cron + observability + WORKER_SELF_URL), while the checks above pin the
-// DEV config (wrangler.toml). A silent edit that drops the cron, observability
-// or the self-URL from the DEPLOY config would remove the keep-warm ping /
+// cron + observability), while the checks above pin the
+// DEV config (wrangler.toml). A silent edit that drops the cron or
+// observability from the DEPLOY config would remove the nightly cleanups /
 // observability with no error anywhere. Pin the deploy-critical lines here.
 const deployConfig = resolve(root, 'wrangler.deploy.toml');
 if (!existsSync(deployConfig)) {
@@ -26,8 +26,7 @@ if (!existsSync(deployConfig)) {
 } else {
   const deployContent = readFileSync(deployConfig, 'utf8');
   if (!deployContent.includes('main = "dist/worker.js"')) fail('wrangler.deploy.toml must deploy the built bundle: main = "dist/worker.js".');
-  if (!deployContent.includes('crons = [')) fail('wrangler.deploy.toml must declare the keep-warm cron (crons = [...]).');
-  if (!deployContent.includes('WORKER_SELF_URL')) fail('wrangler.deploy.toml must define WORKER_SELF_URL.');
+  if (!deployContent.includes('crons = [')) fail('wrangler.deploy.toml must declare the maintenance cron (crons = [...]).');
   if (!deployContent.includes('PIN_RATE_LIMITER')) fail('wrangler.deploy.toml must keep the PIN_RATE_LIMITER Durable Object binding.');
   // Placement regression guard (2026-11-28, updated from mode = "smart"): the
   // [placement] region hint co-locates the Worker with Firestore (europe-west3),
@@ -44,8 +43,8 @@ if (!existsSync(deployConfig)) {
 // across the dev and deploy configs, and nothing compared them — a one-file
 // edit (e.g. ALLOWED_ORIGINS) would silently diverge dev from production.
 // Every var defined in wrangler.toml must exist with the identical value in
-// wrangler.deploy.toml (deploy may define extra operational vars like
-// WORKER_SELF_URL, which the deploy-critical pins above already guard).
+// wrangler.deploy.toml (deploy may define extra operational vars, which the
+// deploy-critical pins above already guard).
 function parseWranglerVars(content: string): Map<string, string> {
   const vars = new Map<string, string>();
   const section = content.match(/^\[vars\]\s*$/m);
