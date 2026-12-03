@@ -1,20 +1,21 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdminActiveSessionsView } from './AdminActiveSessionsView';
-import { sessionService } from '../../services/sessionService';
+import { listActiveSessions, revokeActiveSession } from '../../services/authService';
 
 const themeMock = vi.hoisted(() => ({ adminLang: 'ar' }));
 
 vi.mock('../../utils/ThemeContext', () => ({ useTheme: () => themeMock }));
 
-vi.mock('../../services/sessionService', () => ({
-  sessionService: {
-    listActiveSessions: vi.fn(),
-    revokeActiveSession: vi.fn()
-  }
+vi.mock('../../services/authService', () => ({
+  listActiveSessions: vi.fn(),
+  revokeActiveSession: vi.fn()
 }));
 
-const mockedSessionService = vi.mocked(sessionService);
+const mockedSessionService = {
+  listActiveSessions: vi.mocked(listActiveSessions),
+  revokeActiveSession: vi.mocked(revokeActiveSession)
+};
 const currentSessionId = 'a'.repeat(64);
 const remoteSessionId = 'b'.repeat(64);
 

@@ -1,6 +1,6 @@
 import React from 'react';
 import { CheckCircle2, Clock3, Laptop2, Loader2, LogOut, RefreshCw, ShieldCheck, Smartphone, Tablet, XCircle } from 'lucide-react';
-import { ActiveSession, sessionService } from '../../services/sessionService';
+import { ActiveSession, listActiveSessions, revokeActiveSession } from '../../services/authService';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 
 interface AdminActiveSessionsViewProps {
@@ -47,7 +47,7 @@ export const AdminActiveSessionsView: React.FC<AdminActiveSessionsViewProps> = (
     setIsLoading(true);
     setError(null);
     try {
-      setSessions(await sessionService.listActiveSessions());
+      setSessions(await listActiveSessions());
     } catch (loadError) {
       setError(errorMessage(loadError));
     } finally {
@@ -70,7 +70,7 @@ export const AdminActiveSessionsView: React.FC<AdminActiveSessionsViewProps> = (
     setBusySession(session.id);
     setError(null);
     try {
-      const result = await sessionService.revokeActiveSession(session.id);
+      const result = await revokeActiveSession(session.id);
       if (result.wasCurrent || session.isCurrent) {
         // The session is already revoked server-side. Call handleLogout
         // directly (bypass the PIN confirm modal) — the user already

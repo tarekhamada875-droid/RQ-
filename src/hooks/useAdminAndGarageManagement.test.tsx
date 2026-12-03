@@ -15,7 +15,6 @@ const mocks = vi.hoisted(() => ({
   doc: vi.fn(),
   getDoc: vi.fn(),
   releaseEntitySession: vi.fn(),
-  recordSessionAsClaimed: vi.fn(),
   claimEntitySession: vi.fn(),
   signInAnonymously: vi.fn(),
   logDiagnostic: vi.fn()
@@ -37,7 +36,9 @@ vi.mock('../services/authService', () => ({
   authService: {
     authenticateUserCredentials: mocks.authenticateUserCredentials,
     isPinTaken: vi.fn().mockResolvedValue({ taken: false }),
-  }
+  },
+  claimEntitySession: mocks.claimEntitySession,
+  releaseEntitySession: mocks.releaseEntitySession,
 }));
 vi.mock('../firebase', () => ({
   auth: { currentUser: mocks.currentUser },
@@ -47,11 +48,6 @@ vi.mock('firebase/auth', () => ({ signInAnonymously: mocks.signInAnonymously }))
 vi.mock('firebase/firestore', () => ({
   doc: mocks.doc,
   getDoc: mocks.getDoc
-}));
-vi.mock('../services/authSessionService', () => ({
-  claimEntitySession: mocks.claimEntitySession,
-  releaseEntitySession: mocks.releaseEntitySession,
-  recordSessionAsClaimed: mocks.recordSessionAsClaimed
 }));
 vi.mock('../utils', () => ({
   safeDate: () => new Date(0),
@@ -99,7 +95,6 @@ beforeEach(() => {
   mocks.doc.mockReset().mockReturnValue({ path: 'garages/garage-1' });
   mocks.getDoc.mockReset();
   mocks.releaseEntitySession.mockReset().mockResolvedValue(undefined);
-  mocks.recordSessionAsClaimed.mockReset();
   mocks.claimEntitySession.mockReset();
   mocks.signInAnonymously.mockReset();
   mocks.logDiagnostic.mockReset();

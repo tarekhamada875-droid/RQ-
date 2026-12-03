@@ -1,14 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { 
   getCanonicalSessionId,
-  SESSION_TIMEOUT_MS,
-  _resetRecentClaimsForTesting
-} from '../services/authSessionService';
+  SESSION_TIMEOUT_MS
+} from '../services/authService';
 
 describe('Stage 2: Session Expiration & Invalidation Enforcement', () => {
   beforeEach(() => {
     localStorage.clear();
-    _resetRecentClaimsForTesting();
     vi.restoreAllMocks();
   });
 
