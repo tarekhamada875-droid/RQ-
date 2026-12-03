@@ -60,14 +60,16 @@
          for the @font-face declarations. The local CSS loads synchronously
          (no media=print hack needed) because it's tiny (~2KB) and
          same-origin — first paint renders with the right font immediately. -->
-    <!-- PERF (2026-12-03): preload the primary Arabic display font. The UI
-         is Arabic-first, so the LCP text renders in Amiri — preloading the
-         latin Inter file (as an earlier audit suggested) would preload a
-         resource the first paint never uses. The preload starts the ~100KB
-         fetch at HTML parse time, in parallel with the JS bundle, instead of
-         waiting for fonts.css -> React mount -> font discovery. crossorigin
-         is required for font preloads even same-origin. -->
-    <link rel="preload" href="/fonts/amiri-700-arabic.woff2" as="font" type="font/woff2" crossorigin />
+    <!-- PERF (2026-12-04): no font preload. First-paint Arabic text is styled
+         font-sans (Inter), but Inter's @font-face is Latin-only (unicode-range
+         U+0000-00FF), so the browser paints Arabic with the phone's SYSTEM
+         font — zero font download on the critical path. Amiri (font-serif) is
+         used only behind the admin header tagline and the landscape-rotation
+         prompt, which are not on the landing screen; it loads on demand with
+         those lazy views. The 2026-12-03 Amiri preload ("LCP renders in
+         Amiri") was verified against LoginView/AdminHeader and corrected —
+         preloading it made every cold visitor fetch ~100KB that competed
+         with the JS bundle and rendered nothing on the first paint. -->
     <link rel="stylesheet" href="/fonts/fonts.css" />
     <meta name="theme-color" content="#000000" />
     <meta name="mobile-web-app-capable" content="yes" />
