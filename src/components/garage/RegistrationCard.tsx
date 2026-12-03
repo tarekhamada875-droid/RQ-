@@ -39,6 +39,11 @@ const FLIGHT_MS = 260; // owner pick 2026-12-02 (options round A): 200ms read as
 const SETTLE_MS = 120;
 const SHRINK_MS = 100;
 const SHAKE_MS = 150;
+/* Owner request 2026-12-04: the ghost flies 50% BIGGER than the key/slot
+ * glyph — scale(1.5) for the whole flight — and the settle shrinks it into
+ * the slot (1.5 → 1). Only the flying ghost is oversized; the character
+ * committed to state and the slot's real glyph stay at their normal size. */
+const FLIGHT_SCALE = 1.5;
 const GHOST_POOL_SIZE = 6;
 const NUM_SLOTS = 4;
 const LET_SLOTS = 4; // letters half holds up to 4 — same cap the keypad always had (plates.ts getCleanPlate)
@@ -375,7 +380,9 @@ export const RegistrationCard = memo(({
       return s;
     });
     // Read layout once, then write — no thrash. Ghost font classes match the
-    // slot's final font size, so scale(1) at impact is the true landing size.
+    // slot's final font size, so scale(1) at the settle's end is the true
+    // landing size; the flight runs oversized (FLIGHT_SCALE) and the settle
+    // shrinks the ghost into the slot.
     const gw = ghost.offsetWidth;
     const gh = ghost.offsetHeight;
     const target = slotEl.getBoundingClientRect();
@@ -383,11 +390,13 @@ export const RegistrationCard = memo(({
     const y1 = sourceRect.top + sourceRect.height / 2 - gh / 2;
     const x2 = target.left + target.width / 2 - gw / 2;
     const y2 = target.top + target.height / 2 - gh / 2;
-    const start = `translate3d(${x1}px,${y1}px,0) scale(1)`;
+    const start = `translate3d(${x1}px,${y1}px,0) scale(${FLIGHT_SCALE})`;
     const end = `translate3d(${x2}px,${y2}px,0) scale(1)`;
-    const settleStart = `translate3d(${x2}px,${y2}px,0) scale(1.08)`;
-    // Owner pick 2026-12-02: fly at FULL slot size (the old 60% start scale
-    // was "too small to enjoy"), settle pop 1.08→1. Options demo round: A.
+    const settleStart = `translate3d(${x2}px,${y2}px,0) scale(${FLIGHT_SCALE})`;
+    // Owner pick 2026-12-02 (options demo round A): fly at FULL slot size (the
+    // old 60% start scale was "too small to enjoy"). Owner request 2026-12-04:
+    // the whole flight now runs at FLIGHT_SCALE (50% bigger) and the settle
+    // shrinks it into the slot instead of popping 1.08→1.
     // Continuous arc: 13 sampled points of the curved path. Horizontal
     // progress = FLIGHT_PROG (option A's easing), vertical = parabola over
     // that progress — the peak sits above the path midpoint and the speed
@@ -397,7 +406,7 @@ export const RegistrationCard = memo(({
       const p = FLIGHT_PROG[i];
       const x = x1 + (x2 - x1) * p;
       const y = y1 + (y2 - y1) * p + FLIGHT_ARC_PX * 4 * p * (1 - p);
-      const kf: Keyframe = { transform: `translate3d(${x}px,${y}px,0) scale(1)`, easing: 'linear' };
+      const kf: Keyframe = { transform: `translate3d(${x}px,${y}px,0) scale(${FLIGHT_SCALE})`, easing: 'linear' };
       if (i > 0 && i < FLIGHT_ARC_SAMPLES) kf.offset = i / FLIGHT_ARC_SAMPLES;
       flightKfs.push(kf);
     }
