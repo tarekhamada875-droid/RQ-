@@ -6,7 +6,7 @@
  */
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { auth } from '../../firebase';
-import { releaseEntitySession, type EntityRole } from '../../services/authSessionService';
+import { releaseEntitySession, type EntityRole } from '../../services/authService';
 
 interface UseLogoutFlowProps {
   view: string;

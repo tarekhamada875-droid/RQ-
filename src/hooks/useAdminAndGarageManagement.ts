@@ -3,12 +3,12 @@ import { Garage } from '../types';
 import { delegateService, garageService } from '../services';
 import { deleteGarageWithRecovery, garageDeletionFailureMessage } from '../services/garageDeletionService';
 import type { GarageDeletionProgress } from '../services/garageDeletionService';
-import { authService } from '../services/authService';
+import { authService, claimEntitySession, releaseEntitySession, EntityRole } from '../services/authService';
 import { safeDate } from '../utils/dates';
 import { normalizeDigits, normalizePhone } from '../utils/plates';
 import { APP_TEXT } from '../constants';
 import { auth } from '../firebase';
-import { claimEntitySession, releaseEntitySession, recordSessionAsClaimed, EntityRole } from '../services/authSessionService';
+
 import { logDiagnostic } from '../utils/authDiagnosticLogger';
 import { classifyAuthFailure } from '../utils/classifyAuthFailure';
 import { signInAnonymouslyOnce } from '../services/anonymousAuth';
@@ -142,7 +142,6 @@ export function useAdminAndGarageManagement({
       }
 
       if (authRes.sessionClaimed) {
-        recordSessionAsClaimed(role, entityId, sessionId, uid);
         logDiagnostic('LOGIN_CLAIM_SESSION_SUCCESS', { role, entityId, serverClaimed: true });
       } else {
         try {

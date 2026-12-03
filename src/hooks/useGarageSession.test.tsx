@@ -33,15 +33,12 @@ vi.mock('../firebase', () => ({
 
 vi.mock('../utils/authDiagnosticLogger', () => ({ logDiagnostic: vi.fn() }));
 
-vi.mock('../services/authSessionService', () => ({
+vi.mock('../services/authService', () => ({
+  authService: { validateOrRefreshSessionOnServer: sessionMocks.validateOrRefreshSessionOnServer },
   getCanonicalSessionId: sessionMocks.getCanonicalSessionId,
   claimEntitySession: sessionMocks.claimEntitySession,
   releaseEntitySession: sessionMocks.releaseEntitySession,
   refreshEntitySession: sessionMocks.refreshEntitySession,
-}));
-
-vi.mock('../services/authService', () => ({
-  authService: { validateOrRefreshSessionOnServer: sessionMocks.validateOrRefreshSessionOnServer },
 }));
 
 vi.mock('../services/anonymousAuth', () => ({ signInAnonymouslyOnce: sessionMocks.signInAnonymouslyOnce }));

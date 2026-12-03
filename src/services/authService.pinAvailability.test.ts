@@ -6,11 +6,6 @@ vi.mock('../api/apiClient', () => ({ apiFetch: vi.fn() }));
 vi.mock('../firebase', () => ({ auth: { currentUser: null }, db: {} }));
 vi.mock('firebase/firestore', () => ({ doc: vi.fn(), setDoc: vi.fn(), serverTimestamp: vi.fn() }));
 vi.mock('../utils', () => ({ normalizeDigits: (value: string) => value }));
-vi.mock('./authSessionService', () => ({
-  claimEntitySession: vi.fn(),
-  releaseEntitySession: vi.fn(),
-  getCanonicalSessionId: vi.fn(),
-}));
 
 describe('authService.checkPinAvailability', () => {
   afterEach(() => vi.clearAllMocks());

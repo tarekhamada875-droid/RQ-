@@ -19,7 +19,8 @@ import {
   claimEntitySession,
   releaseEntitySession,
   refreshEntitySession,
-} from '../../services/authSessionService';
+  type EntityRole,
+} from '../../services/authService';
 import { signInAnonymouslyOnce } from '../../services/anonymousAuth';
 import { debugRecorder } from '../../debug/debugRecorder';
 
@@ -74,9 +75,29 @@ export function useGarageSession({
     showToast,
   });
 
+  // Session scope: the role + entity the coordinator acts for. Derived from
+  // the view but keyed by role/entity so navigating between admin tabs (all
+  // admin_* views share role 'admin') does not restart the claim/heartbeat
+  // effect — only a real role or entity change does.
+  const isLoginView = view === 'login' || view === 'admin_login';
+  const scopeRole: EntityRole | null = isLoginView
+    ? null
+    : view === 'garage'
+      ? 'garage'
+      : view === 'delegate_dashboard'
+        ? 'delegate'
+        : view.startsWith('admin_')
+          ? 'admin'
+          : null;
+  const scopeEntityId: string | null =
+    scopeRole === 'garage' ? (garage?.id ?? null)
+      : scopeRole === 'delegate' ? (delegate?.id ?? null)
+        : scopeRole === 'admin' ? 'auth_pin'
+          : null;
+
   // Authoritative Session & Coordinator
   useEffect(() => {
-    if (view === 'login' || view === 'admin_login') {
+    if (isLoginView) {
       setIsSessionReady(true);
       return;
     }
@@ -94,7 +115,8 @@ export function useGarageSession({
     const runCoordinator = async () => {
       isDeliberateLogoutRef.current = false;
       debugRecorder.sessionEvent('coordinator_start', {
-        view,
+        scopeRole,
+        scopeEntityId,
         hasStoredGarage: hasValidStoredEntity('app_garage'),
         hasStoredDelegate: hasValidStoredEntity('app_delegate'),
         hasCurrentUser: Boolean(auth.currentUser),
@@ -137,25 +159,12 @@ export function useGarageSession({
         });
       }
 
-      let activeRole: 'garage' | 'delegate' | 'admin' | null = null;
-      let activeEntityId: string | null = null;
-      let docCollection: 'garages' | 'delegates' | 'admin_settings' | null = null;
-
-      if (view === 'garage') {
-        if (garage) {
-          activeRole = 'garage';
-          activeEntityId = garage.id;
-          docCollection = 'garages';
-        }
-      } else if (view === 'delegate_dashboard' && delegate) {
-        activeRole = 'delegate';
-        activeEntityId = delegate.id;
-        docCollection = 'delegates';
-      } else if (view === 'admin_dashboard' || view.startsWith('admin_')) {
-        activeRole = 'admin';
-        activeEntityId = 'auth_pin';
-        docCollection = 'admin_settings';
-      }
+      const activeRole = scopeRole;
+      const activeEntityId = scopeEntityId;
+      const docCollection = activeRole === 'garage' ? 'garages'
+        : activeRole === 'delegate' ? 'delegates'
+          : activeRole === 'admin' ? 'admin_settings'
+            : null;
 
       if (!activeRole || !activeEntityId) {
         // Only wait for a stored entity when it is a valid persisted record.
@@ -164,13 +173,13 @@ export function useGarageSession({
         const hasStoredGarage = hasValidStoredEntity('app_garage');
         const hasStoredDelegate = hasValidStoredEntity('app_delegate');
         debugRecorder.sessionEvent('coordinator_no_active_role', {
-          view,
+          role: activeRole,
           hasStoredGarage,
           hasStoredDelegate,
         });
         if (
-          (view === 'garage' && hasStoredGarage) ||
-          (view === 'delegate_dashboard' && hasStoredDelegate)
+          (activeRole === 'garage' && hasStoredGarage) ||
+          (activeRole === 'delegate' && hasStoredDelegate)
         ) {
           return;
         }
@@ -313,7 +322,7 @@ export function useGarageSession({
         document.removeEventListener('visibilitychange', visibilityHandler);
       }
     };
-  }, [view, isAuthReady, sessionId, garage?.id, delegate?.id]);
+  }, [isLoginView, scopeRole, scopeEntityId, isAuthReady, sessionId]);
 
   useSessionWatchdog(isAuthReady, isSessionReady, view);
 
