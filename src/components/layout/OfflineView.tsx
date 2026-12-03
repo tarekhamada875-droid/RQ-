@@ -5,8 +5,8 @@ import React, { memo } from 'react';
  * inline-SVG + CSS visual guide for users who cannot read: a realistic
  * 2017–2020 Android phone shows the exact gesture that re-enables mobile
  * data (pull down the quick-settings shade → tap the mobile-data (⇅) tile →
- * it turns green with a ✓ badge). No external animation library, no
- * subtitle paragraphs — only the bold title and the waiting status pill.
+ * it turns green with a ✓ badge). No external animation library, no long
+ * paragraphs — the bold title, one short reason line, and the status pill.
  *
  * Always high-contrast LIGHT mode (hard-coded hex values in index.css, no
  * theme-variant classes) regardless of the app theme. All motion is
@@ -86,6 +86,7 @@ export const OfflineView: React.FC = memo(() => {
       role="alert"
     >
       <h1 className="offline-guide-title">افتح بيانات الهاتف</h1>
+      <p className="offline-guide-sub">انقطع الاتصال بالإنترنت</p>
 
       {/* Fixed-size phone stage — contain:strict in CSS clips the shade slide. */}
       <div className="offline-phone-stage" aria-hidden="true">
