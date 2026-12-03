@@ -1,51 +1,32 @@
-import { db, handleFirestoreError, OperationType } from '../firebase';
 import { apiFetch } from '../api/apiClient';
+import { handleFirestoreError, OperationType } from '../firebase';
 import { generateIdempotencyKey } from '../types/apiContracts';
-import { collection, query, where, onSnapshot, getDocs, orderBy, limit, startAfter } from 'firebase/firestore';
-import { listenerTracker } from '../utils/listenerTracker';
 import type { Subscriber } from '../types';
 import type { SubscriberPageCursor, SubscriberPageInfo, SubscriberPage } from './adminServiceTypes';
 
-const SUBSCRIBER_PAGE_SIZE = 50;
-
 export const adminSubscriberService = {
+  /**
+   * First subscriber page via the Worker (BFF), fetched on demand when a
+   * subscriber screen opens. One-shot by design (owner read/write-economy
+   * decision, 2026-11-14): the returned unsubscribe is a no-op kept for
+   * caller compatibility — there is no live listener anymore.
+   */
   subscribeToSubscribers: (garageId: string, callback: (subscribers: Subscriber[], page: SubscriberPageInfo) => void) => {
-    const trackerUnsub = listenerTracker.register(`garages/${garageId}/subscribers`);
-    const q = query(
-      collection(db, `garages/${garageId}/subscribers`),
-      orderBy('createdAt', 'desc'),
-      limit(SUBSCRIBER_PAGE_SIZE + 1)
-    );
-    const unsub = onSnapshot(q, (snapshot) => {
-      const pageDocs = snapshot.docs.slice(0, SUBSCRIBER_PAGE_SIZE);
-      const list = pageDocs.map(doc => ({ id: doc.id, ...doc.data() } as Subscriber));
-      callback(list, {
-        lastDoc: pageDocs[pageDocs.length - 1] || null,
-        hasMore: snapshot.docs.length > SUBSCRIBER_PAGE_SIZE
-      });
-    }, (err) => handleFirestoreError(err, OperationType.LIST, `garages/${garageId}/subscribers`));
+    let cancelled = false;
+    void getSubscriberPage(garageId, null)
+      .then((page) => {
+        if (!cancelled) callback(page.subscribers, { lastDoc: page.lastDoc, hasMore: page.hasMore });
+      })
+      .catch((err) => handleFirestoreError(err, OperationType.LIST, `garages/${garageId}/subscribers`));
 
     return () => {
-      unsub();
-      trackerUnsub();
+      cancelled = true;
     };
   },
 
 
   getMoreSubscribers: async (garageId: string, lastDoc: SubscriberPageCursor): Promise<SubscriberPage> => {
-    const q = query(
-      collection(db, `garages/${garageId}/subscribers`),
-      orderBy('createdAt', 'desc'),
-      startAfter(lastDoc),
-      limit(SUBSCRIBER_PAGE_SIZE + 1)
-    );
-    const snapshot = await getDocs(q);
-    const pageDocs = snapshot.docs.slice(0, SUBSCRIBER_PAGE_SIZE);
-    return {
-      subscribers: pageDocs.map(doc => ({ id: doc.id, ...doc.data() } as Subscriber)),
-      lastDoc: pageDocs[pageDocs.length - 1] || lastDoc,
-      hasMore: snapshot.docs.length > SUBSCRIBER_PAGE_SIZE
-    };
+    return getSubscriberPage(garageId, lastDoc);
   },
 
 
@@ -105,17 +86,9 @@ export const adminSubscriberService = {
 
   getSubscriberByPlateOnce: async (garageId: string, rawPlate: string): Promise<Subscriber | null> => {
     try {
-      const q = query(
-        collection(db, `garages/${garageId}/subscribers`),
-        where('plateNumberRaw', '==', rawPlate),
-        limit(1)
-      );
-      const snap = await getDocs(q);
-      if (!snap.empty) {
-        const docSnap = snap.docs[0];
-        return { id: docSnap.id, ...docSnap.data() } as Subscriber;
-      }
-      return null;
+      const params = new URLSearchParams({ plate: rawPlate });
+      const data = await apiFetch<{ success: boolean; data: { subscriber: Subscriber | null } }>(`/api/garages/${encodeURIComponent(garageId)}/subscribers/by-plate?${params.toString()}`);
+      return data.data?.subscriber ?? null;
     } catch (err) {
       console.error('Error fetching subscriber by plate:', err);
       throw err;
@@ -123,3 +96,17 @@ export const adminSubscriberService = {
   },
 
 };
+
+async function getSubscriberPage(garageId: string, cursor: SubscriberPageCursor): Promise<SubscriberPage> {
+  const params = new URLSearchParams();
+  if (cursor) params.set('cursor', cursor);
+  const data = await apiFetch<{
+    success: boolean;
+    data: { subscribers: Subscriber[]; nextCursor: string | null; hasMore: boolean };
+  }>(`/api/garages/${encodeURIComponent(garageId)}/subscribers?${params.toString()}`);
+  return {
+    subscribers: data.data?.subscribers ?? [],
+    lastDoc: data.data?.nextCursor ?? null,
+    hasMore: Boolean(data.data?.hasMore),
+  };
+}
