@@ -2,7 +2,7 @@
 // Covers: fallback (no board / no caches), miss → hit transition, auto-sync
 // on save, admin-only manual sync endpoint, and read-count savings.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { MockFirestore, mockAdminAuth, installDefaultWorkerTestSessionHeaders } from './mockFirestore';
+import { MockFirestore, mockAdminAuth, installDefaultWorkerTestSessionHeaders } from '../../server/workerTestFirestore';
 
 const mockDb = new MockFirestore();
 

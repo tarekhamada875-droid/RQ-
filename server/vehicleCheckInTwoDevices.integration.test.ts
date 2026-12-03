@@ -19,7 +19,7 @@
  *
  * Auth is wired with real production-shaped session documents (session_index
  * + per-device session docs), NOT the virtual-session test fixture from
- * mockFirestore.ts: that fixture shadows the garage entity doc with a stale
+ * workerTestFirestore.ts: that fixture shadows the garage entity doc with a stale
  * virtual snapshot, which would mask the very transaction serialization this
  * suite proves. MockFirestore itself serializes transactions through its
  * internal queue, modeling the outcome Firestore's optimistic concurrency
@@ -29,7 +29,7 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { MockFirestore, mockAdminAuth } from '../src/__tests__/mockFirestore';
+import { MockFirestore, mockAdminAuth } from './workerTestFirestore';
 import { hashSessionId } from './auth/sessionMarkers';
 
 const mockDb = new MockFirestore();

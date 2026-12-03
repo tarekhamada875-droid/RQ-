@@ -26,7 +26,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { hashSessionId } from '../../server/auth/sessionMarkers';
-import { MockFirestore, mockAdminAuth } from './mockFirestore';
+import { MockFirestore, mockAdminAuth } from '../../server/workerTestFirestore';
 
 const mockDb = new MockFirestore();
 

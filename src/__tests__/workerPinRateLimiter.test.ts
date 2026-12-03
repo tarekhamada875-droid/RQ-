@@ -1,6 +1,6 @@
 import { describe, expect, it, beforeEach, vi } from 'vitest';
 import { PinRateLimiterDurableObject, SYSTEM_CONFIG_VERSION_BUCKET, type PinRateLimiterNamespace } from '../../server/workerPinRateLimiter';
-import { MockFirestore, mockAdminAuth, installDefaultWorkerTestSessionHeaders } from './mockFirestore';
+import { MockFirestore, mockAdminAuth, installDefaultWorkerTestSessionHeaders } from '../../server/workerTestFirestore';
 
 const mockDb = new MockFirestore();
 

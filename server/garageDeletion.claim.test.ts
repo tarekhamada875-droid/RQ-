@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { MockFirestore } from '../src/__tests__/mockFirestore';
+import { MockFirestore } from './workerTestFirestore';
 import { claimGarageDeletion, type GarageDeletionRateLimit } from './adapters/garageDeletionAdapter';
 
 const rateLimit: GarageDeletionRateLimit = { actorKey: 'admin-uid', collection: 'rate_limits' };

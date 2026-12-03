@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach, vi } from 'vitest';
-import { MockFirestore, mockAdminAuth } from './mockFirestore';
+import { MockFirestore, mockAdminAuth } from '../../server/workerTestFirestore';
 import { hashSessionId } from '../../server/auth/sessionMarkers';
 import { __resetAllAuthCachesForTests } from '../../server/authCache';
 

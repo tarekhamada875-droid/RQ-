@@ -16,7 +16,7 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { MockFirestore, mockAdminAuth } from '../src/__tests__/mockFirestore';
+import { MockFirestore, mockAdminAuth } from './workerTestFirestore';
 import { hashSessionId } from './auth/sessionMarkers';
 import { GARAGE_SUBCOLLECTIONS } from './adapters/garageDeletionCleanupAdapter';
 import { garageDocumentToCheckOutState } from './adapters/vehicleCheckOutAdapter';
