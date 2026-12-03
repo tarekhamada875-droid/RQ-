@@ -301,7 +301,7 @@ export async function checkPinAvailabilityAcrossAll(
 ): Promise<{
   taken: boolean;
   role?: string;
-  roleKey?: 'admin' | 'supervisor' | 'delegate' | 'garage' | 'retired';
+  roleKey?: 'admin' | 'delegate' | 'garage' | 'retired';
   name?: string;
   accountId?: string;
   account?: any;
@@ -310,10 +310,9 @@ export async function checkPinAvailabilityAcrossAll(
 
   const collectionsToCheck: Array<{
     name: string;
-    roleKey: 'supervisor' | 'delegate' | 'garage';
+    roleKey: 'delegate' | 'garage';
     label: string;
   }> = [
-    { name: 'supervisors', roleKey: 'supervisor', label: 'مشرف نظام' },
     { name: 'delegates', roleKey: 'delegate', label: 'مندوب شحن' },
     { name: 'garages', roleKey: 'garage', label: 'صاحب جراج' }
   ];

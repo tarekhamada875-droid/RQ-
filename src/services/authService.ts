@@ -42,7 +42,7 @@ async function getAuthIdTokenForDebug(label: string): Promise<string> {
 }
 
 export const authService = {
-  checkPinAvailability: async (normalizedPinVal: string, excludeId?: string): Promise<{ taken: boolean; role?: string; roleKey?: 'admin' | 'supervisor' | 'delegate' | 'garage' | 'retired'; name?: string }> => {
+  checkPinAvailability: async (normalizedPinVal: string, excludeId?: string): Promise<{ taken: boolean; role?: string; roleKey?: 'admin' | 'delegate' | 'garage' | 'retired'; name?: string }> => {
     const data = await apiFetch<{ taken: boolean; role?: string; name?: string }>('/api/auth/check-pin-availability', {
       method: 'POST',
       body: { pin: normalizedPinVal, excludeId }
@@ -51,7 +51,7 @@ export const authService = {
     return data;
   },
 
-  isPinTaken: async (pin: string, excludeId?: string): Promise<{ taken: boolean; role?: string; roleKey?: 'admin' | 'supervisor' | 'delegate' | 'garage' | 'retired'; name?: string }> => {
+  isPinTaken: async (pin: string, excludeId?: string): Promise<{ taken: boolean; role?: string; roleKey?: 'admin' | 'delegate' | 'garage' | 'retired'; name?: string }> => {
     return authService.checkPinAvailability(pin, excludeId);
   },
 

@@ -1,14 +1,14 @@
 /**
  * MP-1 read-ledger harness — Measurement Point 1 read-cost verification.
  *
- * Per supervisor ruling #2 on Measurement Point 1: replaces the waived HTTP
+ * Per audit ruling #2 on Measurement Point 1: replaces the waived HTTP
  * load test (which measured latency/throughput, not our budget currency of
  * Firestore reads). This harness seeds the founding shape (15 garages, 4-5
  * delegates × 3-5 garages each, subscribers, one day of vehicle activity)
  * and measures per-flow Worker-side Firestore read counts using the existing
  * mockDb.documentReadCount pattern.
  *
- * IMPORTANT SCOPE NOTE (per supervisor review): this harness counts
+ * IMPORTANT SCOPE NOTE (per audit review): this harness counts
  * WORKER-SIDE Firestore reads only (reads that go through the Cloudflare
  * Worker's mockDb). The client app ALSO reads Firestore directly (11 files
  * use firebase/firestore onSnapshot/getDocs directly). Those client-side
@@ -16,7 +16,7 @@
  * repeat client reads, so the 27% budget figure is trustworthy — but
  * this harness's numbers are Worker-side only.
  *
- * Acceptance (per supervisor): per-flow table, measured vs. model, warn at
+ * Acceptance (per audit): per-flow table, measured vs. model, warn at
  * 20% divergence on any flow. Failure mode is "warn" (console.warn), not
  * "fail" — the harness is a measuring stick, not a gate. It will be folded
  * into PR-K's guardrails and the nightly workflow as binding at MP-2.
@@ -113,7 +113,7 @@ const MODEL = {
   adminView: 42,
 } as const;
 
-const DIVERGENCE_WARN_PCT = 0.20; // 20% per supervisor instruction
+const DIVERGENCE_WARN_PCT = 0.20; // 20% per audit instruction
 
 // ── Seeding helpers ───────────────────────────────────────────────────
 function seedFoundingShape(): void {

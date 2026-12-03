@@ -329,10 +329,6 @@ export const requireWorkerAuth: WorkerAuthMiddleware = async function requireWor
       return next();
     }
 
-    if (role === 'supervisor') {
-      return c.json({ success: false, error: 'ROLE_RETIRED' }, 403);
-    }
-
     c.set('user', {
       uid: decodedUid,
       email: decoded.email,

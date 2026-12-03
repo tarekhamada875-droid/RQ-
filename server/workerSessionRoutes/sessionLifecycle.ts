@@ -28,7 +28,6 @@ export function registerSessionLifecycleRoutes(workerApp: WorkerApp): void {
       if (!effectiveUid) return c.json({ success: false, valid: false, error: 'UNAUTHORIZED' }, 401);
       if (String(uid).trim() !== effectiveUid) return c.json({ success: false, valid: false, error: 'UID_MISMATCH' }, 401);
 
-      if (role === 'supervisor') return c.json({ success: false, valid: false, error: 'ROLE_RETIRED' }, 403);
       const sessionDef = workerSessionDefinition(role);
       const secColl = sessionDef?.sessions || '';
       const entityColl = sessionDef?.entity || '';
@@ -97,7 +96,6 @@ export function registerSessionLifecycleRoutes(workerApp: WorkerApp): void {
       const role = typeof body.role === 'string' ? body.role.trim() : '';
       if (!verifiedUid || !targetUid || !sessionId || !role) return c.json({ success: false, error: 'MISSING_PARAMETERS' }, 400);
       if (!isValidSessionId(sessionId)) return c.json({ success: false, error: 'INVALID_SESSION_ID' }, 400);
-      if (role === 'supervisor') return c.json({ success: false, error: 'ROLE_RETIRED' }, 410);
 
       let authorized = verifiedUid === targetUid;
       if (!authorized) {

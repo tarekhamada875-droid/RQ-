@@ -28,11 +28,6 @@ const evaluateFirestoreRule = ({
     return isSignedIn && !!db[`admin_sessions/${auth!.uid}`];
   };
 
-  const isSupervisor = () => {
-    // Retired role: legacy session records grant no client access.
-    return false;
-  };
-
   const isValidSessionDoc = (data: any, expectedRole: string) => {
     return (
       data?.uid === auth?.uid &&
@@ -66,7 +61,7 @@ const evaluateFirestoreRule = ({
     const garageId = parts[1];
     if (!isSignedIn) return { allowed: false, code: 'PERMISSION_DENIED' };
     const hasGarageSession = db[`garage_sessions/${auth!.uid}`]?.entityId === garageId;
-    if (isAdmin() || isSupervisor() || hasGarageSession) {
+    if (isAdmin() || hasGarageSession) {
       return { allowed: true };
     }
     return { allowed: false, code: 'PERMISSION_DENIED' };
@@ -74,7 +69,7 @@ const evaluateFirestoreRule = ({
 
   // 2. Private PINs
   if (path.startsWith('private_pins/')) {
-    if (isAdmin() || isSupervisor()) {
+    if (isAdmin()) {
       return { allowed: true };
     }
     return { allowed: false, code: 'PERMISSION_DENIED' };
@@ -134,15 +129,6 @@ const evaluateFirestoreRule = ({
     }
   }
 
-  // 6. Retired Supervisor sessions
-  if (path.startsWith('supervisor_sessions/')) {
-    return { allowed: false, code: 'PERMISSION_DENIED' };
-  }
-
-  if (path.startsWith('supervisors/')) {
-    return { allowed: false, code: 'PERMISSION_DENIED' };
-  }
-
   return { allowed: false, code: 'PERMISSION_DENIED' };
 };
 
@@ -151,7 +137,6 @@ describe('Security Rebuild Test Scenarios', () => {
     'garages/garage-A': { name: 'Garage A', phone: '01000000001' },
     'garages/garage-B': { name: 'Garage B', phone: '01000000002' },
     'delegates/del-1': { name: 'Delegate 1' },
-    'supervisors/sup-1': { name: 'Supervisor 1' },
     'garage_sessions/uid-garage-A': { uid: 'uid-garage-A', role: 'garage', entityId: 'garage-A', sessionId: 'sess-1', isActive: true },
     'private_pins/garage-A': { pin: '1234' }
   };
@@ -214,24 +199,6 @@ describe('Security Rebuild Test Scenarios', () => {
         role: 'admin',
         entityId: 'garage-A', // Invalid entityId for admin (must be auth_pin)
         sessionId: 'sess-admin-escalation',
-        isActive: true
-      },
-      databaseState: mockDbState
-    });
-    expect(res.allowed).toBe(false);
-    expect(res.code).toBe('PERMISSION_DENIED');
-  });
-
-  it('TEST 5: Garage tries role = "supervisor" -> PERMISSION_DENIED', () => {
-    const res = evaluateFirestoreRule({
-      auth: { uid: 'uid-garage-A' },
-      path: 'supervisor_sessions/uid-garage-A',
-      operation: 'create',
-      requestResource: {
-        uid: 'uid-garage-A',
-        role: 'supervisor',
-        entityId: 'garage-A', // not a valid supervisor document in db
-        sessionId: 'sess-sup-escalation',
         isActive: true
       },
       databaseState: mockDbState

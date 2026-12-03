@@ -13,7 +13,7 @@ import { useBackHandler } from './backHandler';
  * Responsibilities:
  *   - activeTab state (persisted to localStorage) + legacy-tab migration
  *     effect (older browser storage may point at retired tabs like
- *     'overview' / 'packages' / 'trial_leads' / 'supervisors' — those
+ *     'overview' / 'packages' / 'trial_leads' — those
  *     values are normalized to their successors on mount).
  *   - adminSearch state (keystrokes from AdminHeader's search field).
  *   - Pre-normalized search index (searchableGarages) — built once when
@@ -30,7 +30,7 @@ import { useBackHandler } from './backHandler';
 
 type AdminTab =
   | 'overview' | 'garages' | 'packages' | 'people' | 'delegates'
-  | 'requests' | 'trial_leads' | 'supervisors' | 'admin-pin'
+  | 'requests' | 'trial_leads' | 'admin-pin'
   | 'catalog_settings' | 'active_sessions' | 'wallet_settings'
   | 'credit_rate_settings' | 'daily_garage_reports' | 'income';
 
@@ -55,8 +55,8 @@ interface UseAdminGarageListsResult {
 }
 
 export function useAdminGarageLists(allGarages: Garage[]): UseAdminGarageListsResult {
-  // `activeTab` includes retired values ('overview' | 'packages' | 'trial_leads' |
-  // 'supervisors') so the redirect effect below can detect and migrate them out
+  // `activeTab` includes retired values ('overview' | 'packages' | 'trial_leads')
+  // so the redirect effect below can detect and migrate them out
   // of older browsers' localStorage. They have no UI surface.
   const [activeTab, setActiveTab] = useLocalStorageState<AdminTab>('app_admin_tab', 'garages');
   const [adminSearch, setAdminSearch] = useState<string>('');
@@ -64,8 +64,7 @@ export function useAdminGarageLists(allGarages: Garage[]): UseAdminGarageListsRe
   // Older browser storage may point at retired tabs. Normalize these saved
   // values without touching user data.
   useEffect(() => {
-    if (activeTab === 'supervisors') setActiveTab('people');
-    else if (activeTab === 'trial_leads' || activeTab === 'overview') setActiveTab('garages');
+    if (activeTab === 'trial_leads' || activeTab === 'overview') setActiveTab('garages');
     else if (activeTab === 'packages') setActiveTab('catalog_settings');
   }, [activeTab, setActiveTab]);
 

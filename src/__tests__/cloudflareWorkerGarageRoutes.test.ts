@@ -206,7 +206,7 @@ describe('CF8 — Cloudflare Worker Garage Management & Final Hardening Routes',
     mockDb.seed(`garage_sessions/garage-session`, { entityId: testGarageId });
     mockDb.seed(`private_pins/garage-pin`, { entityId: testGarageId, entityType: 'garages' });
     mockDb.seed(`pin_reservations/garage-pin-reservation`, { entityId: testGarageId, entityType: 'garages' });
-    mockDb.seed(`private_pins/unrelated-pin`, { entityId: testGarageId, entityType: 'supervisors' });
+    mockDb.seed(`private_pins/unrelated-pin`, { entityId: testGarageId, entityType: 'delegates' });
 
     const deleteRes = await startDeletion(testGarageId);
     expect(deleteRes.status).toBe(202);

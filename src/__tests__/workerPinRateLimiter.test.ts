@@ -224,7 +224,6 @@ describe('Worker PIN rate limiter', () => {
         const requestedPaths = docSpy.mock.calls.map(([path]) => path);
         expect(requestedPaths).not.toContain('admins/worker-uid');
         expect(requestedPaths).not.toContain('garages/worker-uid');
-        expect(requestedPaths).not.toContain('supervisor_sessions/worker-uid');
         expect(requestedPaths).not.toContain('delegate_sessions/worker-uid');
         expect(requestedPaths).not.toContain('garage_sessions/worker-uid');
         // Root session docs are retired (#937): the login claim writes the
@@ -263,39 +262,6 @@ describe('Worker PIN rate limiter', () => {
       expect(mockDb.records.get('delegate_sessions/worker-uid/sessions/delegate-scoped-session')).toMatchObject({ role: 'delegate', entityId: 'qa-delegate', isActive: true });
       expect(mockDb.records.has('delegate_sessions/worker-uid')).toBe(false);
       expect(mockDb.records.has('admin_sessions/worker-uid')).toBe(false);
-    });
-
-    it('rejects a preserved legacy Supervisor PIN without creating a session or changing records', async () => {
-      const supervisorPin = '13572468';
-      mockDb.seed('private_pins/legacy-supervisor', {
-        entityType: 'supervisors',
-        entityId: 'legacy-supervisor',
-        pin: hashPinWithUniqueSalt(supervisorPin),
-        pinLookupHash: computeLookupHash(supervisorPin)
-      });
-      const legacyRecord = { name: 'Preserved legacy Supervisor', role: 'supervisor' };
-      mockDb.seed('supervisors/legacy-supervisor', legacyRecord);
-
-      const response = await verifyPin(supervisorPin, 'retired-supervisor-session', undefined, undefined, 'valid-worker-token');
-
-      expect(response.status).toBe(200);
-      expect(await response.json()).toEqual({ success: false, error: 'بيانات الدخول غير صحيحة' });
-      expect(mockDb.records.has('supervisor_sessions/worker-uid')).toBe(false);
-      expect(mockDb.records.get('supervisors/legacy-supervisor')).toEqual(legacyRecord);
-    });
-
-    it('does not migrate a plain legacy Supervisor PIN during rejected login', async () => {
-      const supervisorPin = '86421357';
-      const legacyRecord = { name: 'Plain legacy Supervisor', role: 'supervisor', pin: supervisorPin };
-      mockDb.seed('supervisors/plain-legacy-supervisor', legacyRecord);
-
-      const response = await verifyPin(supervisorPin, 'plain-legacy-supervisor-session', undefined, undefined, 'valid-worker-token');
-
-      expect(response.status).toBe(200);
-      expect(await response.json()).toEqual({ success: false, error: 'بيانات الدخول غير صحيحة' });
-      expect(mockDb.records.get('supervisors/plain-legacy-supervisor')).toEqual(legacyRecord);
-      expect(mockDb.records.has('private_pins/plain-legacy-supervisor')).toBe(false);
-      expect(mockDb.records.has('supervisor_sessions/worker-uid')).toBe(false);
     });
 
     it('returns a successful claim without waiting for limiter reset and logs only safe timing fields', async () => {

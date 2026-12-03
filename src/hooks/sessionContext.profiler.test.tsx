@@ -2,7 +2,7 @@
  * PR-H: React.Profiler test — verifies that memoizing context buckets
  * reduces unnecessary re-renders by ≥25%.
  *
- * Per supervisor instruction: "React.Profiler 实测 ≥25% re-render 降低"
+ * Per audit instruction: "React.Profiler 实测 ≥25% re-render 降低"
  *
  * This test renders a consumer component inside a SessionProvider and
  * triggers a state change that does NOT affect the consumer's used

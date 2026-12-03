@@ -411,9 +411,6 @@ export const mockAdminAuth = {
     if (token === 'valid-delegate-token' || token === 'delegate-token') {
       return { uid: 'delegate-uid', email: 'delegate@test.com', role: 'delegate' };
     }
-    if (token === 'valid-supervisor-token' || token === 'supervisor-token') {
-      return { uid: 'supervisor-uid', email: 'supervisor@test.com', role: 'supervisor' };
-    }
     if (token === 'valid-worker-token' || token === 'worker-token') {
       return { uid: 'worker-uid', email: 'worker@test.com', role: 'worker' };
     }

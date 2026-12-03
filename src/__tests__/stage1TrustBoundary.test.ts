@@ -66,7 +66,7 @@ describe('Stage 1: Server Authentication Trust Boundary (ROUND3-01)', () => {
   it('4. Multi-match PIN ambiguity triggers PIN_NOT_UNIQUE', () => {
     const matches = [
       { role: 'garage', id: 'g1' },
-      { role: 'supervisor', id: 'sup1' }
+      { role: 'delegate', id: 'd1' }
     ];
 
     const evaluateMatches = (m: any[]) => {

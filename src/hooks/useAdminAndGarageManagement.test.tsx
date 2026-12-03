@@ -261,12 +261,12 @@ describe('useAdminAndGarageManagement garage-owner login', () => {
     expect(props.setView).not.toHaveBeenCalled();
   });
 
-  it('keeps the retired account role out of Admin', async () => {
+  it('keeps an unknown account role out of Admin', async () => {
     mocks.authenticateUserCredentials.mockResolvedValue({
       success: true,
-      role: 'supervisor',
+      role: 'ghost_role',
       sessionClaimed: true,
-      account: { id: 'supervisor-1' }
+      account: { id: 'ghost-1' }
     } as any);
     const props = createProps();
     const { result } = renderHook(() => useAdminAndGarageManagement(props));

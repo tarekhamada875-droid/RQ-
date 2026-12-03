@@ -57,13 +57,12 @@ describe('Phase 02: Server Security Hardening & Session Boundaries', () => {
 
       expect(canApprove('admin')).toBe(true);
       expect(canApprove('garage')).toBe(false);
-      expect(canApprove('supervisor')).toBe(false);
       expect(canApprove('delegate')).toBe(false);
       expect(canApprove(undefined)).toBe(false);
     });
 
     it('guarantees caller identity is derived from token session rather than arbitrary request body', () => {
-      const reqUser = { uid: 'verified_user_123', role: 'supervisor', garageId: 'garage_1' };
+      const reqUser = { uid: 'verified_user_123', role: 'garage', garageId: 'garage_1' };
       const reqBody = { uid: 'spoofed_admin_999', role: 'admin' };
 
       // Secure behavior: req.user overrides everything in req.body
@@ -71,7 +70,7 @@ describe('Phase 02: Server Security Hardening & Session Boundaries', () => {
       const effectiveRole = reqUser.role;
 
       expect(effectiveUid).toBe('verified_user_123');
-      expect(effectiveRole).toBe('supervisor');
+      expect(effectiveRole).toBe('garage');
       expect(effectiveRole).not.toBe(reqBody.role);
     });
   });
