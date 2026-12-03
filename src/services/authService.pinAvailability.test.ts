@@ -4,7 +4,6 @@ import { authService } from './authService';
 
 vi.mock('../api/apiClient', () => ({ apiFetch: vi.fn() }));
 vi.mock('../firebase', () => ({ auth: { currentUser: null }, db: {} }));
-vi.mock('firebase/firestore', () => ({ doc: vi.fn(), setDoc: vi.fn(), serverTimestamp: vi.fn() }));
 vi.mock('../utils', () => ({ normalizeDigits: (value: string) => value }));
 
 describe('authService.checkPinAvailability', () => {

@@ -6,24 +6,16 @@ const sessionMocks = vi.hoisted(() => ({
   auth: { currentUser: { uid: 'garage-owner' } },
   onAuthStateChanged: vi.fn(),
   signOut: vi.fn(),
-  doc: vi.fn(),
-  onSnapshot: vi.fn(),
   getCanonicalSessionId: vi.fn(),
   claimEntitySession: vi.fn(),
   releaseEntitySession: vi.fn(),
   refreshEntitySession: vi.fn(),
-  validateOrRefreshSessionOnServer: vi.fn(),
   signInAnonymouslyOnce: vi.fn(),
 }));
 
 vi.mock('firebase/auth', () => ({
   onAuthStateChanged: sessionMocks.onAuthStateChanged,
   signOut: sessionMocks.signOut,
-}));
-
-vi.mock('firebase/firestore', () => ({
-  doc: sessionMocks.doc,
-  onSnapshot: sessionMocks.onSnapshot,
 }));
 
 vi.mock('../firebase', () => ({
@@ -34,7 +26,7 @@ vi.mock('../firebase', () => ({
 vi.mock('../utils/authDiagnosticLogger', () => ({ logDiagnostic: vi.fn() }));
 
 vi.mock('../services/authService', () => ({
-  authService: { validateOrRefreshSessionOnServer: sessionMocks.validateOrRefreshSessionOnServer },
+  authService: {},
   getCanonicalSessionId: sessionMocks.getCanonicalSessionId,
   claimEntitySession: sessionMocks.claimEntitySession,
   releaseEntitySession: sessionMocks.releaseEntitySession,
@@ -44,15 +36,6 @@ vi.mock('../services/authService', () => ({
 vi.mock('../services/anonymousAuth', () => ({ signInAnonymouslyOnce: sessionMocks.signInAnonymouslyOnce }));
 
 import { useGarageSession } from './useGarageSession';
-
-type SnapshotCallback = (snapshot: {
-  metadata: { fromCache: boolean };
-  exists: () => boolean;
-  data: () => Record<string, unknown>;
-}) => void;
-
-let snapshotUnsubscribes: ReturnType<typeof vi.fn>[];
-let snapshotCallbacks: SnapshotCallback[];
 
 const createProps = () => ({
   view: 'garage',
@@ -64,34 +47,23 @@ const createProps = () => ({
   showToast: vi.fn(),
 });
 
-// Audit F-4 (Phase 3b, 2026-11-26): the session guard no longer attaches an
-// onSnapshot for garage-owner sessions (docCollection === 'garages'). The
-// data-feed listener in useGarageSync is the single listener for that doc.
-// All tests use garage-owner session props.
+// Audit F-4 (Phase 3b, 2026-11-26) as closed by Phase 6 (#933): the session
+// coordinator attaches no Firestore listeners at all — session freshness is
+// the server heartbeat, and account-deletion detection is server-side too.
 
 beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
   listenerTracker.reset();
-  snapshotUnsubscribes = [];
-  snapshotCallbacks = [];
   sessionMocks.auth.currentUser = { uid: 'garage-owner' };
   sessionMocks.getCanonicalSessionId.mockReturnValue('session-lifecycle-test');
   sessionMocks.onAuthStateChanged.mockImplementation((_auth: unknown, callback: (user: unknown) => void) => {
     callback({ uid: 'garage-owner', isAnonymous: false });
     return vi.fn();
   });
-  sessionMocks.doc.mockReturnValue({ path: 'garages/garage-1' });
   sessionMocks.claimEntitySession.mockResolvedValue(undefined);
   sessionMocks.releaseEntitySession.mockResolvedValue(undefined);
   sessionMocks.refreshEntitySession.mockResolvedValue(true);
-  sessionMocks.validateOrRefreshSessionOnServer.mockResolvedValue(true);
-  sessionMocks.onSnapshot.mockImplementation((_ref: unknown, callback: SnapshotCallback) => {
-    snapshotCallbacks.push(callback);
-    const unsubscribe = vi.fn();
-    snapshotUnsubscribes.push(unsubscribe);
-    return unsubscribe;
-  });
   sessionMocks.signOut.mockResolvedValue(undefined);
 });
 
@@ -141,21 +113,14 @@ describe('useGarageSession Firestore listener lifecycle', () => {
       sessionId: 'session-lifecycle-test',
       uid: 'garage-owner'
     });
-    expect(sessionMocks.onSnapshot).not.toHaveBeenCalled();
     expect(sessionMocks.refreshEntitySession).not.toHaveBeenCalled();
 
     hook.unmount();
   });
 
-  it('Audit F-4: does NOT attach a session-guard onSnapshot for garage-owner sessions (feed is the single listener)', async () => {
-    // The guard used to attach a second onSnapshot to garages/{id} for garage-
-    // owner sessions. F-4 consolidated: the data-feed listener in
-    // useGarageSync is now the single listener for that doc and also handles
-    // account-deletion detection. The guard must NOT attach for garage-owner
-    // sessions (docCollection === 'garages').
+  it('Audit F-4: attaches no Firestore listeners — session state is server-heartbeat only', async () => {
     const hook = renderHook(() => useGarageSession(createProps()));
     await waitFor(() => expect(hook.result.current.isSessionReady).toBe(true));
-    expect(sessionMocks.onSnapshot).not.toHaveBeenCalled();
     expect(listenerTracker.getActiveListenerCount()).toBe(0);
     hook.unmount();
   });
@@ -208,7 +173,6 @@ describe('useGarageSession Firestore listener lifecycle', () => {
 
     expect(setIntervalSpy).not.toHaveBeenCalled();
     expect(documentListenerSpy.mock.calls.some(([eventName]) => eventName === 'visibilitychange')).toBe(false);
-    expect(sessionMocks.onSnapshot).not.toHaveBeenCalled();
     expect(sessionMocks.refreshEntitySession).not.toHaveBeenCalled();
     expect(listenerTracker.getActiveListenerCount()).toBe(0);
   });

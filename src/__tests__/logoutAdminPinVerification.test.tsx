@@ -2,22 +2,6 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { LogoutConfirmModal } from '../components/modals/LogoutConfirmModal';
 import { authService } from '../services';
-import * as functionsModule from 'firebase/functions';
-import { getDoc } from 'firebase/firestore';
-
-vi.mock('firebase/functions', () => ({
-  httpsCallable: vi.fn(),
-  getFunctions: vi.fn(() => ({})),
-}));
-
-vi.mock('firebase/firestore', async (importOriginal) => {
-  const actual: any = await importOriginal();
-  return {
-    ...actual,
-    doc: vi.fn((_db, ...paths) => paths.join('/')),
-    getDoc: vi.fn(),
-  };
-});
 
 vi.mock('../firebase', () => ({
   auth: { currentUser: { uid: 'garage-user-123' } },
@@ -58,15 +42,6 @@ describe('v165 — Logout Admin PIN Verification & Modal Isolation', () => {
     const onConfirmMock = vi.fn();
     const onCancelMock = vi.fn();
 
-    const callableFn = vi.fn().mockImplementation(async (data: { pin: string }) => {
-      if (data.pin === '8899') {
-        return { data: { valid: true } };
-      }
-      return { data: { valid: false } };
-    });
-
-    vi.spyOn(functionsModule, 'httpsCallable').mockReturnValue(callableFn as any);
-
     const isVerifiedDirectly = await authService.verifyAdminPinForLogout('8899');
     expect(isVerifiedDirectly).toBe(true);
 
@@ -102,9 +77,6 @@ describe('v165 — Logout Admin PIN Verification & Modal Isolation', () => {
   it('2. Rejects logout and displays error message when wrong PIN is entered', async () => {
     const onConfirmMock = vi.fn();
     const onCancelMock = vi.fn();
-
-    const callableFn = vi.fn().mockResolvedValue({ data: { valid: false } });
-    vi.spyOn(functionsModule, 'httpsCallable').mockReturnValue(callableFn as any);
 
     const isVerifiedDirectly = await authService.verifyAdminPinForLogout('1234');
     expect(isVerifiedDirectly).toBe(false);
@@ -206,23 +178,22 @@ describe('v165 — Logout Admin PIN Verification & Modal Isolation', () => {
     expect(screen.getByText('(متبقي لك 3 محاولات)')).toBeInTheDocument();
   });
 
-  it('5. Verifies custom 6-digit PIN via direct fallback when Cloud Function is unavailable', async () => {
-    // Cloud function throws error (e.g. 404 / network error)
-    vi.spyOn(functionsModule, 'httpsCallable').mockReturnValue((() => {
-      throw new Error('functions/not-found');
-    }) as any);
-
-    // Mock getDoc to return custom 6-digit pin "987654"
-    vi.mocked(getDoc).mockResolvedValue({
-      exists: () => true,
-      data: () => ({ pin: '987654' })
-    } as any);
+  it('5. Verifies the PIN through the Worker HTTP endpoint only — no Cloud Function, no Firestore read', async () => {
+    // The old client-side fallback (callable Cloud Function + direct doc read)
+    // is gone: verifyAdminPinForLogout is a pure POST to
+    // /api/auth/verify-admin-pin and the browser never reads PIN documents.
+    const fetchMock = vi.mocked(global.fetch);
 
     const isMatch = await authService.verifyAdminPinForLogout('987654');
     expect(isMatch).toBe(true);
 
     const isMismatch = await authService.verifyAdminPinForLogout('111111');
     expect(isMismatch).toBe(false);
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const [url, options] = fetchMock.mock.calls[0] as [unknown, { body?: string }];
+    expect(String(url)).toContain('/api/auth/verify-admin-pin');
+    expect(JSON.parse(options.body || '{}')).toEqual({ pin: '987654' });
   });
 });
 
