@@ -647,4 +647,39 @@ describe('CF5 — Cloudflare Worker Vehicle Operational Routes', () => {
     }
   });
 
+
+  it('GET /api/vehicles/by-plate serves the BFF single-read plate lookup', async () => {
+    // Unauthenticated requests are refused before any read.
+    const unauthRes = await api.fetch(new Request(`http://localhost/api/vehicles/by-plate?garageId=${testGarageId}&plate=ABC123`));
+    expect(unauthRes.status).toBe(401);
+
+    // Missing plate parameter.
+    const missingPlateRes = await api.fetch(new Request(`http://localhost/api/vehicles/by-plate?garageId=${testGarageId}`, {
+      headers: { 'Authorization': 'Bearer valid-admin-token' }
+    }), workerEnv);
+    expect(missingPlateRes.status).toBe(400);
+
+    // Unknown plate answers 200 with vehicle:null — the caller renders "not inside".
+    const unknownRes = await api.fetch(new Request(`http://localhost/api/vehicles/by-plate?garageId=${testGarageId}&plate=UNKNOWN9`, {
+      headers: { 'Authorization': 'Bearer valid-admin-token' }
+    }), workerEnv);
+    expect(unknownRes.status).toBe(200);
+    expect(((await unknownRes.json()) as any).vehicle).toBeNull();
+
+    // A checked-in vehicle is returned by its normalized plate raw.
+    await api.fetch(new Request('http://localhost/api/vehicles/check-in', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer valid-admin-token' },
+      body: JSON.stringify({ garageId: testGarageId, plateNumber: 'ل م ن 4321', plateRaw: 'لمن4321', type: 'hourly' })
+    }), workerEnv);
+    const foundRes = await api.fetch(new Request(`http://localhost/api/vehicles/by-plate?garageId=${testGarageId}&plate=${encodeURIComponent('لمن4321')}`, {
+      headers: { 'Authorization': 'Bearer valid-admin-token' }
+    }), workerEnv);
+    expect(foundRes.status).toBe(200);
+    const foundBody = await foundRes.json() as any;
+    expect(foundBody.success).toBe(true);
+    expect(foundBody.vehicle.id).toBe('لمن4321');
+    expect(foundBody.vehicle.status).toBe('inside');
+  });
+
 });
