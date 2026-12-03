@@ -2,12 +2,13 @@ import React, { memo, useMemo } from 'react';
 import { formatArabicDigits } from '../../utils/plates';
 
 interface LicensePlateKeyboardProps {
-  /** sourceRect: the pressed key's bounding box — the fly-to-plate flight origin (owner spec 2026-12-02). */
+  /** sourceRect: the released key's bounding box — the fly-to-plate flight origin
+   *  (owner spec 2026-12-02; release-trigger owner request 2026-12-04). */
   onKeyPress: (key: string, sourceRect?: DOMRect) => void;
   currentValue: string;
   compact?: boolean;
-  /** Fired when a tap hits a full half (5th digit / 5th letter). The plate host
-   *  turns this into the full-section shake. Without it, blocked taps are silent no-ops. */
+  /** Fired when a release hits a full half (5th digit / 5th letter). The plate host
+   *  turns this into the full-section shake. Without it, blocked releases are silent no-ops. */
   onBlockedPress?: (type: 'n' | 'l') => void;
 }
 
@@ -49,6 +50,16 @@ const flashKey = (el: HTMLElement) => {
   flashTimers.set(el, timer);
 };
 
+/* Release-triggered keys (owner request 2026-12-04): a key fires when the
+ * finger/button is RELEASED (pointerup), not when the click event lands.
+ * onClick stays as the fallback for physical keyboards (Enter/Space on a
+ * focused key synthesizes a click) and for browsers without PointerEvent.
+ * Browsers synthesize a click right after every pointerup — a timestamp map
+ * swallows that click so one release can never fire the key twice. Entries
+ * expire, so the fallback always re-arms for the next press. */
+const RELEASE_SUPPRESS_MS = 500;
+const releaseHandledUntil = new WeakMap<HTMLElement, number>();
+
 interface KeyButtonProps {
   char: string;
   isNumber?: boolean;
@@ -73,19 +84,37 @@ const KeyButton = memo(({ char, isNumber, className = "", isSelected, isDisabled
     ? (isNumber ? 'text-sm sm:text-base md:text-lg font-black' : 'text-base sm:text-lg md:text-xl font-black')
     : (isNumber ? 'text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-black' : 'text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-black');
 
+  const fireKey = (el: HTMLElement) => {
+    if (isDisabled) {
+      // Full half: the release is blocked — the host shakes that plate half.
+      if (onBlockedPress) onBlockedPress(isNumber ? 'n' : 'l');
+      return;
+    }
+    flashKey(el);
+    onKeyPress(char, el.getBoundingClientRect());
+  };
+
   return (
     <button
       type="button"
       aria-label={isNumber ? `رقم ${formatArabicDigits(char)}` : `حرف ${char}`}
+      onPointerUp={(e) => {
+        // The release event (owner request 2026-12-04: fly when the finger
+        // lifts). Primary pointer only — touch, pen tip, left mouse button;
+        // a right-button release is not a key press.
+        if (typeof e.button === 'number' && e.button !== 0) return;
+        releaseHandledUntil.set(e.currentTarget, Date.now() + RELEASE_SUPPRESS_MS);
+        fireKey(e.currentTarget);
+      }}
       onClick={(e) => {
         e.preventDefault();
-        if (isDisabled) {
-          // Full half: the tap is blocked — the host shakes that plate half.
-          if (onBlockedPress) onBlockedPress(isNumber ? 'n' : 'l');
+        const until = releaseHandledUntil.get(e.currentTarget);
+        if (until !== undefined && Date.now() < until) {
+          // This click was synthesized right after a pointerup that already
+          // fired the key — swallow it so the release fires exactly once.
           return;
         }
-        flashKey(e.currentTarget);
-        onKeyPress(char, e.currentTarget.getBoundingClientRect());
+        fireKey(e.currentTarget);
       }}
       className={`${heightClass} w-full flex items-center justify-center touch-manipulation tactile-press select-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${fontClass} ${
         isSelected
