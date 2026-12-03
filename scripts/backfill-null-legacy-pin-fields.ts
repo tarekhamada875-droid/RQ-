@@ -11,10 +11,8 @@
  *   `get`s their own `garages/{id}` doc can still read the old plaintext
  *   PIN, which may be reused on other services.
  *
- *   The lazy migration in `migratePinToHash` (server/pinRepository.ts)
- *   only cleanses a doc when that user next logs in. Users who haven't
- *   logged in since the migration still have plaintext PINs exposed.
- *   This script proactively cleanses ALL tenant docs in one sweep.
+ *   This script proactively cleanses ALL tenant docs in one sweep so no
+ *   user has to log in before the residue is gone.
  *
  * Safety:
  *   - Per-doc: only nulls fields that exist. Skips docs that are already clean.

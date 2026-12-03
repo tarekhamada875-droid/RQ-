@@ -16,7 +16,7 @@ import type { WorkerUser } from './cloudflareWorker';
 import { adminDb, adminAuth } from './firebaseAdmin';
 import { isValidBackendOperatorToken } from './backendOperatorToken';
 import { cleanPin, normalizePhone, verifyPinMatch, verifyDocMatch } from './pinCrypto';
-import { migratePinToHash, queryAccountWherePin, queryDelegatesWherePhone, getAdminPin, checkPinAvailabilityAcrossAll, saveEntityPin } from './pinRepository';
+import { queryAccountWherePin, queryDelegatesWherePhone, getAdminPin, checkPinAvailabilityAcrossAll, saveEntityPin } from './pinRepository';
 import { isNewPinFormat, validateNewPin, isValidSessionId } from './validation';
 import { hashSessionId, toSessionSummary } from './auth/sessionMarkers';
 import { canInvalidateAllSessions } from './domain/authorization';
@@ -358,7 +358,6 @@ export {
   normalizePhone,
   verifyPinMatch,
   verifyDocMatch,
-  migratePinToHash,
   queryAccountWherePin,
   queryDelegatesWherePhone,
   getAdminPin,
