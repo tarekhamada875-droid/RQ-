@@ -32,17 +32,40 @@ describe('LicensePlateKeyboard interaction styling', () => {
     expect(key.className).not.toMatch(/transition-|scale-|shadow-/);
   });
 
-  it('still sends the pressed character to the parent, with the key box as flight origin', () => {
+  it('launches the key on release (pointerup) — owner request 2026-12-04', () => {
     const onKeyPress = vi.fn();
     render(<LicensePlateKeyboard onKeyPress={onKeyPress} currentValue="" />);
 
+    fireEvent.pointerUp(screen.getByRole('button', { name: 'حرف ب' }));
+
+    expect(onKeyPress).toHaveBeenCalledTimes(1);
+    expect(onKeyPress).toHaveBeenCalledWith('ب', expect.anything());
+  });
+
+  it('never fires twice for one release (the click synthesized after pointerup is swallowed)', () => {
+    const onKeyPress = vi.fn();
+    render(<LicensePlateKeyboard onKeyPress={onKeyPress} currentValue="" />);
+
+    const key = screen.getByRole('button', { name: 'حرف ب' });
+    fireEvent.pointerUp(key);
+    fireEvent.click(key); // browsers synthesize this right after pointerup
+
+    expect(onKeyPress).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps click as the fallback path (keyboard activation Enter/Space, no PointerEvent)', () => {
+    const onKeyPress = vi.fn();
+    render(<LicensePlateKeyboard onKeyPress={onKeyPress} currentValue="" />);
+
+    // A click with no preceding pointerup on this element (e.g. Enter/Space
+    // on a focused key) must still fire the key exactly once.
     fireEvent.click(screen.getByRole('button', { name: 'حرف ب' }));
 
     expect(onKeyPress).toHaveBeenCalledTimes(1);
     expect(onKeyPress).toHaveBeenCalledWith('ب', expect.anything());
   });
 
-  it('caps the letters half at 4 and reports blocked taps to the plate host', () => {
+  it('caps the letters half at 4 and reports blocked releases to the plate host', () => {
     const onKeyPress = vi.fn();
     const onBlockedPress = vi.fn();
     render(<LicensePlateKeyboard onKeyPress={onKeyPress} onBlockedPress={onBlockedPress} currentValue="سصطع" />);
@@ -53,7 +76,7 @@ describe('LicensePlateKeyboard interaction styling', () => {
     expect(onKeyPress).not.toHaveBeenCalled();
   });
 
-  it('caps the numbers half at 4 and reports the 5th digit as a blocked tap', () => {
+  it('caps the numbers half at 4 and reports the 5th digit as a blocked release', () => {
     const onKeyPress = vi.fn();
     const onBlockedPress = vi.fn();
     render(<LicensePlateKeyboard onKeyPress={onKeyPress} onBlockedPress={onBlockedPress} currentValue="1234" />);
