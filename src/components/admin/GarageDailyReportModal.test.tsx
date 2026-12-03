@@ -13,82 +13,44 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
  *    and could not scroll);
  *  - a day with ≤ 200 ops downloads directly;
  *  - a day with > 200 ops offers "latest 200" vs "ALL" before fetching;
- *  - "ALL" paginates through the whole day.
+ *  - "ALL" fetches the whole day through the Worker-backed service.
  *
- * Firestore is mocked at the module boundary. The component computes day
- * bounds with the real getCairoDayBounds, so the mock keys its canned data
- * by the query's start-timestamp ISO string — no date math duplicated here.
+ * The modal talks to adminDailyReportService (BFF); Firestore is mocked at
+ * that service boundary — no date math duplicated here.
  */
 
-const firestoreMocks = vi.hoisted(() => ({
-  // start-timestamp ISO -> count of operations that day
-  countsByStart: new Map<string, number>(),
-  // start-timestamp ISO -> that day's logs (newest first)
-  docsByStart: new Map<Array<string>, never>() as unknown as Map<string, Array<Record<string, unknown>>>,
-  getDocs: vi.fn(),
-  getCountFromServer: vi.fn(),
-  query: vi.fn((...parts: unknown[]) => parts),
-  collection: vi.fn((...parts: unknown[]) => ({ kind: 'collection', parts })),
-  orderBy: vi.fn((field: string, direction: string) => ({ kind: 'orderBy', field, direction })),
-  limit: vi.fn((count: number) => ({ kind: 'limit', count })),
-  where: vi.fn((field: string, operator: string, value: unknown) => ({ kind: 'where', field, operator, value })),
-  startAfter: vi.fn((doc: unknown) => ({ kind: 'startAfter', doc })),
-  Timestamp: { fromDate: vi.fn((date: Date) => date) },
+const serviceMocks = vi.hoisted(() => ({
+  getMonthDayCounts: vi.fn(),
+  getDayLogs: vi.fn(),
   showToast: vi.fn(),
 }));
 
-vi.mock('firebase/firestore', () => ({
-  collection: firestoreMocks.collection,
-  query: firestoreMocks.query,
-  where: firestoreMocks.where,
-  orderBy: firestoreMocks.orderBy,
-  limit: firestoreMocks.limit,
-  startAfter: firestoreMocks.startAfter,
-  getDocs: firestoreMocks.getDocs,
-  getCountFromServer: firestoreMocks.getCountFromServer,
-  Timestamp: firestoreMocks.Timestamp,
+vi.mock('../../services/adminDailyReportService', () => ({
+  adminDailyReportService: serviceMocks,
 }));
 
-vi.mock('../../firebase', () => ({ db: {} }));
 vi.mock('../../hooks/toast', () => ({
-  useToast: () => ({ showToast: firestoreMocks.showToast }),
+  useToast: () => ({ showToast: serviceMocks.showToast }),
 }));
 
 import { GarageDailyReportModal } from './GarageDailyReportModal';
-import { getCairoDayBounds } from '../../../server/projections';
 
 // The component reads the real clock for "today" (initial month, future-day
 // clamp). Fake ONLY Date — timers/promises stay real so the async mocks work.
 const FIXED_NOW = new Date('2026-11-15T10:00:00.000Z');
 
-function startKeyOf(dateId: string): string {
-  return getCairoDayBounds(dateId).start.toISOString();
-}
-
-function setDay(dateId: string, count: number, logCount = count): void {
-  const key = startKeyOf(dateId);
-  firestoreMocks.countsByStart.set(key, count);
-  const startMs = getCairoDayBounds(dateId).start.getTime();
-  // Newest-first docs, one second apart, inside the day window.
-  const docs = Array.from({ length: logCount }, (_, i) => ({
+function makeLogs(dateId: string, count: number): Array<Record<string, unknown>> {
+  const startMs = new Date(`${dateId}T00:00:00.000+02:00`).getTime();
+  return Array.from({ length: count }, (_, i) => ({
     id: `${dateId}-log-${String(i).padStart(3, '0')}`,
     garageId: 'g1',
-    timestamp: new Date(startMs + (logCount - i) * 1000),
+    timestamp: new Date(startMs + (count - i) * 1000),
     actionType: 'check_in',
     plateNumber: `abc ${i}`,
     staffName: 'موظف',
     amount: 5,
   }));
-  firestoreMocks.docsByStart.set(key, docs);
 }
-
-const dayStartKeyFromParts = (parts: unknown[]): string => {
-  const startWhere = parts.find(p => typeof p === 'object' && p !== null
-    && (p as any).kind === 'where' && (p as any).field === 'timestamp' && (p as any).operator === '>=');
-  const value = (startWhere as any)?.value as Date | undefined;
-  if (!(value instanceof Date)) throw new Error('mock query missing timestamp >= bound');
-  return value.toISOString();
-};
 
 const garageStub = (id: string) => ({
   id,
@@ -105,23 +67,6 @@ describe('GarageDailyReportModal — active-days list', () => {
     vi.clearAllMocks();
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(FIXED_NOW);
-    firestoreMocks.countsByStart = new Map();
-    firestoreMocks.docsByStart = new Map();
-
-    firestoreMocks.getCountFromServer.mockImplementation(async (parts: unknown[]) => {
-      const key = dayStartKeyFromParts(parts);
-      const count = firestoreMocks.countsByStart.get(key) ?? 0;
-      return { data: () => ({ count }) };
-    });
-    firestoreMocks.getDocs.mockImplementation(async (parts: unknown[]) => {
-      const key = dayStartKeyFromParts(parts);
-      const docs = firestoreMocks.docsByStart.get(key) ?? [];
-      const isPaged = parts.some(p => typeof p === 'object' && p !== null && (p as any).kind === 'startAfter');
-      const limitPart = parts.find(p => typeof p === 'object' && p !== null && (p as any).kind === 'limit') as any;
-      const size = limitPart?.count ?? 200;
-      const slice = isPaged ? docs.slice(size, size * 2) : docs.slice(0, size);
-      return { docs: slice.map(d => ({ id: d.id as string, data: () => d })) };
-    });
 
     vi.stubGlobal('URL', Object.assign(URL, {
       createObjectURL: vi.fn(() => 'blob:mock'),
@@ -137,9 +82,11 @@ describe('GarageDailyReportModal — active-days list', () => {
   });
 
   it('lists only the days that have operations, newest first, with their counts', async () => {
-    setDay('2026-11-03', 3);
-    setDay('2026-11-10', 45);
-    setDay('2026-11-14', 348);
+    serviceMocks.getMonthDayCounts.mockResolvedValue({
+      '2026-11-03': 3,
+      '2026-11-10': 45,
+      '2026-11-14': 348,
+    });
 
     renderModal('g-list');
 
@@ -154,63 +101,71 @@ describe('GarageDailyReportModal — active-days list', () => {
     expect(screen.getByText('٣٤٨ عملية')).toBeInTheDocument();      // Nov 14
     // Newest first: the 348-op day (Nov 14) is the first row.
     expect(rows[0]).toHaveTextContent('٣٤٨ عملية');
+
+    // The month counts come from ONE Worker call carrying every countable day.
+    expect(serviceMocks.getMonthDayCounts).toHaveBeenCalledOnce();
+    const [garageId, dateIds] = serviceMocks.getMonthDayCounts.mock.calls[0];
+    expect(garageId).toBe('g-list');
+    expect(dateIds).toContain('2026-11-03');
+    // Today (Nov 15 under the fake clock) is counted; future days are not.
+    expect(dateIds).toContain('2026-11-15');
+    expect(dateIds).not.toContain('2026-11-16');
   });
 
   it('shows an empty state when the month has no operations at all', async () => {
+    serviceMocks.getMonthDayCounts.mockResolvedValue({});
     renderModal('g-empty');
     expect(await screen.findByText('لا توجد عمليات في هذا الشهر')).toBeInTheDocument();
   });
 
-  it('downloads directly (latest-200 query) when tapping a day with ≤ 200 operations', async () => {
-    setDay('2026-11-10', 45);
+  it('downloads directly (latest mode) when tapping a day with ≤ 200 operations', async () => {
+    serviceMocks.getMonthDayCounts.mockResolvedValue({ '2026-11-10': 45 });
+    serviceMocks.getDayLogs.mockResolvedValue(makeLogs('2026-11-10', 45));
     renderModal('g-small');
 
     fireEvent.click(await screen.findByRole('button', { name: 'اختر يوماً' }));
     fireEvent.click(await screen.findByRole('listitem'));
 
-    await waitFor(() => expect(firestoreMocks.showToast).toHaveBeenCalled());
-    expect(firestoreMocks.showToast).toHaveBeenCalledWith(expect.stringContaining('سجل'), 'success');
-    // Single fetch, capped at the fast limit (45 < 200 → all 45 come back).
-    expect(firestoreMocks.getDocs).toHaveBeenCalledTimes(1);
-    const parts = firestoreMocks.getDocs.mock.calls[0][0] as unknown[];
-    expect(parts.some(p => (p as any)?.kind === 'limit' && (p as any).count === 200)).toBe(true);
+    await waitFor(() => expect(serviceMocks.showToast).toHaveBeenCalled());
+    expect(serviceMocks.showToast).toHaveBeenCalledWith(expect.stringContaining('سجل'), 'success');
+    // Single fetch through the service, in latest mode.
+    expect(serviceMocks.getDayLogs).toHaveBeenCalledOnce();
+    expect(serviceMocks.getDayLogs).toHaveBeenCalledWith('g-small', '2026-11-10', 'latest');
   });
 
   it('offers latest-200 vs ALL for a day with more than 200 operations', async () => {
-    setDay('2026-11-14', 348);
+    serviceMocks.getMonthDayCounts.mockResolvedValue({ '2026-11-14': 348 });
+    serviceMocks.getDayLogs.mockResolvedValue(makeLogs('2026-11-14', 200));
     renderModal('g-choice');
 
     fireEvent.click(await screen.findByRole('button', { name: 'اختر يوماً' }));
     fireEvent.click(await screen.findByRole('listitem'));
 
     // Nothing fetched while the choice is open.
-    expect(firestoreMocks.getDocs).not.toHaveBeenCalled();
+    expect(serviceMocks.getDayLogs).not.toHaveBeenCalled();
     expect(await screen.findByText(/هذا اليوم فيه ٣٤٨ عملية/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'تحميل آخر ٢٠٠ عملية فقط' }));
 
-    await waitFor(() => expect(firestoreMocks.showToast).toHaveBeenCalled());
-    expect(firestoreMocks.getDocs).toHaveBeenCalledTimes(1);
-    const parts = firestoreMocks.getDocs.mock.calls[0][0] as unknown[];
-    expect(parts.some(p => (p as any)?.kind === 'limit' && (p as any).count === 200)).toBe(true);
+    await waitFor(() => expect(serviceMocks.showToast).toHaveBeenCalled());
+    expect(serviceMocks.getDayLogs).toHaveBeenCalledOnce();
+    expect(serviceMocks.getDayLogs).toHaveBeenCalledWith('g-choice', '2026-11-14', 'latest');
   });
 
-  it('downloads every operation (paginated) when the admin picks ALL', async () => {
-    setDay('2026-11-14', 600);
+  it('downloads every operation (all mode) when the admin picks ALL', async () => {
+    serviceMocks.getMonthDayCounts.mockResolvedValue({ '2026-11-14': 600 });
+    serviceMocks.getDayLogs.mockResolvedValue(makeLogs('2026-11-14', 600));
     renderModal('g-all');
 
     fireEvent.click(await screen.findByRole('button', { name: 'اختر يوماً' }));
     fireEvent.click(await screen.findByRole('listitem'));
     fireEvent.click(await screen.findByRole('button', { name: 'تحميل كل العمليات (٦٠٠)' }));
 
-    await waitFor(() => expect(firestoreMocks.showToast).toHaveBeenCalled());
-    // 600 docs = one full 500-page + one 100-doc short page → exactly two fetches.
-    expect(firestoreMocks.getDocs).toHaveBeenCalledTimes(2);
-    const firstPage = firestoreMocks.getDocs.mock.calls[0][0] as unknown[];
-    const secondPage = firestoreMocks.getDocs.mock.calls[1][0] as unknown[];
-    expect(firstPage.some(p => (p as any)?.kind === 'limit' && (p as any).count === 500)).toBe(true);
-    expect(firstPage.some(p => (p as any)?.kind === 'startAfter')).toBe(false);
-    expect(secondPage.some(p => (p as any)?.kind === 'startAfter')).toBe(true);
-    expect(firestoreMocks.showToast).toHaveBeenCalledWith(expect.stringContaining('600'), 'success');
+    await waitFor(() => expect(serviceMocks.showToast).toHaveBeenCalled());
+    // One service call in 'all' mode; the cursor-page walk happens inside the
+    // service and is covered by the service + Worker route tests.
+    expect(serviceMocks.getDayLogs).toHaveBeenCalledOnce();
+    expect(serviceMocks.getDayLogs).toHaveBeenCalledWith('g-all', '2026-11-14', 'all');
+    expect(serviceMocks.showToast).toHaveBeenCalledWith(expect.stringContaining('600'), 'success');
   });
 });
