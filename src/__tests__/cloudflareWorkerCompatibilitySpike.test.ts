@@ -1,5 +1,5 @@
 import { beforeEach, vi, describe, it, expect } from 'vitest';
-import { MockFirestore, mockAdminAuth } from './mockFirestore';
+import { MockFirestore, mockAdminAuth } from '../../server/workerTestFirestore';
 
 const mockDb = new MockFirestore();
 const diagnosticToken = '0123456789abcdef0123456789abcdef';

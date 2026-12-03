@@ -38,7 +38,7 @@
  */
 
 import { vi, beforeEach, afterEach, afterAll, describe, it, expect } from 'vitest';
-import { MockFirestore, mockAdminAuth, installDefaultWorkerTestSessionHeaders } from './mockFirestore';
+import { MockFirestore, mockAdminAuth, installDefaultWorkerTestSessionHeaders } from '../../server/workerTestFirestore';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { __resetAllAuthCachesForTests } from '../../server/authCache';

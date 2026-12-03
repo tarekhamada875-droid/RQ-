@@ -1,7 +1,7 @@
 import { vi, describe, it, expect } from 'vitest';
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { MockFirestore, mockAdminAuth } from './mockFirestore';
+import { MockFirestore, mockAdminAuth } from '../../server/workerTestFirestore';
 
 const mockDb = new MockFirestore();
 

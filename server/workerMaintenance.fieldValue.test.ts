@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { MockFirestore } from '../src/__tests__/mockFirestore';
+import { MockFirestore } from './workerTestFirestore';
 import { FieldValue } from './firebaseAdmin';
 import {
   maintainedGarageSummaryRef,

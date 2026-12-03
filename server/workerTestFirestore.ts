@@ -1,3 +1,13 @@
+// Test-only Firestore double backing the Worker route-graph suite
+// (src/__tests__/cloudflareWorker*.test.ts, worker*.test.ts, and the
+// server/*.integration.test.ts files). It stands in for the real
+// firebase-admin SDK behind server/firebaseAdmin via vi.mock, so it lives in
+// server/ — the browser app (src/) has zero Firestore access since the BFF
+// migration (PRs #926-#934) and must never import this file. Its surface is
+// deliberately limited to what production routes actually use; add a feature
+// here only when a route starts using it, keeping it in sync with
+// firebaseWorkerAdmin's REST surface (contract-tested).
+
 export class MockDocumentSnapshot {
   constructor(
     public readonly id: string,
@@ -113,7 +123,6 @@ export class MockQuery {
     protected readonly collectionPath: string,
     protected readonly wheres: Array<{ field: string; op: string; value: any }> = [],
     protected readonly limitVal?: number,
-    protected readonly isCollectionGroup: boolean = false,
     protected readonly orderings: Array<{ field: string; direction: 'asc' | 'desc' }> = [],
     protected readonly cursor?: any[]
   ) {}
@@ -124,21 +133,20 @@ export class MockQuery {
       this.collectionPath,
       [...this.wheres, { field, op, value }],
       this.limitVal,
-      this.isCollectionGroup,
       this.orderings,
       this.cursor
     );
   }
 
   limit(limitVal: number) {
-    return new MockQuery(this.db, this.collectionPath, this.wheres, limitVal, this.isCollectionGroup, this.orderings, this.cursor);
+    return new MockQuery(this.db, this.collectionPath, this.wheres, limitVal, this.orderings, this.cursor);
   }
 
   orderBy(field: string, direction: 'asc' | 'desc' = 'asc') {
-    return new MockQuery(this.db, this.collectionPath, this.wheres, this.limitVal, this.isCollectionGroup, [...this.orderings, { field, direction }], this.cursor);
+    return new MockQuery(this.db, this.collectionPath, this.wheres, this.limitVal, [...this.orderings, { field, direction }], this.cursor);
   }
   startAfter(...values: any[]) {
-    return new MockQuery(this.db, this.collectionPath, this.wheres, this.limitVal, this.isCollectionGroup, this.orderings, values);
+    return new MockQuery(this.db, this.collectionPath, this.wheres, this.limitVal, this.orderings, values);
   }
 
   // Mirrors the admin SDK's aggregation count: query.count().get() resolves
@@ -157,21 +165,9 @@ export class MockQuery {
     let docs: MockDocumentSnapshot[] = [];
 
     for (const [path, data] of this.db.records.entries()) {
-      let match = false;
-      if (this.isCollectionGroup) {
-        const parts = path.split('/');
-        const collectionName = parts[parts.length - 2];
-        if (collectionName === this.collectionPath) {
-          match = true;
-        }
-      } else {
-        const parts = path.split('/');
-        parts.pop();
-        const parentPath = parts.join('/');
-        if (parentPath === this.collectionPath) {
-          match = true;
-        }
-      }
+      const parts = path.split('/');
+      parts.pop();
+      const match = parts.join('/') === this.collectionPath;
 
       if (match) {
         let satisfiesWheres = true;
@@ -326,10 +322,6 @@ export class MockFirestore {
 
   collection(path: string) {
     return new MockCollectionReference(this, path);
-  }
-
-  collectionGroup(path: string) {
-    return new MockQuery(this, path, [], undefined, true);
   }
 
   batch() {
