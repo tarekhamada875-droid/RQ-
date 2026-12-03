@@ -14,12 +14,12 @@ const noJob = { exists: false };
  * C5 policy contract:
  * - Destructive garage deletion and maintenance are admin-only.
  * - Garage owners can manage only their own garage scope.
- * - Delegates and supervisors do not inherit garage data-management authority.
+ * - Delegates do not inherit garage data-management authority.
  * - Reports and projections are deterministic, read-only calculations.
  */
 describe('non-financial operational policy matrix', () => {
   it('allows only admins to enter garage deletion and maintenance operations', () => {
-    for (const role of ['garage', 'delegate', 'supervisor', 'backend-operator', undefined]) {
+    for (const role of ['garage', 'delegate', 'backend-operator', undefined]) {
       expect(decideGarageDeletion({ callerRole: role, garageId: 'garage_1' }, garage, noJob)).toEqual({
         ok: false,
         error: 'FORBIDDEN_ADMIN_REQUIRED',
@@ -58,11 +58,9 @@ describe('non-financial operational policy matrix', () => {
     for (const principal of [
       { role: 'garage', garageId: 'garage_1' },
       { role: 'delegate', garageId: 'garage_1' },
-      { role: 'supervisor', garageId: 'garage_1' },
     ]) {
       expect(canManageGarageScopedData(principal, 'garage_2')).toBe(false);
     }
     expect(canManageGarageScopedData({ role: 'delegate', garageId: 'garage_1' }, 'garage_1')).toBe(false);
-    expect(canManageGarageScopedData({ role: 'supervisor', garageId: 'garage_1' }, 'garage_1')).toBe(false);
   });
 });

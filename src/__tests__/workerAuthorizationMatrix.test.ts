@@ -20,7 +20,6 @@ import { api } from '../../server/api';
 
 const tokens = {
   admin: 'valid-admin-token',
-  supervisor: 'valid-supervisor-token',
   delegate: 'valid-delegate-token',
   garage: 'valid-garage-token-garage-a',
   viewer: 'valid-viewer-token',
@@ -158,20 +157,6 @@ describe('Worker role and garage-scope authorization matrix', () => {
     expect(await response.json()).toMatchObject({ success: false, error: 'FORBIDDEN: Garage scope required' });
   });
 
-  it('blocks the retired Supervisor role from all protected reads', async () => {
-    mockDb.seed('supervisor_sessions/sup-uid', {
-      uid: 'sup-uid', role: 'supervisor', entityId: 'legacy-supervisor', sessionId: 'legacy-session', isActive: true
-    });
-    mockDb.seed('supervisors/legacy-supervisor', { id: 'legacy-supervisor', name: 'Preserved record' });
-
-    for (const path of ['/api/garages', '/api/garages/garage-a', '/api/admin/delegates']) {
-      const response = await call(path, tokens.supervisor);
-      expect(response.status, path).toBe(403);
-      expect(await response.json()).toMatchObject({ success: false, error: 'ROLE_RETIRED' });
-    }
-    expect(mockDb.records.get('supervisors/legacy-supervisor')?.name).toBe('Preserved record');
-  });
-
   it.each([
     ['diagnostic viewer', tokens.viewer, 403, 'FORBIDDEN'],
     ['unresolved worker fallback', tokens.worker, 401, 'SESSION_REVOKED']
@@ -193,53 +178,11 @@ describe('Worker role and garage-scope authorization matrix', () => {
     expect(typeof body.error).toBe('string');
   });
 
-  it('does not resolve or refresh a legacy Supervisor session for an anonymous Worker token', async () => {
-    const legacySession = {
-      uid: 'worker-uid', role: 'supervisor', entityId: 'legacy-supervisor',
-      sessionId: 'legacy-supervisor-session', isActive: true, lastActive: 'preserve-this-value'
-    };
-    mockDb.seed('supervisor_sessions/worker-uid', legacySession);
-
-    const response = await call('/api/admin/delegates', 'valid-worker-token', {
-      headers: { 'x-session-id': 'legacy-supervisor-session' }
-    });
-
-    expect(response.status).toBe(401);
-    expect(await response.json()).toMatchObject({ success: false, error: 'SESSION_REVOKED' });
-    expect(mockDb.records.get('supervisor_sessions/worker-uid')).toEqual(legacySession);
-  });
-
-  it('does not let a legacy Supervisor session revoke another user session', async () => {
-    const legacySession = {
-      uid: 'worker-uid', role: 'supervisor', entityId: 'legacy-supervisor',
-      sessionId: 'legacy-supervisor-session', isActive: true, lastActive: 'preserve-this-value'
-    };
-    const targetSession = { uid: 'target-uid', role: 'delegate', entityId: 'target-delegate', sessionId: 'target-session', isActive: true };
-    const targetDelegate = { activeSessionIds: ['target-session'], currentSessionId: 'target-session' };
-    mockDb.seed('supervisor_sessions/worker-uid', legacySession);
-    mockDb.seed('delegate_sessions/target-uid', targetSession);
-    mockDb.seed('delegate_sessions/target-uid/sessions/target-session', targetSession);
-    mockDb.seed('delegates/target-delegate', targetDelegate);
-
-    const response = await call('/api/auth/release-session', 'valid-worker-token', {
-      method: 'POST',
-      headers: { 'x-session-id': 'legacy-supervisor-session' },
-      body: JSON.stringify({ uid: 'target-uid', sessionId: 'target-session', role: 'delegate', entityId: 'target-delegate' })
-    });
-
-    expect(response.status).toBe(401);
-    expect(await response.json()).toMatchObject({ success: false, error: 'SESSION_REVOKED' });
-    expect(mockDb.records.get('supervisor_sessions/worker-uid')).toEqual(legacySession);
-    expect(mockDb.records.get('delegate_sessions/target-uid')).toEqual(targetSession);
-    expect(mockDb.records.get('delegate_sessions/target-uid/sessions/target-session')).toEqual(targetSession);
-    expect(mockDb.records.get('delegates/target-delegate')).toEqual(targetDelegate);
-  });
-
   it.each([
     ['/api/admin/delegates', 'GET'],
     ['/api/garages/delete', 'POST']
   ])('denies non-admin access to %s for every non-admin role', async (path, method) => {
-    for (const token of [tokens.supervisor, tokens.delegate, tokens.garage]) {
+    for (const token of [tokens.delegate, tokens.garage]) {
       const response = await call(path, token, {
         method,
         body: method === 'POST' ? JSON.stringify({ garageId: 'garage-a', amount: 10 }) : undefined

@@ -1,13 +1,13 @@
 /**
  * PR-F: Worker in-memory auth caches.
  *
- * Per supervisor FINAL SEQUENCE: "Worker auth caches (role 5-min TTL +
+ * Per the audit's final sequence: "Worker auth caches (role 5-min TTL +
  * session 30s TTL, bounded+pruning, iat in key); keep the useGarageSession.ts
  * auth-timeout fallback".
  *
  * 2026-11-29 update (owner-approved): session TTL raised 30s → 5 min and
  * both cache capacities raised 100 → 2000; see the tradeoff note below.
- * The supervisor's structure is unchanged: two bounded LRU caches keyed
+ * The structure is unchanged: two bounded LRU caches keyed
  * by iat, no KV, client fallback untouched.
  *
  * Two caches:
@@ -47,7 +47,7 @@
  * isolate but hit on subsequent requests to that isolate. That's
  * acceptable for our budget: even a 50% hit rate halves the auth reads.
  *
- * No KV per supervisor standing rules. Cache lives in isolate memory
+ * No KV standing rules. Cache lives in isolate memory
  * only; lost on isolate restart. Worst case = a few extra reads after
  * a cold start; never an inconsistency.
  *

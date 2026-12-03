@@ -71,7 +71,7 @@ export const garageService = {
   // through this path). Null is still delivered when the Worker answers
   // 404 so the feed's account-deletion/eviction detection keeps working;
   // detection latency is bounded by the poll cadence instead of snapshot
-  // push. Polling cadence follows the supervisor rule recorded on the
+  // push. Polling cadence follows the rule recorded on the
   // delegate dashboard ("30s polls → piggyback or 90s"): 90s interval,
   // 60s minimum gap, only while the tab is visible, and slow polls never
   // overlap — mirroring useGarageSync/delegateDashboard's refresh pattern.

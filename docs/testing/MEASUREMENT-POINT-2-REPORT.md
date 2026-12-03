@@ -3,9 +3,9 @@
 **Date**: 2026-11-09 (UTC+8)
 **Codebase HEAD**: `2a3ce74` (post-PR-F, main synced)
 **PRs merged since MP-1**: PR-E (#681, persistent cache), PR-F (#683, auth caches)
-**Supervisor instruction**: *"MP-2 (harness is now the measuring stick)"* — the 20% divergence threshold is now binding.
+**Reviewer instruction**: *"MP-2 (harness is now the measuring stick)"* — the 20% divergence threshold is now binding.
 
-**Scope note (per supervisor review)**: The harness counts **Worker-side Firestore reads only** (reads through the Cloudflare Worker's mockDb). The client app also reads Firestore directly (11 files use `firebase/firestore` `onSnapshot`/`getDocs`). Those client-side reads are NOT counted by the harness. They were bounded in the MP-1 capacity model (`tools/measurement-point-1-model.mjs`) and PR-E's persistent IDB cache kills most repeat client reads, so the 27% budget figure is trustworthy — but the harness numbers on this page are Worker-side only.
+**Scope note (per reviewer review)**: The harness counts **Worker-side Firestore reads only** (reads through the Cloudflare Worker's mockDb). The client app also reads Firestore directly (11 files use `firebase/firestore` `onSnapshot`/`getDocs`). Those client-side reads are NOT counted by the harness. They were bounded in the MP-1 capacity model (`tools/measurement-point-1-model.mjs`) and PR-E's persistent IDB cache kills most repeat client reads, so the 27% budget figure is trustworthy — but the harness numbers on this page are Worker-side only.
 
 ---
 
@@ -15,7 +15,7 @@
 
 MP-1 used pre-PR-F estimates for the model numbers. The harness revealed divergences (325%, 26.4%, 40%, 36.4%, 74%) — not because the code was wrong, but because the **model was wrong**. The model was calibrated pre-PR-F with conservative/optimistic estimates that didn't match the actual code paths.
 
-MP-2 recalibrates the model against the measured reads. This is the calibration step the supervisor intended: the harness measures reality, and the model is updated to match. Future runs will show divergence only if a code change alters the read path.
+MP-2 recalibrates the model against the measured reads. This is the calibration step the reviewer intended: the harness measures reality, and the model is updated to match. Future runs will show divergence only if a code change alters the read path.
 
 ### Two harness improvements for MP-2
 
@@ -76,7 +76,7 @@ Using the calibrated per-flow numbers + the MP-1 capacity model's daily-frequenc
 | **Total calibrated** | | | **~13,620** |
 | Free-tier budget | | | 50,000 |
 | **Budget utilization** | | | **27.2%** |
-| Supervisor target (≤40% for 15 garages) | | | 20,000 |
+| Reviewer target (≤40% for 15 garages) | | | 20,000 |
 | **Within target** | | | ✅ (0.68× target) |
 
 This is a conservative estimate (cold cache on every request). In production with warm caches, the actual will be lower.
@@ -85,7 +85,7 @@ This is a conservative estimate (cold cache on every request). In production wit
 
 ## Sequence progress
 
-- ✅ PR-L, PR-B2, PR-A, PR-C, PR-D — merged & supervisor-verified
+- ✅ PR-L, PR-B2, PR-A, PR-C, PR-D — merged & reviewer-verified
 - ✅ MP-1 — PASSED (Scenario B governs)
 - ✅ Docs #680, PR-E #681, Harness #682 — merged
 - ✅ PR-F #683 — merged

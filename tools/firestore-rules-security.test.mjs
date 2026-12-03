@@ -125,20 +125,12 @@ const attemptBrowserSessionClaimFallback = (db, uid, sessionId, garageId = 'g-1'
 });
 
 try {
-  const legacySupervisor = { name: 'Synthetic Preserved Supervisor', role: 'supervisor' };
-  const legacySession = {
-    uid: 'sup-uid', role: 'supervisor', entityId: 'sup-1',
-    sessionId: 'legacy-session', isActive: true
-  };
-
   await env.withSecurityRulesDisabled(async (context) => {
     const db = context.firestore();
     await setDoc(doc(db, 'admin_sessions/admin-uid'), session('admin-uid', 'admin'));
     await setDoc(doc(db, 'garage_sessions/owner-uid'), session('owner-uid', 'garage', 'g-1'));
     await setDoc(doc(db, 'garage_sessions/inactive-owner-uid'), session('inactive-owner-uid', 'garage', 'g-1', false));
     await setDoc(doc(db, 'delegate_sessions/delegate-uid'), session('delegate-uid', 'delegate', 'del-1'));
-    await setDoc(doc(db, 'supervisor_sessions/sup-uid'), legacySession);
-    await setDoc(doc(db, 'supervisors/sup-1'), legacySupervisor);
 
     await setDoc(doc(db, 'delegates/del-1'), {
       name: 'Synthetic Delegate', phone: '', role: 'delegate', createdAt: new Date(), totalRechargedAmount: 0
@@ -329,44 +321,28 @@ try {
   await assertFails(updateDoc(doc(delegateDb, 'delegates/del-2'), { lastActive: new Date() }));
   await assertFails(updateDoc(doc(delegateDb, 'private_pins/del-1'), { pin: '1234' }));
 
-  // Retired Supervisor history is preserved but never grants access.
-  const retiredDb = env.authenticatedContext('sup-uid').firestore();
+  // Every authenticated principal is denied all direct client reads.
+  const deniedDb = env.authenticatedContext('some-uid').firestore();
   const deniedReads = [
-    getDoc(doc(retiredDb, 'supervisor_sessions/sup-uid')),
-    getDoc(doc(retiredDb, 'supervisors/sup-1')),
-    getDocs(collection(retiredDb, 'supervisors')),
-    getDoc(doc(retiredDb, 'delegates/del-1')),
-    getDoc(doc(retiredDb, 'garages/g-1')),
-    getDocs(collection(retiredDb, 'garages')),
-    getDoc(doc(retiredDb, 'garages/g-1/subscribers/sub-1')),
-    getDoc(doc(retiredDb, 'garages/g-1/daily_counts/2026-10-07'))
+    getDoc(doc(deniedDb, 'delegates/del-1')),
+    getDoc(doc(deniedDb, 'garages/g-1')),
+    getDocs(collection(deniedDb, 'garages')),
+    getDoc(doc(deniedDb, 'garages/g-1/subscribers/sub-1')),
+    getDoc(doc(deniedDb, 'garages/g-1/daily_counts/2026-10-07'))
   ];
   await Promise.all(deniedReads.map(assertFails));
 
-  const deniedRetiredWrites = [
-    updateDoc(doc(retiredDb, 'supervisor_sessions/sup-uid'), { lastActive: new Date() }),
-    deleteDoc(doc(retiredDb, 'supervisor_sessions/sup-uid')),
-    setDoc(doc(retiredDb, 'supervisor_sessions/new-uid'), legacySession),
-    updateDoc(doc(retiredDb, 'supervisors/sup-1'), { name: 'Must Not Change' }),
-    deleteDoc(doc(retiredDb, 'supervisors/sup-1')),
-    setDoc(doc(retiredDb, 'supervisors/new-id'), legacySupervisor),
-    updateDoc(doc(retiredDb, 'delegates/del-1'), { name: 'Should Be Denied' }),
-    deleteDoc(doc(retiredDb, 'delegates/del-1')),
-    updateDoc(doc(retiredDb, 'garages/g-1/subscribers/sub-1'), { ownerName: 'Should Be Denied', phone: '001' }),
-    deleteDoc(doc(retiredDb, 'garages/g-1/subscribers/sub-1')),
-    updateDoc(doc(retiredDb, 'garages/g-1/daily_counts/2026-10-07'), { count: 2 }),
-    setDoc(doc(retiredDb, 'garages/g-1/daily_counts/2026-10-08'), { dateId: '2026-10-08', count: 1, limit: 10 })
+  const deniedWrites = [
+    updateDoc(doc(deniedDb, 'delegates/del-1'), { name: 'Should Be Denied' }),
+    deleteDoc(doc(deniedDb, 'delegates/del-1')),
+    updateDoc(doc(deniedDb, 'garages/g-1/subscribers/sub-1'), { ownerName: 'Should Be Denied', phone: '001' }),
+    deleteDoc(doc(deniedDb, 'garages/g-1/subscribers/sub-1')),
+    updateDoc(doc(deniedDb, 'garages/g-1/daily_counts/2026-10-07'), { count: 2 }),
+    setDoc(doc(deniedDb, 'garages/g-1/daily_counts/2026-10-08'), { dateId: '2026-10-08', count: 1, limit: 10 })
   ];
-  await Promise.all(deniedRetiredWrites.map(assertFails));
+  await Promise.all(deniedWrites.map(assertFails));
 
-  // Confirm denied client attempts left the seeded legacy records untouched.
-  await env.withSecurityRulesDisabled(async (context) => {
-    const storedDb = context.firestore();
-    assert.deepEqual((await getDoc(doc(storedDb, 'supervisor_sessions/sup-uid'))).data(), legacySession);
-    assert.deepEqual((await getDoc(doc(storedDb, 'supervisors/sup-1'))).data(), legacySupervisor);
-  });
-
-  console.log('Firestore rules emulator matrix passed: full client deny-all (all roles, all collections), activity-log composite index and ordering via the Admin SDK path, retired supervisor full-deny, Worker-only mutations everywhere.');
+  console.log('Firestore rules emulator matrix passed: full client deny-all (all roles, all collections), activity-log composite index and ordering via the Admin SDK path, Worker-only mutations everywhere.');
 } finally {
   await env.cleanup();
 }

@@ -120,16 +120,7 @@ describe('Vehicle Operations & Scope Enforcement Regression Suite', () => {
     expect(res2.status).toBe(403);
   });
 
-  it('9. Supervisor and Delegate roles are rejected from vehicle operations', () => {
-    const supervisorSession = { uid: 'sup_1', role: 'supervisor', garageId: 'garage_A' };
-    const res1 = simulateVehicleEndpoint('/check-in', supervisorSession, {
-      garageId: 'garage_A',
-      plateNumber: 'س ج ط 1 2 3 4',
-      plateRaw: 'سجط1234'
-    });
-    expect(res1.status).toBe(403);
-    expect(res1.error).toBe('FORBIDDEN: Role not authorized for vehicle operations');
-
+  it('9. Delegate role is rejected from vehicle operations', () => {
     const delegateSession = { uid: 'del_1', role: 'delegate', garageId: 'garage_A' };
     const res2 = simulateVehicleEndpoint('/check-out', delegateSession, {
       garageId: 'garage_A',

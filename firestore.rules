@@ -57,11 +57,6 @@ service cloud.firestore {
     match /garage_sessions/{sessionDocId} {
       allow read, write: if false;
     }
-    // Retired-role sessions are preserved but inaccessible through client rules.
-    match /supervisor_sessions/{sessionUid} {
-      allow read, write: if false;
-    }
-
     // Admin/config documents are projected to browsers through Worker
     // field projections, never read raw by clients.
     match /admin_settings/{settingId} {
@@ -93,9 +88,6 @@ service cloud.firestore {
       allow read, write: if false;
     }
     match /retired_pins/{docId} {
-      allow read, write: if false;
-    }
-    match /supervisors/{supervisorId} {
       allow read, write: if false;
     }
     match /recharge_requests/{requestId} {

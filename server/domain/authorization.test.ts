@@ -32,9 +32,8 @@ describe('garage-scoped authorization policy', () => {
 });
 
 describe('global delegate mutation authorization policy', () => {
-  it('allows only Admin and denies Supervisor and other roles', () => {
+  it('allows only Admin and denies every other role', () => {
     expect(canManageDelegates({ role: 'admin' })).toBe(true);
-    expect(canManageDelegates({ role: 'supervisor' })).toBe(false);
     expect(canManageDelegates({ role: 'delegate' })).toBe(false);
     expect(canManageDelegates({ role: 'viewer' })).toBe(false);
     expect(canManageDelegates({ role: 'worker' })).toBe(false);
@@ -56,7 +55,6 @@ describe('admin maintenance authorization policy', () => {
   it.each([
     ['garage', { role: 'garage' }],
     ['delegate', { role: 'delegate' }],
-    ['supervisor', { role: 'supervisor' }],
     ['missing principal', undefined],
     ['null principal', null]
   ])('denies session invalidation for %s', (_label, principal) => {
@@ -74,7 +72,7 @@ describe('garage application authorization policy', () => {
   it('allows administrators and every delegate only', () => {
     expect(canSubmitGarageApplication({ role: 'admin' })).toBe(true);
     expect(canSubmitGarageApplication({ role: 'delegate' })).toBe(true);
-    for (const role of ['garage', 'supervisor', 'backend-operator', 'viewer', 'worker', 'unknown']) {
+    for (const role of ['garage', 'backend-operator', 'viewer', 'worker', 'unknown']) {
       expect(canSubmitGarageApplication({ role })).toBe(false);
     }
     expect(canSubmitGarageApplication(undefined)).toBe(false);
@@ -88,7 +86,7 @@ describe('garage reconciliation and projection maintenance authorization', () =>
   });
 
   it.each(ADMIN_ONLY_GARAGE_MAINTENANCE_OPERATIONS)('denies non-admins from running %s', (operation) => {
-    for (const role of ['garage', 'delegate', 'supervisor', 'backend-operator', 'viewer', 'worker']) {
+    for (const role of ['garage', 'delegate', 'backend-operator', 'viewer', 'worker']) {
       expect(canRunGarageMaintenance({ role }, operation)).toBe(false);
     }
     expect(canRunGarageMaintenance(undefined, operation)).toBe(false);
@@ -128,7 +126,7 @@ describe('vehicle operation garage-scope authorization', () => {
       allowed: true,
       garageId: undefined
     });
-    for (const role of ['delegate', 'supervisor', 'backend-operator']) {
+    for (const role of ['delegate', 'backend-operator']) {
       expect(authorizeVehicleGarageScope({ role, garageId: 'garage_1' }, 'garage_1')).toEqual({
         allowed: false,
         reason: 'role_not_authorized'

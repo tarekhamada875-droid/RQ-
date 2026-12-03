@@ -6,7 +6,7 @@
  *
  * Boundary is STRICT less-than: diffMs === ENTRY_ERROR_WINDOW_MS is
  * OUTSIDE the window (cost panel shows, delete is blocked). This
- * matches the supervisor's F6 ruling — both call sites in
+ * matches the audit's F6 ruling — both call sites in
  * CheckOutModal.tsx must use the same operator.
  *
  * Previously the two call sites disagreed (L38 used <=, L248 used <),

@@ -3,7 +3,7 @@
  *
  * The authentication hot path: per-target-PIN rate limiting, parallel
  * collection lookups with precomputed scrypt hashes, legacy-hash migration,
- * and the three-write session claim (device doc is the authentication
+ * and the two-write session claim (device doc is the authentication
  * record). Split from workerSessionRoutes.ts (F1, pure move).
  */
 import type { WorkerApp } from '../cloudflareWorker';
@@ -79,10 +79,9 @@ export function registerPinAuthRoutes(workerApp: WorkerApp): void {
       // never sent by the UI and the phone-based delegate lookup was dead
       // code. Audit ref: operator decision 2026-11-07.
 
-      const collectionsToCheck: Array<{ name: string; role: 'supervisor' | 'delegate' | 'garage' }> = [
+      const collectionsToCheck: Array<{ name: string; role: 'delegate' | 'garage' }> = [
         { name: 'garages', role: 'garage' },
-        { name: 'delegates', role: 'delegate' },
-        { name: 'supervisors', role: 'supervisor' }
+        { name: 'delegates', role: 'delegate' }
       ];
       const pinLookupStartedAt = Date.now();
       // PERF (owner debug audit 2026-11-17, finding F3): compute the scrypt
@@ -100,7 +99,7 @@ export function registerPinAuthRoutes(workerApp: WorkerApp): void {
       const pinLookupMs = Date.now() - pinLookupStartedAt;
 
       const matchResolutionStartedAt = Date.now();
-      const matches: Array<{ role: 'admin' | 'supervisor' | 'delegate' | 'garage'; id: string; account?: any; isLegacyMatch?: boolean }> = [];
+      const matches: Array<{ role: 'admin' | 'delegate' | 'garage'; id: string; account?: any; isLegacyMatch?: boolean }> = [];
       const adminCheck = verifyPinMatch(normalizedPin, adminPinStored);
       if (adminCheck.matches) {
         matches.push({ role: 'admin', id: 'admin', isLegacyMatch: adminCheck.isLegacy });
@@ -116,7 +115,7 @@ export function registerPinAuthRoutes(workerApp: WorkerApp): void {
           delete account.adminPin;
           delete account.pinLookupHash;
           matches.push({ role: collection.role, id: docSnap.id, account: { id: docSnap.id, ...account }, isLegacyMatch: docSnap.isLegacyMatch });
-          if (docSnap.isLegacyMatch && !expectedRole && collection.role !== 'supervisor') {
+          if (docSnap.isLegacyMatch && !expectedRole) {
             await migratePinToHash(collection.name, docSnap.id, normalizedPin);
           }
         }
@@ -127,8 +126,6 @@ export function registerPinAuthRoutes(workerApp: WorkerApp): void {
       if (matches.length === 0) return c.json({ success: false, error: 'بيانات الدخول غير صحيحة' });
 
       const match = matches[0];
-      // Keep legacy Supervisor PINs reserved during retirement, but never issue a session.
-      if (match.role === 'supervisor') return c.json({ success: false, error: 'بيانات الدخول غير صحيحة' });
       if (expectedRole && match.role !== expectedRole) {
         return c.json({ success: false, error: 'بيانات الدخول غير صحيحة' });
       }

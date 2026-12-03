@@ -22,7 +22,7 @@ export type FirestoreTimestamp =
   | number
   | null;
 
-export type EntityRole = 'admin' | 'supervisor' | 'delegate' | 'garage';
+export type EntityRole = 'admin' | 'delegate' | 'garage';
 
 
 export interface Garage {

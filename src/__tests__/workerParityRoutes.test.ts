@@ -19,7 +19,6 @@ installDefaultWorkerTestSessionHeaders(api, mockDb);
 
 const tokens = {
   admin: 'valid-admin-token',
-  supervisor: 'valid-supervisor-token',
   delegate: 'valid-delegate-token',
   garage: 'valid-garage-token-garage-a'
 } as const;
@@ -95,61 +94,7 @@ describe('Worker Route Parity Suite', () => {
     });
   });
 
-  describe('2. Retired Supervisor role', () => {
-    it('keeps legacy records unchanged and rejects create/update/delete endpoints', async () => {
-      const legacyRecord = { id: 'legacy-supervisor', name: 'Preserved QA Record', role: 'supervisor' };
-      mockDb.seed('supervisors/legacy-supervisor', legacyRecord);
-
-      const create = await call('/api/supervisors/create', tokens.admin, {
-        method: 'POST', body: JSON.stringify({ name: 'No new record', pin: '55667' })
-      });
-      const update = await call('/api/supervisors/update', tokens.admin, {
-        method: 'POST', body: JSON.stringify({ id: 'legacy-supervisor', name: 'Must not change' })
-      });
-      const remove = await call('/api/supervisors/delete', tokens.admin, {
-        method: 'POST', body: JSON.stringify({ id: 'legacy-supervisor' })
-      });
-      const pinRotation = await call('/api/people/update-pin', tokens.admin, {
-        method: 'POST', body: JSON.stringify({ entityType: 'supervisors', entityId: 'legacy-supervisor', newPin: '88997' })
-      });
-
-      // Retired management routes are removed; legacy records remain untouched.
-      for (const response of [create, update, remove]) expect(response.status).toBe(404);
-      expect(pinRotation.status).toBe(400);
-      expect(await pinRotation.json()).toMatchObject({ success: false, error: 'INVALID_ENTITY_TYPE' });
-      expect(mockDb.records.get('supervisors/legacy-supervisor')).toEqual(legacyRecord);
-      expect([...mockDb.records.keys()].filter((key) => key.startsWith('supervisors/'))).toEqual(['supervisors/legacy-supervisor']);
-    });
-
-    it('does not authenticate an old Supervisor token for protected routes', async () => {
-      const response = await call('/api/garages', tokens.supervisor);
-      expect(response.status).toBe(403);
-      expect(await response.json()).toMatchObject({ success: false, error: 'ROLE_RETIRED' });
-    });
-  });
-
   describe('3. Delegate Management', () => {
-    it('denies retired Supervisor tokens before any database write', async () => {
-      mockDb.seed('delegates/supervisor-target', {
-        id: 'supervisor-target',
-        name: 'Protected Delegate',
-        totalRechargedAmount: 0
-      });
-
-      const updateRes = await call('/api/delegates/update', tokens.supervisor, {
-        method: 'POST',
-        body: JSON.stringify({ id: 'supervisor-target', name: 'Must Not Change' })
-      });
-      const deleteRes = await call('/api/delegates/delete', tokens.supervisor, {
-        method: 'POST',
-        body: JSON.stringify({ id: 'supervisor-target' })
-      });
-
-      expect(updateRes.status).toBe(403);
-      expect(deleteRes.status).toBe(403);
-      expect(mockDb.records.get('delegates/supervisor-target')?.name).toBe('Protected Delegate');
-    });
-
     it('allows admin to create delegate and enforces unsettled commission guard on delete', async () => {
       const createRes = await call('/api/delegates/create', tokens.admin, {
         method: 'POST',

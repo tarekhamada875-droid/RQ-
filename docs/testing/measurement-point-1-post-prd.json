@@ -15,8 +15,8 @@
     "admins": 1,
     "workdayHours": 8,
     "freeTierReadsPerDay": 50000,
-    "supervisorTarget10Garages": 12500,
-    "supervisorTargetPct": 25
+    "reviewerTarget10Garages": 12500,
+    "reviewerTargetPct": 25
   },
   "perGarageRefreshBreakdown": {
     "garageDocOnSnapshot": 1,
@@ -70,7 +70,7 @@
     "budgetHeadroom": 26040,
     "maxGaragesAtCurrentPattern": 48
   },
-  "supervisorTarget": {
+  "reviewerTarget": {
     "target10Garages": 12500,
     "actual": 23960,
     "actualVsTargetRatio": 1.92,
@@ -95,8 +95,8 @@
   "totalModeledReadsPerDay": 15520,
   "budgetUtilizationPct": 31,
   "budgetHeadroom": 34480,
-  "supervisorTarget15Garages_pct": 40,
-  "supervisorTarget15Garages_reads": 20000,
-  "withinSupervisorTarget": true,
+  "reviewerTarget15Garages_pct": 40,
+  "reviewerTarget15Garages_reads": 20000,
+  "withinReviewerTarget": true,
   "actualVsTargetRatio": 0.78
 }
