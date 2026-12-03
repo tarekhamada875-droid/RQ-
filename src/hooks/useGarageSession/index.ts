@@ -10,10 +10,9 @@
  * The session coordinator effect (claim → heartbeat → session-guard
  * snapshot) stays here — it threads through every cluster.
  */
-import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { User } from 'firebase/auth';
-import { auth, db } from '../../firebase';
-import { doc, onSnapshot } from 'firebase/firestore';
+import { auth } from '../../firebase';
 import { Garage } from '../../types';
 import {
   getCanonicalSessionId,
@@ -22,7 +21,6 @@ import {
   refreshEntitySession,
 } from '../../services/authSessionService';
 import { signInAnonymouslyOnce } from '../../services/anonymousAuth';
-import { listenerTracker } from '../../utils/listenerTracker';
 import { debugRecorder } from '../../debug/debugRecorder';
 
 import { hasValidStoredEntity } from './storedEntity';
@@ -76,14 +74,6 @@ export function useGarageSession({
     showToast,
   });
 
-  // PR-D piggyback: latest entity-doc snapshot captured by the session-guard
-  // onSnapshot below. Exposed via getLatestEntitySnapshot() so useGarageSync's
-  // delegate dashboard poll can pass includeDelegate=false to the Worker and
-  // skip the duplicate delegate doc read. NO new listener is created — this
-  // ref is fed by the existing session-guard onSnapshot.
-  const latestEntitySnapshotRef = useRef<{ data: Record<string, unknown> | null; receivedAt: number } | null>(null);
-  const getLatestEntitySnapshot = useCallback(() => latestEntitySnapshotRef.current, []);
-
   // Authoritative Session & Coordinator
   useEffect(() => {
     if (view === 'login' || view === 'admin_login') {
@@ -98,7 +88,6 @@ export function useGarageSession({
     }
 
     let isMounted = true;
-    let unsubSnapshot: (() => void) | null = null;
     let heartbeatTimer: any = null;
     let visibilityHandler: (() => void) | null = null;
 
@@ -299,70 +288,25 @@ export function useGarageSession({
         document.addEventListener('visibilitychange', visibilityHandler);
       }
 
-      if (docCollection && activeEntityId && docCollection !== 'garages') {
-        // Audit F-4 (Phase 3b, 2026-11-26): the session guard no longer
-        // attaches an onSnapshot to garages/{id} for garage-owner sessions.
-        // The data-feed listener in useGarageSync (subscribeToGarage) is the
-        // single Firestore listener for that doc and also handles account-
-        // deletion detection via the onAccountRevoked callback. The guard
-        // still attaches for delegate (delegates/{id}) and admin
-        // (admin_settings/auth_pin) sessions —
-        // those watch different docs with no feed overlap.
-        //
-        // The piggyback ref (latestEntitySnapshotRef) is still captured
-        // here for delegate sessions — that's the only session type where
-        // getLatestEntitySnapshot is actually read (by the delegate dashboard
-        // poll in useGarageSync). For admin sessions the ref is captured
-        // but never read, same as before.
-        const entityDocRef = doc(db, docCollection, activeEntityId);
-        let isEvicting = false;
-
-        const unsubscribeEntitySnapshot = onSnapshot(entityDocRef, async (snapshot) => {
-          if (!isMounted || isDeliberateLogoutRef.current || isEvicting) return;
-          // Ignore offline cached snapshots - they can be stale and cause false evictions
-          if (snapshot.metadata.fromCache) return;
-
-          if (!snapshot.exists()) {
-            isEvicting = true;
-            showToast('عذراً، تم حذف أو تعطيل هذا الحساب من قبل مدير النظام.', 'error');
-            handleLogout(true);
-            return;
-          }
-          const data = snapshot.data();
-          // Piggyback: cache the fresh server snapshot so useGarageSync's
-          // delegate dashboard poll can pass includeDelegate=false and skip the
-          // duplicate delegate doc read on the Worker. Stored in a ref (not state)
-          // to avoid extra re-renders — the dashboard poll reads it synchronously.
-          latestEntitySnapshotRef.current = { data: data || null, receivedAt: Date.now() };
-          // Session revocation is deliberately NOT detected here. The entity
-          // doc's activeSessionIds array is advisory bookkeeping with several
-          // non-transactional writers on the Worker; treating a missing marker
-          // as eviction force-logged-out live devices whose session doc was
-          // still active (the 2026-11-13 "logged out from another device"
-          // incident). The authoritative revocation record is the device
-          // session doc, which the browser cannot read directly; it reaches
-          // this client through (a) any Worker API call answering 401 (the
-          // global api-session-expired event), and (b) the hourly
-          // validate-or-refresh heartbeat. Both paths already force logout.
-        }, (err) => {
-          console.warn('Entity lock snapshot warning:', err);
-        });
-        const unregisterSessionSnapshot = listenerTracker.register(`session_guard/${docCollection}/${activeEntityId}`);
-        unsubSnapshot = () => {
-          try {
-            unsubscribeEntitySnapshot();
-          } finally {
-            unregisterSessionSnapshot();
-          }
-        };
-      }
+      // BFF session guard (Phase 6): no direct Firestore entity listener.
+      // The guard's remaining job — detecting a deleted/disabled account —
+      // is fully covered server-side: validate-or-refresh-session checks
+      // entity EXISTENCE and answers SESSION_REVOKED, which the hourly
+      // heartbeat surfaces as refreshResult === false → force logout. On
+      // delegate sessions the visible-tab dashboard poll detects the same
+      // deletion even faster (GET /api/delegates/dashboard answers 404
+      // DELEGATE_NOT_FOUND). Any other Worker API call answering 401 fires
+      // the global api-session-expired event into the logout flow. The
+      // former PR-D piggyback (caching the snapshot for the dashboard
+      // poll's includeDelegate=false skip) is retired with it — the
+      // dashboard poll now always carries its own delegate doc, and the
+      // removed listener's reads cost more than that skip ever saved.
     };
 
     runCoordinator();
 
     return () => {
       isMounted = false;
-      if (unsubSnapshot) unsubSnapshot();
       if (heartbeatTimer) clearInterval(heartbeatTimer);
       if (typeof document !== 'undefined' && visibilityHandler) {
         document.removeEventListener('visibilitychange', visibilityHandler);
@@ -388,7 +332,6 @@ export function useGarageSession({
     handleLogout,
     handleInitiateLogout,
     handleAccountRevoked,
-    getLatestEntitySnapshot,
   }), [
     user,
     setUser,
@@ -401,6 +344,5 @@ export function useGarageSession({
     handleLogout,
     handleInitiateLogout,
     handleAccountRevoked,
-    getLatestEntitySnapshot,
   ]);
 }

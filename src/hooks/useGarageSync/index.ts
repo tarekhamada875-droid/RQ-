@@ -34,10 +34,6 @@ interface UseGarageSyncProps {
   selectedGarageForDetails: Garage | null;
   setSelectedGarageForDetails: (g: Garage | null) => void;
   showToast?: (message: string, type?: 'success' | 'error' | 'info') => void;
-  // PR-D piggyback: returns the latest entity-doc snapshot captured by
-  // useGarageSession's session-guard onSnapshot, or null if no fresh snapshot
-  // is available. Used to skip the duplicate delegate doc read on the Worker.
-  getLatestEntitySnapshot?: () => { data: Record<string, unknown> | null; receivedAt: number } | null;
   // Audit F-4 (Phase 3b, 2026-11-26): for garage-owner sessions, the feed is
   // the single Firestore listener on garages/{id}. When it receives a fresh
   // (non-cached) snapshot where the doc no longer exists, it calls this
@@ -57,7 +53,6 @@ export function useGarageSync({
   setDelegate,
   selectedGarageForDetails,
   setSelectedGarageForDetails,
-  getLatestEntitySnapshot,
   onAccountRevoked,
 }: UseGarageSyncProps) {
   // Keep transient garage data tied to the active role/entity (identity),
@@ -113,7 +108,6 @@ export function useGarageSync({
     view,
     delegate,
     setDelegate,
-    getLatestEntitySnapshot,
     setAllGarages,
   });
   const { isInitialSyncComplete, resetGate } = useGarageFeed({
