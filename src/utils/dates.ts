@@ -1,15 +1,16 @@
-import { Timestamp } from 'firebase/firestore';
-
 /**
  * Date / timestamp helpers shared across the client.
  */
 
+// Dates arrive as ISO strings or plain {seconds,nanoseconds} JSON from the
+// Worker (BFF #926-#934) — the client no longer bundles the Firestore SDK, so
+// Timestamp instances are handled structurally (toDate/seconds) instead of
+// via an instanceof check.
 export const safeDate = (date: any): Date => {
   if (!date) return new Date();
   if (date instanceof Date) {
     return isNaN(date.getTime()) || date.getTime() < 31536000000 ? new Date() : date;
   }
-  if (typeof Timestamp === 'function' && date instanceof Timestamp) return date.toDate();
   if (typeof date?.toDate === 'function') return date.toDate();
 
   // Handle Firestore internal object structure if passed directly

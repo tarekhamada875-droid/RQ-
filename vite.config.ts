@@ -144,10 +144,11 @@ export default defineConfig(() => {
       minify: 'esbuild',
       // F-20: 2000 → 600. The old limit sat above every real chunk, so a
       // bundle regression (a fat dependency sneaking into the boot graph,
-      // a module losing its tree-shaking) surfaced nowhere. The largest
-      // legitimate chunk (firebase-firestore, ~400 KB) stays under 600;
-      // anything past that is now a loud warning in CI logs instead of
-      // silent rot.
+      // a module losing its tree-shaking) surfaced nowhere. The Firestore
+      // SDK (~400 KB, once the largest legitimate chunk) left the bundle
+      // entirely in #936; the largest chunk is now vendor at ~216 KB.
+      // Anything past 600 is a loud warning in CI logs instead of silent
+      // rot.
       chunkSizeWarningLimit: 600,
       // Performance: don't inject CSS as a render-blocking <link> in <head>.
       // Instead, load it via a non-blocking pattern. The critical CSS
@@ -166,17 +167,13 @@ export default defineConfig(() => {
         output: {
           manualChunks(id) {
             if (id.includes('node_modules')) {
-              // LCP win: split Firebase into auth + firestore chunks.
-              // Auth is needed for login (small, ~100KB). Firestore is
-              // needed for data (larger, ~500KB). The app loads auth
-              // first (fast login screen), then firestore loads after.
+              // Auth is the only Firebase product the browser still uses
+              // (login/session); Firestore left the bundle in #936 — the
+              // Worker is the only data path. The firestore branch is kept
+              // below as a tripwire: if firebase/firestore ever re-enters
+              // the graph it lands in its own named chunk instead of
+              // silently inflating the boot path.
               if (id.includes('firebase/auth') || id.includes('@firebase/auth')) return 'firebase-auth';
-              // F-20: re2js (~157 KB — firestore's internal regex engine,
-              // pulled in by @firebase/firestore) used to fall through to
-              // a generic catch-all chunk, i.e. its own always-fetched boot
-              // file nobody could name. It is firestore's private
-              // dependency and ships whenever firestore does — group it
-              // with its only consumer so the boot graph stays honest.
               if (id.includes('re2js')) return 'firebase-firestore';
               if (id.includes('firebase/firestore') || id.includes('@firebase/firestore')) return 'firebase-firestore';
               if (id.includes('firebase/app') || id.includes('@firebase/app') || id.includes('@firebase/util') || id.includes('firebase/app-check')) return 'firebase-core';
