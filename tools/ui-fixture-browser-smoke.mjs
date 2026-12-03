@@ -177,7 +177,9 @@ async function main() {
   // under wrangler cannot talk to the emulators (REST client hits googleapis.com).
   const apiServer = run('api', 'npm', ['run', 'dev:api'], { ...emulatorEnv, PORT: String(apiPort) });
   // Vite ignores the PORT env that the retired Node server used to read; pass it explicitly.
-  const server = run('vite', 'npm', ['run', 'dev', '--', '--port', String(appPort), '--strictPort']);
+  // Bind IPv4 explicitly: Vite's default host is `localhost`, which resolves to
+  // ::1 on GitHub runners, so every 127.0.0.1 poll below would be refused.
+  const server = run('vite', 'npm', ['run', 'dev', '--', '--host', '127.0.0.1', '--port', String(appPort), '--strictPort']);
   const userDataDir = join(tmpdir(), `rq-fixture-smoke-${process.pid}`);
   const browser = run('browser', 'chromium', ['--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars', `--remote-debugging-port=${debugPort}`, `--user-data-dir=${userDataDir}`, 'about:blank'], process.env);
   let page;

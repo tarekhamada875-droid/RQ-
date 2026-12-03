@@ -289,9 +289,9 @@ jobs:
             echo ""
             echo "Failing run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
             echo ""
-            echo "```text"
+            echo '```text'
             tail -n 150 tmp/ui-fixture-smoke/*.log 2>/dev/null || echo "(no smoke logs found)"
-            echo "```"
+            echo '```'
           } > tmp/e2e-diagnostics.md
           gh pr comment "${{ github.event.pull_request.number }}" --repo "$GITHUB_REPOSITORY" --body-file tmp/e2e-diagnostics.md
       - name: Upload E2E smoke evidence
