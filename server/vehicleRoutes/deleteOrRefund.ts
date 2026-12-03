@@ -1,6 +1,10 @@
 /**
- * Routes 3 & 4: POST /api/vehicles/delete (refunds permanently disabled,
- * audit B3). Handler and registration moved verbatim from
+ * POST /api/vehicles/delete — owner rule (2026-12-04): deletion is allowed
+ * ONLY within 5 minutes of the server-recorded check-in, ONLY by the
+ * entrant account, with NO daily cap, and the credit consumed at check-in
+ * is NEVER returned. After the window the entry is locked in for everyone
+ * — no role bypasses the window or the entrant rule. Refunds remain
+ * permanently disabled (audit B3). Handler moved verbatim from
  * server/vehicleRoutes.ts (audit Phase 3 file split, 2026-11-19).
  */
 
@@ -13,7 +17,6 @@ import { checkIdempotencyInTransaction, createRequestFingerprint, storeIdempoten
 import { recordDomainEventInTransaction } from '../events';
 import { parseMoneyAmount } from '../money';
 import { createOperationId, nextOperationVersion } from '../deltaProjection';
-import { materializeCreditLedgerEntry, restoreCredits } from '../domain/prepaidCreditLedger';
 import { writeMaintainedGarageDelta, writeMaintainedGarageDailyDelta } from '../workerMaintenance';
 import { getCairoDateKey } from '../projections';
 import { canMutateGarageOwnedData } from '../domain/authorization';
@@ -22,6 +25,11 @@ import { buildActivityLogEntry } from '../activityLogWriter';
 export function registerVehicleDelete(app: WorkerApp): void {
 // Vehicle correction is deletion-only; refunds are no longer supported.
 const VEHICLE_DELETE_REFUND_IDEMPOTENCY_SCOPE = '/api/vehicles/delete-refund';
+
+// Owner rule (2026-12-04): the delete window. Mirrors ENTRY_ERROR_WINDOW_MS
+// in src/utils/graceWindow.ts — same 5 minutes, same strict less-than
+// boundary (exactly 300000ms is OUTSIDE the window).
+const VEHICLE_DELETE_WINDOW_MS = 300_000;
 
 // Route 3 & 4: POST /api/vehicles/delete & POST /api/vehicles/refund
 const handleVehicleDeleteOrRefund = async (c: any) => {
@@ -119,20 +127,26 @@ const handleVehicleDeleteOrRefund = async (c: any) => {
 
       const resolvedStaffName = user?.displayName || (callerRole === 'admin' ? 'مدير النظام' : (callerRole === 'garage' ? (garageData.name || 'مدير الجراج') : 'مستخدم'));
 
-      if (callerRole !== 'admin') {
-        const entrantEntityId = vehicleData.enteredByEntityId;
-        const entrantRole = vehicleData.enteredByRole;
-        const callerEntityId = user?.entityId;
+      const entrantEntityId = vehicleData.enteredByEntityId;
+      const entrantRole = vehicleData.enteredByRole;
+      const callerEntityId = user?.entityId;
 
-        // Legacy records without stable entrant metadata are Admin-only; auth UIDs are audit-only.
-        if (!callerEntityId || entrantEntityId !== callerEntityId || entrantRole !== callerRole) {
-          throw new Error('CORRECTION_FORBIDDEN: Only the account that entered the vehicle can correct or delete it');
-        }
+      // Owner rule (2026-12-04): only the account that entered the vehicle
+      // can delete it — no role bypasses this. Legacy records without
+      // stable entrant metadata are undeletable.
+      if (!callerEntityId || entrantEntityId !== callerEntityId || entrantRole !== callerRole) {
+        throw new Error('CORRECTION_FORBIDDEN: Only the account that entered the vehicle can correct or delete it');
       }
 
-      const todayDeletions = garageData.lastDeletionDate === todayYMD ? (garageData.dailyDeletionCount || 0) : 0;
-      if (todayDeletions >= 3 && callerRole !== 'admin') {
-        throw new Error('reached_daily_deletion_limit');
+      // Owner rule (2026-12-04): the 5-minute delete window, measured from
+      // the server-recorded check-in time. After it the entry is locked in
+      // for everyone; a missing or unparseable entryTime counts as expired.
+      const entryTime = vehicleData.entryTime?.toDate
+        ? vehicleData.entryTime.toDate()
+        : (vehicleData.entryTime ? new Date(vehicleData.entryTime) : null);
+      const entryMs = entryTime && !Number.isNaN(entryTime.getTime()) ? entryTime.getTime() : NaN;
+      if (!Number.isFinite(entryMs) || Date.now() - entryMs >= VEHICLE_DELETE_WINDOW_MS) {
+        throw new Error('VEHICLE_DELETE_WINDOW_EXPIRED');
       }
 
       // Audit B3: refund-related variables (isSameRefundDay,
@@ -140,32 +154,10 @@ const handleVehicleDeleteOrRefund = async (c: any) => {
       // after the early return at line 603. The credit-restore path
       // below (for vehicles deleted while still inside) is unrelated to
       // refunds — it restores the credit that was debited at check-in.
-      let creditRestore: any = null;
-      // Audit fix (2026-11-21): restore the check-in credit ONLY when the
-      // vehicle is still inside — i.e. the "wrong entry" correction case the
-      // comment below always described. The old condition had no status
-      // guard, so deleting an already checked-out vehicle (revenue recorded
-      // at check-out, refunds disabled by design) ALSO returned the credit —
-      // the garage kept the recorded revenue AND got the credit back.
-      if (vehicleData.status === 'inside' && typeof garageData.credits === 'number' && vehicleData.creditDebit && !vehicleData.creditRestoredAt) {
-        const restoreResult = restoreCredits({
-          balance: Number(garageData.credits ?? 0),
-          amount: Number(vehicleData.creditDebit.amount),
-          garageId,
-          actorUid: user?.uid || staffId || 'system',
-          actorRole: callerRole || 'system',
-          reason: 'authorized_vehicle_deletion_refund',
-          occurredAt: new Date().toISOString(),
-          // PR D (wiring audit): stable request fingerprint as the ledger key
-          // fallback — see checkIn.ts for the rationale.
-          idempotencyKey: idempotencyKey || requestFingerprint,
-        });
-        if (restoreResult.ok === false) throw new Error(restoreResult.error);
-        const materializedRestore = materializeCreditLedgerEntry(restoreResult.value.entry);
-        if (materializedRestore.ok === false) throw new Error(materializedRestore.error);
-        creditRestore = { ...restoreResult.value, entry: materializedRestore.value };
-        t.set(adminDb.doc(`credit_ledger/${materializedRestore.value.entryId}`), materializedRestore.value);
-      }
+      // Owner rule (2026-12-04): deletion NEVER returns the credit — the
+      // credit consumed at check-in is spent even when the entry is a
+      // mistake deleted seconds later. The credit-restore block that used
+      // to live here is removed; the ledger history keeps the old records.
 
       let enteredToday = false;
       if (vehicleData.status === 'inside' && vehicleData.entryTime) {
@@ -178,16 +170,10 @@ const handleVehicleDeleteOrRefund = async (c: any) => {
 
       t.delete(vehicleRef);
 
-      const updates: any = {
-        dailyDeletionCount: todayDeletions + 1,
-        lastDeletionDate: todayYMD
-      };
+      const updates: any = {};
       // Audit B3: the `if (refundAmt > 0)` branches that updated
       // dailyRefundCount, lastRefundDate, todayRevenue, and totalRevenue
       // are removed — refundAmt was always 0.
-      if (creditRestore) {
-        updates.credits = creditRestore.balance;
-      }
       if (vehicleData.status === 'inside') updates.carsInside = Math.max(0, (garageData.carsInside || 0) - 1);
       if (enteredToday) updates.todayCount = Math.max(0, (garageData.todayCount || 0) - 1);
 
@@ -231,11 +217,7 @@ const handleVehicleDeleteOrRefund = async (c: any) => {
         actionType: 'delete_refund',
         plateNumber: `مسح لوحة: ${vehicleData.plateNumber || vehicleId}`,
         timestamp: new Date(),
-        amount: 0,
-        ...(creditRestore ? {
-          creditAmount: creditRestore.entry.amount,
-          creditLedgerEntryId: creditRestore.entry.entryId,
-        } : {})
+        amount: 0
       }));
       recordDomainEventInTransaction(t, adminDb, {
         garageId,
@@ -259,10 +241,6 @@ const handleVehicleDeleteOrRefund = async (c: any) => {
           // for the books, mirroring the same-day correction this route
           // applies to daily_stats and the maintained summaries.
           enteredToday,
-          ...(creditRestore ? {
-            creditRestored: creditRestore.entry.amount,
-            creditRestoreLedgerEntryId: creditRestore.entry.entryId,
-          } : {}),
           staffId: staffId || null,
           staffName: resolvedStaffName,
           operationId,

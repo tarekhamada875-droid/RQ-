@@ -60,8 +60,6 @@ export interface Garage {
   totalVehiclesOut?: number;
   dailyRefundCount?: number;
   lastRefundDate?: string; // YYYY-MM-DD
-  dailyDeletionCount?: number;
-  lastDeletionDate?: string; // YYYY-MM-DD
   /**
    * Server-stamped timestamp of the most recent credit-grant activity log
    * (actionType='credit_grant'). The Worker writes this in the same

@@ -457,12 +457,6 @@ export function useVehicleOperations({
       return;
     }
 
-    const todayYMD = getCairoDateKey();
-    if (garage.lastDeletionDate === todayYMD && (garage.dailyDeletionCount ?? 0) >= 3) {
-      showToast('وصلت للحد الأقصى للحذف اليوم (3 مرات)', 'error');
-      return;
-    }
-
     if (isTransactionLocked() || deletingVehicleRef.current === overlay.selectedVehicle.id) {
       return;
     }
@@ -527,8 +521,8 @@ export function useVehicleOperations({
       // vehicle always gets a fresh idempotency key.
       if (deleteIntentKeyRef.current?.idempotencyKey === deleteIdempotencyKey) deleteIntentKeyRef.current = null;
     } catch (err: any) {
-      if (err?.message === 'reached_daily_deletion_limit' || err?.message?.includes('reached_daily_deletion_limit')) {
-        showToast('وصلت للحد الأقصى للحذف اليوم (3 مرات)', 'error');
+      if (err?.message === 'VEHICLE_DELETE_WINDOW_EXPIRED' || err?.message?.includes('VEHICLE_DELETE_WINDOW_EXPIRED')) {
+        showToast('انتهت مدة الحذف (5 دقائق من دخول السيارة)', 'error');
       } else {
         showToast('فشل في حذف السيارة، جرب تانى', 'error');
       }
