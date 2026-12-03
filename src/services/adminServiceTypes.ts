@@ -1,7 +1,4 @@
-import type { DocumentData, QueryDocumentSnapshot } from 'firebase/firestore';
-import type { Subscriber } from '../types';
-
-export type SubscriberPageCursor = QueryDocumentSnapshot<DocumentData>;
+export type SubscriberPageCursor = string | null;
 
 export interface SubscriberPageInfo {
   lastDoc: SubscriberPageCursor | null;
@@ -9,7 +6,7 @@ export interface SubscriberPageInfo {
 }
 
 export interface SubscriberPage {
-  subscribers: Subscriber[];
+  subscribers: import('../types').Subscriber[];
   lastDoc: SubscriberPageCursor | null;
   hasMore: boolean;
 }
