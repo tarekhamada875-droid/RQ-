@@ -16,10 +16,6 @@ interface UseDelegateDashboardProps {
   view: string;
   delegate: any | null;
   setDelegate: (d: any | null) => void;
-  // PR-D piggyback: returns the latest entity-doc snapshot captured by
-  // useGarageSession's session-guard onSnapshot, or null if no fresh snapshot
-  // is available. Used to skip the duplicate delegate doc read on the Worker.
-  getLatestEntitySnapshot?: () => { data: Record<string, unknown> | null; receivedAt: number } | null;
   setAllGarages: React.Dispatch<React.SetStateAction<Garage[]>>;
 }
 
@@ -30,7 +26,6 @@ export function useDelegateDashboard({
   view,
   delegate,
   setDelegate,
-  getLatestEntitySnapshot,
   setAllGarages,
 }: UseDelegateDashboardProps) {
   const [delegatePagination, setDelegatePagination] = useState({
@@ -90,35 +85,19 @@ export function useDelegateDashboard({
       if (dashboardRequestInFlight) return;
       dashboardRequestInFlight = true;
       try {
-        // PR-D piggyback: if useGarageSession's session-guard onSnapshot has a
-        // fresh delegate doc snapshot (≤10s old), pass includeDelegate=false so
-        // the Worker skips the duplicate delegate doc read. We use the snapshot
-        // for setDelegate() instead of the HTTP response's delegate field.
-        const SNAPSHOT_FRESH_MS = 10_000;
-        const latestSnapshot = getLatestEntitySnapshot?.();
-        const snapshotIsFresh = Boolean(
-          latestSnapshot
-          && (Date.now() - latestSnapshot.receivedAt) < SNAPSHOT_FRESH_MS
-          && latestSnapshot.data
-        );
-        // Only thread the options bag when piggybacking — keeps the no-piggyback
-        // call signature identical to the pre-piggyback shape (`(delegateId)`) so
-        // existing call-count and arg assertions stay valid.
-        const data = snapshotIsFresh
-          ? await delegateService.getDashboardData(delegateId, { includeDelegate: false })
-          : await delegateService.getDashboardData(delegateId);
+        // BFF (Phase 6): the poll always carries its own delegate doc — the
+        // PR-D piggyback (includeDelegate=false + cached session-guard
+        // snapshot) was retired when the session-guard Firestore listener
+        // was removed. A deleted delegate answers 404 DELEGATE_NOT_FOUND
+        // here, which surfaces through the error path below within one
+        // poll while the tab is visible.
+        const data = await delegateService.getDashboardData(delegateId);
         if (
           cancelled ||
           delegateDashboardGenerationRef.current !== requestGeneration ||
           delegateDashboardOwnerRef.current !== delegateId
         ) return;
-        // Use the cached snapshot for setDelegate when the Worker omitted it.
-        // The snapshot data includes activeSessionIds (used by session-guard);
-        // it is the canonical delegate doc state.
-        const effectiveDelegate = data.delegate ?? (snapshotIsFresh && latestSnapshot?.data
-          ? { id: delegateId, ...latestSnapshot.data }
-          : null);
-        if (effectiveDelegate) setDelegate(effectiveDelegate);
+        if (data.delegate) setDelegate(data.delegate);
         setDelegateDashboardLoading(false);
         setDelegateDashboardError(false);
         if (delegateDashboardLoadedOwnerRef.current !== delegateId) {
