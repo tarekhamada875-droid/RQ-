@@ -7,18 +7,12 @@ import { useState, useMemo, useCallback, useEffect } from 'react';
 import {
   X, Download, Calendar, ChevronDown, ChevronLeft, ChevronRight, Loader2, AlertCircle
 } from 'lucide-react';
-import { db } from '../../firebase';
-import {
-  collection, query, where, getDocs, orderBy, limit, Timestamp,
-  getCountFromServer, startAfter,
-} from 'firebase/firestore';
 import { safeDate, AR_DAY } from '../../utils/dates';
-import { getCairoDayBounds } from '../../../server/projections';
 import { useToast } from '../../hooks/toast';
 import type { ActivityLog, Garage } from '../../types';
 import { ModalShell } from '../ui/ModalShell';
 import { useAsyncAction } from '../../hooks/useAsyncAction';
-import { isMissingActivityLogIndexError } from '../../services/activityLogShared';
+import { adminDailyReportService } from '../../services/adminDailyReportService';
 import { formatNumberAr } from '../../utils/money';
 
 interface GarageDailyReportModalProps {
@@ -27,9 +21,6 @@ interface GarageDailyReportModalProps {
 }
 
 const DAILY_REPORT_LOG_LIMIT = 200;
-// "Download everything" pages this many docs per request and walks backwards
-// through the day until Firestore returns a short page.
-const CSV_PAGE_SIZE = 500;
 
 /**
  * Per-garage daily CSV export modal.
@@ -50,12 +41,12 @@ const CSV_PAGE_SIZE = 500;
  *    DAILY_REPORT_LOG_LIMIT operations, a choice dialog appears first:
  *    "latest 200 only" or "ALL of them" (paginated fetch).
  *
- * Read cost: identical to the old list design — opening a month = 1
- * index-only count per counted day (~22-31, minimum 1 read each), cached
- * 5 minutes per garage+month. A day download = N reads (N = that day's
- * logs, capped at 200 for "latest", uncapped for "all" — the admin
- * explicitly chose "all"). 5-min in-memory caches prevent refetching the
- * same month / same garage+date+mode.
+ * Read path (BFF, Phase 4b): opening a month = ONE Worker call
+ * (GET /api/garages/:id/reports/day-counts, cached 5 minutes per garage+month);
+ * a day download = GET /api/garages/:id/reports/day-logs — newest 200 for
+ * "latest", cursor-paginated for "all" (the admin explicitly chose "all").
+ * 5-min in-memory caches prevent refetching the same month / same
+ * garage+date+mode.
  */
 
 // ── month day-count cache (bounded, same eviction pattern as csvCache) ──
@@ -212,17 +203,6 @@ function countableDays(garage: Garage, year: number, monthIndex0: number, today:
   return days;
 }
 
-async function countDayOperations(garageId: string, dateId: string): Promise<number> {
-  const { start, end } = getCairoDayBounds(dateId);
-  const snap = await getCountFromServer(query(
-    collection(db, 'activity_logs'),
-    where('garageId', '==', garageId),
-    where('timestamp', '>=', Timestamp.fromDate(start)),
-    where('timestamp', '<', Timestamp.fromDate(end)),
-  ));
-  return snap.data().count ?? 0;
-}
-
 export const GarageDailyReportModal = ({ garage, onClose }: GarageDailyReportModalProps) => {
   const { showToast } = useToast();
   const today = useMemo(() => {
@@ -271,17 +251,17 @@ export const GarageDailyReportModal = ({ garage, onClose }: GarageDailyReportMod
     void (async () => {
       try {
         const days = countableDays(garage, viewMonth.year, viewMonth.month, today);
-        const entries = await Promise.all(days.map(async ({ dateId }) => {
-          const count = await countDayOperations(garage.id, dateId);
-          return [dateId, count] as const;
-        }));
-        const counts: Record<string, number> = {};
-        for (const [dateId, count] of entries) {
-          if (count > 0) counts[dateId] = count;
+        const counts = await adminDailyReportService.getMonthDayCounts(
+          garage.id,
+          days.map(({ dateId }) => dateId)
+        );
+        const activeCounts: Record<string, number> = {};
+        for (const [dateId, count] of Object.entries(counts)) {
+          if (count > 0) activeCounts[dateId] = count;
         }
-        rememberMonthCounts(monthCacheKey, counts);
+        rememberMonthCounts(monthCacheKey, activeCounts);
         if (!cancelled) {
-          setDayCounts(counts);
+          setDayCounts(activeCounts);
           setIsCounting(false);
         }
       } catch (countErr) {
@@ -327,72 +307,11 @@ export const GarageDailyReportModal = ({ garage, onClose }: GarageDailyReportMod
     return new Intl.DateTimeFormat('ar-EG', { day: 'numeric', month: 'long', timeZone: 'Africa/Cairo' }).format(date);
   }, []);
 
-  // Fetch one day's logs. mode 'latest' = newest 200 (existing single-query +
-  // index fallback); mode 'all' = every log of the day, page by page.
-  const fetchLogsForDay = useCallback(async (dateId: string, mode: 'latest' | 'all'): Promise<ActivityLog[]> => {
-    const { start, end } = getCairoDayBounds(dateId);
-    const startTs = Timestamp.fromDate(start);
-    const endTs = Timestamp.fromDate(end);
-    if (mode === 'latest') {
-      try {
-        const snap = await getDocs(query(
-          collection(db, 'activity_logs'),
-          where('garageId', '==', garage.id),
-          where('timestamp', '>=', startTs),
-          where('timestamp', '<', endTs),
-          orderBy('timestamp', 'desc'),
-          limit(DAILY_REPORT_LOG_LIMIT)
-        ));
-        return snap.docs.map(d => ({ id: d.id, ...d.data() } as ActivityLog));
-      } catch (primaryErr) {
-        // Audit F-9 (Phase 3, 2026-11-26): only fall back to the garageId-only
-        // compatibility query when the failure is actually a missing composite
-        // index. The previous code fell back on ANY error, which silently
-        // degraded on unrelated failures (permission-denied, network) and hid
-        // real problems behind a client-side date filter. The shared classifier
-        // now decides; a non-index error re-throws so the caller surfaces it.
-        if (!isMissingActivityLogIndexError(primaryErr)) throw primaryErr;
-        // Composite index fallback: query by garageId only, filter by date client-side.
-        console.warn('[GarageDailyReportModal] activity_logs index fallback:', primaryErr);
-        const fallbackSnap = await getDocs(query(
-          collection(db, 'activity_logs'),
-          where('garageId', '==', garage.id),
-          orderBy('timestamp', 'desc'),
-          limit(DAILY_REPORT_LOG_LIMIT * 2)
-        ));
-        const startMs = start.getTime();
-        const endMs = end.getTime();
-        return fallbackSnap.docs
-          .filter(d => {
-            const t = safeDate(d.data()?.timestamp).getTime();
-            return t >= startMs && t <= endMs;
-          })
-          .slice(0, DAILY_REPORT_LOG_LIMIT)
-          .map(d => ({ id: d.id, ...d.data() } as ActivityLog));
-      }
-    }
-    // 'all' mode: paginate backwards through the day until a short page.
-    // No index fallback here — the fallback query cannot paginate honestly,
-    // so a failure surfaces as a retryable error instead.
-    const all: ActivityLog[] = [];
-    let cursor: any = null;
-    for (;;) {
-      const constraints: any[] = [
-        collection(db, 'activity_logs'),
-        where('garageId', '==', garage.id),
-        where('timestamp', '>=', startTs),
-        where('timestamp', '<', endTs),
-        orderBy('timestamp', 'desc'),
-        limit(CSV_PAGE_SIZE),
-      ];
-      if (cursor) constraints.push(startAfter(cursor));
-      const snap = await getDocs(query(...(constraints as [any, ...any[]])));
-      const docs = snap.docs;
-      all.push(...docs.map(d => ({ id: d.id, ...(d.data() as Record<string, unknown>) } as ActivityLog)));
-      if (docs.length < CSV_PAGE_SIZE) break;
-      cursor = docs[docs.length - 1];
-    }
-    return all;
+  // Fetch one day's logs through the Worker (BFF). mode 'latest' = newest
+  // 200 (single fetch); mode 'all' = every log of the day, cursor pages
+  // walked inside the service until exhausted.
+  const fetchLogsForDay = useCallback((dateId: string, mode: 'latest' | 'all'): Promise<ActivityLog[]> => {
+    return adminDailyReportService.getDayLogs(garage.id, dateId, mode);
   }, [garage.id]);
 
   const handleDownloadCSV = useCallback((dateId: string, mode: 'latest' | 'all') => {

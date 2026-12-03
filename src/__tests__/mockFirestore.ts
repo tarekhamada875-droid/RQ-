@@ -141,6 +141,18 @@ export class MockQuery {
     return new MockQuery(this.db, this.collectionPath, this.wheres, this.limitVal, this.isCollectionGroup, this.orderings, values);
   }
 
+  // Mirrors the admin SDK's aggregation count: query.count().get() resolves
+  // to a snapshot whose data() carries { count } of the matching docs.
+  count() {
+    const source = this;
+    return {
+      get: async () => {
+        const snap = await source.get();
+        return { data: () => ({ count: snap.docs.length }) };
+      },
+    };
+  }
+
   async get() {
     let docs: MockDocumentSnapshot[] = [];
 
