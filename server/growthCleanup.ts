@@ -50,6 +50,9 @@ import { getCairoDateKey } from './projections';
 
 const IDEMPOTENCY_RETENTION_AFTER_EXPIRY_MS = 24 * 60 * 60 * 1000; // delete ≥24 h after logical expiry
 const SESSION_INDEX_RETENTION_MS = 90 * 24 * 60 * 60 * 1000; // 90 days
+// Root session docs were retired (#937); the nightly sweep drains the legacy
+// stock (docs untouched by code since then) so they cannot accumulate forever.
+const ROOT_SESSION_COLLECTIONS = ['admin_sessions', 'delegate_sessions', 'garage_sessions'] as const;
 const ACTIVITY_LOG_SWEEP_GRACE_MS = 72 * 60 * 60 * 1000; // let the TTL policy win when enabled
 const BATCH_SIZE = 450;
 const MAX_PAGES_PER_FAMILY = 12;
@@ -63,6 +66,7 @@ export type GrowthCleanupResult = {
   idempotencyDeleted: number;
   sessionIndexDeleted: number;
   activityLogsDeleted: number;
+  rootSessionsDeleted: number;
   outsideVehiclesDeleted: number;
   diaryEventsDeleted: number;
   /** Families that could not finish within their page/budget bounds. */
@@ -151,6 +155,7 @@ export async function runGrowthCleanupOncePerDay(now: Date = new Date(), opts?: 
     idempotencyDeleted: 0,
     sessionIndexDeleted: 0,
     activityLogsDeleted: 0,
+    rootSessionsDeleted: 0,
     outsideVehiclesDeleted: 0,
     diaryEventsDeleted: 0,
     capReachedFamilies: [],
@@ -209,6 +214,22 @@ export async function runGrowthCleanupOncePerDay(now: Date = new Date(), opts?: 
     result.familyErrors.push(`session_index: ${errorMessage(err)}`);
   }
 
+  for (const sessionsRoot of ROOT_SESSION_COLLECTIONS) {
+    try {
+      result.rootSessionsDeleted += await drainFamily({
+        family: `root_session_docs(${sessionsRoot})`,
+        fallbackCollection: sessionsRoot,
+        maxPages: MAX_PAGES_PER_FAMILY,
+        // Root docs are written at login with lastActive; nothing writes them
+        // since #937, so any doc whose lastActive is past the 90-day retention
+        // is unreferenced legacy stock. (Single-field range query — auto-index.)
+        makeQuery: () => adminDb.collection(sessionsRoot).where('lastActive', '<', sessionCutoff).limit(BATCH_SIZE)
+      }, state, result);
+    } catch (err) {
+      result.familyErrors.push(`root_session_docs(${sessionsRoot}): ${errorMessage(err)}`);
+    }
+  }
+
   try {
     result.outsideVehiclesDeleted = await drainFamily({
       family: 'legacy_outside_vehicles',
@@ -237,13 +258,13 @@ export async function runGrowthCleanupOncePerDay(now: Date = new Date(), opts?: 
   if (result.capReachedFamilies.length > 0 || result.familyErrors.length > 0) {
     console.warn(
       `[Worker Cleanup] CAP REACHED for ${getCairoDateKey(now)}: families=[${[...new Set(result.capReachedFamilies)].join(', ')}] ` +
-      `deleted={idempotency:${result.idempotencyDeleted}, activityLogs:${result.activityLogsDeleted}, sessionIndex:${result.sessionIndexDeleted}, outsideVehicles:${result.outsideVehiclesDeleted}, diaryEvents:${result.diaryEventsDeleted}} ` +
+      `deleted={idempotency:${result.idempotencyDeleted}, activityLogs:${result.activityLogsDeleted}, sessionIndex:${result.sessionIndexDeleted}, rootSessions:${result.rootSessionsDeleted}, outsideVehicles:${result.outsideVehiclesDeleted}, diaryEvents:${result.diaryEventsDeleted}} ` +
       `budgetExhausted=${result.budgetExhausted} errors=[${result.familyErrors.join(' | ')}] — ` +
       'raise CLEANUP_DELETE_BUDGET_PER_RUN or enable TTL policies; capacity math in docs/OPERATIONS.md'
     );
   }
 
   // Day key logged so operators can correlate cleanup volume with days.
-  console.log(`[Worker Cleanup] growth cleanup ran for ${getCairoDateKey(now)}: idempotency=${result.idempotencyDeleted}, activityLogs=${result.activityLogsDeleted}, sessionIndex=${result.sessionIndexDeleted}, outsideVehicles=${result.outsideVehiclesDeleted}, diaryEvents=${result.diaryEventsDeleted}`);
+  console.log(`[Worker Cleanup] growth cleanup ran for ${getCairoDateKey(now)}: idempotency=${result.idempotencyDeleted}, activityLogs=${result.activityLogsDeleted}, sessionIndex=${result.sessionIndexDeleted}, rootSessions=${result.rootSessionsDeleted}, outsideVehicles=${result.outsideVehiclesDeleted}, diaryEvents=${result.diaryEventsDeleted}`);
   return result;
 }

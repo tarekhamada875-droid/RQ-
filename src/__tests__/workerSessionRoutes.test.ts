@@ -102,29 +102,27 @@ describe('Worker session lifecycle routes', () => {
     expect(mockDb.records.get('admin_settings/auth_pin')).toEqual({ currentSessionId: 'session-a', activeSessionIds: ['session-a', 'session-b'] });
   });
 
-  it('releasing the root-pointer device hands the pointer to the other live device', async () => {
-    // C2-b: no marker arrays — "is another device live?" comes from the device
-    // subcollection. The rules' 24h freshness gate reads the ROOT doc, so it
-    // must stay active while another device lives.
+  it('releasing a device leaves the legacy root doc byte-for-byte untouched', async () => {
+    // Root session docs are retired (#937): the release deactivates the
+    // device doc + index entry only. The seeded root residue (its only
+    // reader was the rules freshness gate, dead since #934) must stay
+    // byte-for-byte identical — no pointer handoff, no marker rewrites.
+    const before = structuredClone(mockDb.records.get('admin_sessions/admin-uid'));
     const response = await request('/api/auth/release-session', {
       method: 'POST',
       body: JSON.stringify({ uid: 'admin-uid', sessionId: 'session-a', role: 'admin', entityId: 'auth_pin' })
     });
     expect(response.status).toBe(200);
     expect(mockDb.records.get('admin_sessions/admin-uid/sessions/session-a')?.isActive).toBe(false);
-    const root = mockDb.records.get('admin_sessions/admin-uid');
-    expect(root?.isActive).toBe(true);
-    expect(root?.sessionId).toBe('session-b');
-    // Marker residue untouched by the release.
-    expect(root?.activeSessionIds).toEqual(['session-a', 'session-b']);
+    expect(mockDb.records.get('admin_sessions/admin-uid')).toEqual(before);
     expect(mockDb.records.get('admin_settings/auth_pin')).toEqual({ currentSessionId: 'session-a', activeSessionIds: ['session-a', 'session-b'] });
   });
 
-  it('releasing the last live device closes the root session out', async () => {
-    // Self-release of the only live device: the caller's own session IS the
-    // root pointer and the last active device doc, so the root must close out
-    // (isActive false, pointer null) — exactly what the rules' 24h freshness
-    // gate reads.
+  it('releasing the last live device leaves the legacy root doc untouched', async () => {
+    // Self-release of the only live device: only the device doc + index
+    // entry are deactivated. The root doc is retired residue and must stay
+    // byte-for-byte identical (its stale isActive flag is meaningless since
+    // #934 denies all client access).
     mockDb.seed('admin_sessions/admin-uid', {
       uid: 'admin-uid', role: 'admin', entityId: 'auth_pin', sessionId: 'device-only', isActive: true, lastActive: new Date()
     });
@@ -133,6 +131,7 @@ describe('Worker session lifecycle routes', () => {
     });
     mockDb.seed('admin_sessions/admin-uid/sessions/session-a', { sessionId: 'session-a', isActive: false, lastActive: new Date() });
     mockDb.seed('admin_sessions/admin-uid/sessions/session-b', { sessionId: 'session-b', isActive: false, lastActive: new Date() });
+    const before = structuredClone(mockDb.records.get('admin_sessions/admin-uid'));
 
     const response = await request('/api/auth/release-session', {
       method: 'POST',
@@ -141,9 +140,7 @@ describe('Worker session lifecycle routes', () => {
     });
     expect(response.status).toBe(200);
     expect(mockDb.records.get('admin_sessions/admin-uid/sessions/device-only')?.isActive).toBe(false);
-    const root = mockDb.records.get('admin_sessions/admin-uid');
-    expect(root?.isActive).toBe(false);
-    expect(root?.sessionId).toBeNull();
+    expect(mockDb.records.get('admin_sessions/admin-uid')).toEqual(before);
   });
 
   it('releasing a non-pointer device leaves the root doc alone', async () => {
@@ -183,10 +180,9 @@ describe('Worker session lifecycle routes', () => {
 
   it('refreshes a valid garage device session without removing another active device', async () => {
     const now = new Date();
-    // PR E: the root doc's lastActive is seeded 2h STALE on purpose — the
-    // heartbeat must refresh it (the firestore.rules freshness check reads
-    // the ROOT doc, so a root stamped only at login would fail the 24h
-    // window for any session older than a day even while fully live).
+    // Root session docs are retired (#937): the heartbeat refreshes the
+    // device doc + session_index only. A stale legacy root residue must NOT
+    // be revived or refreshed by the heartbeat.
     const staleRootLastActive = new Date(Date.now() - 2 * 60 * 60 * 1000);
     mockDb.seed('garage_sessions/garage-uid-garage-a', {
       uid: 'garage-uid-garage-a',
@@ -216,11 +212,12 @@ describe('Worker session lifecycle routes', () => {
     expect(mockDb.records.get('garage_sessions/garage-uid-garage-a/sessions/device-a')?.isActive).toBe(true);
     expect(mockDb.records.get('garage_sessions/garage-uid-garage-a/sessions/device-b')?.isActive).toBe(true);
     expect(mockDb.records.get('garages/garage-a')?.activeSessionIds).toEqual(['device-a', 'device-b']);
-    // PR E: the root session doc's lastActive is refreshed by the heartbeat
-    // so the rules' 24h freshness window sees the live session.
-    const refreshedRootLastActive = mockDb.records.get('garage_sessions/garage-uid-garage-a')?.lastActive;
-    expect(refreshedRootLastActive).toBeInstanceOf(Date);
-    expect((refreshedRootLastActive as Date).getTime()).toBeGreaterThan(staleRootLastActive.getTime());
+    // The legacy root residue is untouched: its lastActive stays stale, its
+    // isActive flag stays as seeded — retired since #937.
+    const rootAfter = mockDb.records.get('garage_sessions/garage-uid-garage-a');
+    expect(rootAfter?.isActive).toBe(true);
+    expect((rootAfter?.lastActive as Date).getTime()).toBe(staleRootLastActive.getTime());
+    expect(rootAfter?.activeSessionIds).toEqual(['device-a', 'device-b']);
   });
 
   it('does not create a root session doc when heartbeating a device-doc-only session', async () => {
@@ -269,12 +266,13 @@ describe('Worker session lifecycle routes', () => {
     expect(mockDb.records.get('garage_sessions/garage-uid-garage-a')?.isActive).toBe(false);
   });
 
-  it('expires an inactive garage device session and marks the root session inactive', async () => {
+  it('expires an inactive garage device session and deactivates only the device doc', async () => {
     const expired = new Date(Date.now() - 25 * 60 * 60 * 1000);
     mockDb.seed('garage_sessions/garage-uid-garage-a', {
       uid: 'garage-uid-garage-a', role: 'garage', entityId: 'garage-a', sessionId: 'device-a', isActive: true, lastActive: expired
     });
     mockDb.seed('garage_sessions/garage-uid-garage-a/sessions/device-a', { sessionId: 'device-a', isActive: true, lastActive: expired });
+    const before = structuredClone(mockDb.records.get('garage_sessions/garage-uid-garage-a'));
 
     const response = await request('/api/auth/validate-or-refresh-session', {
       method: 'POST',
@@ -284,7 +282,8 @@ describe('Worker session lifecycle routes', () => {
 
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ success: false, valid: false, error: 'SESSION_EXPIRED' });
-    expect(mockDb.records.get('garage_sessions/garage-uid-garage-a')?.isActive).toBe(false);
+    expect(mockDb.records.get('garage_sessions/garage-uid-garage-a/sessions/device-a')?.isActive).toBe(false);
+    expect(mockDb.records.get('garage_sessions/garage-uid-garage-a')).toEqual(before);
   });
 
   it('keeps a live device valid even when the entity marker no longer lists it', async () => {

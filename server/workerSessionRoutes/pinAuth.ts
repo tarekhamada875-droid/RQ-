@@ -143,18 +143,16 @@ export function registerPinAuthRoutes(workerApp: WorkerApp): void {
       const sessionClaimStartedAt = Date.now();
       // C2 (owner decision 2026-11-29: one PIN may be live on several devices):
       // login claims nothing and evicts nobody. The device doc is the
-      // authentication record (device-doc authority, 2026-11-13 incident); the
-      // root doc keeps the per-uid isActive/lastActive/sessionId that the
-      // firestore.rules freshness gate reads; session_index stays the uid→entity
-      // map. None of the three reads another, so the claim transaction — which
-      // existed only to read-modify-write the entity's session markers — collapsed
-      // into three plain writes. Two phones logging in with the same PIN no longer
-      // contend on the entity doc, and the entity doc is never written at login.
+      // authentication record; session_index stays the uid→entity map the
+      // Worker's cache-miss auth path reads. Root session docs are retired
+      // (#937) — their only reader was the firestore.rules freshness gate,
+      // which denies all client access since #934, so login writes two docs.
+      // Two phones logging in with the same PIN never contend, and the entity
+      // doc is never written at login.
       const displayName = match.account?.name || (match.role === 'admin' ? 'مدير النظام' : (match.role === 'garage' ? 'مدير الجراج' : match.role));
       const now = new Date();
       const sessionData = { uid: effectiveUid, role: match.role, entityId: entityDocId, garageId: match.role === 'garage' ? entityDocId : '', displayName, sessionId, isActive: true, lastActive: now, createdAt: now };
       await Promise.all([
-        adminDb.doc(`${secColl}/${effectiveUid}`).set(sessionData, { merge: true }),
         adminDb.doc(`${secColl}/${effectiveUid}/sessions/${sessionId}`).set(sessionData, { merge: true }),
         Promise.resolve(writeSessionIndex(null, sessionData)),
       ]);

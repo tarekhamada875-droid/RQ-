@@ -115,7 +115,7 @@ describe('CF6 — Cloudflare Worker Subscriber Lifecycle Routes', () => {
     const duplicateBody = await duplicateRes.json() as any;
     expect(duplicateRes.status).toBe(409);
     expect(duplicateBody.success).toBe(false);
-    expect(mockDb.documentReadCount).toBe(5); // Canonical-index miss, Worker auth reads, plus one deterministic subscriber document
+    expect(mockDb.documentReadCount).toBe(4); // Canonical-index miss, Worker auth reads, plus one deterministic subscriber document
   });
 
   it('replays an identical add idempotently and rejects key reuse with a changed payload', async () => {

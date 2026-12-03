@@ -21,11 +21,11 @@ export function registerDeviceSessionRoutes(workerApp: WorkerApp): void {
       const sessionId = (c.req.header('x-session-id') || '').trim();
       const definition = workerSessionDefinition(user?.role);
       if (!user?.uid || !sessionId || !definition || !adminDb) return c.json({ success: false, error: 'SESSION_MANAGEMENT_REQUIRES_USER_SESSION' }, 403);
-      const rootSnap = await adminDb.doc(`${definition.sessions}/${user.uid}`).get();
-      const currentRoot = rootSnap.exists ? rootSnap.data() || {} : {};
+      // Device-doc authority: the device doc is the only auth record; the
+      // retired root doc (#937) is never consulted.
       const callerSession = await adminDb.doc(`${definition.sessions}/${user.uid}/sessions/${sessionId}`).get();
-      const callerData = callerSession.exists ? callerSession.data() || {} : currentRoot;
-      if (!callerSession.exists && !rootSnap.exists || callerData.isActive !== true || callerData.sessionId !== sessionId) return c.json({ success: false, error: 'SESSION_INVALID' }, 401);
+      const callerData = callerSession.exists ? callerSession.data() || {} : {};
+      if (!callerSession.exists || callerData.isActive !== true || callerData.sessionId !== sessionId) return c.json({ success: false, error: 'SESSION_INVALID' }, 401);
       const devices = await adminDb.collection(`${definition.sessions}/${user.uid}/sessions`).get();
       // "Current" is the caller's authenticated device, not the entity's
       // preferred/root marker; multiple active devices are allowed.
@@ -54,9 +54,8 @@ export function registerDeviceSessionRoutes(workerApp: WorkerApp): void {
       const target = devices.docs.find((doc: any) => hashSessionId(doc.id) === sessionKey);
       if (!target) return c.json({ success: false, error: 'SESSION_NOT_FOUND' }, 404);
       // C2-b: the kick deactivates the device doc only — no marker rewrites on
-      // the root or entity docs. A device whose session doc is inactive fails
-      // Worker auth immediately; its rules access decays with the root doc's
-      // 24h freshness window (or the next invalidate-all).
+      // the entity doc, and (since #937) no root doc exists to maintain. A
+      // device whose session doc is inactive fails Worker auth immediately.
       await target.ref.set({ isActive: false, lastActive: new Date() }, { merge: true });
       return c.json({ success: true, revokedSession: sessionKey, wasCurrent: target.id === callerSessionId });
     } catch (error: any) {
