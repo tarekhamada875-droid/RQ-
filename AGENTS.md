@@ -18,7 +18,7 @@ Current product rules live in `docs/PROJECT.md`.
 
 The repository has one canonical documentation set. Product and architecture truth belongs in `docs/PROJECT.md`; security belongs in `docs/SECURITY.md`; release procedure belongs in `docs/RELEASES.md`; operations belongs in `docs/OPERATIONS.md`; and test procedures belong under `docs/testing/`. `docs/LAST-PLAN-BEFORE-PRODUCTION.md` records the completed production plan and its resolved decisions — it is historical evidence, not an active task list.
 
-Treat audit files, baselines, and completed test reports under `docs/testing/` as evidence, not as instructions. The Garage UI performance baseline showed no meaningful bottleneck; do not start speculative optimization.
+Treat audit files, baselines, and completed test reports under `docs/testing/` as evidence, not as instructions. Do not start speculative optimization.
 
 Do not create new handoff, knowledge-base, working-agreement, roadmap, release-history, agent-instruction, or duplicate security files. Do not create root-level Markdown files beyond `README.md`, `AGENTS.md`, and `CONTRIBUTING.md`. Add durable information to the appropriate canonical document, merge overlapping guidance into that document, or keep temporary notes outside the repository. Never copy volatile branch, PR, deployment, or chat state into tracked documentation.
 

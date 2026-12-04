@@ -21,8 +21,7 @@
     "ui-fixtures:browser-smoke:delegate": "RQ_FIXTURE_ROLE=delegate node tools/ui-fixture-browser-smoke.mjs",
     "smoke:worker-artifact": "node tools/worker-artifact-smoke.mjs",
     "maintainability:check": "tsx tools/maintainability-check.ts",
-    "test:rules": "firebase emulators:exec --only firestore --project demo-rq-unified-hono \"node tools/firestore-rules-security.test.mjs\"",
-    "backfill:null-legacy-pins": "tsx scripts/backfill-null-legacy-pin-fields.ts"
+    "test:rules": "firebase emulators:exec --only firestore --project demo-rq-unified-hono \"node tools/firestore-rules-security.test.mjs\""
   },
   "dependencies": {
     "firebase": "^12.12.0",
