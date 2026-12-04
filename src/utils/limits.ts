@@ -25,3 +25,9 @@ export const PAYMENT_WALLET_NUMBER_MAX_LENGTH = 120;
 /** Credit price bounds (see server/domain/limits.ts for the units note). */
 export const CREDIT_PRICE_MIN = 0.01;
 export const CREDIT_PRICE_MAX = 1000;
+
+/** Cost grace window: a stay shorter than this is free (live preview). */
+export const VEHICLE_COST_GRACE_WINDOW_MS = 5 * 60 * 1000;
+
+/** Delete window after check-in (see server/domain/limits.ts for the rules). */
+export const VEHICLE_DELETE_WINDOW_MS = 5 * 60 * 1000;
