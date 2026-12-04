@@ -64,7 +64,6 @@ export function useSettingSave<T>(options: UseSettingSaveOptions<T>) {
     })();
     return () => { cancelled = true; };
     // Load once per mount by design (matches the screens it replaces).
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const clearMessages = () => {

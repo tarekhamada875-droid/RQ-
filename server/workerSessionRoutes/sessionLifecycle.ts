@@ -187,7 +187,6 @@ export function registerSessionLifecycleRoutes(workerApp: WorkerApp): void {
       for (const entry of sessionCollList) {
         let lastDoc: any = null;
         // Page through the session collection.
-        // eslint-disable-next-line no-constant-condition
         while (true) {
           let query: any = adminDb.collection(entry.name).orderBy('__name__').limit(SESSION_PAGE_SIZE);
           if (lastDoc) {
@@ -208,7 +207,6 @@ export function registerSessionLifecycleRoutes(workerApp: WorkerApp): void {
 
             // Paginate the device subcollection too (was N+1 with no limit).
             let lastDeviceDoc: any = null;
-            // eslint-disable-next-line no-constant-condition
             while (true) {
               let deviceQuery: any = adminDb.collection(`${entry.name}/${sessionDoc.id}/sessions`).orderBy('__name__').limit(SESSION_PAGE_SIZE);
               if (lastDeviceDoc) {

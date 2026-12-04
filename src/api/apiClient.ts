@@ -65,7 +65,6 @@ if (typeof window !== 'undefined' && typeof import.meta !== 'undefined' && impor
     && !(import.meta.env.VITE_BACKEND_API_URL || '').trim()
     && !((window.location?.hostname || '').toLowerCase() === 'localhost'
          || (window.location?.hostname || '').toLowerCase() === '127.0.0.1')) {
-  // eslint-disable-next-line no-console
   console.warn(
     '[RQ] API requests are using the default Worker URL (rq.tarekhamada875.workers.dev). ' +
     'Set VITE_BACKEND_API_URL to a project-owned domain to remove this personal-account dependency. ' +

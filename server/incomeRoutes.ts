@@ -55,7 +55,6 @@ app.get('/api/admin/income/summary', requireWorkerAuth, withErrorHandler(withAdm
     // add up the authoritative per-garage counter.
     let sum = 0;
     let lastDoc: any = null;
-    // eslint-disable-next-line no-constant-condition
     while (true) {
       let query: any = adminDb.collection('garages').orderBy('__name__').limit(RECOUNT_PAGE_SIZE);
       if (lastDoc) query = query.startAfter(lastDoc);
