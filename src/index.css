@@ -396,6 +396,151 @@ input[type="number"]::-webkit-outer-spin-button {
   overflow-wrap: break-word !important;
 }
 
+/* ── Payment wall: torn-receipt design (owner decision, 2026-12-04) ────────
+   The wall renders above the RegistrationCard at 0 credit (SmartActionPrompt).
+   Thermal-receipt look: serrated machine-cut edges (conic-gradient mask),
+   paper grain (inline SVG turbulence, static), red ink stamps with
+   mix-blend multiply so the ink sits IN the paper. The paper stays cream in
+   dark mode on purpose — a receipt under the office lamp.
+   Motion: the sheet prints out once on mount (gated by prefers-reduced-motion
+   like the other entrances), and the wallet-only seal re-presses every ~3.2s
+   (transform/opacity only, ungated like the credit-debit arrows — it is the
+   critical attention cue the owner asked for). The wallet number is set in
+   self-hosted Montserrat 900, nowrap, fluid clamp so it never wraps. */
+.receipt-wall-wrap {
+  max-width: 24rem;
+  margin: 0 auto;
+  filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.16));
+  animation: receipt-print-kf 0.7s cubic-bezier(0.2, 0.7, 0.3, 1) backwards;
+}
+@keyframes receipt-print-kf {
+  from { opacity: 0; transform: rotate(-0.4deg) translateY(-28px); }
+  to { opacity: 1; transform: rotate(-0.4deg) translateY(0); }
+}
+.receipt-wall {
+  position: relative;
+  border-radius: 2px;
+  padding: 1.6rem 1.3rem 1.3rem;
+  text-align: center;
+  color: #33302a;
+  transform: rotate(-0.4deg);
+  background-image:
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2'/><feColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .05 0'/></filter><rect width='120' height='120' filter='url(%23n)'/></svg>"),
+    linear-gradient(180deg, #f8f3e7, #f1ead8);
+  -webkit-mask:
+    conic-gradient(from 135deg at top, #0000, #000 1deg 89deg, #0000 90deg) top/14px 51% repeat-x,
+    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom/14px 51% repeat-x;
+  mask:
+    conic-gradient(from 135deg at top, #0000, #000 1deg 89deg, #0000 90deg) top/14px 51% repeat-x,
+    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom/14px 51% repeat-x;
+}
+.receipt-headline {
+  display: inline-block;
+  color: #a51c1c;
+  border: 2.5px solid #a51c1c;
+  border-radius: 0.4rem;
+  padding: 0.08rem 0.8rem;
+  font-size: 1.28rem;
+  font-weight: 900;
+  transform: rotate(-2.5deg);
+  opacity: 0.9;
+  mix-blend-mode: multiply;
+  margin-bottom: 0.75rem;
+}
+.receipt-sentence {
+  color: #45403a;
+  font-size: 0.87rem;
+  font-weight: 700;
+  margin-bottom: 1rem;
+}
+.receipt-number {
+  display: block;
+  font-family: 'Montserrat', ui-monospace, 'Courier New', monospace;
+  font-weight: 900;
+  letter-spacing: 0.01em;
+  font-size: clamp(1.3rem, 7.4vw, 1.85rem);
+  white-space: nowrap;
+  overflow: visible;
+  margin-top: 0.15rem;
+}
+.receipt-seal {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  width: 3.6rem;
+  height: 3.6rem;
+  border: 2px solid rgba(165, 28, 28, 0.75);
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  color: #a51c1c;
+  font-size: 0.6rem;
+  font-weight: 900;
+  line-height: 1.3;
+  padding: 0.15rem;
+  transform: rotate(-12deg);
+  box-shadow: inset 0 0 0 1.5px rgba(165, 28, 28, 0.3);
+  opacity: 0.88;
+  mix-blend-mode: multiply;
+  animation: receipt-seal-stamp-kf 3.2s ease-in-out infinite;
+}
+.receipt-seal::after {
+  content: '';
+  position: absolute;
+  inset: -5px;
+  border: 2.5px solid rgba(165, 28, 28, 0.55);
+  border-radius: 999px;
+  opacity: 0;
+  animation: receipt-seal-ring-kf 3.2s ease-out infinite;
+}
+@keyframes receipt-seal-stamp-kf {
+  0%, 74% { transform: rotate(-12deg) scale(1); }
+  79% { transform: rotate(-12deg) scale(1.22); }
+  84% { transform: rotate(-11deg) scale(0.93); }
+  89%, 100% { transform: rotate(-12deg) scale(1); }
+}
+@keyframes receipt-seal-ring-kf {
+  0%, 74% { opacity: 0; transform: scale(0.85); }
+  82% { opacity: 0.75; transform: scale(1.02); }
+  100% { opacity: 0; transform: scale(1.5); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .receipt-wall-wrap { animation: none; }
+}
+
+/* ── Depth pass (owner request, 2026-12-04) ────────────────────────────────
+   The receipt wall introduced soft elevation + defined edges, and the owner
+   asked for the same physical feel across the UI — not a redesign, just
+   depth. Two utilities, applied to structural surfaces only:
+     .elev-panel — main screen cards (registration, counters, balance, login)
+     .elev-tile  — list/report tiles (smaller lift so scrolling lists stay calm)
+   Cost: a static box-shadow is painted once and cached as a layer — no
+   per-frame work, no filters, safe on the 2017 2–3GB RAM Androids. Entrance
+   motion is NOT touched here (screens/modals already have their arrival
+   system; the receipt keeps its own print-out). */
+.elev-panel {
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.05),
+    0 12px 28px -14px rgba(15, 23, 42, 0.22);
+}
+.dark .elev-panel {
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.5),
+    0 12px 28px -14px rgba(0, 0, 0, 0.6);
+}
+.elev-tile {
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.05),
+    0 6px 14px -9px rgba(15, 23, 42, 0.16);
+}
+.dark .elev-tile {
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.45),
+    0 6px 14px -9px rgba(0, 0, 0, 0.5);
+}
+
 /* ── Offline guide (owner perf plan 2026-12-01, Part 3) ─────────────────
    Zero-dependency inline-SVG + CSS animation sequence that teaches how to
    re-enable mobile data — built for users who cannot read. Always
@@ -838,118 +983,4 @@ input[type="number"]::-webkit-outer-spin-button {
     animation: none;
   }
   .arrive-pending { opacity: 1; }
-}
-
-/* ── Payment wall: torn-receipt design (owner decision, 2026-12-04) ────────
-   The wall renders above the RegistrationCard at 0 credit (SmartActionPrompt).
-   Thermal-receipt look: serrated machine-cut edges (conic-gradient mask),
-   paper grain (inline SVG turbulence, static), red ink stamps with
-   mix-blend multiply so the ink sits IN the paper. The paper stays cream in
-   dark mode on purpose — a receipt under the office lamp.
-   Motion: the sheet prints out once on mount (gated by prefers-reduced-motion
-   like the other entrances), and the wallet-only seal re-presses every ~3.2s
-   (transform/opacity only, ungated like the credit-debit arrows — it is the
-   critical attention cue the owner asked for). The wallet number is set in
-   self-hosted Montserrat 900, nowrap, fluid clamp so it never wraps. */
-.receipt-wall-wrap {
-  max-width: 24rem;
-  margin: 0 auto;
-  filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.16));
-  animation: receipt-print-kf 0.7s cubic-bezier(0.2, 0.7, 0.3, 1) backwards;
-}
-@keyframes receipt-print-kf {
-  from { opacity: 0; transform: rotate(-0.4deg) translateY(-28px); }
-  to { opacity: 1; transform: rotate(-0.4deg) translateY(0); }
-}
-.receipt-wall {
-  position: relative;
-  border-radius: 2px;
-  padding: 1.6rem 1.3rem 1.3rem;
-  text-align: center;
-  color: #33302a;
-  transform: rotate(-0.4deg);
-  background-image:
-    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2'/><feColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .05 0'/></filter><rect width='120' height='120' filter='url(%23n)'/></svg>"),
-    linear-gradient(180deg, #f8f3e7, #f1ead8);
-  -webkit-mask:
-    conic-gradient(from 135deg at top, #0000, #000 1deg 89deg, #0000 90deg) top/14px 51% repeat-x,
-    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom/14px 51% repeat-x;
-  mask:
-    conic-gradient(from 135deg at top, #0000, #000 1deg 89deg, #0000 90deg) top/14px 51% repeat-x,
-    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom/14px 51% repeat-x;
-}
-.receipt-headline {
-  display: inline-block;
-  color: #a51c1c;
-  border: 2.5px solid #a51c1c;
-  border-radius: 0.4rem;
-  padding: 0.08rem 0.8rem;
-  font-size: 1.28rem;
-  font-weight: 900;
-  transform: rotate(-2.5deg);
-  opacity: 0.9;
-  mix-blend-mode: multiply;
-  margin-bottom: 0.75rem;
-}
-.receipt-sentence {
-  color: #45403a;
-  font-size: 0.87rem;
-  font-weight: 700;
-  margin-bottom: 1rem;
-}
-.receipt-number {
-  display: block;
-  font-family: 'Montserrat', ui-monospace, 'Courier New', monospace;
-  font-weight: 900;
-  letter-spacing: 0.01em;
-  font-size: clamp(1.3rem, 7.4vw, 1.85rem);
-  white-space: nowrap;
-  overflow: visible;
-  margin-top: 0.15rem;
-}
-.receipt-seal {
-  position: absolute;
-  top: 10px;
-  left: 10px;
-  width: 3.6rem;
-  height: 3.6rem;
-  border: 2px solid rgba(165, 28, 28, 0.75);
-  border-radius: 999px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  color: #a51c1c;
-  font-size: 0.6rem;
-  font-weight: 900;
-  line-height: 1.3;
-  padding: 0.15rem;
-  transform: rotate(-12deg);
-  box-shadow: inset 0 0 0 1.5px rgba(165, 28, 28, 0.3);
-  opacity: 0.88;
-  mix-blend-mode: multiply;
-  animation: receipt-seal-stamp-kf 3.2s ease-in-out infinite;
-}
-.receipt-seal::after {
-  content: '';
-  position: absolute;
-  inset: -5px;
-  border: 2.5px solid rgba(165, 28, 28, 0.55);
-  border-radius: 999px;
-  opacity: 0;
-  animation: receipt-seal-ring-kf 3.2s ease-out infinite;
-}
-@keyframes receipt-seal-stamp-kf {
-  0%, 74% { transform: rotate(-12deg) scale(1); }
-  79% { transform: rotate(-12deg) scale(1.22); }
-  84% { transform: rotate(-11deg) scale(0.93); }
-  89%, 100% { transform: rotate(-12deg) scale(1); }
-}
-@keyframes receipt-seal-ring-kf {
-  0%, 74% { opacity: 0; transform: scale(0.85); }
-  82% { opacity: 0.75; transform: scale(1.02); }
-  100% { opacity: 0; transform: scale(1.5); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .receipt-wall-wrap { animation: none; }
 }

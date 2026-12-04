@@ -523,7 +523,7 @@ export const RegistrationCard = memo(({
   return (
     <div
       ref={inputRef}
-      className={`bg-[#faf9f6] dark:bg-slate-900 rounded-[2rem] border relative shrink-0 p-4 md:p-8 max-w-md md:max-w-2xl lg:max-w-3xl xl:max-w-4xl mx-auto w-full ${
+      className={`bg-[#faf9f6] dark:bg-slate-900 rounded-[2rem] border relative shrink-0 p-4 md:p-8 max-w-md md:max-w-2xl lg:max-w-3xl xl:max-w-4xl mx-auto w-full elev-panel ${
         isInputFocused
           ? 'border-slate-900 dark:border-slate-700'
           : 'border-slate-200 dark:border-slate-800'
