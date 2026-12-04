@@ -47,7 +47,7 @@ interface AdminDashboardProps {
   onLoadMoreAdminGarages?: () => Promise<void>;
   onLoadMoreAdminDelegates?: () => Promise<void>;
   onRefreshAdminLists?: () => Promise<void>;
-  showToast?: (msg: string, type?: 'success' | 'error') => void;
+  showToast?: (msg: string, type?: 'success' | 'error' | 'info') => void;
 }
 
 export const AdminDashboard = memo(({

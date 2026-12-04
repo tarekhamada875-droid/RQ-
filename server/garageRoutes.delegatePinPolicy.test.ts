@@ -189,8 +189,8 @@ describe('delegate create-garage PIN policy (2026-11-15)', () => {
     const setCalls = transaction.set.mock.calls;
     const garageSet = setCalls.find((c: any[]) => c[0]?.path?.startsWith('garages/'));
     expect(garageSet).toBeDefined();
-    expect(garageSet[1]).not.toHaveProperty('pin');
-    expect(garageSet[1]).not.toHaveProperty('ownerPin');
+    expect(garageSet![1]).not.toHaveProperty('pin');
+    expect(garageSet![1]).not.toHaveProperty('ownerPin');
 
     // private_pins/ should have been written via saveEntityPinInTransaction
     // with the server-generated PIN. We can't read the saved PIN directly

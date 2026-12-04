@@ -17,7 +17,7 @@ interface AdminHeaderProps {
   onOpenAppearanceSettings: () => void;
   onOpenConfigSync: () => void;
   onLogout: () => void;
-  menuRef: React.RefObject<HTMLDivElement>;
+  menuRef: React.RefObject<HTMLDivElement | null>;
 }
 
 export const AdminHeader: React.FC<AdminHeaderProps> = ({

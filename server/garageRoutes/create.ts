@@ -280,7 +280,7 @@ app.post('/api/garages/create', requireWorkerAuth, enforceWorkerFinancialRateLim
           balance: 0,
           amount: trialCreditAmount,
           garageId,
-          actorUid: callerUid,
+          actorUid: callerUid || 'system',
           actorRole: callerRole || 'system',
           reason: 'New garage trial credit grant',
           occurredAt: now.toISOString(),

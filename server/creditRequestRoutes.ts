@@ -29,7 +29,7 @@ export function registerCreditRequestRoutes(app: WorkerApp): void {
 
   // ── Delegate creates a credit request ────────────────────────────────
   app.post('/api/delegates/credit-requests', requireWorkerAuth, withErrorHandler(async (c: any) => {
-    const user = c.get('user') as WorkerUser | undefined;
+    const user = c.get('user') as WorkerUser;
     if (user?.role !== 'delegate') {
       return c.json({ success: false, error: 'FORBIDDEN: Delegate role required' }, 403);
     }
@@ -108,7 +108,7 @@ export function registerCreditRequestRoutes(app: WorkerApp): void {
 
   // ── Delegate lists their own credit requests ─────────────────────────
   app.get('/api/delegates/credit-requests', requireWorkerAuth, withErrorHandler(async (c: any) => {
-    const user = c.get('user') as WorkerUser | undefined;
+    const user = c.get('user') as WorkerUser;
     if (user?.role !== 'delegate') {
       return c.json({ success: false, error: 'FORBIDDEN: Delegate role required' }, 403);
     }
@@ -187,7 +187,7 @@ export function registerCreditRequestRoutes(app: WorkerApp): void {
       for (const r of requests as any[]) {
         const egp = Number(r.amount);
         const rateRaw = overrideByGarageId.get(String(r.garageId));
-        const rate = (Number.isFinite(rateRaw) && rateRaw > 0)
+        const rate = (rateRaw !== undefined && rateRaw > 0)
           ? rateRaw
           : (Number.isFinite(globalRateRaw) && globalRateRaw > 0 ? globalRateRaw : 1);
         if (Number.isSafeInteger(egp) && egp > 0) {
@@ -202,7 +202,7 @@ export function registerCreditRequestRoutes(app: WorkerApp): void {
 
   // ── Admin approves a credit request ──────────────────────────────────
   app.post('/api/admin/credit-requests/:id/approve', requireWorkerAuth, withErrorHandler(withAdmin(async (c: any) => {
-    const user = c.get('user') as WorkerUser | undefined;
+    const user = c.get('user') as WorkerUser;
     const requestId = validateId(c.req.param('id'), 'id', true);
     const callerUid = user.uid;
     const now = new Date();
@@ -278,8 +278,8 @@ export function registerCreditRequestRoutes(app: WorkerApp): void {
         const delegateSnap = await t.get(commissionDelegateRef);
         if (!delegateSnap.exists) throw new Error('DELEGATE_NOT_FOUND');
         const delegateData = delegateSnap.data() || {};
-        const currentLifetime = parseMoneyAmount(delegateData.totalCommissionEarned ?? 0);
-        const currentUnsettled = parseMoneyAmount(delegateData.totalRechargedAmount ?? 0);
+        const currentLifetime = parseMoneyAmount(delegateData.totalCommissionEarned ?? 0) ?? 0;
+        const currentUnsettled = parseMoneyAmount(delegateData.totalRechargedAmount ?? 0) ?? 0;
         nextLifetimeCommission = parseMoneyAmount(currentLifetime + COMMISSION_AMOUNT_EGP);
         nextUnsettledCommission = parseMoneyAmount(currentUnsettled + COMMISSION_AMOUNT_EGP);
       }
@@ -463,7 +463,7 @@ export function registerCreditRequestRoutes(app: WorkerApp): void {
 
   // ── Admin rejects a credit request ───────────────────────────────────
   app.post('/api/admin/credit-requests/:id/reject', requireWorkerAuth, withErrorHandler(withAdmin(async (c: any) => {
-    const user = c.get('user') as WorkerUser | undefined;
+    const user = c.get('user') as WorkerUser;
     const requestId = validateId(c.req.param('id'), 'id', true);
     const callerUid = user.uid;
     const now = new Date();

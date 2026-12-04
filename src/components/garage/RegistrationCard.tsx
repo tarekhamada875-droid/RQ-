@@ -8,12 +8,12 @@ import { vehicleService } from '../../services';
 interface RegistrationCardProps {
   isInputFocused: boolean;
   setIsInputFocused: (val: boolean) => void;
-  plateInputRef: React.RefObject<HTMLInputElement>;
+  plateInputRef: React.RefObject<HTMLInputElement | null>;
   garage: Garage;
   handleCheckIn: (type: 'hourly' | 'overnight', plateValue: string) => Promise<string | null>;
   onCheckOut: (vehicle: Vehicle) => void;
   closeKeyboard: () => void;
-  inputRef: React.RefObject<HTMLDivElement>;
+  inputRef: React.RefObject<HTMLDivElement | null>;
   isLoading?: boolean;
   /** PERF (owner plan 2026-12-01): Worker-confirmed echo of inside
    *  vehicles from useVehicleOperations — powers the instant (zero-debounce,

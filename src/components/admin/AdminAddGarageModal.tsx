@@ -265,7 +265,7 @@ export const AdminAddGarageModal: React.FC<AdminAddGarageModalProps> = ({
                 <IconButton
                   type="button"
                   onClick={() => {
-                    const newPin = generateSafePin(allGarages.map(g => g.pin));
+                    const newPin = generateSafePin(allGarages.map(g => g.pin).filter((pin): pin is string => pin !== undefined));
                     setLocalPin(newPin);
                     setPinInput(newPin);
                     garagePinInputRef.current?.setValue(newPin);
