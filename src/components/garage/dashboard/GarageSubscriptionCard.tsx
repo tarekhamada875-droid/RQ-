@@ -3,6 +3,7 @@ import { AlertTriangle } from 'lucide-react';
 import { Garage } from '../../../types';
 import { formatArabicDigits } from '../../../utils/plates';
 import { formatNumberEn } from '../../../utils/money';
+import { CRITICAL_CREDIT_THRESHOLD, LOW_CREDIT_WARNING_THRESHOLD } from '../../../utils/limits';
 
 interface GarageSubscriptionCardProps {
   garage: Garage;
@@ -14,8 +15,8 @@ const DEBIT_RAIN_POSITIONS = ["center", "inner-left", "inner-right", "outer-left
 
 export const GarageSubscriptionCard = memo(({ garage }: GarageSubscriptionCardProps) => {
   const totalCredits = Math.max(0, Number(garage.credits ?? 0));
-  const isLowCredit = totalCredits <= 50;
-  const isCriticalCredit = totalCredits <= 10;
+  const isLowCredit = totalCredits <= LOW_CREDIT_WARNING_THRESHOLD;
+  const isCriticalCredit = totalCredits <= CRITICAL_CREDIT_THRESHOLD;
   const previousCredits = useRef<number | null>(null);
   const [showDebitFeedback, setShowDebitFeedback] = useState(false);
   // Incremented on every debit so React remounts the arrows and the CSS
@@ -50,7 +51,7 @@ export const GarageSubscriptionCard = memo(({ garage }: GarageSubscriptionCardPr
             className={`absolute top-3 left-4 z-10 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-black ${isCriticalCredit ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/70 dark:text-rose-300' : 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300'}`}
           >
             <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
-            {isCriticalCredit ? 'آخر رصيد' : 'رصيدك بيخلص'}
+            {isCriticalCredit ? 'آخر رصيد · اشحن الآن' : 'رصيدك بيخلص · اشحن الآن'}
           </div>
         )}
         <div className={`relative z-10 py-1 text-4xl md:text-7xl font-black font-mono tabular-nums ${showDebitFeedback ? 'text-rose-600 dark:text-rose-400' : 'text-slate-900 dark:text-slate-100'}`} aria-live="polite">

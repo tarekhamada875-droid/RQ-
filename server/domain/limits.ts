@@ -58,3 +58,18 @@ export const VEHICLE_COST_GRACE_WINDOW_MS = 5 * 60 * 1000;
  * one silently change the other.
  */
 export const VEHICLE_DELETE_WINDOW_MS = 5 * 60 * 1000;
+
+/**
+ * Low-credit early warning on the garage balance card: at this many credits
+ * or fewer the card shows the amber warning pill so the garage tops up
+ * before a car is standing at the gate with an empty balance.
+ */
+export const LOW_CREDIT_WARNING_THRESHOLD = 50;
+
+/**
+ * Critical-credit state on the garage balance card: at this many credits or
+ * fewer the warning pill turns rose ("last credits"). The hard wall itself
+ * renders at credits <= 0 (SmartActionPrompt); this is the last-stops band
+ * directly above it.
+ */
+export const CRITICAL_CREDIT_THRESHOLD = 10;
