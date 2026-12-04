@@ -1,4 +1,4 @@
-import { signInAnonymously } from 'firebase/auth';
+import { signInAnonymously, type User } from 'firebase/auth';
 import { auth } from '../firebase';
 import { debugRecorder } from '../debug/debugRecorder';
 
@@ -27,7 +27,7 @@ async function waitForCurrentUser(user: any) {
  * slot, no new timeouts or retries. PR 2 will add the actual fix (Promise.race
  * timeout that rejects on hang); PR 1 is observation-only.
  */
-export function signInAnonymouslyOnce() {
+export function signInAnonymouslyOnce(): Promise<User> {
   if (auth.currentUser) return Promise.resolve(auth.currentUser);
   if (!anonymousSignInPromise) {
     debugRecorder.authEvent('signin_anon_begin');

@@ -66,7 +66,7 @@ export const GarageDashboardOverlays = ({
         </div>
       )}
       {isSubscribersOpen && garage?.hasMonthlySubscribers && (
-        <SubscribersView garage={garage} onClose={onCloseSubscribers} showToast={showToast} subscriberPage={subscriberPage} />
+        <SubscribersView garage={garage} onClose={onCloseSubscribers} showToast={showToast} subscriberPage={subscriberPage ?? undefined} />
       )}
       {isCreditGrantHistoryOpen && (
         <CreditGrantHistoryView garage={garage} onClose={onCloseCreditGrantHistory} showToast={showToast} />

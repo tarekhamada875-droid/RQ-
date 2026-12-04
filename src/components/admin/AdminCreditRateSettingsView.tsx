@@ -79,10 +79,10 @@ export const AdminCreditRateSettingsView: React.FC<AdminCreditRateSettingsViewPr
       }
     },
     // The editable unit is EGP-per-credit; the server stores the inverse.
-    saver: (egpPerCredit) => adminService.updateSystemConfig({ creditRate: egpPerCreditToRate(egpPerCredit) }),
+    saver: (egpPerCredit) => adminService.updateSystemConfig({ creditRate: egpPerCreditToRate(egpPerCredit ?? 1) }),
     // Pre-select the persisted price only when it matches a preset; for a
     // custom stored price the admin must explicitly pick a preset to save.
-    selectLoaded: (loaded) => (PRESETS.includes(loaded) ? loaded : null),
+    selectLoaded: (loaded) => (loaded !== null && PRESETS.includes(loaded) ? loaded : null),
   });
 
   const isCustomCurrent =

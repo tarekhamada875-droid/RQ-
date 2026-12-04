@@ -121,7 +121,7 @@ describe('useLocalStorageState same-value write guard', () => {
     instrumented.removeCalls.length = 0;
     instrumented.setCalls.length = 0;
     listener.mockClear();
-    act(() => result.current[1](undefined));
+    act(() => result.current[1](null));
 
     expect(result.current[0]).toBe('fallback');
     expect(instrumented.removeCalls).toEqual(['guard-null']);

@@ -72,7 +72,7 @@ app.get('/api/garages/:id/reports/day-counts', requireWorkerAuth, withErrorHandl
 
   const daysParam = (c.req.query('days') || '').trim();
   if (!daysParam) return c.json({ success: false, error: 'DAYS_REQUIRED' }, 400);
-  const dateIds: string[] = Array.from(new Set<string>(daysParam.split(',').map((value) => value.trim()).filter(Boolean)));
+  const dateIds: string[] = Array.from(new Set<string>(daysParam.split(',').map((value: string) => value.trim()).filter(Boolean)));
   if (dateIds.length === 0 || dateIds.length > DAY_COUNTS_MAX_DAYS) return c.json({ success: false, error: 'INVALID_DAYS' }, 400);
   if (dateIds.some((dateId) => !DAY_ID_PATTERN.test(dateId))) return c.json({ success: false, error: 'INVALID_DAYS' }, 400);
 

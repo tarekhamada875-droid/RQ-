@@ -38,7 +38,7 @@ interface ModalA11yContainerProps {
   role: 'dialog';
   'aria-modal': true;
   'aria-labelledby'?: string;
-  ref: React.RefObject<HTMLDivElement>;
+  ref: React.RefObject<HTMLDivElement | null>;
 }
 
 interface UseModalA11yReturn {

@@ -83,9 +83,9 @@ describe('ConfirmDialog', () => {
   });
 
   it('shows a spinner label and locks buttons while an async confirm is in flight', async () => {
-    let resolveAction: (() => void) | null = null;
+    const pendingResolve: { resolve?: () => void } = {};
     const onConfirm = vi.fn(
-      () => new Promise<void>((resolve) => { resolveAction = resolve; })
+      () => new Promise<void>((resolve) => { pendingResolve.resolve = resolve; })
     );
     const onCancel = vi.fn();
 
@@ -108,7 +108,7 @@ describe('ConfirmDialog', () => {
     fireEvent.click(backdrop);
     expect(onCancel).not.toHaveBeenCalled();
 
-    resolveAction?.();
+    pendingResolve.resolve?.();
     await waitFor(() => {
       expect(screen.getByRole('button', { name: 'تأكيد' })).toBeInTheDocument();
     });

@@ -54,7 +54,7 @@ const EXPIRING_COLOR = 'bg-orange-50 dark:bg-orange-950/40 text-orange-600 dark:
 interface SubscribersViewProps {
   garage: Garage;
   onClose: () => void;
-  showToast: (msg: string, type: 'success' | 'error') => void;
+  showToast: (msg: string, type?: 'success' | 'error' | 'info') => void;
   subscriberPage?: SharedSubscriberPage;
 }
 

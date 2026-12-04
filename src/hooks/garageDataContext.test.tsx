@@ -14,7 +14,7 @@ const stubGarageData: GarageDataContextValue = {
   setAllGarages: vi.fn(),
   delegates: [],
   setDelegates: vi.fn(),
-  delegatePagination: undefined,
+  delegatePagination: { createdGarages: { hasMore: false, nextCursor: null }, referredGarages: { hasMore: false, nextCursor: null } },
   delegateListsLoading: false,
   delegateListsError: false,
   delegateDashboardLoading: false,

@@ -8,8 +8,8 @@ import {
 } from 'react';
 
 interface GarageInputContextValue {
-  plateInputRef: React.RefObject<HTMLInputElement>;
-  inputRef: React.RefObject<HTMLDivElement>;
+  plateInputRef: React.RefObject<HTMLInputElement | null>;
+  inputRef: React.RefObject<HTMLDivElement | null>;
   isInputFocused: boolean;
   setIsInputFocused: (focused: boolean) => void;
   closeKeyboard: () => void;

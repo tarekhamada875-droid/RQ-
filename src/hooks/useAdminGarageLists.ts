@@ -51,7 +51,7 @@ interface UseAdminGarageListsResult {
   approvedGarages: Garage[];
   pendingGarages: Garage[];
   displayedGarages: Garage[];
-  mainScrollRef: React.RefObject<HTMLElement>;
+  mainScrollRef: React.RefObject<HTMLElement | null>;
 }
 
 export function useAdminGarageLists(allGarages: Garage[]): UseAdminGarageListsResult {
