@@ -209,10 +209,13 @@ describe('Modularized Garage Dashboard Components Integrity', () => {
     const { rerender } = renderWithTheme(<GarageSubscriptionCard garage={lowCreditGarage} />);
 
     expect(screen.getByTestId('low-credit-indicator')).toHaveTextContent('رصيدك بيخلص');
+    // The warning is actionable: it tells the garage to recharge now.
+    expect(screen.getByTestId('low-credit-indicator')).toHaveTextContent('اشحن الآن');
 
     const criticalCreditGarage = { ...lowCreditGarage, credits: 10 } as any;
     rerender(<ThemeProvider><GarageSubscriptionCard garage={criticalCreditGarage} /></ThemeProvider>);
     expect(screen.getByTestId('low-credit-indicator')).toHaveTextContent('آخر رصيد');
+    expect(screen.getByTestId('low-credit-indicator')).toHaveTextContent('اشحن الآن');
   });
 
   it('shows staggered digital rain across the credit card after a deduction', () => {
