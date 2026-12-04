@@ -217,7 +217,6 @@ describe('CF5 — Cloudflare Worker Vehicle Operational Routes', () => {
     // Owner rule (2026-12-04): the credit consumed at check-in is never
     // returned — deletion is a records correction, not a refund.
     expect(mockDb.records.get(`garages/${testGarageId}`)?.credits).toBe(0);
-    expect([...mockDb.records.values()].some((record: any) => record.kind === 'authorized_deletion_restore')).toBe(false);
   });
 
   it('allows the same garage entity to correct its entry after re-login with a new Firebase UID', async () => {

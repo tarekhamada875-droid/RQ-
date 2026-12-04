@@ -191,7 +191,6 @@ app.post('/api/garages/create', requireWorkerAuth, enforceWorkerFinancialRateLim
       totalRevenue: 0,
       totalAdminRevenue: 0,
       totalVehiclesOut: 0,
-      dailyRefundCount: 0,
       totalGaragesReferredCount: 0,
       isLocked: false,
       isDeleting: false

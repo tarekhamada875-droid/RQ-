@@ -7,7 +7,6 @@ import {
   grantPaidCredits,
   grantTrialCredits,
   materializeCreditLedgerEntry,
-  restoreCredits,
 } from './domain/prepaidCreditLedger';
 
 const base = {
@@ -85,14 +84,6 @@ describe('prepaid credit ledger (single bucket)', () => {
       ok: true,
       value: { balance: Number.MAX_SAFE_INTEGER - 1 },
     });
-  });
-
-  it('restores credits via the authorized-deletion-restore path', () => {
-    expect(restoreCredits({ ...base, balance: 4, amount: 1 })).toMatchObject({
-      ok: true,
-      value: { balance: 5, entry: { kind: 'authorized_deletion_restore', amount: 1 } },
-    });
-    expect(restoreCredits({ ...base, balance: Number.MAX_SAFE_INTEGER - 1, amount: 2 })).toEqual({ ok: false, error: 'CREDIT_BALANCE_OVERFLOW' });
   });
 
   it('applies admin corrections that add or subtract without going negative', () => {
@@ -190,10 +181,4 @@ describe('Trial credits (single bucket)', () => {
     });
   });
 
-  it('restores a credit via the authorized-deletion-restore kind', () => {
-    expect(restoreCredits({ ...base, balance: 1, amount: 1 })).toMatchObject({
-      ok: true,
-      value: { balance: 2, entry: { kind: 'authorized_deletion_restore', amount: 1 } },
-    });
-  });
 });

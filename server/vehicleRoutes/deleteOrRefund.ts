@@ -171,9 +171,8 @@ const handleVehicleDeleteOrRefund = async (c: any) => {
       t.delete(vehicleRef);
 
       const updates: any = {};
-      // Audit B3: the `if (refundAmt > 0)` branches that updated
-      // dailyRefundCount, lastRefundDate, todayRevenue, and totalRevenue
-      // are removed — refundAmt was always 0.
+      // Audit B3: the `if (refundAmt > 0)` revenue-updating branches are
+      // removed — refundAmt was always 0.
       if (vehicleData.status === 'inside') updates.carsInside = Math.max(0, (garageData.carsInside || 0) - 1);
       if (enteredToday) updates.todayCount = Math.max(0, (garageData.todayCount || 0) - 1);
 
