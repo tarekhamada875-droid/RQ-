@@ -12,6 +12,11 @@ describe('SmartActionPrompt depleted-balance card (v3 no-icon minimal)', () => {
     expect(screen.getByText('أبعت مبلغ ١٠٠ج علشان تشحن ١٠٠ سيارة')).toBeInTheDocument();
     // Hero wallet number is dashed every 3 digits for readability
     expect(screen.getByText('015-524-113-23')).toBeInTheDocument();
+    // Owner directive (2026-12-04): the critical "محفظة فقط" caption sits
+    // directly under the number so the money goes as a WALLET transfer.
+    expect(screen.getByText('محفظة فقط')).toBeInTheDocument();
+    // Owner directive (2026-12-04): the wallet icon next to the number is removed.
+    expect(container.querySelector('svg.lucide-wallet, svg[class*="wallet"]')).not.toBeInTheDocument();
     // Warning triangle icon removed per owner directive (was eating space)
     expect(container.querySelector('svg.lucide-alert-triangle, svg[class*="alert-triangle"]')).not.toBeInTheDocument();
   });

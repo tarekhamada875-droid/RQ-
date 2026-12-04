@@ -1,5 +1,4 @@
 import React from 'react';
-import { Wallet } from 'lucide-react';
 import { creditsForEgp, RATE_PREVIEW_EGP } from '../../utils/creditRate';
 import { formatArabicDigits } from '../../utils/plates';
 
@@ -66,14 +65,19 @@ export const SmartActionPrompt: React.FC<SmartActionPromptProps> = ({ paymentWal
             {`أبعت مبلغ ${formatArabicDigits(RATE_PREVIEW_EGP)}ج علشان تشحن ${formatArabicDigits(carCount)} سيارة`}
           </p>
 
-          {/* Hero wallet number, dashed for readability */}
-          <div className="flex items-center justify-center gap-2.5">
-            <Wallet className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0" />
+          {/* Hero wallet number, dashed for readability. Owner directive
+              (2026-12-04): no icon — and the "محفظة فقط" caption under the
+              number is critical, so the money is sent as a WALLET transfer
+              and never to the same digits as a regular call/collect. */}
+          <div className="flex flex-col items-center gap-1">
             <span
               dir="ltr"
               className="font-mono text-3xl sm:text-4xl font-black text-slate-900 dark:text-white tracking-wide"
             >
               {dashed}
+            </span>
+            <span className="text-xs font-black text-amber-700 dark:text-amber-400">
+              محفظة فقط
             </span>
           </div>
         </>
