@@ -36,18 +36,19 @@ const PLATE_LOOKUP_DEBOUNCE_MS = 250;
  * State remains the single source of truth: the character is committed to
  * newPlateNumber at launch; the flight only hides the slot until impact. */
 const FLIGHT_MS = 260; // owner pick 2026-12-02 (options round A): 200ms read as too fast to follow
-const SETTLE_MS = 160; // the 3→1 landing shrink needs a longer beat than 1.5→1 did; ≤180ms physics cap
+const SETTLE_MS = 160; // the 4.5→1 landing shrink needs a longer beat than 1.5→1 did; ≤180ms physics cap
 const SHRINK_MS = 100;
 const SHAKE_MS = 150;
 /* Owner request 2026-12-04: the ghost flies 50% BIGGER than the key/slot
  * glyph. Owner request 2026-12-05: 2X that flight size — scale(3) for the
- * whole flight — and the settle shrinks it into the slot (3 → 1). Only the
- * flying ghost is oversized; the character committed to state and the
- * slot's real glyph stay at their normal size. The scale is CONSTANT for
+ * whole flight. Owner request 2026-12-06: 50% bigger AGAIN — scale(4.5)
+ * for the whole flight — and the settle shrinks it into the slot (4.5 → 1).
+ * Only the flying ghost is oversized; the character committed to state and
+ * the slot's real glyph stay at their normal size. The scale is CONSTANT for
  * the whole flight, so the ghost layer rasterizes ONCE and is then pure
  * compositor work — no per-frame re-raster on 2-3GB RAM Android (the layer
- * is ~120×144px at scale 3, trivial for a 2017 GPU). */
-const FLIGHT_SCALE = 3;
+ * is ~180×216px at scale 4.5, trivial for a 2017 GPU). */
+const FLIGHT_SCALE = 4.5;
 const GHOST_POOL_SIZE = 6;
 const NUM_SLOTS = 4;
 const LET_SLOTS = 4; // letters half holds up to 4 — same cap the keypad always had (plates.ts getCleanPlate)
@@ -399,9 +400,9 @@ export const RegistrationCard = memo(({
     const settleStart = `translate3d(${x2}px,${y2}px,0) scale(${FLIGHT_SCALE})`;
     // Owner pick 2026-12-02 (options demo round A): fly at FULL slot size (the
     // old 60% start scale was "too small to enjoy"). Owner requests 2026-12-04
-    // + 2026-12-05: the whole flight now runs at FLIGHT_SCALE (owner-set 2X
-    // flight size) and the settle shrinks it into the slot instead of popping
-    // 1.08→1.
+    // + 2026-12-05 + 2026-12-06: the whole flight now runs at FLIGHT_SCALE
+    // (owner-set 4.5× flight size) and the settle shrinks it into the slot
+    // instead of popping 1.08→1.
     // Continuous arc: 13 sampled points of the curved path. Horizontal
     // progress = FLIGHT_PROG (option A's easing), vertical = parabola over
     // that progress — the peak sits above the path midpoint and the speed
