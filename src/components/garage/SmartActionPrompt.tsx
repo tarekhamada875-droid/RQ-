@@ -18,8 +18,10 @@ const formatWithDashes = (raw: string): string => {
 };
 
 /**
- * Depleted-balance state. Owns the full main area when balance = 0
- * (the persistent balance card is hidden in this state by GarageDashboardView).
+ * Depleted-balance payment wall. Renders above the RegistrationCard when
+ * balance = 0 (the persistent balance card is hidden in this state by
+ * GarageDashboardView). It warns but never blocks checkout — cars already
+ * inside stay check-outable; only new check-ins are rejected server-side.
  *
  * Minimal layout: warning icon → headline → one short prompt → hero wallet
  * number (dashed). No copy button, no explanatory paragraph, no hints.
