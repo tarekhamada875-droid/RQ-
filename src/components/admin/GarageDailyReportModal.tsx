@@ -274,7 +274,6 @@ export const GarageDailyReportModal = ({ garage, onClose }: GarageDailyReportMod
     })();
     return () => { cancelled = true; };
     // monthCacheKey derives from garage.id + viewMonth, both listed.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [garage.id, viewMonth]);
 
   const goPrevMonth = useCallback(() => {

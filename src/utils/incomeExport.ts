@@ -212,7 +212,6 @@ export const fetchAllIncomeRows = async (
 ): Promise<{ rows: AdminIncomeRow[]; truncated: boolean }> => {
   const rows: AdminIncomeRow[] = [];
   let cursor: string | null = null;
-  // eslint-disable-next-line no-constant-condition
   while (true) {
     const page = await fetchPage(cursor);
     const incoming = page.rows || [];

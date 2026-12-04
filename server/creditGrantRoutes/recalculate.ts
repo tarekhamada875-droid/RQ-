@@ -41,7 +41,6 @@ export function registerRecalculateRoutes(app: WorkerApp): void {
     const PAGE_SIZE = 450;
     let actualCount = 0;
     let lastDoc: any = null;
-    // eslint-disable-next-line no-constant-condition
     while (true) {
       let query: any = adminDb.collection(`garages/${garageId}/vehicles`)
         .where('status', '==', 'inside')

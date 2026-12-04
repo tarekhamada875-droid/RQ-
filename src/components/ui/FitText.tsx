@@ -117,7 +117,6 @@ export function FitText({ children, minFontSize = 12, className = '', style, mea
   // reflow inside the keystroke's frame.
   useEffect(() => {
     fit();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [children, minFontSize, effectiveMeasureKey]);
 
   // Baseline: measure the class-level font size once per measure-key change.
