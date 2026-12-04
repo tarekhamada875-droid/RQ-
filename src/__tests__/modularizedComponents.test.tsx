@@ -267,7 +267,7 @@ describe('Modularized Garage Dashboard Components Integrity', () => {
     expect(screen.queryByText('أرق لتطوير البرمجيات')).not.toBeInTheDocument();
   });
 
-  it('hides the persistent balance card and shows the SmartActionPrompt when credits = 0', () => {
+  it('hides the persistent balance card and shows the SmartActionPrompt above the still-usable registration card when credits = 0', () => {
     // Depleted garage: credits = 0, prepaid_credits billing model
     const depletedGarage = { ...mockGarage, billingModel: 'prepaid_credits' as const, credits: 0 };
 
@@ -286,8 +286,10 @@ describe('Modularized Garage Dashboard Components Integrity', () => {
 
     // The persistent balance card (with "آخر رصيد" badge) is gone
     expect(screen.queryByTestId('low-credit-indicator')).not.toBeInTheDocument();
-    // The depleted-state SmartActionPrompt owns the main area instead
+    // The payment wall renders above the registration card (not instead of it)
     expect(screen.getByText('رصيدك خلص')).toBeInTheDocument();
+    // Checkout must stay reachable at 0 balance: the plate keypad is still mounted
+    expect(screen.getByRole('textbox', { name: 'رقم لوحة السيارة' })).toBeInTheDocument();
   });
 });
 

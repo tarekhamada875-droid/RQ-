@@ -143,7 +143,10 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
   };
 
 
-  // Smart-action prompt fires only when the single prepaid balance is depleted.
+  // Payment-wall prompt renders above the registration card when the single
+  // prepaid balance is depleted. It never replaces the card: cars already
+  // inside must stay check-outable at 0 balance (check-in is what debits, and
+  // the Worker rejects it with INSUFFICIENT_CREDITS anyway).
   const prepaidCreditTotal = Number(garage?.credits ?? 0);
   const isBalanceDepleted = prepaidCreditsEnabled && prepaidCreditTotal <= 0;
   const shouldShowSmartPrompt = isBalanceDepleted;
@@ -176,27 +179,27 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
           <GarageSubscriptionCard garage={garage} />
         )}
 
-        {shouldShowSmartPrompt ? (
+        {shouldShowSmartPrompt && (
           <SmartActionPrompt
             paymentWalletNumber={paymentWalletNumber}
           />
-        ) : (
-          <RegistrationCard
-            isInputFocused={isInputFocused}
-            setIsInputFocused={setIsInputFocused}
-            plateInputRef={plateInputRef}
-            garage={garage}
-            handleCheckIn={handleCheckIn}
-            onCheckOut={(vehicle) => {
-              setSelectedVehicle(vehicle);
-              setShowCheckOutModal(true);
-            }}
-            closeKeyboard={closeKeyboard}
-            inputRef={inputRef}
-            isLoading={isLoading}
-            knownInsideVehicles={knownInsideVehicles}
-          />
         )}
+
+        <RegistrationCard
+          isInputFocused={isInputFocused}
+          setIsInputFocused={setIsInputFocused}
+          plateInputRef={plateInputRef}
+          garage={garage}
+          handleCheckIn={handleCheckIn}
+          onCheckOut={(vehicle) => {
+            setSelectedVehicle(vehicle);
+            setShowCheckOutModal(true);
+          }}
+          closeKeyboard={closeKeyboard}
+          inputRef={inputRef}
+          isLoading={isLoading}
+          knownInsideVehicles={knownInsideVehicles}
+        />
 
             {/* UX-C: during a vehicle transaction the action buttons unmount
                 (the draft plate is cleared at submit start), which used to
