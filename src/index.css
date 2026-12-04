@@ -852,9 +852,9 @@ input[type="number"]::-webkit-outer-spin-button {
    critical attention cue the owner asked for). The wallet number is set in
    self-hosted Montserrat 900, nowrap, fluid clamp so it never wraps. */
 .receipt-wall-wrap {
-  max-width: 26rem;
+  max-width: 24rem;
   margin: 0 auto;
-  filter: drop-shadow(0 12px 18px rgba(0, 0, 0, 0.18));
+  filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.16));
   animation: receipt-print-kf 0.7s cubic-bezier(0.2, 0.7, 0.3, 1) backwards;
 }
 @keyframes receipt-print-kf {
@@ -864,7 +864,7 @@ input[type="number"]::-webkit-outer-spin-button {
 .receipt-wall {
   position: relative;
   border-radius: 2px;
-  padding: 2.2rem 1.6rem 1.7rem;
+  padding: 1.6rem 1.3rem 1.3rem;
   text-align: center;
   color: #33302a;
   transform: rotate(-0.4deg);
@@ -881,51 +881,51 @@ input[type="number"]::-webkit-outer-spin-button {
 .receipt-headline {
   display: inline-block;
   color: #a51c1c;
-  border: 3px solid #a51c1c;
-  border-radius: 0.45rem;
-  padding: 0.14rem 1rem;
-  font-size: 1.55rem;
+  border: 2.5px solid #a51c1c;
+  border-radius: 0.4rem;
+  padding: 0.08rem 0.8rem;
+  font-size: 1.28rem;
   font-weight: 900;
   transform: rotate(-2.5deg);
   opacity: 0.9;
   mix-blend-mode: multiply;
-  margin-bottom: 1.1rem;
+  margin-bottom: 0.75rem;
 }
 .receipt-sentence {
   color: #45403a;
-  font-size: 0.92rem;
+  font-size: 0.87rem;
   font-weight: 700;
-  margin-bottom: 1.4rem;
+  margin-bottom: 1rem;
 }
 .receipt-number {
   display: block;
   font-family: 'Montserrat', ui-monospace, 'Courier New', monospace;
   font-weight: 900;
   letter-spacing: 0.01em;
-  font-size: clamp(1.4rem, 8.6vw, 2.15rem);
+  font-size: clamp(1.3rem, 7.4vw, 1.85rem);
   white-space: nowrap;
   overflow: visible;
-  margin-top: 0.3rem;
+  margin-top: 0.15rem;
 }
 .receipt-seal {
   position: absolute;
-  top: 14px;
-  left: 14px;
-  width: 4.4rem;
-  height: 4.4rem;
-  border: 2.5px solid rgba(165, 28, 28, 0.75);
+  top: 10px;
+  left: 10px;
+  width: 3.6rem;
+  height: 3.6rem;
+  border: 2px solid rgba(165, 28, 28, 0.75);
   border-radius: 999px;
   display: flex;
   align-items: center;
   justify-content: center;
   text-align: center;
   color: #a51c1c;
-  font-size: 0.68rem;
+  font-size: 0.6rem;
   font-weight: 900;
-  line-height: 1.35;
-  padding: 0.2rem;
+  line-height: 1.3;
+  padding: 0.15rem;
   transform: rotate(-12deg);
-  box-shadow: inset 0 0 0 2px rgba(165, 28, 28, 0.3);
+  box-shadow: inset 0 0 0 1.5px rgba(165, 28, 28, 0.3);
   opacity: 0.88;
   mix-blend-mode: multiply;
   animation: receipt-seal-stamp-kf 3.2s ease-in-out infinite;
