@@ -7,8 +7,9 @@ describe('SmartActionPrompt depleted-balance card (v3 no-icon minimal)', () => {
     const { container } = render(<SmartActionPrompt paymentWalletNumber="01552411323" />);
 
     expect(screen.getByText('رصيدك خلص')).toBeInTheDocument();
-    // Short prompt — owner-approved phrasing
-    expect(screen.getByText('أبعت مبلغ الرصيد على رقم المحفظة ده')).toBeInTheDocument();
+    // Relatable recharge sentence at the legacy 1:1 default price —
+    // Arabic-Indic digits, same rounding as the Worker's grant math.
+    expect(screen.getByText('أبعت مبلغ ١٠٠ج علشان تشحن ١٠٠ سيارة')).toBeInTheDocument();
     // Hero wallet number is dashed every 3 digits for readability
     expect(screen.getByText('015-524-113-23')).toBeInTheDocument();
     // Warning triangle icon removed per owner directive (was eating space)
@@ -47,6 +48,26 @@ describe('SmartActionPrompt depleted-balance card (v3 no-icon minimal)', () => {
     // No dashed number rendered
     expect(screen.queryByText(/-/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('prices the recharge sentence at the garage effective price (owner request 2026-12-04)', () => {
+    // Per-garage override 0.5 EGP/credit → 100 EGP buys 200 cars
+    const { rerender } = render(
+      <SmartActionPrompt paymentWalletNumber="01552411323" egpPerCredit={0.5} />,
+    );
+    expect(screen.getByText('أبعت مبلغ ١٠٠ج علشان تشحن ٢٠٠ سيارة')).toBeInTheDocument();
+
+    // Override 2 EGP/credit → 100 EGP buys 50 cars
+    rerender(<SmartActionPrompt paymentWalletNumber="01552411323" egpPerCredit={2} />);
+    expect(screen.getByText('أبعت مبلغ ١٠٠ج علشان تشحن ٥٠ سيارة')).toBeInTheDocument();
+
+    // Non-round price 0.75 → the exact real count (133), same rounding as the grant route
+    rerender(<SmartActionPrompt paymentWalletNumber="01552411323" egpPerCredit={0.75} />);
+    expect(screen.getByText('أبعت مبلغ ١٠٠ج علشان تشحن ١٣٣ سيارة')).toBeInTheDocument();
+
+    // Missing/invalid price falls back to the 1:1 legacy default
+    rerender(<SmartActionPrompt paymentWalletNumber="01552411323" egpPerCredit={undefined} />);
+    expect(screen.getByText('أبعت مبلغ ١٠٠ج علشان تشحن ١٠٠ سيارة')).toBeInTheDocument();
   });
 
   it('trims whitespace and chunks the wallet number into 3-digit groups', () => {

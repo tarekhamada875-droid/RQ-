@@ -15,6 +15,7 @@ import { useVehicleOps } from "../../hooks/vehicleOpsContext";
 import { Spinner } from "../ui/Spinner";
 import { auth } from "../../firebase";
 import { useSystemConfig } from '../../hooks/useSystemConfig';
+import { rateToEgpPerCredit } from '../../utils/creditRate';
 import { useCreditGrantNotification } from '../../hooks/useCreditGrantNotification';
 import { RegistrationCard } from "./RegistrationCard";
 import { GarageDashboardOverlays } from "./GarageDashboardOverlays";
@@ -154,6 +155,15 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
   const shouldShowSmartPrompt = isBalanceDepleted;
   const systemConfig = useSystemConfig();
   const paymentWalletNumber = systemConfig?.paymentWalletNumber;
+  // Owner request (2026-12-04): the wall's recharge sentence is priced at
+  // the garage's EFFECTIVE credit price — the admin's per-garage override
+  // when one exists, otherwise the global rate, otherwise the 1:1 legacy
+  // default. The garage sees only his own price and never the global one.
+  // Both sources refresh on their own (garage-doc poll / config
+  // subscription), so a price change updates the sentence automatically.
+  const effectiveEgpPerCredit = rateToEgpPerCredit(
+    Number(garage?.creditRateOverride ?? systemConfig?.creditRate ?? 1),
+  );
 
   return (
     <div
@@ -184,6 +194,7 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
         {shouldShowSmartPrompt && !isInputFocused && (
           <SmartActionPrompt
             paymentWalletNumber={paymentWalletNumber}
+            egpPerCredit={effectiveEgpPerCredit}
           />
         )}
 
