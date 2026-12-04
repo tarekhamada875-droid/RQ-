@@ -953,3 +953,34 @@ input[type="number"]::-webkit-outer-spin-button {
 @media (prefers-reduced-motion: reduce) {
   .receipt-wall-wrap { animation: none; }
 }
+
+/* ── Depth pass (owner request, 2026-12-04) ────────────────────────────────
+   The receipt wall introduced soft elevation + defined edges, and the owner
+   asked for the same physical feel across the UI — not a redesign, just
+   depth. Two utilities, applied to structural surfaces only:
+     .elev-panel — main screen cards (registration, counters, balance, login)
+     .elev-tile  — list/report tiles (smaller lift so scrolling lists stay calm)
+   Cost: a static box-shadow is painted once and cached as a layer — no
+   per-frame work, no filters, safe on the 2017 2–3GB RAM Androids. Entrance
+   motion is NOT touched here (screens/modals already have their arrival
+   system; the receipt keeps its own print-out). */
+.elev-panel {
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.05),
+    0 12px 28px -14px rgba(15, 23, 42, 0.22);
+}
+.dark .elev-panel {
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.5),
+    0 12px 28px -14px rgba(0, 0, 0, 0.6);
+}
+.elev-tile {
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.05),
+    0 6px 14px -9px rgba(15, 23, 42, 0.16);
+}
+.dark .elev-tile {
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.45),
+    0 6px 14px -9px rgba(0, 0, 0, 0.5);
+}

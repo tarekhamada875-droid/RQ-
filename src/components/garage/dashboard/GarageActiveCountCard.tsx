@@ -34,7 +34,7 @@ export const GarageActiveCountCard = memo(function GarageActiveCountCard({
   shimmerColor,
 }: GarageActiveCountCardProps) {
   return (
-    <div className="self-contained bg-[#faf9f6] dark:bg-slate-900 border border-slate-150 dark:border-slate-800 rounded-[2rem] overflow-hidden flex flex-col items-center pt-4 md:pt-10 [@media(max-height:500px)]:pt-2 w-full relative shrink-0">
+    <div className="self-contained bg-[#faf9f6] dark:bg-slate-900 border border-slate-150 dark:border-slate-800 rounded-[2rem] overflow-hidden flex flex-col items-center pt-4 md:pt-10 [@media(max-height:500px)]:pt-2 w-full relative shrink-0 elev-panel">
       <div className="mb-4 md:mb-10 [@media(max-height:500px)]:mb-2 w-full flex justify-center">
         <div className="relative flex flex-col items-center w-full px-4 md:px-8">
           <FlipNumber value={count} size="lg" displayDigits="arabic" />
