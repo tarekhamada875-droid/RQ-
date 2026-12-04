@@ -10,6 +10,8 @@
  * Both must also clamp the final amount to MAX_STAY_COST_EGP.
  */
 
+import { VEHICLE_COST_GRACE_WINDOW_MS } from './limits';
+
 /**
  * Owner directive (2026-11-19): a single stay can never cost more than
  * 999 EGP. The receipt shows exactly this amount and the garage collects
@@ -39,8 +41,8 @@ export function calculateVehicleCost(
 
   const diffMs = now - entryTime.getTime();
 
-  // 5-minute grace period: protects against accidental/instant check-in errors
-  if (diffMs < 5 * 60 * 1000) return 0;
+  // Grace period: protects against accidental/instant check-in errors
+  if (diffMs < VEHICLE_COST_GRACE_WINDOW_MS) return 0;
 
   const type = vehicleData.type || 'hourly';
 

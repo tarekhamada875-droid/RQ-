@@ -20,16 +20,12 @@ import { createOperationId, nextOperationVersion } from '../deltaProjection';
 import { writeMaintainedGarageDelta, writeMaintainedGarageDailyDelta } from '../workerMaintenance';
 import { getCairoDateKey } from '../projections';
 import { canMutateGarageOwnedData } from '../domain/authorization';
+import { VEHICLE_DELETE_WINDOW_MS } from '../domain/limits';
 import { buildActivityLogEntry } from '../activityLogWriter';
 
 export function registerVehicleDelete(app: WorkerApp): void {
 // Vehicle correction is deletion-only; refunds are no longer supported.
 const VEHICLE_DELETE_REFUND_IDEMPOTENCY_SCOPE = '/api/vehicles/delete-refund';
-
-// Owner rule (2026-12-04): the delete window. Mirrors ENTRY_ERROR_WINDOW_MS
-// in src/utils/graceWindow.ts — same 5 minutes, same strict less-than
-// boundary (exactly 300000ms is OUTSIDE the window).
-const VEHICLE_DELETE_WINDOW_MS = 300_000;
 
 // Route 3 & 4: POST /api/vehicles/delete & POST /api/vehicles/refund
 const handleVehicleDeleteOrRefund = async (c: any) => {
