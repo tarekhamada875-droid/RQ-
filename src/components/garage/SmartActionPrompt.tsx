@@ -34,8 +34,11 @@ const formatWithDashes = (raw: string): string => {
  * It warns but never blocks checkout — cars already inside stay
  * check-outable; only new check-ins are rejected server-side.
  *
- * Minimal layout: warning icon → headline → one short prompt → hero wallet
- * number (dashed). No copy button, no explanatory paragraph, no hints.
+ * Torn-receipt design (owner decision 2026-12-04): thermal paper with
+ * serrated edges, a red rubber-stamp headline, and a round "wallet only"
+ * ink seal that re-presses every few seconds as the attention cue.
+ * The visual identity lives in src/index.css (.receipt-*). No copy button,
+ * no explanatory paragraph, no icons.
  */
 export const SmartActionPrompt: React.FC<SmartActionPromptProps> = ({ paymentWalletNumber, egpPerCredit }) => {
   const walletNumber = (paymentWalletNumber || '').trim();
@@ -50,42 +53,28 @@ export const SmartActionPrompt: React.FC<SmartActionPromptProps> = ({ paymentWal
   return (
     <div
       id="smart-action-prompt-card"
-      className="bg-[#faf9f6] dark:bg-slate-900 rounded-[2rem] border-2 border-amber-500/60 relative shrink-0 p-6 sm:p-8 max-w-md md:max-w-xl mx-auto w-full "
+      className="receipt-wall-wrap"
       dir="rtl"
     >
-      {/* Headline */}
-      <h3 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white mb-3 text-center">
-        رصيدك خلص
-      </h3>
-
-      {dashed ? (
-        <>
-          {/* One short prompt — relatable, priced in the garage's own cars */}
-          <p className="text-sm font-bold text-slate-500 dark:text-slate-400 mb-4 text-center">
-            {`أبعت مبلغ ${formatArabicDigits(RATE_PREVIEW_EGP)}ج علشان تشحن ${formatArabicDigits(carCount)} سيارة`}
-          </p>
-
-          {/* Hero wallet number, dashed for readability. Owner directive
-              (2026-12-04): no icon — and the "محفظة فقط" caption under the
-              number is critical, so the money is sent as a WALLET transfer
-              and never to the same digits as a regular call/collect. */}
-          <div className="flex flex-col items-center gap-1">
-            <span
-              dir="ltr"
-              className="font-mono text-3xl sm:text-4xl font-black text-slate-900 dark:text-white tracking-wide"
-            >
+      <div className="receipt-wall">
+        {dashed ? (
+          <>
+            <span className="receipt-seal">محفظة فقط</span>
+            <h3 className="receipt-headline">رصيدك خلص</h3>
+            <p className="receipt-sentence">
+              {`أبعت مبلغ ${formatArabicDigits(RATE_PREVIEW_EGP)}ج علشان تشحن ${formatArabicDigits(carCount)} سيارة`}
+            </p>
+            <span className="receipt-number" dir="ltr">
               {dashed}
             </span>
-            <span className="text-xs font-black text-amber-700 dark:text-amber-400">
-              محفظة فقط
-            </span>
-          </div>
-        </>
-      ) : (
-        <p className="text-sm font-bold text-slate-500 dark:text-slate-400 text-center">
-          تواصل مع الإدارة لشحن رصيد جديد.
-        </p>
-      )}
+          </>
+        ) : (
+          <>
+            <h3 className="receipt-headline">رصيدك خلص</h3>
+            <p className="receipt-sentence">تواصل مع الإدارة لشحن رصيد جديد.</p>
+          </>
+        )}
+      </div>
     </div>
   );
 };

@@ -20,7 +20,7 @@ import { describe, expect, it } from 'vitest';
  *   3. The font files exist on disk in public/fonts/.
  *   4. The @font-face declarations cover the weights the codebase renders:
  *      Amiri 700, Inter 500/700/800/900 (variable font), Outfit 700/900
- *      (variable font).
+ *      (variable font), Montserrat 900 (payment-wall wallet number).
  */
 
 const html = readFileSync(join(process.cwd(), 'index.html'), 'utf8');
@@ -47,6 +47,8 @@ describe('font delivery contract (self-hosted, 2026-11-20)', () => {
     expect(existsSync(join(fontsDir, 'inter-latin.woff2'))).toBe(true);
     // Outfit is a variable font — one file covers weights 100-900.
     expect(existsSync(join(fontsDir, 'outfit-latin.woff2'))).toBe(true);
+    // Montserrat 900 — single weight, Latin subset only (payment-wall number).
+    expect(existsSync(join(fontsDir, 'montserrat-900-latin.woff2'))).toBe(true);
   });
 
   it('does not force the rare Amiri fonts into the service-worker precache (audit F-11, owner pick option B)', () => {
@@ -84,6 +86,12 @@ describe('font delivery contract (self-hosted, 2026-11-20)', () => {
     expect(fontsCss).toMatch(/font-family:\s*'Outfit'[^}]+font-weight:\s*100\s+900[^}]+src:\s*url\('\/fonts\/outfit-latin\.woff2'\)/);
   });
 
+  it('declares @font-face for Montserrat 900 (payment-wall wallet number)', () => {
+    // Single 900 weight, Latin subset — the number's digits and dashes all
+    // sit inside U+0000-00FF, so nothing else is ever fetched.
+    expect(fontsCss).toMatch(/font-family:\s*'Montserrat'[^}]+font-weight:\s*900[^}]+src:\s*url\('\/fonts\/montserrat-900-latin\.woff2'\)/);
+  });
+
   it('keeps font-display: swap on every @font-face (no FOIT, brief FOUT)', () => {
     // display=swap means the browser renders text immediately with a
     // fallback font, then swaps to the real font when it arrives. This
@@ -91,7 +99,7 @@ describe('font delivery contract (self-hosted, 2026-11-20)', () => {
     // Count actual @font-face declarations (not the word in comments).
     const fontFaceCount = (fontsCss.match(/^@font-face\s*\{/gm) || []).length;
     const swapCount = (fontsCss.match(/font-display:\s*swap/g) || []).length;
-    expect(fontFaceCount).toBe(4); // Amiri arabic, Amiri latin, Inter, Outfit
+    expect(fontFaceCount).toBe(5); // Amiri arabic, Amiri latin, Inter, Outfit, Montserrat
     expect(swapCount).toBe(fontFaceCount);
   });
 });
