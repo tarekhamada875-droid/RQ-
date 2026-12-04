@@ -290,6 +290,14 @@ describe('Modularized Garage Dashboard Components Integrity', () => {
     expect(screen.getByText('رصيدك خلص')).toBeInTheDocument();
     // Checkout must stay reachable at 0 balance: the plate keypad is still mounted
     expect(screen.getByRole('textbox', { name: 'رقم لوحة السيارة' })).toBeInTheDocument();
+
+    // Owner rule (2026-12-04): while the keypad is open the wall hides —
+    // same rule as the persistent balance card. Opening the keypad = clicking
+    // the plate display area (the textbox's parent div).
+    fireEvent.click(screen.getByRole('textbox', { name: 'رقم لوحة السيارة' }).parentElement as HTMLElement);
+    expect(screen.queryByText('رصيدك خلص')).not.toBeInTheDocument();
+    // The keypad itself stays open and usable
+    expect(screen.getByRole('textbox', { name: 'رقم لوحة السيارة' })).toBeInTheDocument();
   });
 });
 
