@@ -146,7 +146,9 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
   // Payment-wall prompt renders above the registration card when the single
   // prepaid balance is depleted. It never replaces the card: cars already
   // inside must stay check-outable at 0 balance (check-in is what debits, and
-  // the Worker rejects it with INSUFFICIENT_CREDITS anyway).
+  // the Worker rejects it with INSUFFICIENT_CREDITS anyway). While the keypad
+  // is open it hides (same rule as the persistent balance card) — the owner
+  // is mid-typing and the wall would only push the keypad around.
   const prepaidCreditTotal = Number(garage?.credits ?? 0);
   const isBalanceDepleted = prepaidCreditsEnabled && prepaidCreditTotal <= 0;
   const shouldShowSmartPrompt = isBalanceDepleted;
@@ -179,7 +181,7 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
           <GarageSubscriptionCard garage={garage} />
         )}
 
-        {shouldShowSmartPrompt && (
+        {shouldShowSmartPrompt && !isInputFocused && (
           <SmartActionPrompt
             paymentWalletNumber={paymentWalletNumber}
           />
