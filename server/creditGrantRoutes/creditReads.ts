@@ -69,7 +69,7 @@ export function registerCreditReadRoutes(app: WorkerApp): void {
   // breaks. The index definition is in firestore.indexes.json.
   const CREDIT_LEDGER_KINDS: ReadonlySet<string> = new Set([
     'paid_grant', 'referral_award', 'trial_grant', 'regular_entry_debit',
-    'subscriber_renewal_debit', 'correction_delta', 'authorized_deletion_restore',
+    'subscriber_renewal_debit', 'correction_delta',
   ]);
 
   app.get('/api/garages/:id/credit-ledger', requireWorkerAuth, async (c) => {

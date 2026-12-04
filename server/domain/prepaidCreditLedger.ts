@@ -13,8 +13,7 @@ export type CreditEntryKind =
   | 'trial_grant'
   | 'regular_entry_debit'
   | 'subscriber_renewal_debit'
-  | 'correction_delta'
-  | 'authorized_deletion_restore';
+  | 'correction_delta';
 
 export type PrepaidCreditError =
   | 'INVALID_CREDIT_AMOUNT'
@@ -74,10 +73,6 @@ export interface CreditDebitCommand extends CreditTransitionCommand {
 }
 
 export interface CreditCorrectionCommand extends CreditTransitionCommand {
-  readonly amount: number;
-}
-
-export interface CreditRestoreCommand extends CreditTransitionCommand {
   readonly amount: number;
 }
 
@@ -197,17 +192,6 @@ export function applyCorrection(command: CreditCorrectionCommand): PrepaidCredit
   if (after < 0) return { ok: false, error: 'INSUFFICIENT_CREDITS' };
   if (after > MAX_CREDITS) return { ok: false, error: 'CREDIT_BALANCE_OVERFLOW' };
   return transition(command, 'correction_delta', command.amount, command.balance, after);
-}
-
-// Authorized vehicle deletion refund: restores the credit consumed by the
-// deleted vehicle's check-in. Always positive, always adds to the balance.
-// Kept as its own kind for audit clarity (distinct from admin corrections).
-export function restoreCredits(command: CreditRestoreCommand): PrepaidCreditResult<CreditTransition> {
-  if (!isValidNonNegativeInteger(command.balance)) return { ok: false, error: 'INVALID_CREDIT_BALANCE' };
-  if (!isValidPositiveInteger(command.amount)) return { ok: false, error: 'INVALID_CREDIT_AMOUNT' };
-  const after = command.balance + command.amount;
-  if (!Number.isSafeInteger(after) || after > MAX_CREDITS) return { ok: false, error: 'CREDIT_BALANCE_OVERFLOW' };
-  return transition(command, 'authorized_deletion_restore', command.amount, command.balance, after);
 }
 
 export function materializeCreditLedgerEntry(entry: Omit<CreditLedgerEntry, 'entryId'>): PrepaidCreditResult<CreditLedgerEntry> {
