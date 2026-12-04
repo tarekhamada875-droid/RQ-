@@ -215,6 +215,14 @@ export const RegistrationCard = memo(({
   const rawPlate = useMemo(() => getRawPlate(deferredPlate), [deferredPlate]);
   const isPlateValidMemo = useMemo(() => isPlateValid(deferredPlate), [deferredPlate]);
 
+  // Owner rule (2026-12-04): at 0 prepaid credit the check-in buttons are dead
+  // ends — the Worker rejects every regular check-in with INSUFFICIENT_CREDITS —
+  // so they are hidden instead of teaching users to press buttons that error.
+  // Checkout is untouched (it never debits). Same depletion formula as
+  // GarageDashboardView.
+  const prepaidCreditsEnabled = garage?.billingModel === 'prepaid_credits' || typeof garage?.credits === 'number';
+  const isBalanceDepleted = prepaidCreditsEnabled && Number(garage?.credits ?? 0) <= 0;
+
   useEffect(() => {
     // Only complete, valid plates are worth a read. Anything else resets
     // the action area to the ساعة/مبيت buttons (same as the old map miss).
@@ -631,6 +639,7 @@ export const RegistrationCard = memo(({
               </div>
             ) : (isInputFocused || (newPlateNumber && isPlateValidMemo)) ? (
                   <div className="overflow-hidden">
+                    {!isBalanceDepleted && (
                     <div className="flex gap-4 mt-1">
                       {(showBoth || showOnlyHourly) && (
                         <button 
@@ -673,6 +682,7 @@ export const RegistrationCard = memo(({
                         </button>
                       )}
                     </div>
+                    )}
 
                     {isInputFocused && (
                       <div className="mt-4 md:mt-8">

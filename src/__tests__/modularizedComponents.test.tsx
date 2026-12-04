@@ -298,6 +298,11 @@ describe('Modularized Garage Dashboard Components Integrity', () => {
     expect(screen.queryByText('رصيدك خلص')).not.toBeInTheDocument();
     // The keypad itself stays open and usable
     expect(screen.getByRole('textbox', { name: 'رقم لوحة السيارة' })).toBeInTheDocument();
+
+    // Owner rule (2026-12-04): at 0 credit the check-in buttons are hidden —
+    // they were dead ends whose only outcome was the INSUFFICIENT_CREDITS toast.
+    expect(screen.queryByText('ساعة')).not.toBeInTheDocument();
+    expect(screen.queryByText('مبيت')).not.toBeInTheDocument();
   });
 });
 
