@@ -25,6 +25,76 @@ import { buildActivityLogEntry } from './activityLogWriter';
  *         ('pending' | 'approved' | 'rejected'), createdAt, reviewedAt,
  *         reviewedBy
  */
+// ── Server-authoritative pending queue (Phase 1 fix, owner audit 2026-12-05) ──
+// Shared query for the admin credit-request lists. Used by BOTH the classic
+// /api/admin/credit-requests endpoint and /api/admin/pending-queues so the
+// two surfaces can never drift. Reads the credit_requests collection DIRECTLY
+// by status — never a paginated UI list — and caps the page with an explicit
+// hasMore signal so an over-cap queue can no longer silently hide requests.
+export async function queryAdminCreditRequests(
+  status: 'pending' | 'approved' | 'rejected',
+  pageSize: number,
+): Promise<{ requests: any[]; hasMore: boolean }> {
+  const snap = await adminDb
+    .collection('credit_requests')
+    .where('status', '==', status)
+    .orderBy('createdAt', 'desc')
+    .limit(pageSize + 1)
+    .get();
+  const hasMore = snap.docs.length > pageSize;
+  const pageDocs = hasMore ? snap.docs.slice(0, pageSize) : snap.docs;
+
+  const requests = pageDocs.map((doc: any) => {
+    const data = doc.data();
+    // Normalize timestamps for JSON transport.
+    const createdAt = data.createdAt?.toMillis ? data.createdAt.toMillis() : (data.createdAt instanceof Date ? data.createdAt.getTime() : Date.now());
+    const reviewedAt = data.reviewedAt?.toMillis ? data.reviewedAt.toMillis() : (data.reviewedAt instanceof Date ? data.reviewedAt.getTime() : null);
+    return {
+      id: doc.id,
+      ...data,
+      createdAt,
+      reviewedAt,
+    };
+  });
+
+  // Attach a per-request credits preview (per-garage pricing, owner decision
+  // 2026-11-18): the admin approves "X ج.م collected by the delegate", and
+  // the credits the garage will actually receive depend on THAT garage's
+  // price. Showing the conversion BEFORE the click prevents approvals made
+  // on a wrong 1:1 assumption. Cost is bounded: one system_config read plus
+  // one getAll for the distinct garage ids on this page (≤ pageSize, and
+  // only one pending request can exist per garage).
+  const previewGarageIds: string[] = [...new Set<string>(
+    requests.map((r: any) => String(r.garageId || '')).filter(Boolean)
+  )];
+  if (previewGarageIds.length) {
+    const rateConfigSnap = await adminDb.doc('system_config/global').get();
+    const globalRateRaw = rateConfigSnap.exists ? Number((rateConfigSnap.data() || {}).creditRate) : NaN;
+    const garageSnaps = await adminDb.getAll(
+      ...previewGarageIds.map((id: string) => adminDb.doc(`garages/${id}`))
+    );
+    const overrideByGarageId = new Map<string, number>();
+    garageSnaps.forEach((gs: any, i: number) => {
+      if (!gs?.exists) return;
+      const overrideRaw = Number((gs.data() || {}).creditRateOverride);
+      if (Number.isFinite(overrideRaw) && overrideRaw > 0) overrideByGarageId.set(previewGarageIds[i], overrideRaw);
+    });
+    for (const r of requests as any[]) {
+      const egp = Number(r.amount);
+      const rateRaw = overrideByGarageId.get(String(r.garageId));
+      const rate = (rateRaw !== undefined && rateRaw > 0)
+        ? rateRaw
+        : (Number.isFinite(globalRateRaw) && globalRateRaw > 0 ? globalRateRaw : 1);
+      if (Number.isSafeInteger(egp) && egp > 0) {
+        const credits = Math.round(egp * rate);
+        if (Number.isSafeInteger(credits) && credits > 0) r.creditsPreview = credits;
+      }
+    }
+  }
+
+  return { requests, hasMore };
+}
+
 export function registerCreditRequestRoutes(app: WorkerApp): void {
 
   // ── Delegate creates a credit request ────────────────────────────────
@@ -143,7 +213,10 @@ export function registerCreditRequestRoutes(app: WorkerApp): void {
     return c.json({ success: true, requests });
   }, 'CreditRequest'));
 
-  // ── Admin lists pending credit requests ──────────────────────────────
+  // ── Admin lists credit requests by status ────────────────────────────
+  // (query + normalization + credits preview moved into the shared
+  // queryAdminCreditRequests helper above — same response contract, now with
+  // an explicit hasMore so an over-cap page can't silently hide requests.)
   app.get('/api/admin/credit-requests', requireWorkerAuth, withErrorHandler(withAdmin(async (c: any) => {
     const status = c.req.query('status') || 'pending';
     if (!['pending', 'approved', 'rejected'].includes(status)) {
@@ -153,51 +226,9 @@ export function registerCreditRequestRoutes(app: WorkerApp): void {
     const limitParam = parseInt(c.req.query('limit') || '50', 10);
     const pageSize = Number.isSafeInteger(limitParam) && limitParam > 0 && limitParam <= 100 ? limitParam : 50;
 
-    const snap = await adminDb
-      .collection('credit_requests')
-      .where('status', '==', status)
-      .orderBy('createdAt', 'desc')
-      .limit(pageSize)
-      .get();
+    const { requests, hasMore } = await queryAdminCreditRequests(status as 'pending' | 'approved' | 'rejected', pageSize);
 
-    const requests = snap.docs.map((doc: any) => ({ id: doc.id, ...doc.data() }));
-
-    // Attach a per-request credits preview (per-garage pricing, owner decision
-    // 2026-11-18): the admin approves "X ج.م collected by the delegate", and
-    // the credits the garage will actually receive depend on THAT garage's
-    // price. Showing the conversion BEFORE the click prevents approvals made
-    // on a wrong 1:1 assumption. Cost is bounded: one system_config read plus
-    // one getAll for the distinct garage ids on this page (≤ pageSize, and
-    // only one pending request can exist per garage).
-    const previewGarageIds: string[] = [...new Set<string>(
-      requests.map((r: any) => String(r.garageId || '')).filter(Boolean)
-    )];
-    if (previewGarageIds.length) {
-      const rateConfigSnap = await adminDb.doc('system_config/global').get();
-      const globalRateRaw = rateConfigSnap.exists ? Number((rateConfigSnap.data() || {}).creditRate) : NaN;
-      const garageSnaps = await adminDb.getAll(
-        ...previewGarageIds.map((id: string) => adminDb.doc(`garages/${id}`))
-      );
-      const overrideByGarageId = new Map<string, number>();
-      garageSnaps.forEach((gs: any, i: number) => {
-        if (!gs?.exists) return;
-        const overrideRaw = Number((gs.data() || {}).creditRateOverride);
-        if (Number.isFinite(overrideRaw) && overrideRaw > 0) overrideByGarageId.set(previewGarageIds[i], overrideRaw);
-      });
-      for (const r of requests as any[]) {
-        const egp = Number(r.amount);
-        const rateRaw = overrideByGarageId.get(String(r.garageId));
-        const rate = (rateRaw !== undefined && rateRaw > 0)
-          ? rateRaw
-          : (Number.isFinite(globalRateRaw) && globalRateRaw > 0 ? globalRateRaw : 1);
-        if (Number.isSafeInteger(egp) && egp > 0) {
-          const credits = Math.round(egp * rate);
-          if (Number.isSafeInteger(credits) && credits > 0) r.creditsPreview = credits;
-        }
-      }
-    }
-
-    return c.json({ success: true, requests });
+    return c.json({ success: true, requests, hasMore });
   }), 'CreditRequest'));
 
   // ── Admin approves a credit request ──────────────────────────────────

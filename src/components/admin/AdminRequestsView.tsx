@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
 import { Check, X, Building2, ClipboardList, Loader2, Coins } from 'lucide-react';
 import { Garage } from '../../types';
 import { safeDate } from '../../utils/dates';
@@ -7,7 +7,18 @@ import type { DelegateCreditRequest } from '../../services/delegateService';
 import { formatNumberEn } from '../../utils/money';
 
 interface AdminRequestsViewProps {
+  /** Server-authoritative pending garages (Worker /api/admin/pending-queues). */
   pendingGarages: Garage[];
+  /** Server-authoritative pending credit requests (same endpoint). */
+  creditRequests: DelegateCreditRequest[];
+  queuesLoading: boolean;
+  /** Fail-loud (owner audit finding #2): a failed fetch must never read as
+      "nothing pending" — the view shows an explicit error + retry. */
+  queuesError: boolean;
+  /** True when a queue exceeded its server cap — the view says so instead of
+      silently showing a truncated list as if it were the whole queue. */
+  queuesTruncated: boolean;
+  onRetryQueues: () => void;
   handleApproveGarage: (garage: Garage) => Promise<void>;
   handleRejectGarage: (garage: Garage) => Promise<void>;
 }
@@ -35,6 +46,11 @@ const garageTimestamp = (g: Garage): number => {
 
 export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
   pendingGarages,
+  creditRequests,
+  queuesLoading,
+  queuesError,
+  queuesTruncated,
+  onRetryQueues,
   handleApproveGarage,
   handleRejectGarage,
 }) => {
@@ -42,68 +58,18 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
   const [processingGarageAction, setProcessingGarageAction] = useState<'approve' | 'reject' | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
-  // Credit requests state
-  const [creditRequests, setCreditRequests] = useState<DelegateCreditRequest[]>([]);
-  const [creditRequestsLoading, setCreditRequestsLoading] = useState(true);
+  // Credit request action state — the LIST itself is owned by the
+  // useAdminPendingQueues hook (server-authoritative, fail-loud) and arrives
+  // via props; this view only tracks in-flight actions + action errors.
   const [processingCreditRequestId, setProcessingCreditRequestId] = useState<string | null>(null);
   const [processingCreditRequestAction, setProcessingCreditRequestAction] = useState<'approve' | 'reject' | null>(null);
   const [creditRequestError, setCreditRequestError] = useState<string | null>(null);
 
-  const refreshCreditRequests = useCallback(async () => {
-    try {
-      setCreditRequestsLoading(true);
-      const requests = await adminBillingService.listPendingCreditRequests();
-      setCreditRequests(requests);
-    } catch {
-      // Silent — the section just won't show
-    } finally {
-      setCreditRequestsLoading(false);
-    }
-  }, []);
-
-  // Initial fetch + 30-second polling (only when the page is visible).
-  // This keeps the admin's credit request list fresh — when a delegate
-  // submits a new request, it appears within 30 seconds without a manual
-  // refresh. Polling stops when the tab is hidden to save reads.
-  useEffect(() => {
-    void refreshCreditRequests();
-
-    let intervalId: ReturnType<typeof setInterval> | null = null;
-
-    const startPolling = () => {
-      if (intervalId) return;
-      intervalId = setInterval(() => {
-        // Silent refresh — don't flip the loading spinner on polls, only on initial load
-        adminBillingService.listPendingCreditRequests()
-          .then(setCreditRequests)
-          .catch(() => {});
-      }, 300_000); // 5 min — was 30s
-    };
-    const stopPolling = () => {
-      if (intervalId) {
-        clearInterval(intervalId);
-        intervalId = null;
-      }
-    };
-    const handleVisibility = () => {
-      if (document.visibilityState === 'visible') {
-        void refreshCreditRequests();
-        startPolling();
-      } else {
-        stopPolling();
-      }
-    };
-
-    if (document.visibilityState === 'visible') {
-      startPolling();
-    }
-    document.addEventListener('visibilitychange', handleVisibility);
-
-    return () => {
-      stopPolling();
-      document.removeEventListener('visibilitychange', handleVisibility);
-    };
-  }, [refreshCreditRequests]);
+  // Post-action re-sync: approval/rejection must reflect immediately in the
+  // server-authoritative queue (badge + view share the same source).
+  const handleRetryQueues = useCallback(() => {
+    onRetryQueues();
+  }, [onRetryQueues]);
 
   // The unified queue: both kinds merged, newest first. A missing timestamp
   // sorts last (0) instead of crashing the sort.
@@ -155,7 +121,7 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
       } else {
         await adminBillingService.rejectCreditRequest(request.id);
       }
-      await refreshCreditRequests();
+      handleRetryQueues();
     } catch (error) {
       console.error(`Failed to ${action} credit request:`, error);
       setCreditRequestError(action === 'approve'
@@ -188,6 +154,26 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
         </div>
       </div>
 
+      {queuesError && (
+        <div role="alert" className="space-y-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 dark:border-red-900/40 dark:bg-red-950/30">
+          <p className="text-sm font-bold text-red-700 dark:text-red-300">
+            {'تعذّر تحميل الطلبات المعلقة. القائمة المعروضة قد تكون قديمة — إعادة المحاولة مطلوبة.'}
+          </p>
+          <button
+            type="button"
+            onClick={onRetryQueues}
+            className="cursor-pointer rounded-lg bg-red-600 px-4 py-2 text-xs font-black text-white"
+          >
+            {'إعادة المحاولة'}
+          </button>
+        </div>
+      )}
+      {queuesTruncated && !queuesError && (
+        <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-black text-amber-800 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-300">
+          {'هناك طلبات أكثر مما يمكن عرضه دفعة واحدة — المعالجة تخفض العدد والباقي يظهر تلقائيًا.'}
+        </div>
+      )}
+
       {actionError && (
         <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-bold text-red-700 dark:border-red-900/40 dark:bg-red-950/30 dark:text-red-300">
           {actionError}
@@ -199,7 +185,7 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
         </div>
       )}
 
-      {creditRequestsLoading && queue.length === 0 ? (
+      {queuesLoading && queue.length === 0 ? (
         <div className="flex items-center justify-center rounded-3xl border-2 border-dashed border-slate-200 bg-white py-12 dark:border-slate-800 dark:bg-slate-900">
           <Loader2 className="h-6 w-6 animate-spin text-amber-500" />
         </div>

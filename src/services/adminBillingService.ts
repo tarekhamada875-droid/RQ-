@@ -1,5 +1,13 @@
 import { apiCall } from '../api/apiCall';
 import type { DelegateCreditRequest } from './delegateService';
+import type { Garage } from '../types';
+
+export interface PendingQueuesSnapshot {
+  pendingGarages: Garage[];
+  garagesHasMore: boolean;
+  creditRequests: DelegateCreditRequest[];
+  creditRequestsHasMore: boolean;
+}
 
 export const adminBillingService = {
   adminGrantGarageCredits: async (garageId: string, command: { amount?: number; paymentAmountEgp: number; reason: string; paymentConfirmed: boolean; idempotencyKey: string }): Promise<any> => {
@@ -35,9 +43,25 @@ export const adminBillingService = {
   },
 
   // ── Credit requests (delegate → admin) ───────────────────────────────
-  listPendingCreditRequests: async (): Promise<DelegateCreditRequest[]> => {
-    const res = await apiCall<{ requests: DelegateCreditRequest[] }>('/api/admin/credit-requests?status=pending');
-    return res.requests || [];
+  getPendingQueues: async (): Promise<PendingQueuesSnapshot> => {
+    // Server-authoritative pending queues (Phase 1 fix, owner audit
+    // 2026-12-05): one call feeds the admin Requests view AND the tab badge.
+    // The Worker queries both collections directly by status — the pending
+    // garages queue is complete no matter what the paginated UI list has
+    // loaded, and both queues carry an explicit hasMore signal instead of
+    // silently truncating.
+    const res = await apiCall<{
+      pendingGarages: Garage[];
+      garagesHasMore: boolean;
+      creditRequests: DelegateCreditRequest[];
+      creditRequestsHasMore: boolean;
+    }>('/api/admin/pending-queues');
+    return {
+      pendingGarages: res.pendingGarages || [],
+      garagesHasMore: res.garagesHasMore === true,
+      creditRequests: res.creditRequests || [],
+      creditRequestsHasMore: res.creditRequestsHasMore === true,
+    };
   },
 
   // Per-garage pricing: the response carries the real conversion —

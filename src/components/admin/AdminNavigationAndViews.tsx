@@ -1,5 +1,6 @@
 import React, { Suspense } from 'react';
 import { Garage, Delegate } from '../../types';
+import type { DelegateCreditRequest } from '../../services/delegateService';
 import { useAdmin } from '../../hooks/adminContext';
 import { DelayedFallback } from '../layout/LoadingFallbacks';
 import {
@@ -48,7 +49,15 @@ interface AdminNavigationAndViewsProps {
   activeTab: string;
   setActiveTab: (tab: any) => void;
   delegates: Delegate[];
+  /** Server-authoritative pending garages (Worker /api/admin/pending-queues) —
+      NOT derived from the paginated UI list (Phase 1 fix, owner audit #1). */
   pendingGarages: Garage[];
+  /** Server-authoritative pending credit requests (same endpoint). */
+  creditRequests: DelegateCreditRequest[];
+  queuesLoading: boolean;
+  queuesError: boolean;
+  queuesTruncated: boolean;
+  onRetryQueues: () => void;
   approvedGarages: Garage[];
   displayedGarages: Garage[];
   adminSearch: string;
@@ -68,6 +77,11 @@ export const AdminNavigationAndViews: React.FC<AdminNavigationAndViewsProps> = (
   setActiveTab,
   delegates,
   pendingGarages,
+  creditRequests,
+  queuesLoading,
+  queuesError,
+  queuesTruncated,
+  onRetryQueues,
   approvedGarages,
   displayedGarages,
   adminSearch,
@@ -114,13 +128,13 @@ export const AdminNavigationAndViews: React.FC<AdminNavigationAndViewsProps> = (
             >
               <Zap className={`w-4 h-4 ${activeTab === 'requests' ? 'text-current' : 'text-rose-500'}`} />
               <span>{'الطلبات والمراجعات'}</span>
-              {pendingGarages.length > 0 && (
+              {pendingGarages.length + creditRequests.length > 0 && (
                 <span className={`px-2 py-0.5 rounded-full text-[10px] font-black shrink-0 ${
                   activeTab === 'requests'
                     ? 'bg-amber-400 text-slate-900 dark:bg-slate-950 dark:text-amber-400'
                     : 'bg-rose-500 text-white'
                 }`}>
-                  {pendingGarages.length}
+                  {pendingGarages.length + creditRequests.length}
                 </span>
               )}
             </button>
@@ -303,6 +317,11 @@ export const AdminNavigationAndViews: React.FC<AdminNavigationAndViewsProps> = (
       ) : activeTab === 'requests' ? (
         <AdminRequestsView
           pendingGarages={pendingGarages}
+          creditRequests={creditRequests}
+          queuesLoading={queuesLoading}
+          queuesError={queuesError}
+          queuesTruncated={queuesTruncated}
+          onRetryQueues={onRetryQueues}
           handleApproveGarage={handleApproveGarage}
           handleRejectGarage={handleRejectGarage}
         />

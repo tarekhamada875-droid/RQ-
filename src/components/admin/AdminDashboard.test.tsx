@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { FormEvent } from 'react';
 import { AdminDashboard } from './AdminDashboard';
 import { garageDeletionService, garageService } from '../../services';
@@ -19,6 +19,21 @@ vi.mock('../../services', () => { const _svc = {
 vi.mock('../../services/garageDeletionService', () => ({
   deleteGarageWithRecovery: deleteGarageWithRecoveryMock,
   garageDeletionFailureMessage: garageDeletionFailureMessageMock
+}));
+
+// Phase 1 (owner audit #1 + #2): AdminDashboard now polls the server-
+// authoritative pending queues on mount. These are unit tests of dashboard
+// behavior, not of the queue fetch — pin a resolved empty snapshot so the
+// jsdom environment never issues a real (always-failing) network call.
+vi.mock('../../services/adminBillingService', () => ({
+  adminBillingService: {
+    getPendingQueues: vi.fn().mockResolvedValue({
+      pendingGarages: [],
+      garagesHasMore: false,
+      creditRequests: [],
+      creditRequestsHasMore: false,
+    }),
+  },
 }));
 
 vi.mock('../../hooks/useSystemConfig', () => ({ useSystemConfig: () => null }));
@@ -112,7 +127,7 @@ const mockSession: SessionContextValue = {
 const renderDashboard = (ui: React.ReactElement) =>
   render(<SessionProvider value={mockSession}>{ui}</SessionProvider>);
 
-const renderDashboardForGarageCreation = (
+const renderDashboardForGarageCreation = async (
   createNewGarage: (event: FormEvent<HTMLFormElement>) => Promise<boolean>,
   showToast = vi.fn(),
   onRefreshAdminLists = vi.fn().mockResolvedValue(undefined),
@@ -130,6 +145,10 @@ const renderDashboardForGarageCreation = (
       onRefreshAdminLists={onRefreshAdminLists}
     />,
   );
+  // Flush the mount-time async work (lazy-chunk pre-warm of the add-garage
+  // modal + the pending-queues snapshot) BEFORE interactions — otherwise the
+  // first modal interaction in the file races the lazy chunk's microtask.
+  await act(async () => {});
   return showToast;
 };
 
@@ -218,7 +237,7 @@ describe('AdminDashboard garage actions', () => {
 
   it('preserves every add-garage draft value when creation returns false', async () => {
     const createNewGarage = vi.fn().mockResolvedValue(false);
-    renderDashboardForGarageCreation(createNewGarage);
+    await renderDashboardForGarageCreation(createNewGarage);
 
     fireEvent.click(screen.getByRole('button', { name: 'Open add garage' }));
     fillAddGarageDraft();
@@ -235,7 +254,7 @@ describe('AdminDashboard garage actions', () => {
   it('closes and clears the add-garage draft only after successful creation', async () => {
     const createNewGarage = vi.fn().mockResolvedValue(true);
     const onRefreshAdminLists = vi.fn().mockResolvedValue(undefined);
-    renderDashboardForGarageCreation(createNewGarage, vi.fn(), onRefreshAdminLists);
+    await renderDashboardForGarageCreation(createNewGarage, vi.fn(), onRefreshAdminLists);
 
     fireEvent.click(screen.getByRole('button', { name: 'Open add garage' }));
     fillAddGarageDraft();
@@ -257,7 +276,7 @@ describe('AdminDashboard garage actions', () => {
     const createNewGarage = vi.fn().mockRejectedValue(new Error('temporary failure'));
     const showToast = vi.fn();
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    renderDashboardForGarageCreation(createNewGarage, showToast);
+    await renderDashboardForGarageCreation(createNewGarage, showToast);
 
     fireEvent.click(screen.getByRole('button', { name: 'Open add garage' }));
     fillAddGarageDraft();
