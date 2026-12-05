@@ -280,7 +280,7 @@ export const DelegateDashboardView = memo(({
         </div>
       </header>
 
-      <main className="max-w-4xl mx-auto p-4 sm:p-6 w-full flex-1 flex flex-col gap-5 sm:gap-6">
+      <main className="max-w-4xl mx-auto p-4 sm:p-6 w-full flex-1 flex flex-col gap-5 sm:gap-6 arrive-group">
         {/* HERO — two commission numbers, front and center */}
         <div className="rounded-3xl border border-amber-200 bg-gradient-to-br from-amber-50 to-white p-6 dark:border-amber-900 dark:from-amber-950/40 dark:to-slate-900 elev-panel">
           <div className="grid grid-cols-2 gap-4 text-center">
