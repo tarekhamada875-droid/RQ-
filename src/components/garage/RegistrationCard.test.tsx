@@ -28,6 +28,15 @@ const serviceMocks = vi.hoisted(() => ({
   getVehicleDocOnce: vi.fn(),
 }));
 
+// The in-place receipt ticks against server time (useServerTimeNow).
+// jsdom has no ServerTimeProvider, so mock it ~6h AFTER module load
+// (INSIDE_VEHICLE.entryTime = new Date() at import): the 5-minute
+// grace window is long past, so the receipt shows the checkout arrows.
+vi.mock('../../hooks/serverTimeContext', () => ({
+  ServerTimeProvider: ({ children }: any) => children,
+  useServerTimeNow: () => new Date(Date.now() + 6 * 60 * 60 * 1000),
+}));
+
 vi.mock('../../services', () => {
   const _svc = {
     getVehicleDocOnce: serviceMocks.getVehicleDocOnce,
@@ -44,6 +53,11 @@ const INSIDE_VEHICLE: Vehicle = {
   garageId: 'garage-accessibility-test',
   status: 'inside',
 } as any;
+
+// CheckoutReceipt strings (in-place receipt, owner pick C 2026-12-05).
+const RECEIPT_TITLE = '\u0641\u0627\u062a\u0648\u0631\u0629 \u062e\u0631\u0648\u062c';
+const RECEIPT_ARROW = '\u0628\u062f\u0621 \u062a\u0623\u0643\u064a\u062f \u062e\u0631\u0648\u062c \u0627\u0644\u0633\u064a\u0627\u0631\u0629 \u0645\u0646 \u0627\u0644\u062c\u0627\u0646\u0628 \u0627\u0644\u0623\u064a\u0645\u0646';
+const RECEIPT_CONFIRM_RE = /\u062a\u0623\u0643\u064a\u062f \u062e\u0631\u0648\u062c \u0627\u0644\u0633\u064a\u0627\u0631\u0629/;
 
 // Echo row as the Worker check-in response records it (id = normalized raw).
 const ECHO_VEHICLE: Vehicle = {
@@ -63,7 +77,8 @@ const renderRegistrationCard = (overrides: Record<string, unknown> = {}) => {
     plateInputRef: createRef<HTMLInputElement>(),
     garage: { id: 'garage-accessibility-test', hourlyRate: 10, overnightRate: 20 } as any,
     handleCheckIn: vi.fn(),
-    onCheckOut: vi.fn(),
+    onConfirmCheckOut: vi.fn(),
+    onDeleteVehicle: vi.fn(),
     closeKeyboard: vi.fn(),
     inputRef: createRef<HTMLDivElement>(),
     ...overrides,
@@ -135,7 +150,7 @@ describe('RegistrationCard already-inside mode (server lookup, PR2 2026-11-23)',
     vi.unstubAllGlobals();
   });
 
-  it('never flips to the red checkout button while a check-in is in flight', async () => {
+  it('never flips to the checkout receipt while a check-in is in flight', async () => {
     let resolveCheckIn!: (value: string | null) => void;
     const handleCheckIn = vi.fn(() => new Promise<string | null>((resolve) => {
       resolveCheckIn = resolve;
@@ -162,7 +177,8 @@ describe('RegistrationCard already-inside mode (server lookup, PR2 2026-11-23)',
       plateInputRef={createRef<HTMLInputElement>()}
       garage={{ id: 'garage-accessibility-test', hourlyRate: 10, overnightRate: 20 } as any}
       handleCheckIn={handleCheckIn}
-      onCheckOut={vi.fn()}
+      onConfirmCheckOut={vi.fn()}
+      onDeleteVehicle={vi.fn()}
       closeKeyboard={vi.fn()}
       inputRef={createRef<HTMLDivElement>()}
     /> as any);
@@ -177,23 +193,28 @@ describe('RegistrationCard already-inside mode (server lookup, PR2 2026-11-23)',
     expect(getPlateText()).toBe('');
   });
 
-  it('offers the red checkout button when the server says the typed plate is inside', async () => {
-    const onCheckOut = vi.fn();
+  it('shows the checkout receipt when the server says the typed plate is inside', async () => {
+    const onConfirmCheckOut = vi.fn();
     serviceMocks.getVehicleDocOnce.mockResolvedValue(INSIDE_VEHICLE);
-    renderRegistrationCard({ isInputFocused: true, onCheckOut });
+    renderRegistrationCard({ isInputFocused: true, onConfirmCheckOut });
 
     typePlateSa5();
 
-    // The lookup is debounced 250ms, then the red button renders.
-    const checkoutButton = await screen.findByRole('button', { name: /إصدار فاتورة خروج/ });
-    expect(screen.getByText('السيارة موجودة حالياً بالداخل')).toBeInTheDocument();
+    // The lookup is debounced 250ms, then the in-place receipt renders
+    // (option C: the receipt replaces the red-button strip, no modal detour).
+    await screen.findByText(RECEIPT_TITLE);
     // The lookup hit the server exactly once with the normalized plate.
-    expect(serviceMocks.getVehicleDocOnce).toHaveBeenCalledWith('garage-accessibility-test', 'س5');
+    expect(serviceMocks.getVehicleDocOnce).toHaveBeenCalledWith('garage-accessibility-test', '\u06335');
 
+    // Two-step confirm gesture, same as the old modal: tap an arrow,
+    // then the grown confirm button.
     await act(async () => {
-      fireEvent.click(checkoutButton);
+      fireEvent.click(screen.getByRole('button', { name: RECEIPT_ARROW }));
     });
-    expect(onCheckOut).toHaveBeenCalledWith(INSIDE_VEHICLE);
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: RECEIPT_CONFIRM_RE }));
+    });
+    expect(onConfirmCheckOut).toHaveBeenCalledWith(INSIDE_VEHICLE);
     expect(getPlateText()).toBe('');
   });
 
@@ -257,57 +278,60 @@ describe('RegistrationCard instant echo checkout (owner perf plan 2026-12-01)', 
     vi.unstubAllGlobals();
   });
 
-  it('shows the red checkout button on the keystroke itself when the plate is locally known — with no server read before it', async () => {
-    const onCheckOut = vi.fn();
+  it('shows the checkout receipt on the keystroke itself when the plate is locally known \u2014 with no server read before it', async () => {
+    const onConfirmCheckOut = vi.fn();
     // The server verification agrees with the echo (the car really is inside).
     serviceMocks.getVehicleDocOnce.mockResolvedValue(INSIDE_VEHICLE);
     renderRegistrationCard({
       isInputFocused: true,
-      onCheckOut,
+      onConfirmCheckOut,
       knownInsideVehicles: [ECHO_VEHICLE],
     });
 
     typePlateSa5();
 
-    // Same beat as the keystroke — synchronous, no waitFor, no debounce,
+    // Same beat as the keystroke \u2014 synchronous, no waitFor, no debounce,
     // no network wait.
-    expect(screen.getByRole('button', { name: /إصدار فاتورة خروج/ })).toBeInTheDocument();
-    expect(screen.getByText('السيارة موجودة حالياً بالداخل')).toBeInTheDocument();
-    // Zero reads were needed to produce the instant button.
+    expect(screen.getByText(RECEIPT_TITLE)).toBeInTheDocument();
+    // Zero reads were needed to produce the instant receipt.
     expect(serviceMocks.getVehicleDocOnce).not.toHaveBeenCalled();
 
     // The debounced server verification still runs afterwards for the same
-    // plate (authoritative correction pass — read count unchanged vs before).
+    // plate (authoritative correction pass \u2014 read count unchanged vs before).
     await waitFor(() => {
-      expect(serviceMocks.getVehicleDocOnce).toHaveBeenCalledWith('garage-accessibility-test', 'س5');
+      expect(serviceMocks.getVehicleDocOnce).toHaveBeenCalledWith('garage-accessibility-test', '\u06335');
     });
-    // The server agrees — the banner persists (now backed by the real doc).
-    expect(screen.getByRole('button', { name: /إصدار فاتورة خروج/ })).toBeInTheDocument();
+    // The server agrees \u2014 the receipt persists (now backed by the real doc).
+    expect(screen.getByText(RECEIPT_TITLE)).toBeInTheDocument();
 
-    // The checkout intent carries the authoritative vehicle doc.
+    // The checkout intent goes through the two-step gesture and carries
+    // the authoritative vehicle doc.
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /إصدار فاتورة خروج/ }));
+      fireEvent.click(screen.getByRole('button', { name: RECEIPT_ARROW }));
     });
-    expect(onCheckOut).toHaveBeenCalledWith(INSIDE_VEHICLE);
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: RECEIPT_CONFIRM_RE }));
+    });
+    expect(onConfirmCheckOut).toHaveBeenCalledWith(INSIDE_VEHICLE);
   });
 
   it('corrects a stale echo hit when the server verification says the car is not inside', async () => {
     // Echo claims inside (e.g. car left via another device after this device
-    // checked it in), server doc disagrees → the red button must disappear.
+    // checked it in), server doc disagrees \u2192 the receipt must disappear.
     renderRegistrationCard({
       isInputFocused: true,
       knownInsideVehicles: [ECHO_VEHICLE],
     });
 
     typePlateSa5();
-    expect(screen.getByRole('button', { name: /إصدار فاتورة خروج/ })).toBeInTheDocument();
+    expect(screen.getByText(RECEIPT_TITLE)).toBeInTheDocument();
 
     await waitFor(() => {
-      expect(screen.queryByText('إصدار فاتورة خروج')).toBeNull();
+      expect(screen.queryByText(RECEIPT_TITLE)).toBeNull();
     });
   });
 
-  it('does not show the red button from the echo when the draft is only partially typed', () => {
+  it('does not show the receipt from the echo when the draft is only partially typed', () => {
     // Exact-match rule: the echo answers only when the typed characters
     // match the plate raw exactly — partial input never flips the banner.
     renderRegistrationCard({
@@ -341,7 +365,8 @@ describe('RegistrationCard instant echo checkout (owner perf plan 2026-12-01)', 
       plateInputRef={createRef<HTMLInputElement>()}
       garage={{ id: 'garage-accessibility-test', hourlyRate: 10, overnightRate: 20 } as any}
       handleCheckIn={vi.fn()}
-      onCheckOut={vi.fn()}
+      onConfirmCheckOut={vi.fn()}
+      onDeleteVehicle={vi.fn()}
       closeKeyboard={vi.fn()}
       inputRef={createRef<HTMLDivElement>()}
     /> as any);
@@ -355,7 +380,8 @@ describe('RegistrationCard instant echo checkout (owner perf plan 2026-12-01)', 
       plateInputRef={createRef<HTMLInputElement>()}
       garage={{ id: 'garage-accessibility-test', hourlyRate: 10, overnightRate: 20 } as any}
       handleCheckIn={vi.fn()}
-      onCheckOut={vi.fn()}
+      onConfirmCheckOut={vi.fn()}
+      onDeleteVehicle={vi.fn()}
       closeKeyboard={vi.fn()}
       inputRef={createRef<HTMLDivElement>()}
       knownInsideVehicles={[ECHO_VEHICLE]}
