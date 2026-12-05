@@ -82,12 +82,20 @@ export function useVehicleOperations({
       showToast('لا يوجد اتصال بالإنترنت. يرجى إعادة المحاولة عند عودة النت.', 'error');
       return null;
     }
-    if (!garage || !plateValue || isTransactionLocked()) return null;
+    if (!garage || !plateValue) return null;
     closeKeyboard();
 
     const raw = getRawPlate(plateValue);
     const formatted = formatPlateNumber(plateValue);
 
+    // Owner bug report 2026-12-05 ("it does not register the first time"):
+    // a tap swallowed by the 3s transaction lock used to return null — the
+    // SAME value as success — so RegistrationCard cleared the plate and the
+    // swallowed tap looked exactly like a completed check-in that never
+    // reached the server. A swallowed tap must restore the plate instead
+    // (the retryable-error contract), so the worker sees that nothing
+    // happened and can simply tap again.
+    if (isTransactionLocked()) return formatted;
 
     // Cache fix: removed client-side "already inside" check.
     // Pre-fix: vehicles.find(v => v.plateNumberRaw === raw) checked the
@@ -465,11 +473,16 @@ export function useVehicleOperations({
     const isInside = vehicleToDelete.status === 'inside';
 
     deletingVehicleRef.current = vehicleToDelete.id;
-    soundManager.play('checkOut');
-    // Close the checkout modal immediately on submit (same as check-in pattern).
-    // The busy/locked state provides the feedback that the operation is in-flight.
-    overlay.setShowCheckOutModal(false);
-    overlay.setSelectedVehicle(null);
+    // Owner bug report 2026-12-05: the success tone used to fire HERE, at
+    // submit - BEFORE the server call - and the receipt closed in the same
+    // breath. A delete that then failed had already played "success" and
+    // looked finished, so workers trusted a save that never happened (their
+    // words: "I hear the success tone even on the first time when it did
+    // NOT register"). Now the receipt stays visibly busy (spinner on the
+    // delete button) until the Worker confirms; the tone + dismissal happen
+    // on the success path only, mirroring check-in's "keep the form pending
+    // until the Worker confirms" rule. No duplicates are possible either
+    // way - the retry reuses the same stable intent idempotency key.
     overlay.setIsLoading(true);
     overlay.setLoadingType('delete');
     acquireTransactionLock();
@@ -506,6 +519,10 @@ export function useVehicleOperations({
           _confirmedTransactionUntil: Date.now() + 2000,
         } : prev);
       }
+      // Worker confirmed - NOW dismiss the receipt and play the tone.
+      overlay.setShowCheckOutModal(false);
+      overlay.setSelectedVehicle(null);
+      soundManager.play('checkOut');
       showToast('اللوحة اتمسحت بنجاح', 'success');
       // PERF (owner plan 2026-12-01): a deleted inside car is gone — drop
       // it from the instant-lookup echo too.
@@ -514,11 +531,9 @@ export function useVehicleOperations({
       // vehicle always gets a fresh idempotency key.
       if (deleteIntentKeyRef.current?.idempotencyKey === deleteIdempotencyKey) deleteIntentKeyRef.current = null;
     } catch (err: any) {
-      if (err?.message === 'VEHICLE_DELETE_WINDOW_EXPIRED' || err?.message?.includes('VEHICLE_DELETE_WINDOW_EXPIRED')) {
-        showToast('انتهت مدة الحذف (5 دقائق من دخول السيارة)', 'error');
-      } else {
-        showToast('فشل في حذف السيارة، جرب تانى', 'error');
-      }
+      // VEHICLE_DELETE_WINDOW_EXPIRED is gone forever (Delete Anytime,
+      // owner rule 2026-12-05) - the Worker can no longer return it.
+      showToast('فشل في حذف السيارة، جرب تانى', 'error');
       // No rollback needed — nothing was mutated before the Worker confirmed.
       // The vehicle remains in the list and the user can retry.
     } finally {
