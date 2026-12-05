@@ -156,6 +156,10 @@ export const AdminNavigationAndViews: React.FC<AdminNavigationAndViewsProps> = (
         </div>
       )}
 
+      {/* key={activeTab} remounts the wrapper on every tab switch, replaying
+          the screen-arrive entrance — each tab arrives like a fresh page.
+          Depth pass A1 (owner request, 2026-12-05). */}
+      <div key={activeTab} className="screen-arrive">
       <Suspense fallback={<TabLoadingFallback />}>
       {activeTab === 'people' || activeTab === 'delegates' ? (
         <AdminPeopleView
@@ -318,6 +322,7 @@ export const AdminNavigationAndViews: React.FC<AdminNavigationAndViewsProps> = (
         />
       ) : null}
       </Suspense>
+      </div>
     </>
   );
 };

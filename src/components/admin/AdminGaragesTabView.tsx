@@ -30,7 +30,7 @@ export const AdminGaragesTabView: React.FC<AdminGaragesTabViewProps> = ({
   onRefresh,
 }) => {
   return (
-    <div className="grid grid-cols-1 gap-6">
+    <div className="grid grid-cols-1 gap-6 arrive-group">
             {(
         <button
           onClick={onOpenAddGarage}
