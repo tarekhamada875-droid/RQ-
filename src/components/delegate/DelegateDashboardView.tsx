@@ -60,6 +60,11 @@ export const DelegateDashboardView = memo(({
   // Credit requests — fetched on mount so the delegate sees pending/rejected
   // badges on their garage cards.
   const [creditRequests, setCreditRequests] = useState<DelegateCreditRequest[]>([]);
+  // Fail-loud (owner audit finding #2, 2026-12-05): a failed badge fetch must
+  // never silently read as "no requests pending" — the delegate would trust a
+  // wrong badge and the admin would never hear about the payment. The view
+  // renders an explicit retry strip instead of a false all-clear.
+  const [creditRequestsError, setCreditRequestsError] = useState(false);
   const [showCreditRequestModal, setShowCreditRequestModal] = useState(false);
   const [creditRequestGarage, setCreditRequestGarage] = useState<Garage | null>(null);
   const [creditRequestAmount, setCreditRequestAmount] = useState('');
@@ -75,8 +80,12 @@ export const DelegateDashboardView = memo(({
     try {
       const requests = await delegateService.listMyCreditRequests();
       setCreditRequests(requests);
+      setCreditRequestsError(false);
     } catch {
-      // Silent — badges just won't show, not a blocking error.
+      // Fail loud — stale badges are worse than visible ones. The poll and
+      // the retry strip recover; a transient failure must not toast.
+      console.warn('[DelegateDashboard] credit-requests fetch failed');
+      setCreditRequestsError(true);
     }
   }, []);
 
@@ -345,6 +354,21 @@ export const DelegateDashboardView = memo(({
                   إعادة المحاولة
                 </button>
               )}
+            </div>
+          )}
+
+          {creditRequestsError && !delegateDashboardError && (
+            <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 dark:border-amber-900/60 dark:bg-amber-950/30">
+              <p className="text-xs font-black text-amber-800 dark:text-amber-300">
+                {'تعذّر تحميل حالة طلبات الرصيد — قد تكون اللوائح المعروضة قديمة.'}
+              </p>
+              <button
+                type="button"
+                onClick={() => void refreshCreditRequests()}
+                className="cursor-pointer rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-black text-white"
+              >
+                {'إعادة المحاولة'}
+              </button>
             </div>
           )}
 
