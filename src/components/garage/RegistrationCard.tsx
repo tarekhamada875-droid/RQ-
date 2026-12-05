@@ -4,6 +4,7 @@ import { getCleanPlate, getRawPlate, getPlateParts, isPlateValid, formatArabicDi
 import { Garage, Vehicle } from '../../types';
 import { LicensePlateKeyboard } from './LicensePlateKeyboard';
 import { vehicleService } from '../../services';
+import { CheckoutReceipt } from "./CheckoutReceipt";
 
 interface RegistrationCardProps {
   isInputFocused: boolean;
@@ -11,10 +12,16 @@ interface RegistrationCardProps {
   plateInputRef: React.RefObject<HTMLInputElement | null>;
   garage: Garage;
   handleCheckIn: (type: 'hourly' | 'overnight', plateValue: string) => Promise<string | null>;
-  onCheckOut: (vehicle: Vehicle) => void;
+  /** In-place checkout receipt (owner pick C, 2026-12-05): the parent
+   *  wires these to the vehicle-ops context (set selectedVehicle,
+   *  then confirmCheckOut / handleDeleteVehicle). The CheckOutModal
+   *  detour is gone for the garage flow. */
+  onConfirmCheckOut: (vehicle: Vehicle) => void;
+  onDeleteVehicle: (vehicle: Vehicle) => void;
   closeKeyboard: () => void;
   inputRef: React.RefObject<HTMLDivElement | null>;
   isLoading?: boolean;
+  loadingType?: string | null;
   /** PERF (owner plan 2026-12-01): Worker-confirmed echo of inside
    *  vehicles from useVehicleOperations — powers the instant (zero-debounce,
    *  zero-read) red checkout button for plates this device checked in. */
@@ -112,10 +119,12 @@ export const RegistrationCard = memo(({
   plateInputRef: _plateInputRef,
   garage,
   handleCheckIn,
-  onCheckOut,
+  onConfirmCheckOut,
+  onDeleteVehicle,
   closeKeyboard,
   inputRef,
   isLoading = false,
+  loadingType = null,
   knownInsideVehicles
 }: RegistrationCardProps) => {
   // Pure state — no <input> element. Like the logout keypad: buttons → state.
@@ -295,7 +304,21 @@ export const RegistrationCard = memo(({
     typeOrderRef.current = [];
     inFlightRef.current.clear();
     setHiddenSlots(new Set());
-    onCheckOut(vehicle);
+    onConfirmCheckOut(vehicle);
+  };
+
+  // In-place delete (entry-error window) — same draft-clearing contract as
+  // the checkout above: the card resets at action start, not after the await.
+  const handleGuardedDelete = (vehicle: Vehicle) => {
+    if (isDebouncing || isLoading) return;
+    setIsDebouncing(true);
+    setTimeout(() => setIsDebouncing(false), 300);
+    closeKeyboard();
+    setNewPlateNumber('');
+    typeOrderRef.current = [];
+    inFlightRef.current.clear();
+    setHiddenSlots(new Set());
+    onDeleteVehicle(vehicle);
   };
 
   // No hidden <input> sync needed — pure button → state like logout keypad.
@@ -625,18 +648,14 @@ export const RegistrationCard = memo(({
               </div>
             </div>
             {insideVehicleForPlate ? (
-              <div className="overflow-hidden mt-2 plate-checkout-in">
-                <button
-                  disabled={isLoading || isDebouncing}
-                  onClick={() => handleGuardedCheckOut(insideVehicleForPlate)}
-                  className="tactile-press touch-manipulation w-full py-4 md:py-8 bg-red-500 text-white rounded-2xl md:rounded-[2rem] flex flex-col items-center justify-center gap-1 md:gap-2 focus-visible:ring-2 focus-visible:ring-white md:scale-[1.01] disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  <div className="text-lg md:text-2xl font-black tracking-tight flex items-center justify-center gap-2">
-                    {(isLoading || isDebouncing) ? <Loader2 className="w-5 h-5 md:w-6 md:h-6 text-white animate-spin" /> : 'إصدار فاتورة خروج'}
-                  </div>
-                  <span className="text-[10px] md:text-sm opacity-90 font-bold uppercase tracking-widest">السيارة موجودة حالياً بالداخل</span>
-                </button>
-              </div>
+              <CheckoutReceipt
+                vehicle={insideVehicleForPlate}
+                garage={garage}
+                onConfirm={handleGuardedCheckOut}
+                onDelete={handleGuardedDelete}
+                isLoading={isLoading}
+                loadingType={loadingType}
+              />
             ) : (isInputFocused || (newPlateNumber && isPlateValidMemo)) ? (
                   <div className="overflow-hidden">
                     {!isBalanceDepleted && (
