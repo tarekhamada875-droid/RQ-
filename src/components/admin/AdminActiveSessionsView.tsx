@@ -94,7 +94,7 @@ export const AdminActiveSessionsView: React.FC<AdminActiveSessionsViewProps> = (
   };
 
   return (
-    <div dir="rtl" className="max-w-4xl mx-auto space-y-6 text-right">
+    <div dir="rtl" className="max-w-4xl mx-auto space-y-6 text-right arrive-group">
       <div className="flex items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-black text-slate-900 dark:text-white">{'الأجهزة والجلسات النشطة'}</h2>
@@ -129,7 +129,7 @@ export const AdminActiveSessionsView: React.FC<AdminActiveSessionsViewProps> = (
       ) : (
         <div className="space-y-3">
           {sessions.map((session) => (
-            <article key={session.id} className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 flex flex-col sm:flex-row sm:items-center gap-4 ">
+            <article key={session.id} className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 flex flex-col sm:flex-row sm:items-center gap-4 elev-tile ">
               <div className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${session.isCurrent ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'}`}>{deviceIcon(session)}</div>
               <div className="min-w-0 flex-1 space-y-1">
                 <div className="flex items-center gap-2 flex-wrap">

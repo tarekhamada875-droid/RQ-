@@ -116,7 +116,7 @@ export const AdminPinSettingsView: React.FC<AdminPinSettingsViewProps> = ({
 
   return (
     <div className="max-w-2xl mx-auto font-sans">
-      <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 p-6 sm:p-10 relative overflow-hidden">
+      <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 p-6 sm:p-10 relative overflow-hidden elev-panel">
         <div className="absolute top-0 right-0 w-48 h-48 bg-gradient-to-bl from-emerald-500/5 to-transparent rounded-full -mr-16 -mt-16 pointer-events-none" />
         
         {!isAdminPinVerified ? (

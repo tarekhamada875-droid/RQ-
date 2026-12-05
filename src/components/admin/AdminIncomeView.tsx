@@ -137,7 +137,7 @@ export const AdminIncomeView: React.FC<AdminIncomeViewProps> = ({ onBack, showTo
   };
 
   return (
-    <div className="max-w-2xl mx-auto font-sans" dir="rtl">
+    <div className="max-w-2xl mx-auto font-sans arrive-group" dir="rtl">
       {/* Header with back */}
       <div className="flex items-center gap-3 mb-5">
         <button
@@ -172,7 +172,7 @@ export const AdminIncomeView: React.FC<AdminIncomeViewProps> = ({ onBack, showTo
           </button>
         </div>
       ) : (
-        <div className="rounded-3xl bg-gradient-to-bl from-emerald-500 to-emerald-600 text-white p-6 sm:p-8 relative overflow-hidden">
+        <div className="rounded-3xl bg-gradient-to-bl from-emerald-500 to-emerald-600 text-white p-6 sm:p-8 relative overflow-hidden elev-panel">
           <div className="absolute top-0 left-0 w-40 h-40 bg-white/10 rounded-full -ml-12 -mt-12 pointer-events-none" />
           <div className="flex items-center justify-between relative z-10">
             <p className="text-sm font-black text-emerald-50">{'إجمالي الدخل'}</p>
@@ -255,7 +255,7 @@ export const AdminIncomeView: React.FC<AdminIncomeViewProps> = ({ onBack, showTo
               return (
                 <li
                   key={row.id}
-                  className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-5 py-4"
+                  className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-5 py-4 elev-tile"
                 >
                   <div className="flex items-center justify-between gap-3">
                     <p className="font-black text-slate-900 dark:text-white text-sm leading-none">
