@@ -8,7 +8,7 @@
 export const isLightColor = (color: string | undefined): boolean => {
   if (!color) return false;
   const c = color.toLowerCase();
-  if (c === '#faf9f6' || c === '#f59e0b' || c === '#eab308') {
+  if (c === '#faf9f6' || c === '#ff7000' || c === '#eab308') {
     return true;
   }
   if (c.startsWith('#') && c.length === 7) {

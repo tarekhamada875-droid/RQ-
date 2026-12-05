@@ -59,7 +59,7 @@ const RotateGlyph: React.FC = () => (
 );
 
 const SunGlyph: React.FC = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#ff7000" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
     <circle cx="12" cy="12" r="4" />
     <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
   </svg>
@@ -70,11 +70,11 @@ const FingerGlyph: React.FC = () => (
   <svg width="30" height="46" viewBox="0 0 30 46" fill="none" aria-hidden="true">
     <path
       d="M15 44c-5.5 0-9-3.4-9-8.5V22a3 3 0 0 1 6 0v-3.5a3 3 0 0 1 6 0V15a3 3 0 0 1 6 0v2.5a3 3 0 0 1 5 2.2v10.8c0 7.5-3.5 13.5-9.5 13.5z"
-      fill="#f59e0b"
+      fill="#ff7000"
       stroke="#ffffff"
       strokeWidth="2.4"
     />
-    <circle cx="15" cy="35" r="3.2" fill="#b45309" opacity="0.35" />
+    <circle cx="15" cy="35" r="3.2" fill="#b84a00" opacity="0.35" />
   </svg>
 );
 

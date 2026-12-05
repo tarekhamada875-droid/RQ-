@@ -10,6 +10,26 @@
   --font-mono: "Outfit", "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-serif: "Amiri", Georgia, serif;
 
+  /* Brand accent (owner request, 2026-12-05): the gold/amber accent is
+     REPLACED app-wide by the brand orange, anchored at #FF7000. The
+     amber-* token names stay (they are the app's single accent hook —
+     123 usages across 30 files) but every shade now resolves to this
+     ramp. Class names are internal; the user only ever sees orange.
+     Ramp: 50 #FFF4EA / 100 #FFE5CC / 200 #FFC89A / 300 #FFA666 /
+     400 #FF8A33 / 500 #FF7000 (primary) / 600 #E05E00 / 700 #B84A00 /
+     800 #8F3A00 / 900 #703000 / 950 #3D1600. */
+  --color-amber-50: #FFF4EA;
+  --color-amber-100: #FFE5CC;
+  --color-amber-200: #FFC89A;
+  --color-amber-300: #FFA666;
+  --color-amber-400: #FF8A33;
+  --color-amber-500: #FF7000;
+  --color-amber-600: #E05E00;
+  --color-amber-700: #B84A00;
+  --color-amber-800: #8F3A00;
+  --color-amber-900: #703000;
+  --color-amber-950: #3D1600;
+
   --shadow-sm: none;
   --shadow-md: none;
   --shadow-lg: none;
