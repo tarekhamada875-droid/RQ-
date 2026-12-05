@@ -55,7 +55,9 @@ const INSIDE_VEHICLE: Vehicle = {
 } as any;
 
 // CheckoutReceipt strings (in-place receipt, owner pick C 2026-12-05).
-const RECEIPT_ARROW = '\u0628\u062f\u0621 \u062a\u0623\u0643\u064a\u062f \u062e\u0631\u0648\u062c \u0627\u0644\u0633\u064a\u0627\u0631\u0629 \u0645\u0646 \u0627\u0644\u062c\u0627\u0646\u0628 \u0627\u0644\u0623\u064a\u0645\u0646';
+// Receipt v2 (owner pick 13): one checkout button — first tap arms it
+// (بدء تأكيد خروج السيارة), second tap confirms (تأكيد خروج السيارة <plate>).
+const RECEIPT_ARROW = '\u0628\u062f\u0621 \u062a\u0623\u0643\u064a\u062f \u062e\u0631\u0648\u062c \u0627\u0644\u0633\u064a\u0627\u0631\u0629';
 const RECEIPT_CONFIRM_RE = /\u062a\u0623\u0643\u064a\u062f \u062e\u0631\u0648\u062c \u0627\u0644\u0633\u064a\u0627\u0631\u0629/;
 
 // Echo row as the Worker check-in response records it (id = normalized raw).
