@@ -124,7 +124,7 @@ export const SubscribersView = memo(({ garage, onClose, showToast, subscriberPag
   }, [todayDateObj]);
 
   return (
-    <div className="fixed inset-0 bg-[#faf9f6] dark:bg-slate-950 z-[100] flex flex-col pt-safe px-safe overflow-hidden screen-arrive" dir="rtl">
+    <div className="fixed inset-0 bg-[#faf9f6] dark:bg-slate-950 z-[100] flex flex-col pt-safe px-safe overflow-hidden screen-slide" dir="rtl">
       {/* Header */}
       <header className="relative bg-[#faf9f6] dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-6 py-3 z-40 w-full shrink-0">
         <div className="max-w-4xl mx-auto flex items-center gap-4 w-full">

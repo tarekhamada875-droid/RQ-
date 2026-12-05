@@ -132,10 +132,11 @@ describe('GPU-only rendering contract (owner perf plan 2026-12-01)', () => {
   // offline-guide) untouched.
   it('defines the arrival physics as transform+opacity compositor animations', () => {
     expect(indexCss).toMatch(/\.screen-arrive\s*\{[^}]*animation:\s*arrive-in-kf\s+150ms\s+ease-out\s+backwards/);
+    expect(indexCss).toMatch(/\.screen-slide\s*\{[^}]*animation:\s*screen-slide-kf\s+180ms\s+ease-out\s+backwards/);
     expect(indexCss).toMatch(/\.arrive-in\s*\{[^}]*animation:\s*arrive-in-kf\s+140ms\s+ease-out\s+backwards/);
     expect(indexCss).toMatch(/\.arrive-pending\s*\{[^}]*opacity:\s*0/);
     expect(indexCss).toMatch(/\.digit-roll-in\s*\{[^}]*animation:\s*digit-roll-in-kf\s+130ms/);
-    for (const name of ['arrive-in-kf', 'digit-roll-in-kf']) {
+    for (const name of ['arrive-in-kf', 'screen-slide-kf', 'digit-roll-in-kf']) {
       const keyframes = indexCss.match(new RegExp(`@keyframes ${name}\\s*\\{[\\s\\S]*?\\n\\}`))?.[0] ?? '';
       expect(keyframes).toContain('translate3d');
       expect(keyframes).toContain('opacity');
@@ -167,7 +168,7 @@ describe('GPU-only rendering contract (owner perf plan 2026-12-01)', () => {
     // reduced-motion freeze earlier in the file.
     const physicsCss = indexCss.slice(indexCss.indexOf('Physics feel'));
     const block = physicsCss.match(/@media \(prefers-reduced-motion: reduce\)\s*\{[\s\S]*?\n\}/)?.[0] ?? '';
-    for (const cls of ['.screen-arrive', '.arrive-group > *', '.arrive-in', '.modal-arrive', '.backdrop-arrive', '.digit-roll-in']) {
+    for (const cls of ['.screen-arrive', '.screen-slide', '.arrive-group > *', '.arrive-in', '.modal-arrive', '.backdrop-arrive', '.digit-roll-in']) {
       expect(block).toContain(cls);
     }
     expect(block).toMatch(/\.arrive-pending\s*\{[^}]*opacity:\s*1/);
@@ -194,7 +195,7 @@ describe('GPU-only rendering contract (owner perf plan 2026-12-01)', () => {
     expect(arrive).toContain('arrive-in');
     expect(arrive).toContain('IntersectionObserver');
     const subscribers = readFileSync(join(root, 'src/components/garage/SubscribersView.tsx'), 'utf8');
-    expect(subscribers).toContain('screen-arrive');
+    expect(subscribers).toContain('screen-slide'); // G3: subpages slide up, not fade
     expect(subscribers).toContain('<Arrive');
     expect(subscribers).toMatch(/Math\.min\(index,\s*8\)\s*\*\s*35/);
   });
