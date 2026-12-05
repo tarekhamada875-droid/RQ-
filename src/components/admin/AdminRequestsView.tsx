@@ -168,7 +168,7 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
   };
 
   return (
-    <div className="max-w-4xl mx-auto space-y-4 dir-rtl text-right font-sans" dir="rtl">
+    <div className="max-w-4xl mx-auto space-y-4 dir-rtl text-right font-sans arrive-group" dir="rtl">
       {/* One slim header for the whole queue — both counters inline next to
           the title instead of two full-width cards with floating badges. */}
       <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-900">

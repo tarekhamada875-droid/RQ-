@@ -122,7 +122,7 @@ export const AdminPeopleView = memo(({
   };
 
   return (
-    <div dir="rtl" className="space-y-6 text-right font-sans max-w-6xl mx-auto px-2 sm:px-4">
+    <div dir="rtl" className="space-y-6 text-right font-sans max-w-6xl mx-auto px-2 sm:px-4 arrive-group">
       {/* Sleek Segment Switcher & Action Trigger */}
       <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pb-2 border-b border-slate-200 dark:border-slate-800">
         {(
