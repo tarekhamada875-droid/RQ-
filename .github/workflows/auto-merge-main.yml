@@ -11,6 +11,10 @@
 # Note: pull_request_target runs the version of this file on the BASE branch,
 # so a change to this workflow is only exercised by the PR AFTER the one
 # that modifies it.
+#
+# Fix (2026-12-05): enablePullRequestAutoMerge requires the token to hold
+# contents: write as well — with contents: read only, GitHub rejects the
+# mutation with "Resource not accessible by integration".
 
 name: Enable auto-merge for main PRs
 
@@ -20,7 +24,7 @@ on:
     types: [opened, reopened, ready_for_review]
 
 permissions:
-  contents: read
+  contents: write
   pull-requests: write
 
 jobs:
