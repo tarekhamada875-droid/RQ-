@@ -55,7 +55,7 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
   const { plateInputRef, inputRef, isInputFocused, setIsInputFocused } = useGarageInput();
 
   const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const shimmerColor = garage?.shimmerColor || '#f59e0b';
+  const shimmerColor = garage?.shimmerColor || '#ff7000';
   const [isCreditGrantHistoryOpen, setIsCreditGrantHistoryOpen] = useState(false);
   const [isReportsOpen, setIsReportsOpen] = useState(false);
   const [showTermsModal, setShowTermsModal] = useState(false);

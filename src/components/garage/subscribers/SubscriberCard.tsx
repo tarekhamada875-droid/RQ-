@@ -37,7 +37,7 @@ export const SubscriberCard = memo(
             style={{
               backgroundImage: status.isExpired
                 ? 'repeating-linear-gradient(-45deg, #ef4444, #ef4444 8px, #1e293b 8px, #1e293b 16px)'
-                : 'repeating-linear-gradient(-45deg, #f59e0b, #f59e0b 8px, #1e293b 8px, #1e293b 16px)',
+                : 'repeating-linear-gradient(-45deg, #ff7000, #ff7000 8px, #1e293b 8px, #1e293b 16px)',
             }}
           />
         )}
