@@ -393,6 +393,95 @@ input[type="number"]::-webkit-outer-spin-button {
   to { opacity: 1; transform: translate3d(0, 0, 0) scale3d(1, 1, 1); }
 }
 
+/* Receipt v2 — owner pick 13 "الشرائط الزاحفة" (2026-12-05): brand-orange
+   candy stripes crawling inside the checkout button. The stripe pattern is a
+   STATIC repeating gradient; only the layer's transform animates (compositor
+   property), shifted by exactly one horizontal pattern period (28px / sin45)
+   per cycle so the loop is seamless. */
+.receipt-stripes {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: -30px;
+  width: calc(100% + 60px);
+  background: repeating-linear-gradient(45deg, rgba(255, 112, 0, 0.35) 0 14px, transparent 14px 28px);
+  animation: receipt-stripes-crawl 1.5s linear infinite;
+  pointer-events: none;
+}
+
+@keyframes receipt-stripes-crawl {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(-39.6px, 0, 0); }
+}
+
+/* Confirm payoff — a green seal slams across the WHOLE receipt
+   (owner ask: the seal covers the ticket, not just the button). */
+.receipt-seal-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: rgba(15, 23, 42, 0.4);
+  border-radius: inherit;
+}
+
+.receipt-stamped .receipt-seal-overlay {
+  display: flex;
+}
+
+.receipt-seal {
+  border: 5px solid #34d399;
+  border-radius: 22px;
+  padding: 12px 32px;
+  color: #059669;
+  background: rgba(250, 249, 246, 0.94);
+  box-shadow: 0 0 26px rgba(52, 211, 153, 0.5);
+  transform: rotate3d(0, 0, 1, -9deg);
+}
+
+.receipt-stamped .receipt-seal {
+  animation: receipt-stamp-in 450ms cubic-bezier(0.2, 1.7, 0.4, 1) both;
+}
+
+@keyframes receipt-stamp-in {
+  0% { opacity: 0; transform: rotate3d(0, 0, 1, -30deg) scale3d(2.7, 2.7, 1); }
+  62% { opacity: 1; transform: rotate3d(0, 0, 1, -7deg) scale3d(0.93, 0.93, 1); }
+  100% { opacity: 1; transform: rotate3d(0, 0, 1, -9deg) scale3d(1, 1, 1); }
+}
+
+.receipt-stamped {
+  animation: receipt-thud 350ms cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+
+@keyframes receipt-thud {
+  0% { transform: scale3d(1, 1, 1); }
+  40% { transform: scale3d(1.025, 1.025, 1); }
+  100% { transform: scale3d(1, 1, 1); }
+}
+
+/* Out-of-rule taps (delete past 5min / checkout inside the window) get a
+   physical shake + an explainer note instead of silent nothing. */
+.receipt-shake {
+  animation: receipt-shake-kf 300ms ease;
+}
+
+@keyframes receipt-shake-kf {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  25% { transform: translate3d(-5px, 0, 0); }
+  75% { transform: translate3d(5px, 0, 0); }
+}
+
+.receipt-note-in {
+  animation: receipt-note-in 300ms ease-out backwards;
+}
+
+@keyframes receipt-note-in {
+  from { opacity: 0; transform: translate3d(0, 4px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
 /* PERF (owner plan 2026-12-01, tactile press): 110ms press feedback on the
    high-frequency controls (rate cards, checkout button, keyboard keys).
    Transform is the ONLY animated property — compositor-safe (scale3d is a
@@ -1030,6 +1119,10 @@ input[type="number"]::-webkit-outer-spin-button {
   .screen-arrive,
   .screen-slide,
   .checkout-receipt-in,
+  .receipt-stripes,
+  .receipt-stamped,
+  .receipt-shake,
+  .receipt-note-in,
   .arrive-group > *,
   .arrive-in,
   .modal-arrive,
