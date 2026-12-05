@@ -68,7 +68,7 @@ export const AdminGaragesTabView: React.FC<AdminGaragesTabViewProps> = ({
               {onRefresh && <button type="button" onClick={() => void onRefresh()} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-rose-200 px-3 dark:border-rose-900 "><RefreshCw className="w-3.5 h-3.5" /> {'إعادة المحاولة'}</button>}
             </div>
           )}
-          <div className="p-3 sm:p-4 flex flex-col gap-2 min-h-[160px]">
+          <div className="p-3 sm:p-4 flex flex-col gap-2 min-h-[160px] arrive-group">
             {displayedGarages.length === 0 ? (
               <div className="py-16 text-center bg-white dark:bg-slate-900 rounded-3xl border-2 border-dashed border-slate-200 dark:border-slate-800">
                 <Building2 className="w-16 h-16 text-emerald-500/30 dark:text-emerald-500/20 mx-auto mb-4" />
@@ -85,7 +85,7 @@ export const AdminGaragesTabView: React.FC<AdminGaragesTabViewProps> = ({
                     onClick={() => {
                                             onSelectGarage(g);
                     }}
-                    className={`w-full bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 rounded-xl px-4 py-3 flex items-center justify-between gap-3 cursor-pointer group`}
+                    className={`w-full bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 rounded-xl px-4 py-3 flex items-center justify-between gap-3 cursor-pointer group elev-tile`}
                   >
                     <div className="flex items-center gap-2.5 min-w-0 flex-1">
                       <span className="text-mobile-wrap font-bold text-slate-900 dark:text-slate-100 text-xs sm:text-sm leading-snug">

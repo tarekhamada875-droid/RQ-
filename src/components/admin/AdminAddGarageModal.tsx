@@ -92,7 +92,7 @@ export const AdminAddGarageModal: React.FC<AdminAddGarageModalProps> = ({
       zIndex="z-[100]"
       overlayClassName="overflow-y-auto"
       backdropClassName="bg-slate-900/75 dark:bg-slate-950/85"
-      panelClassName="bg-white dark:bg-slate-900 w-full max-w-lg rounded-3xl relative z-10 my-auto overflow-hidden border border-slate-200/80 dark:border-slate-800"
+      panelClassName="bg-white dark:bg-slate-900 w-full max-w-lg rounded-3xl relative z-10 my-auto overflow-hidden border border-slate-200/80 dark:border-slate-800 elev-panel"
     >
         {/* Header — lighter, cleaner */}
         <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex justify-between items-center bg-white dark:bg-slate-900 z-20 ">
