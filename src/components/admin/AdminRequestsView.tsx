@@ -221,7 +221,7 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
               return (
                 <div
                   key={item.key}
-                  className="space-y-4 rounded-3xl border-2 border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-6"
+                  className="space-y-4 rounded-3xl border-2 border-slate-200 bg-white p-5 elev-tile dark:border-slate-800 dark:bg-slate-900 sm:p-6"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex min-w-0 items-center gap-3">
@@ -282,7 +282,7 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
               return (
                 <div
                   key={item.key}
-                  className="space-y-4 rounded-3xl border-2 border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-6"
+                  className="space-y-4 rounded-3xl border-2 border-slate-200 bg-white p-5 elev-tile dark:border-slate-800 dark:bg-slate-900 sm:p-6"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex min-w-0 items-center gap-3">

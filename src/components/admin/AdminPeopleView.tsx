@@ -259,7 +259,7 @@ export const AdminPeopleView = memo(({
       )}
 
       {/* Delegates Section Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 arrive-group">
           {delegates.map((d) => {
             // PR-J fix 5: O(1) Map lookup instead of O(M) filter per delegate.
             const assignedGaragesCount = d.garageCount ?? (garageCountByDelegate.get(d.id) ?? 0);
@@ -268,7 +268,7 @@ export const AdminPeopleView = memo(({
               <div
                 key={d.id}
                 onClick={() => onSelectDelegate(d)}
-                className={`bg-white dark:bg-slate-900 border-2 rounded-3xl p-5 shadow-sm flex flex-col justify-between space-y-4 ${
+                className={`bg-white dark:bg-slate-900 border-2 rounded-3xl p-5 elev-tile flex flex-col justify-between space-y-4 ${
                   'border-slate-200 dark:border-slate-800 cursor-pointer'
                 }`}
               >
