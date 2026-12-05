@@ -930,6 +930,19 @@ input[type="number"]::-webkit-outer-spin-button {
   animation: arrive-in-kf 150ms ease-out backwards;
 }
 
+/* Fullscreen subpages slide UP into place (G3, 2026-12-05): a longer
+   travel than the plain screen rise so navigation reads directionally
+   — the user went INTO a page, not to a sibling tab. Same teardown
+   philosophy: entrance-only, fill backwards, compositor properties
+   only, within the 180ms physics cap, no will-change. */
+@keyframes screen-slide-kf {
+  from { opacity: 0; transform: translate3d(0, 24px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+.screen-slide {
+  animation: screen-slide-kf 180ms ease-out backwards;
+}
+
 /* Pure-CSS staggered arrival for short, always-visible groups (stat
    tiles, grant rows). Children animate directly — no wrapper divs, no
    prop changes, grid/flex layout untouched. Delays cap at 140ms so the
@@ -976,6 +989,7 @@ input[type="number"]::-webkit-outer-spin-button {
 
 @media (prefers-reduced-motion: reduce) {
   .screen-arrive,
+  .screen-slide,
   .arrive-group > *,
   .arrive-in,
   .modal-arrive,
