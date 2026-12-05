@@ -414,6 +414,54 @@ input[type="number"]::-webkit-outer-spin-button {
   to { transform: translate3d(-39.6px, 0, 0); }
 }
 
+/* Receipt v2 arm states — owner pick 2 "\u0627\u0644\u0646\u0645\u0648\u0651" (2026-12-05):
+   the ARMED button visibly grows with a one-shot pop and a pulsing halo
+   ring, while its sibling dims and shrinks \u2014 the eye is dragged to the
+   live button. Contract-legal: the halo ring is a pseudo-element with a
+   STATIC box-shadow (painted once, outside the keyframes); only its
+   transform + opacity animate. Colors change instantly (never animated). */
+.receipt-armable {
+  transition: transform 180ms cubic-bezier(0.2, 1.4, 0.4, 1), opacity 180ms ease-out;
+}
+
+.receipt-pop {
+  animation: receipt-pop-kf 450ms cubic-bezier(0.2, 1.6, 0.4, 1) forwards;
+}
+
+@keyframes receipt-pop-kf {
+  0% { transform: scale3d(0.92, 0.92, 1); }
+  60% { transform: scale3d(1.1, 1.1, 1); }
+  100% { transform: scale3d(1.07, 1.07, 1); }
+}
+
+.receipt-halo-o,
+.receipt-halo-r {
+  position: relative;
+}
+
+.receipt-halo-o::after,
+.receipt-halo-r::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  animation: receipt-halo-kf 1.2s ease-out infinite;
+}
+
+.receipt-halo-o::after { box-shadow: 0 0 0 4px rgba(255, 112, 0, 0.5); }
+.receipt-halo-r::after { box-shadow: 0 0 0 4px rgba(220, 38, 38, 0.5); }
+
+@keyframes receipt-halo-kf {
+  0% { opacity: 0.9; transform: scale3d(1, 1, 1); }
+  100% { opacity: 0; transform: scale3d(1.35, 1.35, 1); }
+}
+
+.receipt-dim {
+  opacity: 0.45;
+  transform: scale3d(0.93, 0.93, 1);
+}
+
 /* Confirm payoff — a green seal slams across the WHOLE receipt
    (owner ask: the seal covers the ticket, not just the button). */
 .receipt-seal-overlay {
@@ -1100,6 +1148,8 @@ input[type="number"]::-webkit-outer-spin-button {
   .checkout-receipt-in,
   .receipt-stripes,
   .receipt-stamped,
+  .receipt-pop,
+  .receipt-dim,
   .arrive-group > *,
   .arrive-in,
   .modal-arrive,
@@ -1107,5 +1157,8 @@ input[type="number"]::-webkit-outer-spin-button {
   .digit-roll-in {
     animation: none;
   }
+  .receipt-halo-o::after,
+  .receipt-halo-r::after { display: none; }
+  .receipt-armable { transition: none; }
   .arrive-pending { opacity: 1; }
 }

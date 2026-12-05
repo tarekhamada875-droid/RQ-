@@ -158,15 +158,17 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
         </span>
       </div>
 
-      {/* Action row — checkout 75% (crawling brand stripes) + delete 25%.
-          While the tap-guard is active the row is muted and swallows taps:
-          the receipt just appeared under the typing finger. */}
+      {/* Action row — owner pick 2 "\u0627\u0644\u0646\u0645\u0648\u0651" (2026-12-05): checkout is
+          brand orange, delete is dark ink; arming a button GROWS it with a
+          pop + pulsing halo (orange ring for checkout, red for delete) while
+          the sibling dims and shrinks — every state is unmistakable.
+          While the tap-guard is active the row is muted and swallows taps. */}
       <div className={`flex gap-2.5${cooling ? ' pointer-events-none opacity-60' : ''}`} aria-disabled={cooling}>
         <button
           onClick={handleCheckout}
           disabled={isLoading}
           aria-label={armed ? `\u062a\u0623\u0643\u064a\u062f \u062e\u0631\u0648\u062c \u0627\u0644\u0633\u064a\u0627\u0631\u0629 ${vehicle.plateNumber}` : '\u0628\u062f\u0621 \u062a\u0623\u0643\u064a\u062f \u062e\u0631\u0648\u062c \u0627\u0644\u0633\u064a\u0627\u0631\u0629'}
-          className={`tactile-press touch-manipulation relative overflow-hidden flex-[3_1_0%] h-16 rounded-2xl text-white font-black text-lg flex items-center justify-center cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${armed ? 'bg-red-600' : 'bg-red-500'}`}
+          className={`receipt-armable tactile-press touch-manipulation relative overflow-hidden flex-[3_1_0%] h-16 rounded-2xl text-white font-black text-lg flex items-center justify-center cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${armed ? 'receipt-pop receipt-halo-o bg-gradient-to-b from-slate-700 to-slate-900' : `bg-amber-500${deleteArmed ? ' receipt-dim' : ''}`}`}
         >
           <span className="receipt-stripes" aria-hidden="true" />
           <span className="relative z-[1] flex items-center justify-center gap-2">
@@ -182,7 +184,7 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
           onClick={handleDelete}
           disabled={isLoading || !canDelete}
           aria-label={'\u062d\u0630\u0641 \u0627\u0644\u0639\u0631\u0628\u064a\u0629 (\u062f\u062e\u0648\u0644 \u063a\u0644\u0637)'}
-          className={`tactile-press touch-manipulation flex-1 h-16 rounded-2xl font-black flex flex-col items-center justify-center gap-0.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${deleteArmed ? 'bg-red-700 text-white border-2 border-transparent' : 'bg-red-600 text-white border-2 border-transparent'}`}
+          className={`receipt-armable tactile-press touch-manipulation flex-1 h-16 rounded-2xl font-black flex flex-col items-center justify-center gap-0.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${deleteArmed ? 'receipt-pop receipt-halo-r bg-red-700 text-white' : `bg-slate-900 dark:bg-slate-700 text-white${armed ? ' receipt-dim' : ''}`}`}
         >
           {isLoading && loadingType === 'delete' ? (
             <Spinner className="!text-white" />
