@@ -102,13 +102,13 @@ export const AdminDailyGarageReportsView = ({ onBack }: AdminDailyGarageReportsV
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 arrive-group">
           {filtered.map(garage => (
             <button
               key={garage.id}
               type="button"
               onClick={() => setSelectedGarage(garage)}
-              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 rounded-2xl text-right cursor-pointer group shadow-sm flex flex-col gap-2"
+              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 rounded-2xl text-right cursor-pointer group elev-tile flex flex-col gap-2"
             >
               <div className="flex items-start justify-between gap-2">
                 <h3 className="font-black text-sm text-slate-900 dark:text-white leading-tight flex-1">
