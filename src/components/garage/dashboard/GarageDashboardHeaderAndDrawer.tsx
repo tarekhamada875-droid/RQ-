@@ -40,23 +40,26 @@ export const GarageDashboardHeaderAndDrawer = memo(({
 }: GarageDashboardHeaderAndDrawerProps) => {
   return (
     <>
+      {/* Slim header (owner request, 2026-12-05): ~half the old height so
+          small 4-5 inch screens keep their vertical space for actual work.
+          The header only ever held the menu button + garage name. */}
       {!isInputFocused && (
-        <header className="relative bg-[#faf9f6] dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-6 py-3 z-40 w-full shrink-0">
+        <header className="relative bg-[#faf9f6] dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 py-1 z-40 w-full shrink-0">
           <div className="max-w-4xl mx-auto flex justify-between items-center w-full">
             <div className="flex items-center">
-              <div className="h-11 px-4 bg-slate-900 dark:bg-slate-800 border border-slate-900 dark:border-slate-800 text-white rounded-2xl flex items-center justify-center font-black text-xs select-none">
+              <div className="h-7 px-2.5 bg-slate-900 dark:bg-slate-800 border border-slate-900 dark:border-slate-800 text-white rounded-lg flex items-center justify-center font-black text-xs select-none">
                 <span className="text-slate-100 dark:text-slate-200">
                   {garage?.name}
                 </span>
               </div>
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2">
               <IconButton
                 type="button"
                 onClick={() => setIsMenuOpen(!isMenuOpen)}
                 aria-label={isMenuOpen ? 'إغلاق القائمة' : 'فتح القائمة'}
-                className={`relative w-11 h-11 border rounded-2xl flex items-center justify-center outline-none ${
+                className={`relative w-8 h-8 border rounded-lg flex items-center justify-center outline-none ${
                   isMenuOpen
                     ? 'bg-red-600 text-white border-red-700'
                     : 'bg-slate-900 dark:bg-slate-800 text-white border-slate-900 dark:border-slate-800 '
@@ -64,15 +67,15 @@ export const GarageDashboardHeaderAndDrawer = memo(({
               >
                 {(expiringSubscribersCount > 0 || hasNewCreditGrant) && !isMenuOpen && (
                   <span
-                    className={`absolute top-1 right-1 w-2.5 h-2.5 rounded-full border-2 border-slate-900 ${
+                    className={`absolute top-0.5 right-0.5 w-2 h-2 rounded-full border border-slate-900 ${
                       expiringSubscribersCount > 0 ? 'bg-red-500' : 'bg-emerald-500'
                     }`}
                   />
                 )}
                 {isMenuOpen ? (
-                  <XIcon className="w-6 h-6 stroke-[3]" />
+                  <XIcon className="w-5 h-5 stroke-[2.5]" />
                 ) : (
-                  <Menu className="w-6 h-6 stroke-[3]" />
+                  <Menu className="w-5 h-5 stroke-[2.5]" />
                 )}
               </IconButton>
             </div>
