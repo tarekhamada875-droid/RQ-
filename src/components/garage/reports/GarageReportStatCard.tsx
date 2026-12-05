@@ -60,7 +60,7 @@ export const GarageReportStatCard = memo(function GarageReportStatCard({
   return (
     <div className={`p-3.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl flex flex-col ${variant === 'revenue' ? 'justify-between ' : ''}`}>
       <div className="flex items-center justify-between mb-2">
-        <span className="text-[10px] font-extrabold text-slate-400 dark:text-slate-500">{LABELS[variant]}</span>
+        <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">{LABELS[variant]}</span>
         <div className={`w-7 h-7 rounded-lg flex items-center justify-center ${ICON_COLORS[variant]}`}>
           <Icon className={`w-3.5 h-3.5 ${ICON_STROKE[variant]}`} />
         </div>
@@ -69,7 +69,7 @@ export const GarageReportStatCard = memo(function GarageReportStatCard({
         {formatArabicDigits(value)} <span className="text-[10px] font-bold text-slate-400">{UNITS[variant]}</span>
       </p>
       {sublabel && (
-        <span className="text-[9px] text-slate-400 dark:text-slate-500 font-bold mt-1.5 leading-none">
+        <span className="text-[10px] text-slate-400 dark:text-slate-500 font-bold mt-1.5 leading-none">
           {sublabel}
         </span>
       )}
