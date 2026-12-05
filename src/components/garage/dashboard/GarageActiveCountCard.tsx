@@ -37,6 +37,12 @@ export const GarageActiveCountCard = memo(function GarageActiveCountCard({
     <div className="self-contained bg-[#faf9f6] dark:bg-slate-900 border border-slate-150 dark:border-slate-800 rounded-[2rem] overflow-hidden flex flex-col items-center pt-4 md:pt-10 [@media(max-height:500px)]:pt-2 w-full relative shrink-0 elev-panel">
       <div className="mb-4 md:mb-10 [@media(max-height:500px)]:mb-2 w-full flex justify-center">
         <div className="relative flex flex-col items-center w-full px-4 md:px-8">
+          {/* Visual grammar (G2): label-on-top, same as the balance card
+            and the report stat tiles — the counter no longer floats
+            without context. */}
+          <span className="text-xs md:text-sm font-bold text-slate-500 dark:text-slate-400 mb-2 [@media(max-height:500px)]:mb-1">
+            {'السيارات بالداخل'}
+          </span>
           <FlipNumber value={count} size="lg" displayDigits="arabic" />
         </div>
       </div>
