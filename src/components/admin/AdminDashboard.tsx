@@ -18,6 +18,7 @@ import { AdminHeader } from './AdminHeader';
 import { AdminNavigationAndViews } from './AdminNavigationAndViews';
 import { useAdminModals } from '../../hooks/useAdminModals';
 import { useAdminGarageLists } from '../../hooks/useAdminGarageLists';
+import { useAdminPendingQueues } from '../../hooks/useAdminPendingQueues';
 import { useAdminGarageActions } from '../../hooks/useAdminGarageActions';
 
 // PR-G: lazy-load the admin modals so they're code-split into separate
@@ -118,10 +119,27 @@ export const AdminDashboard = memo(({
     adminSearch,
     setAdminSearch,
     approvedGarages,
-    pendingGarages,
+    pendingGarages: _derivedPendingGarages,
     displayedGarages,
     mainScrollRef,
   } = useAdminGarageLists(allGarages);
+
+  // Phase 1 fix (owner audit #1 + #2): the Requests view + tab badge now read
+  // the Worker's server-authoritative /api/admin/pending-queues endpoint —
+  // NEVER the paginated UI list, which silently hides pending garages once
+  // the collection passes its first page. Fetch failures surface as the
+  // view's explicit error + retry state; they are never silently patched
+  // over with the stale derived list. The derived list remains only inside
+  // useAdminGarageLists for the garages tab's own rendering.
+  const {
+    pendingGarages,
+    creditRequests,
+    garagesHasMore,
+    creditRequestsHasMore,
+    isLoading: queuesLoading,
+    error: queuesError,
+    refresh: refreshPendingQueues,
+  } = useAdminPendingQueues();
 
   // Extracted Stage 4: garage lifecycle handlers (approve / reject / add).
   // Depends on the modal-state setters from useAdminModals.
@@ -177,6 +195,11 @@ export const AdminDashboard = memo(({
           setActiveTab={setActiveTab}
           delegates={delegates}
           pendingGarages={pendingGarages}
+          creditRequests={creditRequests}
+          queuesLoading={queuesLoading}
+          queuesError={queuesError}
+          queuesTruncated={garagesHasMore || creditRequestsHasMore}
+          onRetryQueues={refreshPendingQueues}
           approvedGarages={approvedGarages}
           displayedGarages={displayedGarages}
           adminSearch={adminSearch}

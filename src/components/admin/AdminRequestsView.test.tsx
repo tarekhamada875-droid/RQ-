@@ -5,7 +5,12 @@ import type { Garage } from '../../types';
 
 vi.mock('../../services/adminBillingService', () => ({
   adminBillingService: {
-    listPendingCreditRequests: vi.fn().mockResolvedValue([]),
+    getPendingQueues: vi.fn().mockResolvedValue({
+      pendingGarages: [],
+      garagesHasMore: false,
+      creditRequests: [],
+      creditRequestsHasMore: false,
+    }),
     approveCreditRequest: vi.fn().mockResolvedValue(undefined),
     rejectCreditRequest: vi.fn().mockResolvedValue(undefined),
   },
@@ -22,6 +27,15 @@ const pendingGarage: Garage = {
   status: 'pending',
 };
 
+
+const baseQueueProps = {
+  creditRequests: [] as any[],
+  queuesLoading: false,
+  queuesError: false,
+  queuesTruncated: false,
+  onRetryQueues: vi.fn(),
+};
+
 describe('AdminRequestsView Arabic-only interface', () => {
   it('shows an Arabic error when approving a garage request fails', async () => {
     const handleApproveGarage = vi.fn().mockRejectedValue(new Error('INTERNAL_SERVER_ERROR'));
@@ -29,6 +43,7 @@ describe('AdminRequestsView Arabic-only interface', () => {
     render(
       <AdminRequestsView
         pendingGarages={[pendingGarage]}
+        {...baseQueueProps}
         handleApproveGarage={handleApproveGarage}
         handleRejectGarage={vi.fn().mockResolvedValue(undefined)}
       />,
@@ -47,6 +62,7 @@ describe('AdminRequestsView Arabic-only interface', () => {
     render(
       <AdminRequestsView
         pendingGarages={[pendingGarage]}
+        {...baseQueueProps}
         handleApproveGarage={vi.fn().mockResolvedValue(undefined)}
         handleRejectGarage={vi.fn().mockResolvedValue(undefined)}
       />,
@@ -62,25 +78,24 @@ describe('AdminRequestsView Arabic-only interface', () => {
 
 describe('AdminRequestsView unified queue', () => {
   it('merges garage and credit requests into one queue, newest first', async () => {
-    const { adminBillingService } = await import('../../services/adminBillingService');
-    vi.mocked(adminBillingService.listPendingCreditRequests).mockResolvedValueOnce([
-      {
-        id: 'credit-1',
-        garageId: 'g2',
-        garageName: 'جراج الرصيد',
-        delegateId: 'd1',
-        delegateName: 'مندوب الرصيد',
-        amount: 500,
-        status: 'pending',
-        // Newer than the garage request (2026-10-23T08:00:00Z)
-        createdAt: new Date('2026-10-24T08:00:00Z').getTime(),
-        reviewedAt: null,
-      },
-    ] as any);
-
     const { container } = render(
       <AdminRequestsView
         pendingGarages={[pendingGarage]}
+        {...baseQueueProps}
+        creditRequests={[
+          {
+            id: 'credit-1',
+            garageId: 'g2',
+            garageName: 'جراج الرصيد',
+            delegateId: 'd1',
+            delegateName: 'مندوب الرصيد',
+            amount: 500,
+            status: 'pending',
+            // Newer than the garage request (2026-10-23T08:00:00Z)
+            createdAt: new Date('2026-10-24T08:00:00Z').getTime(),
+            reviewedAt: null,
+          },
+        ] as any}
         handleApproveGarage={vi.fn().mockResolvedValue(undefined)}
         handleRejectGarage={vi.fn().mockResolvedValue(undefined)}
       />,
@@ -106,6 +121,7 @@ describe('AdminRequestsView unified queue', () => {
     render(
       <AdminRequestsView
         pendingGarages={[]}
+        {...baseQueueProps}
         handleApproveGarage={vi.fn().mockResolvedValue(undefined)}
         handleRejectGarage={vi.fn().mockResolvedValue(undefined)}
       />,
@@ -115,5 +131,55 @@ describe('AdminRequestsView unified queue', () => {
     // The old duplicated empty states are gone.
     expect(screen.queryByText('لا توجد طلبات تسجيل معلقة')).not.toBeInTheDocument();
     expect(screen.queryByText('لا توجد طلبات رصيد معلقة')).not.toBeInTheDocument();
+  });
+});
+
+describe('AdminRequestsView fail-loud queue state (owner audit finding #2)', () => {
+  it('shows an explicit error + retry when the queue fetch fails — never a silent all-clear', () => {
+    const onRetryQueues = vi.fn();
+    render(
+      <AdminRequestsView
+        pendingGarages={[]}
+        {...baseQueueProps}
+        queuesError
+        onRetryQueues={onRetryQueues}
+        handleApproveGarage={vi.fn().mockResolvedValue(undefined)}
+        handleRejectGarage={vi.fn().mockResolvedValue(undefined)}
+      />,
+    );
+
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    screen.getByRole('button', { name: 'إعادة المحاولة' }).click();
+    expect(onRetryQueues).toHaveBeenCalledTimes(1);
+  });
+
+  it('announces a truncated queue instead of silently showing a partial list', () => {
+    render(
+      <AdminRequestsView
+        pendingGarages={[]}
+        {...baseQueueProps}
+        queuesTruncated
+        handleApproveGarage={vi.fn().mockResolvedValue(undefined)}
+        handleRejectGarage={vi.fn().mockResolvedValue(undefined)}
+      />,
+    );
+
+    expect(screen.getByRole('status')).toBeInTheDocument();
+  });
+
+  it('hides the truncation notice while the error banner is shown', () => {
+    render(
+      <AdminRequestsView
+        pendingGarages={[]}
+        {...baseQueueProps}
+        queuesError
+        queuesTruncated
+        handleApproveGarage={vi.fn().mockResolvedValue(undefined)}
+        handleRejectGarage={vi.fn().mockResolvedValue(undefined)}
+      />,
+    );
+
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 });
