@@ -520,26 +520,33 @@ input[type="number"]::-webkit-outer-spin-button {
    Cost: a static box-shadow is painted once and cached as a layer — no
    per-frame work, no filters, safe on the 2017 2–3GB RAM Androids. Entrance
    motion is NOT touched here (screens/modals already have their arrival
-   system; the receipt keeps its own print-out). */
+   system; the receipt keeps its own print-out).
+   G4 (2026-12-05): the first scale was too faint to register on real
+   phones — the owner literally could not see it. Rebalanced into a
+   3-layer physical stack (contact shadow + close diffusion + wide
+   ambient). Still static box-shadows: painted once per surface, cached,
+   no per-frame cost, no filters. */
 .elev-panel {
   box-shadow:
-    0 1px 2px rgba(15, 23, 42, 0.05),
-    0 12px 28px -14px rgba(15, 23, 42, 0.22);
+    0 1px 2px rgba(15, 23, 42, 0.07),
+    0 6px 14px -6px rgba(15, 23, 42, 0.09),
+    0 18px 40px -18px rgba(15, 23, 42, 0.35);
 }
 .dark .elev-panel {
   box-shadow:
-    0 1px 2px rgba(0, 0, 0, 0.5),
-    0 12px 28px -14px rgba(0, 0, 0, 0.6);
+    0 1px 2px rgba(0, 0, 0, 0.6),
+    0 6px 14px -6px rgba(0, 0, 0, 0.35),
+    0 18px 40px -18px rgba(0, 0, 0, 0.75);
 }
 .elev-tile {
   box-shadow:
-    0 1px 2px rgba(15, 23, 42, 0.05),
-    0 6px 14px -9px rgba(15, 23, 42, 0.16);
+    0 1px 2px rgba(15, 23, 42, 0.06),
+    0 10px 22px -12px rgba(15, 23, 42, 0.28);
 }
 .dark .elev-tile {
   box-shadow:
-    0 1px 2px rgba(0, 0, 0, 0.45),
-    0 6px 14px -9px rgba(0, 0, 0, 0.5);
+    0 1px 2px rgba(0, 0, 0, 0.55),
+    0 10px 22px -12px rgba(0, 0, 0, 0.65);
 }
 
 /* ── Offline guide (owner perf plan 2026-12-01, Part 3) ─────────────────
