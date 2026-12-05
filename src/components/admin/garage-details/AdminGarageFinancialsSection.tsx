@@ -24,7 +24,7 @@ export const AdminGarageFinancialsSection = memo(({
 }: AdminGarageFinancialsSectionProps) => {
   return (
     <section>
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 px-4 py-2.5 flex items-center gap-3">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 px-4 py-2.5 flex items-center gap-3 elev-panel">
         <h3 className="text-[12.5px] font-black text-slate-900 dark:text-white flex items-center gap-2 shrink-0">
           <Users className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
           <span>{'خدمة المشتركين الشهريين / الإيواء'}</span>

@@ -35,7 +35,7 @@ export const AdminGarageSettingsSection = ({
   return (
     <>
           {/* ================= ZONE 3: SETTINGS (COLLAPSIBLE ACCORDION) ================= */}
-          <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden ">
+          <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden elev-panel">
             {/* Accordion Header */}
             <button
               onClick={() => setIsZone3Open(!isZone3Open)}

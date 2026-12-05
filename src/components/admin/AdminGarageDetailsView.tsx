@@ -81,7 +81,7 @@ export const AdminGarageDetailsView = memo(({
       dir="rtl"
     >
       {/* Header */}
-      <header className="sticky top-0 z-40 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-6 py-3.5 mb-8 ">
+      <header className="sticky top-0 z-40 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-6 py-3.5 mb-8 elev-panel">
         <div className="max-w-5xl mx-auto flex justify-between items-center h-full">
           <div className="flex items-center gap-3">
             <button
@@ -140,7 +140,7 @@ export const AdminGarageDetailsView = memo(({
       {/* Three scannable zones with thin divider heads (owner pick: Option B,
           2026-11-19). Order inside the billing zone follows task frequency:
           top-up first, then per-garage price, then the quiet monthly toggle. */}
-      <div className="max-w-5xl mx-auto px-6 space-y-6">
+      <div className="max-w-5xl mx-auto px-6 space-y-6 arrive-group">
         {/* Zone 1: Status & identity */}
         <section className="space-y-3">
           <AdminGarageZoneHead icon={BadgeCheck} label={'الحالة والهوية'} />
