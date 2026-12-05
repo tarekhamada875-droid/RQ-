@@ -1,6 +1,5 @@
 import { memo, useRef, useState, useEffect } from 'react';
 import { AlertTriangle, LogOut } from 'lucide-react';
-import { EgyptianPlate } from '../ui/EgyptianPlate';
 import { Spinner } from '../ui/Spinner';
 import { safeDate, formatEntryTimeParts, AR_DAY } from '../../utils/dates';
 import { calculateCost } from '../../utils/cost';
@@ -22,10 +21,11 @@ interface CheckoutReceiptProps {
 
 /**
  * CheckoutReceipt — the in-place checkout ticket (owner pick, option C,
- * 2026-12-05): when a typed plate matches a car that is inside, the
- * registration card's action strip becomes this receipt instead of the
- * red button + CheckOutModal detour. Same math, same rules, same
- * two-step confirm gesture as the modal — zero extra screens.
+ * 2026-12-05; decluttered per owner 2026-12-05: no header, no plate —
+ * the big plate already sits on the card above — one huge sun-readable
+ * centered price, entry day/time + duration, then the actions).
+ * Same math, same rules, same two-step confirm gesture as the modal —
+ * zero extra screens.
  *
  * Rule parity with CheckOutModal (keep both in sync):
  *  - 5-minute entry-error window: delete only (no 0-EGP checkout);
@@ -75,39 +75,30 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
   const parts = formatEntryTimeParts(vehicle.entryTime || now, now);
 
   return (
-    <div className="self-contained mt-2 checkout-receipt-in w-full rounded-2xl border-2 border-slate-900 dark:border-black bg-[#faf9f6] dark:bg-slate-900 p-4 flex flex-col gap-3 select-none">
-      {/* Ticket header */}
-      <div className="flex items-center justify-between border-b border-dashed border-slate-300 dark:border-slate-700 pb-2.5">
-        <span className="text-xs font-black text-slate-500 dark:text-slate-400 tracking-wide">
-          {'\u0641\u0627\u062a\u0648\u0631\u0629 \u062e\u0631\u0648\u062c'}
-        </span>
-        <LogOut className="w-4 h-4 text-red-500" aria-hidden="true" />
-      </div>
-
-      {/* Plate + cost */}
-      <div className="flex items-center justify-between gap-3">
-        <div className="shrink-0">
-          <EgyptianPlate plateNumber={vehicle.plateNumber} size="sm" hideCountryLabels={true} />
+    <div className="self-contained mt-2 checkout-receipt-in w-full rounded-2xl border-2 border-slate-900 dark:border-black bg-[#faf9f6] dark:bg-slate-900 px-4 pt-5 pb-4 flex flex-col gap-4 select-none">
+      {/* THE price — huge, centered, readable under the midday sun. */}
+      {vehicle.isSubscriber ? (
+        <div className="flex flex-col items-center leading-none">
+          <span className="text-3xl font-black text-emerald-600 dark:text-emerald-400">
+            {'\u0645\u0634\u062a\u0631\u0643 \u0634\u0647\u0631\u064a'}
+          </span>
+          <span className="text-xs font-bold text-slate-400 dark:text-slate-500 mt-1.5">
+            {'\u0645\u0641\u064a\u0634 \u0631\u0633\u0648\u0645 \u062e\u0631\u0648\u062c'}
+          </span>
         </div>
-        {vehicle.isSubscriber ? (
-          <div className="flex flex-col items-end min-w-0">
-            <span className="text-base font-black text-emerald-600 dark:text-emerald-400 leading-none">
-              {'\u0645\u0634\u062a\u0631\u0643 \u0634\u0647\u0631\u064a'}
-            </span>
-            <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 mt-1">
-              {'\u0645\u0641\u064a\u0634 \u0631\u0633\u0648\u0645 \u062e\u0631\u0648\u062c'}
-            </span>
-          </div>
-        ) : (
-          <p className="text-3xl md:text-4xl font-black text-slate-900 dark:text-white font-mono tabular-nums leading-none text-right">
+      ) : (
+        <div className="flex flex-col items-center leading-none">
+          <p className="text-6xl md:text-7xl font-black text-slate-900 dark:text-white font-mono tabular-nums leading-none text-center">
             {formatArabicDigits(cost)}
-            <span className="text-xs font-bold text-slate-400"> {'\u062c.\u0645'}</span>
           </p>
-        )}
-      </div>
+          <span className="text-sm font-black text-slate-500 dark:text-slate-400 mt-2 tracking-wide">
+            {'\u062c.\u0645'}
+          </span>
+        </div>
+      )}
 
-      {/* Duration + arrival */}
-      <div className="flex items-center justify-between gap-3 text-xs font-bold">
+      {/* Duration + arrival — the only facts besides the price. */}
+      <div className="flex items-center justify-between gap-3 text-sm font-black">
         <span className="text-emerald-600 dark:text-emerald-400 tabular-nums">
           {(() => {
             if (days > 0) return `${formatArabicDigits(days)} ${AR_DAY(days)}${hours > 0 ? ` ${formatArabicDigits(hours)} \u0633` : ''}${minutes > 0 ? ` ${formatArabicDigits(minutes)} \u062f` : ''}`;
@@ -115,7 +106,7 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
             return `${formatArabicDigits(minutes)} \u062f`;
           })()}
         </span>
-        <span className="text-slate-400 dark:text-slate-500 flex items-center gap-1.5">
+        <span className="text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
           <span>{parts.main}</span>
           <span className={parts.isToday ? 'text-slate-400 dark:text-slate-500' : 'text-emerald-600 dark:text-emerald-400'}>
             {parts.isToday ? '\u0627\u0644\u064a\u0648\u0645' : parts.sub}
