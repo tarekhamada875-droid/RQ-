@@ -3,6 +3,7 @@ import { LogOut, Trash2 } from 'lucide-react';
 import { Spinner } from '../ui/Spinner';
 import { safeDate, formatEntryTimeParts, AR_DAY } from '../../utils/dates';
 import { calculateCost } from '../../utils/cost';
+import { VEHICLE_COST_GRACE_WINDOW_MS } from '../../utils/limits';
 import { formatArabicDigits } from '../../utils/plates';
 import { useServerTimeNow } from '../../hooks/serverTimeContext';
 import type { Vehicle, Garage } from '../../types';
@@ -51,6 +52,13 @@ const DELETE_ARMED_LABEL = '\u062a\u0623\u0643\u064a\u062f \u0627\u0644\u062d\u0
  *    the old 5-minute window is gone) and erases the visit as if the car
  *    never existed; entrant-only; the Worker enforces the same and
  *    deletion never returns credit.
+ *  - while the visit is inside the FREE cost-grace window the price is
+ *    definitionally 0 (owner report 2026-12-05): the checkout button does
+ *    not appear at all — the delete button stands alone and IS the way
+ *    out, erasing the mistaken entry as if it never existed. Checkout
+ *    reappears live the moment the grace window passes and the price
+ *    goes positive. Subscribers always keep checkout (their price panel
+ *    reads مشترك شهري, never a bare 0).
  *  - cost preview mirrors the Worker via calculateCost.
  *  - both actions are two-step (tap → armed → tap again, 10s auto-revert)
  *    so neither checkout nor an irreversible delete can happen by accident.
@@ -115,6 +123,10 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
   };
 
   const cost = calculateCost(vehicle, garage, now);
+  // Owner report 2026-12-05: a 0 price must never offer a checkout — inside
+  // the grace window the only correct exit is the delete-as-if-never-existed
+  // gesture. Subscribers are excluded (their price panel is not a 0 price).
+  const isFreeGraceExit = !vehicle.isSubscriber && diffMs < VEHICLE_COST_GRACE_WINDOW_MS;
   const totalMinutes = Math.floor(diffMs / 60000);
   const totalHours = Math.floor(totalMinutes / 60);
   const days = Math.floor(totalHours / 24);
@@ -188,7 +200,7 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
           onClick={handleDelete}
           disabled={isLoading || !canDelete}
           aria-label={'حذف العربية (دخول غلط)'}
-          className={`receipt-armable tactile-press touch-manipulation flex-[0.8_1_0%] min-h-[52px] rounded-xl font-black flex flex-col items-center justify-center gap-1 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${deleteArmed ? 'receipt-pop receipt-halo-r bg-red-700 text-white' : `bg-slate-900 dark:bg-slate-700 text-white${armed ? ' receipt-dim' : ''}`}`}
+          className={`receipt-armable tactile-press touch-manipulation ${isFreeGraceExit ? 'flex-1 min-h-[64px]' : 'flex-[0.8_1_0%] min-h-[52px]'} rounded-xl font-black flex flex-col items-center justify-center gap-1 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${deleteArmed ? 'receipt-pop receipt-halo-r bg-red-700 text-white' : `bg-slate-900 dark:bg-slate-700 text-white${armed ? ' receipt-dim' : ''}`}`}
         >
           {isLoading && loadingType === 'delete' ? (
             <Spinner className="!text-white" />
@@ -197,6 +209,7 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
           )}
           <span className="text-[10px] leading-tight text-center">{deleteArmed ? DELETE_ARMED_LABEL : 'حذف'}</span>
         </button>
+        {!isFreeGraceExit && (
         <button
           onClick={handleCheckout}
           disabled={isLoading}
@@ -215,6 +228,7 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
             </span>
           </span>
         </button>
+        )}
       </div>
 
       {/* Slam seal — the payoff across the WHOLE receipt. */}

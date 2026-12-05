@@ -222,6 +222,30 @@ describe('RegistrationCard already-inside mode (server lookup, PR2 2026-11-23)',
     expect(getPlateText()).toBe('');
   });
 
+  it('hides the checkout button while the price is still 0 inside the free grace window (owner report 2026-12-05)', async () => {
+    // The receipt ticks against mocked server time (Date.now() + 6h).
+    // An entry 60s before that is inside the 5-minute grace window, so
+    // the price is definitionally 0 — the receipt must offer NO checkout:
+    // the delete button stands alone and is the way out (erase as if the
+    // entry never existed).
+    const graceVehicle: Vehicle = {
+      ...INSIDE_VEHICLE,
+      entryTime: new Date(Date.now() + 6 * 60 * 60 * 1000 - 60 * 1000) as any,
+    };
+    const onConfirmCheckOut = vi.fn();
+    serviceMocks.getVehicleDocOnce.mockResolvedValue(graceVehicle);
+    renderRegistrationCard({ isInputFocused: true, onConfirmCheckOut, receiptCoolDownMs: 0 });
+
+    typePlateSa5();
+
+    // The delete exit is present…
+    expect(await screen.findByRole('button', { name: '\u062d\u0630\u0641 \u0627\u0644\u0639\u0631\u0628\u064a\u0629 (\u062f\u062e\u0648\u0644 \u063a\u0644\u0637)' })).toBeInTheDocument();
+    // …but no checkout button exists to mistap at a 0 price.
+    expect(screen.queryByRole('button', { name: RECEIPT_ARROW })).toBeNull();
+    expect(screen.queryByText('\u062e\u0631\u0648\u062c')).toBeNull();
+    expect(onConfirmCheckOut).not.toHaveBeenCalled();
+  });
+
   it('shows the ساعة/مبيت buttons when the server has no inside car for the typed plate', async () => {
     renderRegistrationCard({ isInputFocused: true });
 
