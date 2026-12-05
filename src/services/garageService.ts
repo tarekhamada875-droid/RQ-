@@ -147,6 +147,16 @@ export const garageService = {
         // Fallback or detailed error handled by server, we can match and format
         return { success: false, error: 'رمز الدخول مستخدم بالفعل' };
       }
+      // Phase 1.3 (owner connected-audit): the Worker is now authoritative for
+      // garage name/phone uniqueness (server/garageIdentity.ts). Map its
+      // distinct codes to Arabic user-facing messages instead of leaking
+      // raw error codes into the admin/delegate toast.
+      if (err.message === 'GARAGE_NAME_TAKEN') {
+        return { success: false, error: 'اسم الجراج مستخدم بالفعل في جراج آخر' };
+      }
+      if (err.message === 'GARAGE_PHONE_TAKEN') {
+        return { success: false, error: 'رقم الهاتف مستخدم بالفعل في حساب آخر' };
+      }
       return { success: false, error: err.message || 'حدث خطأ أثناء إنشاء الجراج' };
     }
   },

@@ -58,6 +58,24 @@ describe('Garage Creation PIN Availability & Validation', () => {
           } as any;
         }
 
+        // Phase 1.3 (owner connected-audit): the Worker is authoritative for
+        // garage name/phone uniqueness and rejects with distinct codes. The
+        // service must translate them into Arabic user-facing messages.
+        if (body.name === 'جراج الاسم المكرر') {
+          return {
+            ok: false,
+            status: 400,
+            json: async () => ({ success: false, error: 'GARAGE_NAME_TAKEN' })
+          } as any;
+        }
+        if (body.phone === '01077777777') {
+          return {
+            ok: false,
+            status: 400,
+            json: async () => ({ success: false, error: 'GARAGE_PHONE_TAKEN' })
+          } as any;
+        }
+
         return {
           ok: true,
           status: 200,
@@ -120,5 +138,33 @@ describe('Garage Creation PIN Availability & Validation', () => {
 
     expect(result.success).toBe(false);
     expect(result.error).toBe('رمز الدخول مستخدم بالفعل');
+  });
+
+  test('surfaces GARAGE_NAME_TAKEN as an Arabic duplicate-name message (Phase 1.3)', async () => {
+    const result = await garageService.createGarage({
+      name: 'جراج الاسم المكرر',
+      phone: '01099999999',
+      hourlyRate: 15,
+      overnightRate: 50,
+      pin: '59281',
+      isTrial: true
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.error).toBe('اسم الجراج مستخدم بالفعل في جراج آخر');
+  });
+
+  test('surfaces GARAGE_PHONE_TAKEN as an Arabic duplicate-phone message (Phase 1.3)', async () => {
+    const result = await garageService.createGarage({
+      name: 'جراج فون مكرر',
+      phone: '01077777777',
+      hourlyRate: 15,
+      overnightRate: 50,
+      pin: '59281',
+      isTrial: true
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.error).toBe('رقم الهاتف مستخدم بالفعل في حساب آخر');
   });
 });
