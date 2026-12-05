@@ -55,7 +55,6 @@ const INSIDE_VEHICLE: Vehicle = {
 } as any;
 
 // CheckoutReceipt strings (in-place receipt, owner pick C 2026-12-05).
-const RECEIPT_TITLE = '\u0641\u0627\u062a\u0648\u0631\u0629 \u062e\u0631\u0648\u062c';
 const RECEIPT_ARROW = '\u0628\u062f\u0621 \u062a\u0623\u0643\u064a\u062f \u062e\u0631\u0648\u062c \u0627\u0644\u0633\u064a\u0627\u0631\u0629 \u0645\u0646 \u0627\u0644\u062c\u0627\u0646\u0628 \u0627\u0644\u0623\u064a\u0645\u0646';
 const RECEIPT_CONFIRM_RE = /\u062a\u0623\u0643\u064a\u062f \u062e\u0631\u0648\u062c \u0627\u0644\u0633\u064a\u0627\u0631\u0629/;
 
@@ -202,7 +201,7 @@ describe('RegistrationCard already-inside mode (server lookup, PR2 2026-11-23)',
 
     // The lookup is debounced 250ms, then the in-place receipt renders
     // (option C: the receipt replaces the red-button strip, no modal detour).
-    await screen.findByText(RECEIPT_TITLE);
+    await screen.findByRole('button', { name: RECEIPT_ARROW });
     // The lookup hit the server exactly once with the normalized plate.
     expect(serviceMocks.getVehicleDocOnce).toHaveBeenCalledWith('garage-accessibility-test', '\u06335');
 
@@ -292,7 +291,7 @@ describe('RegistrationCard instant echo checkout (owner perf plan 2026-12-01)', 
 
     // Same beat as the keystroke \u2014 synchronous, no waitFor, no debounce,
     // no network wait.
-    expect(screen.getByText(RECEIPT_TITLE)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: RECEIPT_ARROW })).toBeInTheDocument();
     // Zero reads were needed to produce the instant receipt.
     expect(serviceMocks.getVehicleDocOnce).not.toHaveBeenCalled();
 
@@ -302,7 +301,7 @@ describe('RegistrationCard instant echo checkout (owner perf plan 2026-12-01)', 
       expect(serviceMocks.getVehicleDocOnce).toHaveBeenCalledWith('garage-accessibility-test', '\u06335');
     });
     // The server agrees \u2014 the receipt persists (now backed by the real doc).
-    expect(screen.getByText(RECEIPT_TITLE)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: RECEIPT_ARROW })).toBeInTheDocument();
 
     // The checkout intent goes through the two-step gesture and carries
     // the authoritative vehicle doc.
@@ -324,10 +323,10 @@ describe('RegistrationCard instant echo checkout (owner perf plan 2026-12-01)', 
     });
 
     typePlateSa5();
-    expect(screen.getByText(RECEIPT_TITLE)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: RECEIPT_ARROW })).toBeInTheDocument();
 
     await waitFor(() => {
-      expect(screen.queryByText(RECEIPT_TITLE)).toBeNull();
+      expect(screen.queryByRole('button', { name: RECEIPT_ARROW })).toBeNull();
     });
   });
 
