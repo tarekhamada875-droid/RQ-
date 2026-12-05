@@ -13,6 +13,15 @@ vi.mock('../../hooks/toast', () => ({
 vi.mock('../ui/FitText', () => ({ FitText: ({ children }: { children: React.ReactNode }) => <span>{children}</span> }));
 vi.mock('../modals/TermsAndConditionsModal', () => ({ TermsAndConditionsModal: () => null }));
 
+// Deterministic credit-request badge fetch (fail-loud regression, owner audit
+// finding #2): the dashboard must never read a failed fetch as "no requests".
+const listMyCreditRequestsMock = vi.fn().mockResolvedValue([]);
+vi.mock('../../services/delegateService', () => ({
+  delegateService: {
+    listMyCreditRequests: (...args: unknown[]) => listMyCreditRequestsMock(...args),
+  },
+}));
+
 // Default mock for the delegate dashboard context
 const delegateDashboardMock = {
   delegatePagination: undefined,
@@ -174,5 +183,29 @@ describe('DelegateDashboardView garage application access', () => {
     // Defensive: no input with name="pin" should exist in the form at all.
     const form = screen.getByPlaceholderText('جراج التوفيق').closest('form');
     expect(form?.querySelector('input[name="pin"]')).toBeNull();
+  });
+});
+
+
+describe('DelegateDashboardView fail-loud credit-request badges (owner audit finding #2)', () => {
+  it('shows an explicit retry strip when the credit-request fetch fails — never a silent all-clear', async () => {
+    listMyCreditRequestsMock.mockClear();
+    listMyCreditRequestsMock.mockRejectedValueOnce(new Error('NETWORK'));
+    renderDelegateDashboard();
+
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    const retry = screen.getByRole('button', { name: 'إعادة المحاولة' });
+    listMyCreditRequestsMock.mockResolvedValueOnce([]);
+    fireEvent.click(retry);
+    await waitFor(() => expect(listMyCreditRequestsMock).toHaveBeenCalledTimes(2));
+  });
+
+  it('keeps the garage cards usable while showing the badge error strip', async () => {
+    listMyCreditRequestsMock.mockRejectedValueOnce(new Error('NETWORK'));
+    renderDelegateDashboard(true);
+
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    // The delegate's main job stays reachable despite the badge-fetch failure.
+    expect(screen.getByRole('button', { name: 'افتح جراج جديد' })).toBeInTheDocument();
   });
 });
