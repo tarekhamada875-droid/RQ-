@@ -20,6 +20,7 @@ import { validateIdempotencyKey, validateNewPin, validateNumber, validateString,
 import { getCairoDayBounds } from '../projections';
 import { buildActivityLogEntry } from '../activityLogWriter';
 import { mapDomainErrorToStatus } from '../routes/helpers';
+import { findGarageIdentityConflict, normalizeArabicNameKey } from '../garageIdentity';
 
 export function registerGarageCreate(app: WorkerApp): void {
 // Handler 1: Create Garage (POST /api/garages/create)
@@ -174,6 +175,11 @@ app.post('/api/garages/create', requireWorkerAuth, enforceWorkerFinancialRateLim
     const logRef = adminDb.collection('activity_logs').doc();
     const garageDoc: Record<string, any> = {
       name: name.trim(),
+      // Phase 1.3 (owner connected-audit): normalized name key used by the
+      // server-side uniqueness guard in garageIdentity.ts so Alef/Teh-Marbuta
+      // variants of the same name collide. Mirrors the client's
+      // normalizeArabicSearch plus whitespace collapse.
+      nameKey: normalizeArabicNameKey(name),
       phone,
       hourlyRate: hourlyRateValue,
       overnightRate: overnightRateValue,
@@ -264,6 +270,17 @@ app.post('/api/garages/create', requireWorkerAuth, enforceWorkerFinancialRateLim
           delegateQuotaExceeded = true;
           return;
         }
+      }
+
+      // Phase 1.3 (owner connected-audit): server-authoritative name/phone
+      // uniqueness, INSIDE the transaction so a concurrent create with the
+      // same identity is race-safe (Firestore retries on conflicting reads).
+      // Legacy docs without nameKey are still caught by the exact-name
+      // fallback query; delegates' phones are checked too because phone is
+      // the login identity for both roles.
+      const identityConflict = await findGarageIdentityConflict((q: any) => t.get(q), { name, phone });
+      if (identityConflict) {
+        throw new Error(identityConflict.field === 'name' ? 'GARAGE_NAME_TAKEN' : 'GARAGE_PHONE_TAKEN');
       }
 
       await saveEntityPinInTransaction(t, 'garages', garageId, normPin);

@@ -16,6 +16,7 @@ import { MAINTAINED_SUMMARY_VERSION, maintainedAdminSummaryRef } from '../worker
 import { validateId } from '../validation';
 import { canMutateGarageOwnedData } from '../domain/authorization';
 import { normalizePhone } from '../pinCrypto';
+import { findGarageIdentityConflict, normalizeArabicNameKey } from '../garageIdentity';
 
 export function registerGarageUpdate(app: WorkerApp): void {
 // Handler 2: Update Garage (POST /api/garages/update)
@@ -134,6 +135,27 @@ app.post('/api/garages/update', requireWorkerAuth, withErrorHandler(withAdmin(as
         // Stamp the rate-change timestamp authoritatively — server-side
         // only, never client-supplied.
         updates.lastRateChangeDate = now;
+      }
+
+      // Phase 1.3 (owner connected-audit): server-authoritative name/phone
+      // uniqueness on garage edits too (defense-in-depth: no admin UI edits
+      // name/phone today, but the API must not silently create duplicates).
+      // The garage excludes itself; the check runs INSIDE the transaction so
+      // a concurrent create/edit with the same identity is race-safe.
+      if (typeof updates.name === 'string' || typeof updates.phone === 'string') {
+        const identityConflict = await findGarageIdentityConflict((q: any) => t.get(q), {
+          name: typeof updates.name === 'string' ? updates.name : undefined,
+          phone: typeof updates.phone === 'string' ? updates.phone : undefined,
+          excludeGarageId: id,
+        });
+        if (identityConflict) {
+          const err = new Error(identityConflict.field === 'name' ? 'GARAGE_NAME_TAKEN' : 'GARAGE_PHONE_TAKEN');
+          (err as any).statusCode = 400;
+          throw err;
+        }
+      }
+      if (typeof updates.name === 'string') {
+        updates.nameKey = normalizeArabicNameKey(updates.name);
       }
 
       // Apply the field updates the admin requested. Use t.update (not
