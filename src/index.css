@@ -408,7 +408,8 @@ input[type="number"]::-webkit-outer-spin-button {
    critical attention cue the owner asked for). The wallet number is set in
    self-hosted Montserrat 900, nowrap, fluid clamp so it never wraps. */
 .receipt-wall-wrap {
-  max-width: 24rem;
+  max-width: 28rem;
+  width: calc(100% - 2rem);
   margin: 0 auto;
   filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.16));
   animation: receipt-print-kf 0.7s cubic-bezier(0.2, 0.7, 0.3, 1) backwards;
