@@ -37,7 +37,7 @@ export const AdminGarageHeroAndStats = memo(({
 }: AdminGarageHeroAndStatsProps) => {
   return (
     <section>
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 px-4 py-3">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 px-4 py-3 elev-panel">
         <div className="flex flex-wrap items-center gap-y-2 gap-x-3">
           <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
             garage.isLocked
