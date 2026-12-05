@@ -4,7 +4,6 @@ import { Spinner } from '../ui/Spinner';
 import { safeDate, formatEntryTimeParts, AR_DAY } from '../../utils/dates';
 import { calculateCost } from '../../utils/cost';
 import { formatArabicDigits } from '../../utils/plates';
-import { isWithinEntryErrorWindow } from '../../utils/graceWindow';
 import { useServerTimeNow } from '../../hooks/serverTimeContext';
 import type { Vehicle, Garage } from '../../types';
 
@@ -21,10 +20,7 @@ interface CheckoutReceiptProps {
 
 const ARMED_LABEL = '\u0627\u0636\u063a\u0637 \u062a\u0627\u0646\u064a \u0644\u0644\u062a\u0623\u0643\u064a\u062f';
 const BASE_LABEL = '\u062e\u0631\u0648\u062c';
-const DELETE_WINDOW_NOTICE =
-  '\u0627\u0644\u062d\u0630\u0641 \u062e\u0644\u0627\u0644 \u0665 \u062f\u0642\u0627\u064a\u0642 \u0645\u0646 \u0627\u0644\u062f\u062e\u0648\u0644 \u0641\u0642\u0637 \u2014 \u0648\u0628\u0644\u0627 \u0631\u0635\u064a\u062f \u0631\u0627\u062c\u0639';
-const CHECKOUT_LATER_NOTICE =
-  '\u0627\u0644\u062e\u0631\u0648\u062c \u0645\u062a\u0627\u062d \u0628\u0639\u062f \u0665 \u062f\u0642\u0627\u064a\u0642 \u2014 \u0644\u0648 \u062f\u062e\u0648\u0644 \u063a\u0644\u0637 \u0627\u0645\u0633\u062d \u0627\u0644\u0639\u0631\u0628\u064a\u0629';
+const DELETE_ARMED_LABEL = '\u062a\u0623\u0643\u064a\u062f \u0627\u0644\u062d\u0630\u0641';
 
 /**
  * CheckoutReceipt — the in-place checkout ticket.
@@ -36,13 +32,13 @@ const CHECKOUT_LATER_NOTICE =
  * whole receipt ("✓ تم الخروج").
  *
  * Rule parity with CheckOutModal (keep both in sync):
- *  - 5-minute entry-error window, entrant-only: inside the window the
- *    DELETE button is the live action and checkout taps explain themselves;
- *    after the window checkout is live and delete taps explain themselves.
- *    The Worker enforces the same. Deletion never returns credit.
+ *  - deletion is allowed at ANY age after check-in (owner rule 2026-12-05,
+ *    the old 5-minute window is gone) and erases the visit as if the car
+ *    never existed; entrant-only; the Worker enforces the same and
+ *    deletion never returns credit.
  *  - cost preview mirrors the Worker via calculateCost.
- *  - two-step confirm (tap → armed → tap again, 10s auto-revert) so a
- *    checkout can never happen by accident.
+ *  - both actions are two-step (tap → armed → tap again, 10s auto-revert)
+ *    so neither checkout nor an irreversible delete can happen by accident.
  */
 export const CheckoutReceipt = memo(function CheckoutReceipt({
   vehicle,
@@ -55,41 +51,21 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
   const now = useServerTimeNow();
   const entryDate = vehicle.entryTime ? safeDate(vehicle.entryTime) : now;
   const diffMs = Math.max(0, now.getTime() - entryDate.getTime());
-  const isInitialMinute = !vehicle.isSubscriber && isWithinEntryErrorWindow(diffMs);
   const canDelete = vehicle.enteredByEntityId === garage.id && vehicle.enteredByRole === 'garage';
-  const deleteActive = isInitialMinute && canDelete;
 
   const [armed, setArmed] = useState(false);
+  const [deleteArmed, setDeleteArmed] = useState(false);
   const [stamped, setStamped] = useState(false);
-  const [shake, setShake] = useState<'checkout' | 'delete' | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
-  const noticeTimerRef = useRef<NodeJS.Timeout | null>(null);
-  const shakeTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const deleteTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   useEffect(() => () => {
     if (timerRef.current) clearTimeout(timerRef.current);
-    if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
-    if (shakeTimerRef.current) clearTimeout(shakeTimerRef.current);
+    if (deleteTimerRef.current) clearTimeout(deleteTimerRef.current);
   }, []);
-
-  const flashNotice = (message: string, target: 'checkout' | 'delete') => {
-    if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
-    if (shakeTimerRef.current) clearTimeout(shakeTimerRef.current);
-    setNotice(message);
-    setShake(target);
-    noticeTimerRef.current = setTimeout(() => setNotice(null), 2600);
-    shakeTimerRef.current = setTimeout(() => setShake(null), 350);
-  };
 
   const handleCheckout = () => {
     if (isLoading || stamped) return;
-    if (isInitialMinute && canDelete) {
-      // Inside the entry-error window the ONLY action is delete (no 0-EGP
-      // checkout) — same rule the old modal enforced.
-      flashNotice(CHECKOUT_LATER_NOTICE, 'checkout');
-      return;
-    }
     if (!armed) {
       if (timerRef.current) clearTimeout(timerRef.current);
       setArmed(true);
@@ -101,13 +77,18 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
     onConfirm(vehicle);
   };
 
+  // Deletion is irreversible and now legal at any age — it gets the same
+  // two-step arm as checkout so a mistap can never erase a visit.
   const handleDelete = () => {
-    if (isLoading || stamped) return;
-    if (deleteActive) {
-      onDelete(vehicle);
+    if (isLoading || stamped || !canDelete) return;
+    if (!deleteArmed) {
+      if (deleteTimerRef.current) clearTimeout(deleteTimerRef.current);
+      setDeleteArmed(true);
+      deleteTimerRef.current = setTimeout(() => setDeleteArmed(false), 10000);
       return;
     }
-    flashNotice(DELETE_WINDOW_NOTICE, 'delete');
+    if (deleteTimerRef.current) clearTimeout(deleteTimerRef.current);
+    onDelete(vehicle);
   };
 
   const cost = calculateCost(vehicle, garage, now);
@@ -168,7 +149,7 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
           onClick={handleCheckout}
           disabled={isLoading}
           aria-label={armed ? `\u062a\u0623\u0643\u064a\u062f \u062e\u0631\u0648\u062c \u0627\u0644\u0633\u064a\u0627\u0631\u0629 ${vehicle.plateNumber}` : '\u0628\u062f\u0621 \u062a\u0623\u0643\u064a\u062f \u062e\u0631\u0648\u062c \u0627\u0644\u0633\u064a\u0627\u0631\u0629'}
-          className={`tactile-press touch-manipulation relative overflow-hidden flex-[3_1_0%] h-16 rounded-2xl text-white font-black text-lg flex items-center justify-center cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${armed ? 'bg-red-600' : 'bg-red-500'}${shake === 'checkout' ? ' receipt-shake' : ''}`}
+          className={`tactile-press touch-manipulation relative overflow-hidden flex-[3_1_0%] h-16 rounded-2xl text-white font-black text-lg flex items-center justify-center cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${armed ? 'bg-red-600' : 'bg-red-500'}`}
         >
           <span className="receipt-stripes" aria-hidden="true" />
           <span className="relative z-[1] flex items-center justify-center gap-2">
@@ -182,24 +163,18 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
         </button>
         <button
           onClick={handleDelete}
-          disabled={isLoading}
+          disabled={isLoading || !canDelete}
           aria-label={'\u062d\u0630\u0641 \u0627\u0644\u0639\u0631\u0628\u064a\u0629 (\u062f\u062e\u0648\u0644 \u063a\u0644\u0637)'}
-          className={`tactile-press touch-manipulation flex-1 h-16 rounded-2xl font-black flex flex-col items-center justify-center gap-0.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${deleteActive ? 'bg-red-600 text-white border-2 border-transparent' : 'bg-white dark:bg-slate-800 text-red-600 dark:text-red-400 border-2 border-red-300 dark:border-red-900'}${shake === 'delete' ? ' receipt-shake' : ''}`}
+          className={`tactile-press touch-manipulation flex-1 h-16 rounded-2xl font-black flex flex-col items-center justify-center gap-0.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${deleteArmed ? 'bg-red-700 text-white border-2 border-transparent' : 'bg-red-600 text-white border-2 border-transparent'}`}
         >
           {isLoading && loadingType === 'delete' ? (
             <Spinner className="!text-white" />
           ) : (
             <Trash2 className="w-5 h-5" />
           )}
-          <span className="text-[10px]">{'\u062d\u0630\u0641'}</span>
+          <span className="text-[10px]">{deleteArmed ? DELETE_ARMED_LABEL : '\u062d\u0630\u0641'}</span>
         </button>
       </div>
-
-      {notice && (
-        <div className="receipt-note-in text-[11px] font-bold text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/40 border border-dashed border-red-300 dark:border-red-900 rounded-lg px-2.5 py-1.5 text-center">
-          {notice}
-        </div>
-      )}
 
       {/* Slam seal — the payoff across the WHOLE receipt. */}
       <div className="receipt-seal-overlay" role="status">

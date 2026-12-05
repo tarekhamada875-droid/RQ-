@@ -461,27 +461,6 @@ input[type="number"]::-webkit-outer-spin-button {
   100% { transform: scale3d(1, 1, 1); }
 }
 
-/* Out-of-rule taps (delete past 5min / checkout inside the window) get a
-   physical shake + an explainer note instead of silent nothing. */
-.receipt-shake {
-  animation: receipt-shake-kf 300ms ease;
-}
-
-@keyframes receipt-shake-kf {
-  0%, 100% { transform: translate3d(0, 0, 0); }
-  25% { transform: translate3d(-5px, 0, 0); }
-  75% { transform: translate3d(5px, 0, 0); }
-}
-
-.receipt-note-in {
-  animation: receipt-note-in 300ms ease-out backwards;
-}
-
-@keyframes receipt-note-in {
-  from { opacity: 0; transform: translate3d(0, 4px, 0); }
-  to { opacity: 1; transform: translate3d(0, 0, 0); }
-}
-
 /* PERF (owner plan 2026-12-01, tactile press): 110ms press feedback on the
    high-frequency controls (rate cards, checkout button, keyboard keys).
    Transform is the ONLY animated property — compositor-safe (scale3d is a
@@ -1121,8 +1100,6 @@ input[type="number"]::-webkit-outer-spin-button {
   .checkout-receipt-in,
   .receipt-stripes,
   .receipt-stamped,
-  .receipt-shake,
-  .receipt-note-in,
   .arrive-group > *,
   .arrive-in,
   .modal-arrive,

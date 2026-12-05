@@ -79,7 +79,7 @@ describe('CheckOutModal icon actions', () => {
     expect(screen.getByRole('button', { name: 'تأكيد خروج السيارة ABC 123' })).toBeInTheDocument();
   });
 
-  it('keeps one delete action visible during the five-minute entry-error window', () => {
+  it('keeps one delete action visible regardless of entry age', () => {
     const props = makeProps(2);
     render(<ServerTimeProvider><CheckOutModal {...props} /></ServerTimeProvider>);
 
@@ -116,9 +116,9 @@ describe('CheckOutModal icon actions', () => {
     expect(screen.queryByRole('button', { name: 'امسح العربية (دخول غلط)' })).toBeNull();
   });
 
-  it('hides the delete action after the five-minute entry-error window', () => {
+  it('keeps the delete action available hours after check-in \u2014 no time window (owner rule 2026-12-05)', () => {
     render(<ServerTimeProvider><CheckOutModal {...makeProps(6)} /></ServerTimeProvider>);
 
-    expect(screen.queryByRole('button', { name: 'امسح العربية (دخول غلط)' })).toBeNull();
+    expect(screen.getByRole('button', { name: '\u0627\u0645\u0633\u062d \u0627\u0644\u0639\u0631\u0628\u064a\u0629 (\u062f\u062e\u0648\u0644 \u063a\u0644\u0637)' })).toBeInTheDocument();
   });
 });

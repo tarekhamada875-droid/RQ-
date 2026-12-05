@@ -1,11 +1,12 @@
 /**
- * POST /api/vehicles/delete — owner rule (2026-12-04): deletion is allowed
- * ONLY within 5 minutes of the server-recorded check-in, ONLY by the
- * entrant account, with NO daily cap, and the credit consumed at check-in
- * is NEVER returned. After the window the entry is locked in for everyone
- * — no role bypasses the window or the entrant rule. Refunds remain
- * permanently disabled (audit B3). Handler moved verbatim from
- * server/vehicleRoutes.ts (audit Phase 3 file split, 2026-11-19).
+ * POST /api/vehicles/delete — owner rule (2026-12-05, supersedes the
+ * 2026-12-04 5-minute window): deletion is allowed at ANY age after the
+ * check-in — the visit and its receipt are erased as if the car never
+ * existed. Still ONLY by the entrant account, with NO daily cap, and the
+ * credit consumed at check-in is NEVER returned. No role bypasses the
+ * entrant rule. Refunds remain permanently disabled (audit B3). Handler
+ * moved verbatim from server/vehicleRoutes.ts (audit Phase 3 file split,
+ * 2026-11-19).
  */
 
 import type { WorkerApp } from '../cloudflareWorker';
@@ -20,7 +21,6 @@ import { createOperationId, nextOperationVersion } from '../deltaProjection';
 import { writeMaintainedGarageDelta, writeMaintainedGarageDailyDelta } from '../workerMaintenance';
 import { getCairoDateKey } from '../projections';
 import { canMutateGarageOwnedData } from '../domain/authorization';
-import { VEHICLE_DELETE_WINDOW_MS } from '../domain/limits';
 import { buildActivityLogEntry } from '../activityLogWriter';
 
 export function registerVehicleDelete(app: WorkerApp): void {
@@ -132,17 +132,6 @@ const handleVehicleDeleteOrRefund = async (c: any) => {
       // stable entrant metadata are undeletable.
       if (!callerEntityId || entrantEntityId !== callerEntityId || entrantRole !== callerRole) {
         throw new Error('CORRECTION_FORBIDDEN: Only the account that entered the vehicle can correct or delete it');
-      }
-
-      // Owner rule (2026-12-04): the 5-minute delete window, measured from
-      // the server-recorded check-in time. After it the entry is locked in
-      // for everyone; a missing or unparseable entryTime counts as expired.
-      const entryTime = vehicleData.entryTime?.toDate
-        ? vehicleData.entryTime.toDate()
-        : (vehicleData.entryTime ? new Date(vehicleData.entryTime) : null);
-      const entryMs = entryTime && !Number.isNaN(entryTime.getTime()) ? entryTime.getTime() : NaN;
-      if (!Number.isFinite(entryMs) || Date.now() - entryMs >= VEHICLE_DELETE_WINDOW_MS) {
-        throw new Error('VEHICLE_DELETE_WINDOW_EXPIRED');
       }
 
       // Audit B3: refund-related variables (isSameRefundDay,

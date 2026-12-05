@@ -29,9 +29,6 @@ export const CREDIT_PRICE_MAX = 1000;
 /** Cost grace window: a stay shorter than this is free (live preview). */
 export const VEHICLE_COST_GRACE_WINDOW_MS = 5 * 60 * 1000;
 
-/** Delete window after check-in (see server/domain/limits.ts for the rules). */
-export const VEHICLE_DELETE_WINDOW_MS = 5 * 60 * 1000;
-
 /** Amber low-credit warning band on the balance card (see server/domain/limits.ts). */
 export const LOW_CREDIT_WARNING_THRESHOLD = 50;
 
