@@ -33,10 +33,14 @@ const DELETE_ARMED_LABEL = '\u062a\u0623\u0643\u064a\u062f \u0627\u0644\u062d\u0
  * CheckoutReceipt — the in-place checkout ticket.
  *
  * Owner design pick 13 (2026-12-05, "الشرائط الزاحفة"): giant sun-readable
- * price with the currency to its left, the duration as a highlighted green
- * pill, and a 75/25 action row — checkout (with brand-orange candy stripes
- * crawling inside it) + delete. Confirming slams a green seal across the
- * whole receipt ("✓ تم الخروج").
+ * price with the currency to its left and the duration as a highlighted
+ * green pill.
+ * Owner layout pick "الرف المنفصل" (2026-12-05): the actions leave the receipt
+ * paper entirely — they stand as a slim detached rail on the LEFT side
+ * (RTL), delete on TOP and checkout UNDERNEATH, so the dangerous action is
+ * farthest from the typing finger and the paper stays clean. Checkout
+ * keeps the brand-orange candy stripes crawling inside it. Confirming
+ * slams a green seal across the whole receipt ("✓ تم الخروج").
  *
  * Rule parity with CheckOutModal (keep both in sync):
  *  - deletion is allowed at ANY age after check-in (owner rule 2026-12-05,
@@ -121,77 +125,88 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
 
   return (
     <div
-      className={`self-contained mt-2 checkout-receipt-in w-full rounded-2xl border-2 border-slate-900 dark:border-black bg-[#faf9f6] dark:bg-slate-900 px-4 pt-5 pb-4 flex flex-col gap-4 select-none relative overflow-hidden${stamped ? ' receipt-stamped' : ''}`}
+      className={`self-contained mt-2 checkout-receipt-in w-full flex flex-row items-stretch gap-2.5 select-none relative overflow-hidden${stamped ? ' receipt-stamped' : ''}`}
     >
-      {/* THE price — huge, centered, currency to its left, sun-readable. */}
-      {vehicle.isSubscriber ? (
-        <div className="flex flex-col items-center leading-none">
-          <span className="text-4xl font-black text-emerald-600 dark:text-emerald-400">
-            {'\u0645\u0634\u062a\u0631\u0643 \u0634\u0647\u0631\u064a'}
-          </span>
-          <span className="text-xs font-bold text-slate-400 dark:text-slate-500 mt-2">
-            {'\u0645\u0641\u064a\u0634 \u0631\u0633\u0648\u0645 \u062e\u0631\u0648\u062c'}
-          </span>
-        </div>
-      ) : (
-        <div className="flex items-baseline justify-center gap-2.5 leading-none">
-          <p className="text-[clamp(104px,32vw,140px)] font-black text-slate-900 dark:text-white font-mono tabular-nums leading-none text-center tracking-[-2px]">
-            {formatArabicDigits(cost)}
-          </p>
-          <span className="text-[28px] font-black text-slate-500 dark:text-slate-400">
-            {'\u062c.\u0645'}
-          </span>
-        </div>
-      )}
+      {/* THE paper — price + facts only, nothing else touches it. */}
+      <div className="flex-1 min-w-0 rounded-2xl border-2 border-slate-900 dark:border-black bg-[#faf9f6] dark:bg-slate-900 px-4 pt-5 pb-4 flex flex-col gap-4 justify-center relative overflow-hidden">
+        {/* THE price — huge, centered, currency to its left, sun-readable. */}
+        {vehicle.isSubscriber ? (
+          <div className="flex flex-col items-center leading-none">
+            <span className="text-4xl font-black text-emerald-600 dark:text-emerald-400">
+              {'مشترك شهري'}
+            </span>
+            <span className="text-xs font-bold text-slate-400 dark:text-slate-500 mt-2">
+              {'مفيش رسوم خروج'}
+            </span>
+          </div>
+        ) : (
+          <div className="flex items-baseline justify-center gap-2.5 leading-none">
+            <p className="text-[clamp(104px,32vw,140px)] font-black text-slate-900 dark:text-white font-mono tabular-nums leading-none text-center tracking-[-2px]">
+              {formatArabicDigits(cost)}
+            </p>
+            <span className="text-[28px] font-black text-slate-500 dark:text-slate-400">
+              {'ج.م'}
+            </span>
+          </div>
+        )}
 
-      {/* Duration (highlighted pill) + arrival — the only facts besides the price. */}
-      <div className="flex items-center justify-between gap-3">
-        <span className="inline-flex items-center gap-1.5 bg-emerald-600 text-white rounded-full px-4 py-2 text-[17px] font-black tabular-nums shadow-sm">
-          <span className="text-[11px] font-bold opacity-85">{'\u0628\u0627\u0644\u062c\u0631\u0627\u062c \u0645\u0646\u0630'}</span>
-          {duration}
-        </span>
-        <span className="text-xs font-black text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
-          <span>{parts.main}</span>
-          <span className="text-emerald-600 dark:text-emerald-400">
-            {parts.isToday ? '\u0627\u0644\u064a\u0648\u0645' : parts.sub}
+        {/* Duration (highlighted pill) + arrival — the only facts besides the price. */}
+        <div className="flex items-center justify-between gap-3">
+          <span className="inline-flex items-center gap-1.5 bg-emerald-600 text-white rounded-full px-4 py-2 text-[17px] font-black tabular-nums shadow-sm">
+            <span className="text-[11px] font-bold opacity-85">{'بالجراج منذ'}</span>
+            {duration}
           </span>
-        </span>
+          <span className="text-xs font-black text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+            <span>{parts.main}</span>
+            <span className="text-emerald-600 dark:text-emerald-400">
+              {parts.isToday ? 'اليوم' : parts.sub}
+            </span>
+          </span>
+        </div>
       </div>
 
-      {/* Action row — owner pick 2 "\u0627\u0644\u0646\u0645\u0648\u0651" (2026-12-05): checkout is
-          brand orange, delete is dark ink; arming a button GROWS it with a
-          pop + pulsing halo (orange ring for checkout, red for delete) while
-          the sibling dims and shrinks — every state is unmistakable.
-          While the tap-guard is active the row is muted and swallows taps. */}
-      <div className={`flex gap-2.5${cooling ? ' pointer-events-none opacity-60' : ''}`} aria-disabled={cooling}>
-        <button
-          onClick={handleCheckout}
-          disabled={isLoading}
-          aria-label={armed ? `\u062a\u0623\u0643\u064a\u062f \u062e\u0631\u0648\u062c \u0627\u0644\u0633\u064a\u0627\u0631\u0629 ${vehicle.plateNumber}` : '\u0628\u062f\u0621 \u062a\u0623\u0643\u064a\u062f \u062e\u0631\u0648\u062c \u0627\u0644\u0633\u064a\u0627\u0631\u0629'}
-          className={`receipt-armable tactile-press touch-manipulation relative overflow-hidden flex-[3_1_0%] h-16 rounded-2xl text-white font-black text-lg flex items-center justify-center cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${armed ? 'receipt-pop receipt-halo-o bg-gradient-to-b from-slate-700 to-slate-900' : `bg-amber-500${deleteArmed ? ' receipt-dim' : ''}`}`}
-        >
-          <span className="receipt-stripes" aria-hidden="true" />
-          <span className="relative z-[1] flex items-center justify-center gap-2">
-            {isLoading && loadingType === 'checkout' ? (
-              <Spinner className="!text-white" />
-            ) : (
-              <LogOut className="w-6 h-6 stroke-[3] text-white" />
-            )}
-            <span>{isLoading && loadingType === 'checkout' ? '' : armed ? ARMED_LABEL : BASE_LABEL}</span>
-          </span>
-        </button>
+      {/* The detached rail — owner layout pick "الرف المنفصل" (2026-12-05):
+          both actions stand vertically to the LEFT of the paper (RTL): delete
+          on TOP, checkout UNDERNEATH. Owner pick 2 "النموّ" states:
+          checkout is brand orange, delete is dark ink; arming a button GROWS
+          it with a pop + pulsing halo (orange ring for checkout, red for
+          delete) while the sibling dims and shrinks — every state is
+          unmistakable. While the tap-guard is active the rail is muted and
+          swallows taps. */}
+      <div
+        className={`w-20 shrink-0 rounded-2xl border-2 border-slate-900 dark:border-black bg-white dark:bg-slate-800 p-2 shadow-md flex flex-col gap-2.5${cooling ? ' pointer-events-none opacity-60' : ''}`}
+        aria-disabled={cooling}
+      >
         <button
           onClick={handleDelete}
           disabled={isLoading || !canDelete}
-          aria-label={'\u062d\u0630\u0641 \u0627\u0644\u0639\u0631\u0628\u064a\u0629 (\u062f\u062e\u0648\u0644 \u063a\u0644\u0637)'}
-          className={`receipt-armable tactile-press touch-manipulation flex-1 h-16 rounded-2xl font-black flex flex-col items-center justify-center gap-0.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${deleteArmed ? 'receipt-pop receipt-halo-r bg-red-700 text-white' : `bg-slate-900 dark:bg-slate-700 text-white${armed ? ' receipt-dim' : ''}`}`}
+          aria-label={'حذف العربية (دخول غلط)'}
+          className={`receipt-armable tactile-press touch-manipulation flex-[0.8_1_0%] min-h-[52px] rounded-xl font-black flex flex-col items-center justify-center gap-1 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${deleteArmed ? 'receipt-pop receipt-halo-r bg-red-700 text-white' : `bg-slate-900 dark:bg-slate-700 text-white${armed ? ' receipt-dim' : ''}`}`}
         >
           {isLoading && loadingType === 'delete' ? (
             <Spinner className="!text-white" />
           ) : (
             <Trash2 className="w-5 h-5" />
           )}
-          <span className="text-[10px]">{deleteArmed ? DELETE_ARMED_LABEL : '\u062d\u0630\u0641'}</span>
+          <span className="text-[10px] leading-tight text-center">{deleteArmed ? DELETE_ARMED_LABEL : 'حذف'}</span>
+        </button>
+        <button
+          onClick={handleCheckout}
+          disabled={isLoading}
+          aria-label={armed ? `تأكيد خروج السيارة ${vehicle.plateNumber}` : 'بدء تأكيد خروج السيارة'}
+          className={`receipt-armable tactile-press touch-manipulation relative overflow-hidden flex-1 min-h-[64px] rounded-xl text-white font-black flex items-center justify-center cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${armed ? 'receipt-pop receipt-halo-o bg-gradient-to-b from-slate-700 to-slate-900' : `bg-amber-500${deleteArmed ? ' receipt-dim' : ''}`}`}
+        >
+          <span className="receipt-stripes" aria-hidden="true" />
+          <span className="relative z-[1] flex flex-col items-center justify-center gap-1 px-0.5">
+            {isLoading && loadingType === 'checkout' ? (
+              <Spinner className="!text-white" />
+            ) : (
+              <LogOut className="w-6 h-6 stroke-[3] text-white" />
+            )}
+            <span className={armed ? 'text-[10.5px] leading-tight text-center' : 'text-base'}>
+              {isLoading && loadingType === 'checkout' ? '' : armed ? ARMED_LABEL : BASE_LABEL}
+            </span>
+          </span>
         </button>
       </div>
 
