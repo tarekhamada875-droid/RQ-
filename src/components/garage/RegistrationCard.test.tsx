@@ -59,6 +59,9 @@ const INSIDE_VEHICLE: Vehicle = {
 // (بدء تأكيد خروج السيارة), second tap confirms (تأكيد خروج السيارة <plate>).
 const RECEIPT_ARROW = '\u0628\u062f\u0621 \u062a\u0623\u0643\u064a\u062f \u062e\u0631\u0648\u062c \u0627\u0644\u0633\u064a\u0627\u0631\u0629';
 const RECEIPT_CONFIRM_RE = /\u062a\u0623\u0643\u064a\u062f \u062e\u0631\u0648\u062c \u0627\u0644\u0633\u064a\u0627\u0631\u0629/;
+// Armed state only — anchored so it cannot match the unarmed
+// "\u0628\u062f\u0621 \u062a\u0623\u0643\u064a\u062f \u062e\u0631\u0648\u062c \u0627\u0644\u0633\u064a\u0627\u0631\u0629" label.
+const RECEIPT_ARMED_RE = /^\u062a\u0623\u0643\u064a\u062f \u062e\u0631\u0648\u062c/;
 
 // Echo row as the Worker check-in response records it (id = normalized raw).
 const ECHO_VEHICLE: Vehicle = {
@@ -197,7 +200,7 @@ describe('RegistrationCard already-inside mode (server lookup, PR2 2026-11-23)',
   it('shows the checkout receipt when the server says the typed plate is inside', async () => {
     const onConfirmCheckOut = vi.fn();
     serviceMocks.getVehicleDocOnce.mockResolvedValue(INSIDE_VEHICLE);
-    renderRegistrationCard({ isInputFocused: true, onConfirmCheckOut });
+    renderRegistrationCard({ isInputFocused: true, onConfirmCheckOut, receiptCoolDownMs: 0 });
 
     typePlateSa5();
 
@@ -287,6 +290,7 @@ describe('RegistrationCard instant echo checkout (owner perf plan 2026-12-01)', 
       isInputFocused: true,
       onConfirmCheckOut,
       knownInsideVehicles: [ECHO_VEHICLE],
+      receiptCoolDownMs: 0,
     });
 
     typePlateSa5();
@@ -316,12 +320,38 @@ describe('RegistrationCard instant echo checkout (owner perf plan 2026-12-01)', 
     expect(onConfirmCheckOut).toHaveBeenCalledWith(INSIDE_VEHICLE);
   });
 
+  it('swallows the reflex tap right after the receipt appears (owner report 2026-12-05)', async () => {
+    // The receipt replaces the keypad strip exactly where the typing finger
+    // rests, so the first tap must be inert: the 700ms tap-guard eats it.
+    const onConfirmCheckOut = vi.fn();
+    serviceMocks.getVehicleDocOnce.mockResolvedValue(INSIDE_VEHICLE);
+    renderRegistrationCard({ isInputFocused: true, onConfirmCheckOut });
+
+    typePlateSa5();
+    await screen.findByRole('button', { name: RECEIPT_ARROW });
+
+    // Reflex tap the instant the receipt appears \u2014 swallowed, not armed.
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: RECEIPT_ARROW }));
+    });
+    expect(screen.queryByRole('button', { name: RECEIPT_ARMED_RE })).toBeNull();
+
+    // After the guard lifts, the same tap arms the button (two-step).
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: RECEIPT_ARROW }));
+    });
+    expect(screen.getByRole('button', { name: RECEIPT_ARMED_RE })).toBeInTheDocument();
+    expect(onConfirmCheckOut).not.toHaveBeenCalled();
+  });
+
   it('corrects a stale echo hit when the server verification says the car is not inside', async () => {
     // Echo claims inside (e.g. car left via another device after this device
     // checked it in), server doc disagrees \u2192 the receipt must disappear.
     renderRegistrationCard({
       isInputFocused: true,
       knownInsideVehicles: [ECHO_VEHICLE],
+      receiptCoolDownMs: 0,
     });
 
     typePlateSa5();
@@ -338,6 +368,7 @@ describe('RegistrationCard instant echo checkout (owner perf plan 2026-12-01)', 
     renderRegistrationCard({
       isInputFocused: true,
       knownInsideVehicles: [ECHO_VEHICLE],
+      receiptCoolDownMs: 0,
     });
 
     fireEvent.click(screen.getByRole('button', { name: 'حرف س' }));

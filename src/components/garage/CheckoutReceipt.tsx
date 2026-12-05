@@ -16,7 +16,14 @@ interface CheckoutReceiptProps {
   onDelete: (vehicle: Vehicle) => void;
   isLoading: boolean;
   loadingType: string | null;
+  /** Tap-guard (owner report 2026-12-05): the receipt appears exactly
+   *  where the typing finger just was, so a reflex tap lands on خروج.
+   *  For this long after the receipt mounts the action row swallows all
+   *  taps (visually muted while doing so). 0 disables it (tests). */
+  coolDownMs?: number;
 }
+
+const DEFAULT_TAP_COOL_DOWN_MS = 700;
 
 const ARMED_LABEL = '\u0627\u0636\u063a\u0637 \u062a\u0627\u0646\u064a \u0644\u0644\u062a\u0623\u0643\u064a\u062f';
 const BASE_LABEL = '\u062e\u0631\u0648\u062c';
@@ -47,6 +54,7 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
   onDelete,
   isLoading,
   loadingType,
+  coolDownMs = DEFAULT_TAP_COOL_DOWN_MS,
 }: CheckoutReceiptProps) {
   const now = useServerTimeNow();
   const entryDate = vehicle.entryTime ? safeDate(vehicle.entryTime) : now;
@@ -56,8 +64,15 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
   const [armed, setArmed] = useState(false);
   const [deleteArmed, setDeleteArmed] = useState(false);
   const [stamped, setStamped] = useState(false);
+  const [cooling, setCooling] = useState(coolDownMs > 0);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
   const deleteTimerRef = useRef<NodeJS.Timeout | null>(null);
+
+  useEffect(() => {
+    if (coolDownMs <= 0) return;
+    const t = setTimeout(() => setCooling(false), coolDownMs);
+    return () => clearTimeout(t);
+  }, [coolDownMs]);
 
   useEffect(() => () => {
     if (timerRef.current) clearTimeout(timerRef.current);
@@ -65,7 +80,7 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
   }, []);
 
   const handleCheckout = () => {
-    if (isLoading || stamped) return;
+    if (cooling || isLoading || stamped) return;
     if (!armed) {
       if (timerRef.current) clearTimeout(timerRef.current);
       setArmed(true);
@@ -80,7 +95,7 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
   // Deletion is irreversible and now legal at any age — it gets the same
   // two-step arm as checkout so a mistap can never erase a visit.
   const handleDelete = () => {
-    if (isLoading || stamped || !canDelete) return;
+    if (cooling || isLoading || stamped || !canDelete) return;
     if (!deleteArmed) {
       if (deleteTimerRef.current) clearTimeout(deleteTimerRef.current);
       setDeleteArmed(true);
@@ -143,8 +158,10 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
         </span>
       </div>
 
-      {/* Action row — checkout 75% (crawling brand stripes) + delete 25%. */}
-      <div className="flex gap-2.5">
+      {/* Action row — checkout 75% (crawling brand stripes) + delete 25%.
+          While the tap-guard is active the row is muted and swallows taps:
+          the receipt just appeared under the typing finger. */}
+      <div className={`flex gap-2.5${cooling ? ' pointer-events-none opacity-60' : ''}`} aria-disabled={cooling}>
         <button
           onClick={handleCheckout}
           disabled={isLoading}
