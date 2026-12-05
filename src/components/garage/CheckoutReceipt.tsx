@@ -39,7 +39,11 @@ const DELETE_ARMED_LABEL = '\u062a\u0623\u0643\u064a\u062f \u0627\u0644\u062d\u0
  * paper entirely — they stand as a slim detached rail on the LEFT side
  * (RTL), delete on TOP and checkout UNDERNEATH, so the dangerous action is
  * farthest from the typing finger and the paper stays clean. Checkout
- * keeps the brand-orange candy stripes crawling inside it. Confirming
+ * Owner meta pick ٤ (2026-12-05): the arrival time becomes a tiny
+ * cash-receipt header line above the price and the duration pill stands
+ * alone, centered, under the price — no more two-element row fighting
+ * over the narrowed paper.
+ * Checkout keeps the brand-orange candy stripes crawling inside it. Confirming
  * slams a green seal across the whole receipt ("✓ تم الخروج").
  *
  * Rule parity with CheckOutModal (keep both in sync):
@@ -129,6 +133,16 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
     >
       {/* THE paper — price + facts only, nothing else touches it. */}
       <div className="flex-1 min-w-0 rounded-2xl border-2 border-slate-900 dark:border-black bg-[#faf9f6] dark:bg-slate-900 px-4 pt-5 pb-4 flex flex-col gap-4 justify-center relative overflow-hidden">
+        {/* Receipt header — owner meta pick ٤ (2026-12-05): the arrival time as
+            a tiny cash-receipt header line above the price. */}
+        <div className="flex justify-center items-center text-[10.5px] text-slate-400 dark:text-slate-500 font-black tracking-wide border-b border-dashed border-slate-200 dark:border-slate-700 pb-1.5 tabular-nums">
+          <span>{'دخول'}</span>
+          <span className="px-1.5 opacity-60">{'·'}</span>
+          <span>{parts.isToday ? 'اليوم' : parts.sub}</span>
+          <span className="px-1.5 opacity-60">{'·'}</span>
+          <span>{parts.main}</span>
+        </div>
+
         {/* THE price — huge, centered, currency to its left, sun-readable. */}
         {vehicle.isSubscriber ? (
           <div className="flex flex-col items-center leading-none">
@@ -150,17 +164,10 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
           </div>
         )}
 
-        {/* Duration (highlighted pill) + arrival — the only facts besides the price. */}
-        <div className="flex items-center justify-between gap-3">
-          <span className="inline-flex items-center gap-1.5 bg-emerald-600 text-white rounded-full px-4 py-2 text-[17px] font-black tabular-nums shadow-sm">
-            <span className="text-[11px] font-bold opacity-85">{'بالجراج منذ'}</span>
+        {/* Duration pill stands alone, centered — owner meta pick ٤ (2026-12-05). */}
+        <div className="flex justify-center">
+          <span className="inline-flex items-center bg-emerald-600 text-white rounded-full px-4 py-2 text-[17px] font-black tabular-nums shadow-sm">
             {duration}
-          </span>
-          <span className="text-xs font-black text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
-            <span>{parts.main}</span>
-            <span className="text-emerald-600 dark:text-emerald-400">
-              {parts.isToday ? 'اليوم' : parts.sub}
-            </span>
           </span>
         </div>
       </div>
