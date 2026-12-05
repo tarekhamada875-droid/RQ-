@@ -3,12 +3,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useState } from 'react';
 import type { Garage, Vehicle } from '../types';
 import { vehicleService } from '../services';
+import { soundManager } from '../utils/sounds';
+import { formatPlateNumber } from '../utils/plates';
 import { useVehicleOperations } from './useVehicleOperations';
 import { ServerTimeProvider } from './serverTimeContext';
 
 vi.mock('../services', () => { const _svc = {
     checkInVehicle: vi.fn(),
     checkOutVehicle: vi.fn(),
+    deleteVehicle: vi.fn(),
     getSubscriberByPlateOnce: vi.fn(),
   }; return { garageService: _svc, garageDeletionService: _svc, vehicleService: _svc, delegateService: _svc, adminService: _svc, authService: _svc }; });
 
@@ -166,5 +169,114 @@ describe('useVehicleOperations confirmed feedback', () => {
     expect(result.current.garage?.totalRevenue).toBe(105);
     expect(result.current.showCheckOutModal).toBe(false);
     expect(result.current.selectedVehicle).toBeNull();
+  });
+
+  it('plays the delete tone only after the Worker confirms (owner bug report 2026-12-05)', async () => {
+    // The old flow played the success tone at SUBMIT and closed the receipt
+    // instantly — a failed delete had already announced success. The tone
+    // and the dismissal must both happen on the confirmed path only.
+    const insideVehicle = {
+      id: '\u0633\u062c\u06371234',
+      plateNumber: '\u0633 \u062c \u0637 1 2 3 4',
+      plateNumberRaw: '\u0633\u062c\u06371234',
+      garageId: 'garage_confirmed_feedback',
+      type: 'hourly',
+      status: 'inside',
+      entryTime: new Date('2026-10-30T17:00:00.000Z'),
+      enteredByEntityId: 'garage_confirmed_feedback',
+      enteredByRole: 'garage',
+    } as unknown as Vehicle;
+    const deferred = createDeferred<any>();
+    vi.mocked(vehicleService.deleteVehicle).mockReturnValue(deferred.promise);
+    const { result } = renderOperations(createGarage({ carsInside: 1 }));
+
+    act(() => {
+      result.current.setSelectedVehicle(insideVehicle);
+    });
+
+    let operation!: Promise<void>;
+    act(() => {
+      operation = result.current.handleDeleteVehicle();
+    });
+
+    // In-flight: no tone yet, and the receipt stays open (visibly busy).
+    expect(result.current.isLoading).toBe(true);
+    expect(soundManager.play).not.toHaveBeenCalledWith('checkOut');
+    expect(result.current.selectedVehicle).toEqual(insideVehicle);
+
+    await act(async () => {
+      deferred.resolve(true);
+      await operation;
+    });
+
+    // Confirmed: NOW the tone fires and the receipt is dismissed.
+    expect(result.current.isLoading).toBe(false);
+    expect(soundManager.play).toHaveBeenCalledWith('checkOut');
+    expect(result.current.selectedVehicle).toBeNull();
+  });
+
+  it('keeps the receipt open when the delete fails so the worker can retry in place (owner bug report 2026-12-05)', async () => {
+    const insideVehicle = {
+      id: '\u0633\u062c\u06371234',
+      plateNumber: '\u0633 \u062c \u0637 1 2 3 4',
+      plateNumberRaw: '\u0633\u062c\u06371234',
+      garageId: 'garage_confirmed_feedback',
+      type: 'hourly',
+      status: 'inside',
+      entryTime: new Date('2026-10-30T17:00:00.000Z'),
+      enteredByEntityId: 'garage_confirmed_feedback',
+      enteredByRole: 'garage',
+    } as unknown as Vehicle;
+    vi.mocked(vehicleService.deleteVehicle).mockRejectedValue(new Error('NETWORK_ERROR'));
+    const { result } = renderOperations(createGarage({ carsInside: 1 }));
+
+    act(() => {
+      result.current.setSelectedVehicle(insideVehicle);
+    });
+
+    await act(async () => {
+      await result.current.handleDeleteVehicle();
+    });
+
+    expect(result.current.isLoading).toBe(false);
+    // Failed delete: no tone, no dismissal — the receipt stays for a retry.
+    expect(soundManager.play).not.toHaveBeenCalledWith('checkOut');
+    expect(result.current.selectedVehicle).toEqual(insideVehicle);
+  });
+
+  it('restores the plate when a check-in is swallowed by the transaction lock (owner bug report 2026-12-05)', async () => {
+    // A lock-swallowed tap used to return null — the same value as success —
+    // so RegistrationCard cleared the plate and the swallowed tap looked
+    // exactly like a completed check-in that never reached the server.
+    const deferred = createDeferred<any>();
+    vi.mocked(vehicleService.checkInVehicle).mockReturnValue(deferred.promise);
+    const { result } = renderOperations(createGarage());
+
+    let first!: Promise<string | null>;
+    act(() => {
+      first = result.current.handleCheckIn('hourly', '\u0633 \u062c \u0637 1 1 1 1');
+    });
+    expect(result.current.isLoading).toBe(true);
+
+    // Second tap while the first is in flight (lock active) — it must be
+    // RESTORED, not silently cleared like a success.
+    let second: string | null = null;
+    await act(async () => {
+      second = await result.current.handleCheckIn('hourly', '\u0633 \u062c \u0637 2 2 2 2');
+    });
+    expect(second).toBe(formatPlateNumber('\u0633 \u062c \u0637 2 2 2 2'));
+    expect(vehicleService.checkInVehicle).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      deferred.resolve({
+        success: true,
+        data: {
+          vehicle: { plateNumberRaw: '\u0633\u062c\u06371111', plateNumber: '\u0633 \u062c \u0637 1 1 1 1', type: 'hourly', entryTime: '2026-10-30T18:00:00.000Z', isSubscriber: false },
+          carsInside: 1,
+          credits: 4,
+        },
+      });
+      await first;
+    });
   });
 });
