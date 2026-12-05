@@ -6,7 +6,6 @@ import { IconButton } from '../ui/IconButton';
 import { safeDate, formatEntryTimeParts, AR_DAY } from '../../utils/dates';
 import { calculateCost } from '../../utils/cost';
 import { formatArabicDigits } from '../../utils/plates';
-import { isWithinEntryErrorWindow } from '../../utils/graceWindow';
 import { useServerTimeNow } from '../../hooks/serverTimeContext';
 import { useAsyncAction } from '../../hooks/useAsyncAction';
 import { ModalShell } from '../ui/ModalShell';
@@ -34,17 +33,15 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = memo(({
   const now = useServerTimeNow();
   const entryDate = selectedVehicle.entryTime ? safeDate(selectedVehicle.entryTime) : now;
   const diffMs = Math.max(0, now.getTime() - entryDate.getTime());
-  const isInitialMinute = !selectedVehicle.isSubscriber && isWithinEntryErrorWindow(diffMs); // 5-minute entry-error correction window
   const entrantEntityId = garage.id;
   const entrantRole = 'garage';
   const canDelete = selectedVehicle.enteredByEntityId === entrantEntityId && selectedVehicle.enteredByRole === entrantRole;
-  // During grace window: only delete is allowed (no checkout). After grace:
-  // only checkout is allowed (no delete). This prevents 0-EGP checkouts that
-  // look broken in reports. The Worker enforces the same 5-minute window for
-  // deletes with NO daily cap, and deletion never returns the credit
-  // (owner rule 2026-12-04) — the client shows no extra counter.
-  const showDeleteButton = isInitialMinute && canDelete;
-  const showCheckoutButtons = !isInitialMinute || !canDelete;
+  // Owner rule 2026-12-05: deletion is allowed at ANY age after check-in
+  // (the old 5-minute window is gone) — entrant-only, credit never
+  // returned. Both actions are always available; the Worker enforces the
+  // same. (Rollback path — the garage flow uses CheckoutReceipt.)
+  const showDeleteButton = canDelete;
+  const showCheckoutButtons = true;
 
   const [confirmingSide, setConfirmingSide] = React.useState<'left' | 'right' | null>(null);
   const [showLargeButton, setShowLargeButton] = React.useState(false);
@@ -87,11 +84,11 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = memo(({
   const modalHeight = React.useMemo(() => {
     if (isLargeScreen) {
       if (confirmingSide) return 520;
-      return isInitialMinute ? 740 : 774;
+      return 774;
     }
     if (confirmingSide) return 360;
-    return isInitialMinute ? 580 : 520;
-  }, [confirmingSide, isInitialMinute, isLargeScreen]);
+    return 520;
+  }, [confirmingSide, isLargeScreen]);
 
   return (
     <ModalShell

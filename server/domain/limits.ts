@@ -47,19 +47,6 @@ export const CREDIT_PRICE_MAX = 1000;
 export const VEHICLE_COST_GRACE_WINDOW_MS = 5 * 60 * 1000;
 
 /**
- * Vehicle delete window: an entrant may delete their own check-in only
- * within this window after entry (owner rule 2026-12-04). After it
- * closes, NO ONE can delete — the car must be checked out normally.
- * Boundary is STRICT less-than: exactly this many ms is OUTSIDE.
- *
- * Deliberately a separate constant from VEHICLE_COST_GRACE_WINDOW_MS:
- * they are two independent business rules that currently share the same
- * 5-minute value. Merging them into one constant would make changing
- * one silently change the other.
- */
-export const VEHICLE_DELETE_WINDOW_MS = 5 * 60 * 1000;
-
-/**
  * Low-credit early warning on the garage balance card: at this many credits
  * or fewer the card shows the amber warning pill so the garage tops up
  * before a car is standing at the gate with an empty balance.
