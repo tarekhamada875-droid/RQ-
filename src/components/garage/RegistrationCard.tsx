@@ -26,6 +26,8 @@ interface RegistrationCardProps {
    *  vehicles from useVehicleOperations — powers the instant (zero-debounce,
    *  zero-read) red checkout button for plates this device checked in. */
   knownInsideVehicles?: Vehicle[];
+  /** Forwarded to CheckoutReceipt's tap-guard (0 disables; tests). */
+  receiptCoolDownMs?: number;
 }
 
 /** Debounce for the server plate lookup — one read fires after the
@@ -125,7 +127,8 @@ export const RegistrationCard = memo(({
   inputRef,
   isLoading = false,
   loadingType = null,
-  knownInsideVehicles
+  knownInsideVehicles,
+  receiptCoolDownMs
 }: RegistrationCardProps) => {
   // Pure state — no <input> element. Like the logout keypad: buttons → state.
   // This eliminates: hidden input sync, onChange handler, onMouseDown
@@ -655,6 +658,7 @@ export const RegistrationCard = memo(({
                 onDelete={handleGuardedDelete}
                 isLoading={isLoading}
                 loadingType={loadingType}
+                coolDownMs={receiptCoolDownMs}
               />
             ) : (isInputFocused || (newPlateNumber && isPlateValidMemo)) ? (
                   <div className="overflow-hidden">
