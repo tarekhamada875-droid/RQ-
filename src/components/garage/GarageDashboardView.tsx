@@ -167,7 +167,7 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
 
   return (
     <div
-      className="h-screen h-[100dvh] bg-[#faf9f6] dark:bg-transparent font-sans w-full flex flex-col items-center overflow-hidden relative"
+      className="h-screen h-[100dvh] bg-[#faf9f6] dark:bg-transparent font-sans w-full flex flex-col items-center overflow-hidden relative screen-arrive"
       dir="rtl"
     >
       {/* Header and Slide-Out Drawer Navigation */}
@@ -183,7 +183,7 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
       />
 
       <main
-        className={`max-w-md md:max-w-2xl lg:max-w-3xl xl:max-w-4xl mx-auto p-4 [@media(max-height:500px)]:p-2.5 w-full flex-1 flex flex-col gap-4 md:gap-6 [@media(max-height:500px)]:gap-2.5 overscroll-contain overflow-y-auto ${
+        className={`max-w-md md:max-w-2xl lg:max-w-3xl xl:max-w-4xl mx-auto p-4 [@media(max-height:500px)]:p-2.5 w-full flex-1 flex flex-col gap-4 md:gap-6 [@media(max-height:500px)]:gap-2.5 overscroll-contain overflow-y-auto arrive-group ${
           isInputFocused ? "gap-3 pt-3 pb-3" : "gap-4"
         }`}
       >
