@@ -77,7 +77,7 @@ export function useServerTime() {
   // cost calculations. Consumers that need the CURRENT corrected time only when
   // an action runs (confirmCheckOut) use getNow() instead of subscribing to the
   // 60s tick — the tick then re-renders only the components that actually
-  // display elapsed time (CheckOutModal), not the whole dashboard.
+  // display elapsed time (the in-place checkout receipt), not the whole dashboard.
   const getNow = useCallback(() => new Date(Date.now() + offsetRef.current), []);
 
   return { now, getNow, serverTimeOffset, setServerTimeOffset, fetchServerTimeOffset };

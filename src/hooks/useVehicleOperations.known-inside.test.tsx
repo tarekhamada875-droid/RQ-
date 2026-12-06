@@ -192,7 +192,6 @@ describe('useVehicleOperations known-inside echo (owner perf plan 2026-12-01)', 
 
     act(() => {
       result.current.setSelectedVehicle(insideVehicle);
-      result.current.setShowCheckOutModal(true);
     });
 
     let operation!: Promise<void>;
@@ -205,7 +204,6 @@ describe('useVehicleOperations known-inside echo (owner perf plan 2026-12-01)', 
       await operation;
     });
 
-    expect(result.current.showCheckOutModal).toBe(false);
     expect(result.current.knownInsideVehicles).toEqual([]);
   }, 20000); // check-in + check-out, each behind the 3s transaction-lock floor
 
@@ -239,16 +237,15 @@ describe('useVehicleOperations known-inside echo (owner perf plan 2026-12-01)', 
     vi.mocked(vehicleService.checkOutVehicle).mockRejectedValue(new Error('NETWORK_TIMEOUT'));
     act(() => {
       result.current.setSelectedVehicle(result.current.knownInsideVehicles[0]);
-      result.current.setShowCheckOutModal(true);
     });
 
     await act(async () => {
       await result.current.confirmCheckOut();
     });
 
-    // The modal stays open on transport errors and the echo is untouched —
-    // the car never actually left.
-    expect(result.current.showCheckOutModal).toBe(true);
+    // The receipt stays mounted on transport errors (selectedVehicle kept)
+    // and the echo is untouched — the car never actually left.
+    expect(result.current.selectedVehicle).not.toBeNull();
     expect(result.current.knownInsideVehicles).toHaveLength(1);
   }, 20000); // two operations × the 3s transaction-lock floor
 
@@ -284,7 +281,6 @@ describe('useVehicleOperations known-inside echo (owner perf plan 2026-12-01)', 
     vi.mocked(vehicleService.checkOutVehicle).mockResolvedValue({ success: false, error: 'تم تسجيل خروج هذه السيارة بالفعل' } as any);
     act(() => {
       result.current.setSelectedVehicle(result.current.knownInsideVehicles[0]);
-      result.current.setShowCheckOutModal(true);
     });
 
     await act(async () => {
@@ -292,7 +288,6 @@ describe('useVehicleOperations known-inside echo (owner perf plan 2026-12-01)', 
     });
 
     expect(showToast).toHaveBeenCalledWith('تم تسجيل خروج هذه السيارة بالفعل', 'error');
-    expect(result.current.showCheckOutModal).toBe(false);
     expect(result.current.knownInsideVehicles).toEqual([]);
   }, 20000); // two operations × the 3s transaction-lock floor
 
@@ -314,7 +309,6 @@ describe('useVehicleOperations known-inside echo (owner perf plan 2026-12-01)', 
 
     act(() => {
       result.current.setSelectedVehicle(insideVehicle);
-      result.current.setShowCheckOutModal(true);
     });
 
     await act(async () => {

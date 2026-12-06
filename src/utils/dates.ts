@@ -62,7 +62,7 @@ function arabicPlural(n: number, singular: string, dual: string, plural: string)
 
 const AR_DAY = (n: number) => arabicPlural(n, 'يوم', 'يومان', 'أيام');
 
-// Used by CheckOutModal for Arabic day pluralization on past-vehicle rows.
+// Arabic day pluralization for past-vehicle rows (receipts, reports).
 export { AR_DAY };
 
 const arTimeFormatter = new Intl.DateTimeFormat('ar-EG', { hour: 'numeric', minute: '2-digit' });
