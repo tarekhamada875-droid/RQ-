@@ -25,6 +25,8 @@ const getSystemConfig = async (): Promise<SystemConfig | null> => {
   }
 };
 
+export type SystemConfigCacheSyncStatus = 'ok' | 'failed' | 'not_configured';
+
 export const adminSystemConfigService = {
   getSystemConfig,
   subscribeToSystemConfig: (callback: (config: SystemConfig | null) => void) => {
@@ -47,9 +49,14 @@ export const adminSystemConfigService = {
     };
   },
 
-  updateSystemConfig: async (config: Partial<SystemConfig>): Promise<void> => {
+  // Phase 3 (owner connected-audit plan): the Worker returns a `cacheSync`
+  // flag on every save — the save itself never fails because of a failed
+  // cache bump, but a failed bump means every Cloudflare colo keeps serving
+  // its 30-day cached copy until TTL. That outcome MUST reach the admin UI
+  // (amber warning + manual-sync guidance), never be swallowed here.
+  updateSystemConfig: async (config: Partial<SystemConfig>): Promise<SystemConfigCacheSyncStatus> => {
     try {
-      await apiCall('/api/admin/update-system-config', {
+      const data = await apiCall<{ success?: boolean; cacheSync?: SystemConfigCacheSyncStatus }>('/api/admin/update-system-config', {
         method: 'POST',
         body: config
       });
@@ -57,6 +64,7 @@ export const adminSystemConfigService = {
       if (updatedConfig) {
         configListeners.forEach((listener) => listener(updatedConfig));
       }
+      return data?.cacheSync === 'ok' || data?.cacheSync === 'not_configured' ? data.cacheSync : 'failed';
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, 'system_config/global');
       throw error;

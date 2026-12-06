@@ -24,8 +24,13 @@ interface UseSettingSaveOptions<T> {
    * to set BOTH the persisted and the editable value.
    */
   fetcher: () => Promise<T | null>;
-  /** Persist a new value. Throws on failure. */
-  saver: (value: T) => Promise<void>;
+  /**
+   * Persist a new value. Throws on failure. May return the Worker's
+   * cacheSync status ('ok' | 'failed' | 'not_configured'); a 'failed' result
+   * surfaces as the hook's `cacheSyncWarning` (config-sync failure banner,
+   * Phase 3) while the save itself still counts as successful.
+   */
+  saver: (value: T) => Promise<void | 'ok' | 'failed' | 'not_configured'>;
   /**
    * Map a loaded value onto the EDITABLE value. Return null to leave the
    * editable value unset (e.g. the credit-rate screen only pre-selects
@@ -39,6 +44,10 @@ export function useSettingSave<T>(options: UseSettingSaveOptions<T>) {
   const [original, setOriginal] = useState<T | null>(null); // persisted
   const [saveError, setSaveError] = useState('');
   const [saveSuccess, setSaveSuccess] = useState('');
+  // Phase 3: the save reached the server, but the immediate cross-device
+  // cache bump did not — other devices may serve stale config up to the
+  // 30-day cache TTL until the owner runs the manual sync.
+  const [cacheSyncWarning, setCacheSyncWarning] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -69,6 +78,7 @@ export function useSettingSave<T>(options: UseSettingSaveOptions<T>) {
   const clearMessages = () => {
     setSaveError('');
     setSaveSuccess('');
+    setCacheSyncWarning(false);
   };
 
   /**
@@ -81,10 +91,11 @@ export function useSettingSave<T>(options: UseSettingSaveOptions<T>) {
     setSaveSuccess('');
     setIsSaving(true);
     try {
-      await optionsRef.current.saver(next);
+      const syncStatus = await optionsRef.current.saver(next);
       setOriginal(next);
       setValue(next);
       setSaveSuccess(successMessage);
+      setCacheSyncWarning(syncStatus === 'failed');
       return true;
     } catch {
       setSaveError(errorMessage);
@@ -102,6 +113,7 @@ export function useSettingSave<T>(options: UseSettingSaveOptions<T>) {
     setSaveError,
     saveSuccess,
     setSaveSuccess,
+    cacheSyncWarning,
     isSaving,
     isLoading,
     clearMessages,

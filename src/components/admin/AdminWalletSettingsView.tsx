@@ -35,6 +35,7 @@ export const AdminWalletSettingsView: React.FC<AdminWalletSettingsViewProps> = (
     saveError,
     setSaveError,
     saveSuccess,
+    cacheSyncWarning,
     setSaveSuccess,
     isSaving,
     isLoading,
@@ -169,6 +170,11 @@ export const AdminWalletSettingsView: React.FC<AdminWalletSettingsViewProps> = (
             {saveSuccess && (
               <p role="status" className="mt-2 text-center text-sm font-black text-amber-500">
                 {saveSuccess}
+              </p>
+            )}
+            {cacheSyncWarning && (
+              <p role="alert" className="mt-2 text-center text-sm font-black text-amber-600 dark:text-amber-400">
+                {'تم الحفظ، لكن مزامنة الأجهزة الأخرى فشلت — افتح مزامنة النظام من قائمة الإدارة واضغط زر المزامنة.'}
               </p>
             )}
           </form>
