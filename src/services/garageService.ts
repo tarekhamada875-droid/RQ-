@@ -64,6 +64,15 @@ export const garageService = {
     }
   },
 
+  // Phase 3 (owner connected-audit plan): server-side admin search. The
+  // Worker runs nameKey + phone prefix range queries so results cover ALL
+  // garages, not just the pages the client happens to have loaded.
+  searchAdminGarages: async (query: string): Promise<Garage[]> => {
+    const params = new URLSearchParams({ limit: '50', q: query.trim() });
+    const page = await apiFetch<WorkerGaragePage>(`/api/garages?${params.toString()}`);
+    return page.garages ?? [];
+  },
+
   // BFF refresh (Phase 5): the current-garage doc is polled from the Worker
   // (GET /api/garages/:id) instead of a live Firestore onSnapshot. Same
   // callback contract as before, with metadata always reporting a fresh

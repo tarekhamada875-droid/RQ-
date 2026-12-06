@@ -12,6 +12,38 @@ import { withErrorHandler } from '../routes/combinators';
 import { requireWorkerAuth } from '../sessionInfrastructure';
 import { buildFirestorePage, firestorePageStartAfter, parseFirestorePageRequest } from '../firestorePagination';
 import { isUsableMaintainedSummary, maintainedGarageSummaryRef, readMaintainedCount } from '../workerMaintenance';
+import { normalizeArabicNameKey } from '../garageIdentity';
+import { normalizeDigits } from '../pinCrypto';
+
+// Phase 3 (owner connected-audit plan): server-side admin search. The
+// client previously filtered only the pages it had loaded, so a garage on
+// an unloaded page was invisible to search. `?q=` switches this route into
+// search mode for admins: two single-field prefix range queries (nameKey +
+// phone) run in parallel, merge, and return up to SEARCH_RESULT_CAP rows.
+// Both are single-field range queries — covered by Firestore's automatic
+// single-field indexes, so NO new composite index is required.
+const SEARCH_MIN_CHARS = 2;
+const SEARCH_RESULT_CAP = 50;
+const SEARCH_PAGE_SIZE = 50;
+
+function prefixRangeQuery(collection: any, field: string, prefix: string) {
+  return collection
+    .where(field, '>=', prefix)
+    .where(field, '<=', `${prefix}\uf8ff`)
+    .limit(SEARCH_PAGE_SIZE);
+}
+
+function createdAtMillis(data: any): number {
+  const value = data?.createdAt;
+  if (value == null) return 0;
+  if (typeof value === 'number') return value;
+  if (typeof value === 'string') {
+    const parsed = Date.parse(value);
+    return Number.isFinite(parsed) ? parsed : 0;
+  }
+  if (typeof value?.toMillis === 'function') return value.toMillis();
+  return 0;
+}
 
 export function registerGarageList(app: WorkerApp): void {
 app.get('/api/garages', requireWorkerAuth, withErrorHandler(async (c) => {
@@ -21,6 +53,41 @@ app.get('/api/garages', requireWorkerAuth, withErrorHandler(async (c) => {
   }
 
   const garagesCollection = adminDb.collection('garages');
+
+  // ── Search mode (admin only) ──────────────────────────────────────────
+  // Delegates deliberately ignore `q`: the search UI is an admin surface,
+  // and a delegate-scoped search would need a (createdByDelegateId, nameKey)
+  // composite index for zero current UI benefit. If both normalized
+  // prefixes collapse to empty (punctuation-only query), fall through to
+  // the normal paginated page.
+  const rawSearch = (c.req.query('q') || '').trim();
+  if (rawSearch.length >= SEARCH_MIN_CHARS && user?.role === 'admin') {
+    const digitsOnly = /^[0-9\s+]+$/.test(normalizeDigits(rawSearch));
+    // Digits-only → phone prefix; anything else → nameKey prefix. One range
+    // query per search keeps the read cost flat and avoids a pointless query
+    // against the other field (a digits-only string can never prefix-match a
+    // normalized Arabic name and vice versa).
+    const searchField = digitsOnly ? 'phone' : 'nameKey';
+    const searchPrefix = digitsOnly
+      ? normalizeDigits(rawSearch).replace(/[^0-9]/g, '')
+      : normalizeArabicNameKey(rawSearch);
+    if (searchPrefix) {
+      const snap = await prefixRangeQuery(garagesCollection, searchField, searchPrefix).get();
+      const byId = new Map<string, any>();
+      for (const docSnap of snap.docs) {
+        const data = docSnap.data() || {};
+        // Pending garages are never searchable (client mirrors this).
+        if (data.status === 'pending') continue;
+        byId.set(docSnap.id, { id: docSnap.id, ...data });
+      }
+      const searchResults = [...byId.values()]
+        .sort((a: any, b: any) => createdAtMillis(b) - createdAtMillis(a))
+        .slice(0, SEARCH_RESULT_CAP);
+      // No maintained-summary override here: the search tile shows name /
+      // badges only, and skipping saves up to 50 reads per search.
+      return c.json({ success: true, garages: searchResults, hasMore: false, nextCursor: null });
+    }
+  }
   let query: any = garagesCollection;
   let pageScope = `garages:admin:${user.uid}`;
   if (user?.role === 'delegate') {
@@ -65,6 +132,24 @@ app.get('/api/garages', requireWorkerAuth, withErrorHandler(async (c) => {
     for (let i = 0; i < garages.length; i += 1) {
       const summarySnap = summarySnaps[i];
       const summary = summarySnap.exists ? summarySnap.data() || {} : null;
+      // Self-heal (server-side search, Phase 3): garage docs written before
+      // nameKey existed (pre-#990) would be invisible to name-prefix search
+      // forever. Backfill opportunistically — one merge write per legacy
+      // doc, exactly once, via waitUntil so the response never blocks.
+      if (!garages[i].nameKey && typeof garages[i].name === 'string' && garages[i].name) {
+        const healedNameKey = normalizeArabicNameKey(garages[i].name);
+        if (healedNameKey) {
+          garages[i].nameKey = healedNameKey;
+          try {
+            c.executionCtx.waitUntil(
+              adminDb.collection('garages').doc(garages[i].id).set({ nameKey: healedNameKey }, { merge: true }).catch(() => {}),
+            );
+          } catch {
+            // executionCtx unavailable in some test harnesses — the next
+            // page load retries the backfill; never fail the list.
+          }
+        }
+      }
       if (summary && isUsableMaintainedSummary(summary, ['carsInside'])) {
         // Override the doc-stored value with the authoritative maintained count.
         // The maintained summary is updated transactionally via FieldValue.increment

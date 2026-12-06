@@ -8,6 +8,9 @@ interface AdminGaragesTabViewProps {
   displayedGarages: Garage[];
   adminSearch: string;
   setAdminSearch: (s: string) => void;
+  /** Phase 3 server search: fail-loud amber strip when the Worker search fails. */
+  serverSearchError?: boolean;
+  onRetryServerSearch?: () => void;
   onSelectGarage: (garage: Garage) => void;
   onOpenAddGarage: () => void;
   hasMore?: boolean;
@@ -21,6 +24,8 @@ export const AdminGaragesTabView: React.FC<AdminGaragesTabViewProps> = ({
   displayedGarages,
   adminSearch,
   setAdminSearch,
+  serverSearchError,
+  onRetryServerSearch,
   onSelectGarage,
   onOpenAddGarage,
   hasMore = false,
@@ -66,6 +71,12 @@ export const AdminGaragesTabView: React.FC<AdminGaragesTabViewProps> = ({
             <div className="px-4 pb-3 flex items-center justify-between gap-3 text-xs font-bold text-rose-600 dark:text-rose-400">
               <span>{'تعذر تحميل قائمة الجراجات.'}</span>
               {onRefresh && <button type="button" onClick={() => void onRefresh()} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-rose-200 px-3 dark:border-rose-900 "><RefreshCw className="w-3.5 h-3.5" /> {'إعادة المحاولة'}</button>}
+            </div>
+          )}
+          {serverSearchError && (
+            <div className="px-4 pb-3 flex items-center justify-between gap-3 text-xs font-bold text-amber-600 dark:text-amber-400">
+              <span>{'فشل البحث على الخادم — يتم عرض النتائج المحملة فقط.'}</span>
+              {onRetryServerSearch && <button type="button" onClick={onRetryServerSearch} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-amber-300 px-3 dark:border-amber-700"><RefreshCw className="w-3.5 h-3.5" /> {'إعادة المحاولة'}</button>}
             </div>
           )}
           <div className="p-3 sm:p-4 flex flex-col gap-2 min-h-[160px] arrive-group">
