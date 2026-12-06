@@ -18,6 +18,7 @@ import { AdminHeader } from './AdminHeader';
 import { AdminNavigationAndViews } from './AdminNavigationAndViews';
 import { useAdminModals } from '../../hooks/useAdminModals';
 import { useAdminGarageLists } from '../../hooks/useAdminGarageLists';
+import { useAdminGarageSearch } from '../../hooks/useAdminGarageSearch';
 import { useAdminPendingQueues } from '../../hooks/useAdminPendingQueues';
 import { useAdminGarageActions } from '../../hooks/useAdminGarageActions';
 
@@ -124,6 +125,17 @@ export const AdminDashboard = memo(({
     mainScrollRef,
   } = useAdminGarageLists(allGarages);
 
+  // Phase 3 (owner connected-audit plan): server-authoritative search. While
+  // the query is active and the server has answered, its result set replaces
+  // the local page-filtered list. Until then (debounce, <2 chars, or failure)
+  // the instant local filter over loaded pages stays on screen — progressive,
+  // never a blank flash. Failures surface as the amber retry strip.
+  const { results: serverSearchResults, searchError: serverSearchError, retry: retryServerSearch } = useAdminGarageSearch(adminSearch);
+  const isServerSearchActive = adminSearch.trim().length >= 2;
+  const effectiveDisplayedGarages = isServerSearchActive && serverSearchResults !== null
+    ? serverSearchResults
+    : displayedGarages;
+
   // Phase 1 fix (owner audit #1 + #2): the Requests view + tab badge now read
   // the Worker's server-authoritative /api/admin/pending-queues endpoint —
   // NEVER the paginated UI list, which silently hides pending garages once
@@ -201,7 +213,9 @@ export const AdminDashboard = memo(({
           queuesTruncated={garagesHasMore || creditRequestsHasMore}
           onRetryQueues={refreshPendingQueues}
           approvedGarages={approvedGarages}
-          displayedGarages={displayedGarages}
+          displayedGarages={effectiveDisplayedGarages}
+          serverSearchError={serverSearchError}
+          onRetryServerSearch={retryServerSearch}
           adminSearch={adminSearch}
           setAdminSearch={setAdminSearch}
           onSelectGarage={(g) => {
