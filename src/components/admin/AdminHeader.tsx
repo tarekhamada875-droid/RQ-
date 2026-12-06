@@ -40,9 +40,9 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
 
   return (
     <>
-      <header className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-6 py-3 w-full shrink-0 elev-panel">
+      <header className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 py-1 w-full shrink-0 elev-panel">
         <div className="max-w-7xl mx-auto flex justify-between items-center">
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-2.5">
             {activeTab !== 'garages' && (
               <button 
                 type="button"
@@ -56,29 +56,29 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
                   e.stopPropagation();
                   handleBack();
                 }}
-                className="flex items-center justify-center w-11 h-11 bg-slate-900 dark:bg-amber-400 text-amber-400 dark:text-slate-950 rounded-xl outline-none cursor-pointer shrink-0"
+                className="flex items-center justify-center w-8 h-8 bg-slate-900 dark:bg-amber-400 text-amber-400 dark:text-slate-950 rounded-lg outline-none cursor-pointer shrink-0"
                 title={'رجوع'}
               >
-                <ChevronRight className={`w-5.5 h-5.5 text-amber-400 dark:text-slate-950 stroke-[3.5] `} />
+                <ChevronRight className={`w-4 h-4 text-amber-400 dark:text-slate-950 stroke-[3.5] `} />
               </button>
             )}
-            <div className="hidden sm:flex w-11 h-11 bg-slate-900 dark:bg-slate-800 rounded-xl items-center justify-center text-white">
-              <Shield className="w-6 h-6 stroke-[3]" />
+            <div className="hidden sm:flex w-8 h-8 bg-slate-900 dark:bg-slate-800 rounded-lg items-center justify-center text-white">
+              <Shield className="w-4 h-4 stroke-[3]" />
             </div>
-            <h1 className="text-lg font-semibold text-slate-900 dark:text-white tracking-tight leading-tight">
+            <h1 className="text-sm font-bold text-slate-900 dark:text-white tracking-tight leading-tight">
               {'لوحة تحكم النظام'}
             </h1>
           </div>
-          <div className="flex items-center gap-4 relative" ref={menuRef}>
+          <div className="flex items-center gap-2.5 relative" ref={menuRef}>
             <button 
               onClick={() => setShowMenu(!showMenu)}
-              className={`w-11 h-11 rounded-2xl flex items-center justify-center outline-none border-2 ${
+              className={`w-8 h-8 rounded-lg flex items-center justify-center outline-none border-2 ${
                 showMenu 
                   ? 'bg-emerald-100 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-700/80 text-emerald-600 dark:text-emerald-400' 
                   : 'bg-emerald-50/30 dark:bg-emerald-950/10 border-emerald-100/50 dark:border-emerald-900/50 text-emerald-600 dark:text-emerald-400'
               }`}
             >
-              <MoreVertical className="w-5 h-5 stroke-[3]" />
+              <MoreVertical className="w-4 h-4 stroke-[3]" />
             </button>
 
             {showMenu && (
