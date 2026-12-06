@@ -47,7 +47,7 @@ const DELETE_ARMED_LABEL = '\u062a\u0623\u0643\u064a\u062f \u0627\u0644\u062d\u0
  * Checkout keeps the brand-orange candy stripes crawling inside it. Confirming
  * slams a green seal across the whole receipt ("✓ تم الخروج").
  *
- * Rule parity with CheckOutModal (keep both in sync):
+ * Business rules (delete-anytime / cost-grace), enforced identically server-side:
  *  - deletion is allowed at ANY age after check-in (owner rule 2026-12-05,
  *    the old 5-minute window is gone) and erases the visit as if the car
  *    never existed; entrant-only; the Worker enforces the same and
