@@ -1,5 +1,6 @@
 import type { WorkerApp } from './cloudflareWorker';
-import { adminDb, adminAuth, isFirebaseAdminInitialized } from './firebaseAdmin';
+import { adminDb, isFirebaseAdminInitialized } from './firebaseAdmin';
+import { getSessionTokenSecret, verifySessionToken } from './sessionTokens';
 
 /**
  * Foundation routes: /api/health, /api/version.
@@ -91,17 +92,21 @@ export function registerFoundationRoutes(workerApp: WorkerApp): void {
       return c.json({ success: false, error: 'TOKEN_REQUIRED' }, 401);
     }
 
-    if (!adminAuth) {
-      return c.json({ success: false, error: 'ADMIN_AUTH_NOT_INITIALIZED' }, 503);
+    const tokenSecret = getSessionTokenSecret(c.env);
+    if (!tokenSecret) {
+      return c.json({ success: false, error: 'SESSION_TOKEN_SECRET_MISSING' }, 503);
     }
 
     try {
-      const decoded = await adminAuth.verifyIdToken(token);
+      const decoded = await verifySessionToken(token, tokenSecret);
+      if (!decoded) {
+        throw new Error('Session token verification failed');
+      }
       return c.json({
         success: true,
         uid: decoded.uid,
-        email: decoded.email || null,
-        role: decoded.role || null,
+        role: decoded.role,
+        deviceId: decoded.deviceId,
         runtime: 'cloudflare-worker',
         timestamp: new Date().toISOString()
       });

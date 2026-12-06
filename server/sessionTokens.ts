@@ -17,7 +17,7 @@
  * enforced by the session doc exactly as before. iat/exp are Unix SECONDS to
  * match the PR-F auth-cache convention.
  */
-export type SessionTokenRole = 'admin' | 'delegate' | 'garage' | 'worker';
+export type SessionTokenRole = 'admin' | 'delegate' | 'garage' | 'worker' | 'viewer';
 
 export interface SessionTokenClaims {
   uid: string;
@@ -151,7 +151,7 @@ export async function verifySessionToken(
     !claims
     || typeof claims.uid !== 'string' || claims.uid.length === 0
     || typeof claims.deviceId !== 'string' || claims.deviceId.length === 0
-    || (claims.role !== 'admin' && claims.role !== 'delegate' && claims.role !== 'garage' && claims.role !== 'worker')
+    || (claims.role !== 'admin' && claims.role !== 'delegate' && claims.role !== 'garage' && claims.role !== 'worker' && claims.role !== 'viewer')
     || typeof claims.iat !== 'number'
     || typeof claims.exp !== 'number'
   ) {

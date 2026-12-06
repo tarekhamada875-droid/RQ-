@@ -29,10 +29,13 @@
  *     a transaction go through :batchGet with the transaction id.
  *   - Listeners: NONE. onSnapshot does not exist here — clients subscribe via
  *     their own Firebase JS SDK; the Worker only serves request/response.
- *   - Auth: deleteUser (Identity Toolkit accounts:delete), listUsers
- *     (accounts:batchGet pages, max 1000/page), verifyIdToken (RS256 against
- *     Google JWKs). One access-token cache serves both datastore and
- *     identitytoolkit scopes (see getGoogleAccessToken).
+ *   - Auth: NONE. Firebase Auth server verification (Identity Toolkit
+ *     deleteUser/listUsers, RS256/JWK verifyIdToken) was deleted in Phase 1
+ *     PR 3 of the Firebase-to-Cloudflare migration (2026-12-06): the browser
+ *     authenticates exclusively with Worker-issued HMAC session tokens
+ *     (server/sessionTokens.ts), so this client is Firestore-only. The
+ *     activeAuth marker is kept so the firebaseAdmin alias surface and the
+ *     isFirebaseAdminInitialized contract stay stable until Phase 5.
  */
 
 type WorkerEnv = {
@@ -53,28 +56,20 @@ type ServiceAccount = {
 
 const DEFAULT_PROJECT = 'gen-lang-client-0091669619';
 const DEFAULT_DATABASE = 'ai-studio-b470b79a-6ebe-4e99-9d28-d7bc08d72759';
-const googleCertsUrl = 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
-
 let config: { projectId: string; databaseId: string; serviceAccount?: ServiceAccount } = {
   projectId: DEFAULT_PROJECT,
   databaseId: DEFAULT_DATABASE
 };
 let activeDb: FirestoreRest | null = null;
-let activeAuth: FirebaseAuthRest | null = null;
+// Phase 1 PR 3 (2026-12-06): Firebase Auth server verification is gone —
+// session tokens (server/sessionTokens.ts) are the only credential. This
+// marker keeps the firebaseAdmin → firebaseWorkerAdmin alias surface and the
+// isFirebaseAdminInitialized contract stable until the Phase 5 cutover.
+let activeAuth: Record<string, never> | null = null;
 let accessTokenCache: { token: string; expiresAt: number } | null = null;
-let certCache: { expiresAt: number; keys: Record<string, JsonMap> } | null = null;
-// PERF (audit PR-1, 2026-11-08): imported RSA CryptoKeys are cached so
-// `crypto.subtle.importKey` runs ONCE per cert rotation (≈1h), not once per
-// authenticated request. RSA-2048 JWK import is 1-5ms CPU; on a hot isolate
-// handling 50 req/s this previously cost 50-250ms/s of pure crypto overhead.
-// Keyed by `kid` so cert rotations correctly invalidate the matching entry.
-const certCryptoKeys: Map<string, CryptoKey> = new Map();
 // PERF (audit PR-1, 2026-11-08): the service-account private-key CryptoKey
 // is cached at module scope. The PEM is stable for the isolate's lifetime,
 // so re-importing on every access-token refresh (~1h) was wasted work.
-// Severity: medium (not critical — runs ~once per hour per isolate, not
-// per request). Kept in this PR because it's a one-line addition next to
-// the certCryptoKeys cache and the same architectural pattern.
 let serviceAccountCryptoKey: CryptoKey | null = null;
 // PERF (audit C1/PR-A, 2026-11-09): env-stamp state for the init guard in
 // initializeFirebaseAdmin. `lastInitEnv === null` means "never initialized";
@@ -122,11 +117,7 @@ async function getGoogleAccessToken(): Promise<string> {
   }
   const assertion = await signedJwt(
     { alg: 'RS256', typ: 'JWT' },
-    // Audit fix (2026-11-21): the token scope must ALSO cover the Identity
-    // Toolkit API — FirebaseAuthRest.deleteUser calls accounts:delete on
-    // identitytoolkit.googleapis.com, which rejects datastore-scoped tokens.
-    // One token with both scopes keeps the single cache valid for both APIs.
-    { iss: config.serviceAccount.client_email, scope: 'https://www.googleapis.com/auth/datastore https://www.googleapis.com/auth/identitytoolkit', aud: config.serviceAccount.token_uri || 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600 },
+    { iss: config.serviceAccount.client_email, scope: 'https://www.googleapis.com/auth/datastore', aud: config.serviceAccount.token_uri || 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600 },
     serviceAccountCryptoKey
   );
   const response = await fetch(config.serviceAccount.token_uri || 'https://oauth2.googleapis.com/token', {
@@ -388,97 +379,6 @@ class FirestoreRest {
   }
 }
 
-class FirebaseAuthRest {
-  constructor(public readonly projectId: string) {}
-  /**
-   * Audit fix (2026-11-21): delete a Firebase Auth user via the Identity
-   * Toolkit REST API. deleteUser remains available for any future route
-   * that needs to clean up Firebase Auth accounts. Requires
-   * the identitytoolkit scope on the service-account token (see
-   * getGoogleAccessToken).
-   */
-  async deleteUser(uid: string): Promise<void> {
-    const token = await getGoogleAccessToken();
-    const response = await fetch(`https://identitytoolkit.googleapis.com/v1/projects/${this.projectId}/accounts:delete`, {
-      method: 'POST',
-      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ localId: uid })
-    });
-    if (!response.ok) throw new Error(`FIREBASE_AUTH_DELETE_FAILED:${response.status}`);
-  }
-
-  /**
-   * List Firebase Auth users in pages via the Identity Toolkit accounts:batchGet
-   * REST endpoint (PR Day 2, 2026-11-23). Required for the nightly anonymous-
-   * account cleanup cron — there is no Firestore collection backing Firebase
-   * Auth users, so they cannot be queried via adminDb.
-   *
-   * Returns up to `maxResults` users (1000 max per the API) plus a nextPageToken
-   * when more pages exist. Each `users[]` entry is the raw Identity Toolkit
-   * account shape: { localId, email?, phoneNumber?, providerUserInfo[], ...,
-   * lastLoginAt?, createdAt? }.
-   *
-   * Requires the identitytoolkit scope on the service-account token (see
-   * getGoogleAccessToken). Best-effort: callers must catch and never surface
-   * failures from a cron context.
-   */
-  async listUsers(maxResults: number = 1000, pageToken?: string): Promise<{ users: any[]; nextPageToken?: string }> {
-    const token = await getGoogleAccessToken();
-    const url = new URL(`https://identitytoolkit.googleapis.com/v1/projects/${this.projectId}/accounts:batchGet`);
-    url.searchParams.set('maxResults', String(Math.min(1000, Math.max(1, maxResults))));
-    if (pageToken) url.searchParams.set('nextPageToken', pageToken);
-    const response = await fetch(url.toString(), {
-      method: 'GET',
-      headers: { authorization: `Bearer ${token}` }
-    });
-    if (!response.ok) throw new Error(`FIREBASE_AUTH_LIST_FAILED:${response.status}`);
-    const body = await response.json() as { users?: any[]; nextPageToken?: string };
-    return { users: body.users || [], nextPageToken: body.nextPageToken };
-  }
-  async verifyIdToken(token: string): Promise<any> {
-    const parts = token.split('.');
-    if (parts.length !== 3) throw new Error('INVALID_TOKEN');
-    const header = JSON.parse(new TextDecoder().decode(fromBase64Url(parts[0]))) as { kid: string; alg: string };
-    const payload = JSON.parse(new TextDecoder().decode(fromBase64Url(parts[1]))) as any;
-    if (header.alg !== 'RS256' || payload.iss !== `https://securetoken.google.com/${this.projectId}` || payload.aud !== this.projectId || !payload.sub || payload.exp * 1000 <= Date.now()) throw new Error('INVALID_TOKEN');
-    const certs = await getGoogleCerts();
-    const jwk = certs[header.kid];
-    if (!jwk) throw new Error('INVALID_TOKEN_KEY');
-    // PERF (audit PR-1, 2026-11-08): RSA JWK import is cached per `kid`.
-    // On cert rotation (every ~1h via getGoogleCerts' TTL), the new `kid`s
-    // miss the cache and get imported once; old `kid`s' entries persist
-    // harmlessly until the cert cache TTL expires them via the prune below.
-    let key = certCryptoKeys.get(header.kid);
-    if (!key) {
-      key = await crypto.subtle.importKey('jwk', jwk as JsonWebKey, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
-      certCryptoKeys.set(header.kid, key);
-    }
-    const valid = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, fromBase64Url(parts[2]), new TextEncoder().encode(`${parts[0]}.${parts[1]}`));
-    if (!valid) throw new Error('INVALID_TOKEN_SIGNATURE');
-    return payload;
-  }
-}
-
-async function getGoogleCerts(): Promise<Record<string, JsonMap>> {
-  if (certCache && certCache.expiresAt > Date.now()) return certCache.keys;
-  const response = await fetch(googleCertsUrl);
-  if (!response.ok) throw new Error(`FIREBASE_CERTS_FAILED:${response.status}`);
-  const jwks = await response.json() as { keys?: JsonMap[] };
-  const keys = Object.fromEntries((jwks.keys || []).filter((key) => typeof key.kid === 'string').map((key) => [key.kid as string, key]));
-  const maxAge = Number(response.headers.get('cache-control')?.match(/max-age=(\d+)/)?.[1] || 3600);
-  certCache = { keys, expiresAt: Date.now() + maxAge * 1000 };
-  // PERF (audit PR-1, 2026-11-08): prune cached CryptoKeys whose `kid` is no
-  // longer in the active cert set. Without this, the certCryptoKeys Map would
-  // grow unboundedly across rotations (Google rotates signing keys roughly
-  // monthly). Only the kids still present in the new cert set stay cached;
-  // stale entries (for rotated-out kids) get evicted so memory stays bounded.
-  const activeKids = new Set(Object.keys(keys));
-  for (const cachedKid of certCryptoKeys.keys()) {
-    if (!activeKids.has(cachedKid)) certCryptoKeys.delete(cachedKid);
-  }
-  return keys;
-}
-
 /**
  * Sentinel field operations supported by the Worker REST client.
  * `increment` → atomic server-side increment (updateTransforms).
@@ -523,7 +423,7 @@ export function initializeFirebaseAdmin(env?: WorkerEnv): void {
   }
   config = { projectId: env?.FIREBASE_PROJECT_ID || serviceAccount?.project_id || DEFAULT_PROJECT, databaseId: env?.FIREBASE_DATABASE_ID || DEFAULT_DATABASE, serviceAccount };
   activeDb = new FirestoreRest(config.projectId, config.databaseId);
-  activeAuth = new FirebaseAuthRest(config.projectId);
+  activeAuth = {};
   lastInitEnv = { projectId: env?.FIREBASE_PROJECT_ID, databaseId: env?.FIREBASE_DATABASE_ID, rawServiceAccount: raw };
   // PERF (audit PR-1, 2026-11-08; narrowed by C1/PR-A, 2026-11-09): invalidate
   // the cached private-key CryptoKey ONLY when the service-account raw string

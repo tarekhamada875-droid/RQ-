@@ -13,7 +13,7 @@
  * etc.) also import requireWorkerAuth from here.
  */
 import type { WorkerUser } from './cloudflareWorker';
-import { adminDb, adminAuth } from './firebaseAdmin';
+import { adminDb } from './firebaseAdmin';
 import { getSessionTokenSecret, looksLikeSessionToken, verifySessionToken, type SessionTokenClaims } from './sessionTokens';
 import { isValidBackendOperatorToken } from './backendOperatorToken';
 import { cleanPin, normalizePhone, verifyPinMatch, verifyDocMatch } from './pinCrypto';
@@ -256,34 +256,28 @@ export const requireWorkerAuth: WorkerAuthMiddleware = async function requireWor
     return c.json({ success: false, error: 'UNAUTHORIZED: Bearer token required' }, 401);
   }
 
-  // Phase 1 (PR 1, 2026-12-06): Worker-issued session tokens. A two-segment
-  // Bearer token is ours by construction (Firebase JWTs have three) and is
-  // verified with the HMAC key — tamper/expiry rejects here, never falls
-  // through to Firebase. With no secret configured the scheme is dormant and
-  // every token goes to the legacy Firebase path (transition safety until
-  // PR 2 flips the browser). The token carries uid/role/garageId, so the
-  // admins/garages role lookup below is skipped for it; session resolution
-  // (device doc + entity existence + 24h idle window) runs identically for
-  // both schemes — the device session doc stays the authorization record.
+  // Phase 1 (PR 3, 2026-12-06): Worker-issued session tokens are the ONLY
+  // credential. The legacy Firebase ID-token fallback was deleted along with
+  // the RS256/JWK verifier in firebaseWorkerAdmin.ts — the browser flipped to
+  // session tokens in PR 2, so anything that is not a two-segment session
+  // token is rejected outright. A missing SESSION_TOKEN_SECRET is a server
+  // misconfiguration: fail closed with 503 so the deploy is loud (the
+  // production-gate workflow provisions the secret automatically).
   const tokenSecret = getSessionTokenSecret(c.env);
-  let sessionClaims: SessionTokenClaims | null = null;
-  if (tokenSecret) {
-    if (looksLikeSessionToken(token)) {
-      sessionClaims = await verifySessionToken(token, tokenSecret);
-      if (!sessionClaims) {
-        return c.json({ success: false, error: 'INVALID_TOKEN', message: 'Session token verification failed' }, 401);
-      }
-    }
+  if (!tokenSecret) {
+    console.error('[Worker Auth] SESSION_TOKEN_SECRET is not configured — refusing all authenticated requests');
+    return c.json({ success: false, error: 'SESSION_TOKEN_SECRET_MISSING' }, 503);
   }
-
-  if (!sessionClaims && !adminAuth) {
-    return c.json({ success: false, error: 'ADMIN_AUTH_NOT_INITIALIZED' }, 503);
+  if (!looksLikeSessionToken(token)) {
+    return c.json({ success: false, error: 'INVALID_TOKEN', message: 'Legacy Firebase credentials are no longer accepted' }, 401);
+  }
+  const sessionClaims: SessionTokenClaims | null = await verifySessionToken(token, tokenSecret);
+  if (!sessionClaims) {
+    return c.json({ success: false, error: 'INVALID_TOKEN', message: 'Session token verification failed' }, 401);
   }
 
   try {
-    const decoded = sessionClaims
-      ? sessionClaims
-      : await adminAuth.verifyIdToken(token);
+    const decoded = sessionClaims;
     const decodedUid = (decoded as any).uid || (decoded as any).user_id || (decoded as any).sub || '';
     let role = (decoded as any).role || 'worker';
     let garageId = (decoded as any).garageId || null;
@@ -332,7 +326,11 @@ export const requireWorkerAuth: WorkerAuthMiddleware = async function requireWor
     if (!options.skipRoleResolution && (requiresActiveSession || role === 'worker') && !sessionId) {
       return c.json({ success: false, error: 'SESSION_REVOKED' }, 401);
     }
-    if (!options.skipRoleResolution && sessionId) {
+    // Only roles that actually own session infrastructure (admin/delegate/
+    // garage, plus the worker bootstrap role) resolve a device session. A
+    // viewer-role token has no session collection to consult — its claims are
+    // the credential, and route-level authorization decides what it may touch.
+    if (!options.skipRoleResolution && sessionId && (requiresActiveSession || role === 'worker')) {
       // PR-F: check the session cache before doing the session reads.
       // Cache hit → 0 Firestore reads for session resolution. The cached
       // WorkerUser is returned directly (no entity-doc re-validation) —
@@ -358,7 +356,6 @@ export const requireWorkerAuth: WorkerAuthMiddleware = async function requireWor
 
     c.set('user', {
       uid: decodedUid,
-      email: decoded.email,
       role,
       garageId,
       entityId

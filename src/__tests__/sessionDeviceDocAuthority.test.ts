@@ -26,7 +26,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { hashSessionId } from '../../server/auth/sessionMarkers';
-import { MockFirestore, mockAdminAuth } from '../../server/workerTestFirestore';
+import { MockFirestore, installDefaultWorkerTestSessionHeaders, mockAdminAuth } from '../../server/workerTestFirestore';
 
 const mockDb = new MockFirestore();
 
@@ -43,6 +43,8 @@ vi.mock('../../server/firebaseAdmin', () => ({
 
 import { api } from '../../server/api';
 import { __resetAllAuthCachesForTests } from '../../server/authCache';
+
+installDefaultWorkerTestSessionHeaders(api as any, mockDb);
 
 const GARAGE_UID = 'garage-uid-garage-a';
 const GARAGE_ID = 'garage-a';

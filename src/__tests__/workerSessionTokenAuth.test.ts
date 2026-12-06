@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PinRateLimiterDurableObject, type PinRateLimiterNamespace } from '../../server/workerPinRateLimiter';
 import { hashPinWithUniqueSalt } from '../../server/pinCrypto';
-import { MockFirestore, mockAdminAuth } from '../../server/workerTestFirestore';
+import { MockFirestore, installDefaultWorkerTestSessionHeaders, mockAdminAuth } from '../../server/workerTestFirestore';
 import { SESSION_TOKEN_TTL_MS, mintSessionToken } from '../../server/sessionTokens';
 
 const mockDb = new MockFirestore();
@@ -19,6 +19,8 @@ vi.mock('../../server/firebaseAdmin', () => ({
 }));
 
 import { api } from '../../server/api';
+
+installDefaultWorkerTestSessionHeaders(api as any, mockDb);
 
 class MemoryStorage {
   private readonly values = new Map<string, unknown>();
@@ -151,18 +153,29 @@ describe('Worker-issued session tokens (Phase 1 PR 1)', () => {
     expect((await response.json()).error).toBe('SESSION_EXPIRED');
   });
 
-  it('mints nothing when the secret is not configured, and the legacy Firebase path still authenticates', async () => {
-    const response = await loginRequest('device-nosecret-1', {});
-    expect(response.status).toBe(200);
-    const body = await response.json();
-    expect(body.sessionToken).toBeUndefined();
-    expect(body.sessionTokenExpiresAt).toBeUndefined();
+  it('fails closed with 503 when the session secret is not configured — login and authenticated reads alike', async () => {
+    const response = await api.fetch(new Request('http://localhost/api/auth/verify-pin', {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer login-bootstrap-token',
+        'content-type': 'application/json',
+        'cf-connecting-ip': '198.51.100.20'
+      },
+      body: JSON.stringify({ pin: '12345678', sessionId: 'device-nosecret-1' })
+    }), { PIN_RATE_LIMITER: limiter });
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ success: false, error: 'SESSION_TOKEN_SECRET_MISSING' });
     expect(mockDb.records.get('admin_sessions/admin-uid/sessions/device-nosecret-1')?.sessionTokenExpiresAt).toBeUndefined();
 
-    const legacy = await api.fetch(new Request('http://localhost/api/system-config', {
-      headers: { authorization: 'Bearer valid-admin-token', 'x-session-id': 'device-nosecret-1' }
+    const orphanToken = await mintSessionToken(
+      { uid: 'admin-uid', role: 'admin', garageId: null, deviceId: 'device-nosecret-1' },
+      TOKEN_SECRET
+    );
+    const read = await api.fetch(new Request('http://localhost/api/system-config', {
+      headers: { authorization: `Bearer ${orphanToken}`, 'x-session-id': 'device-nosecret-1' }
     }), {});
-    expect(legacy.status).toBe(200);
+    expect(read.status).toBe(503);
+    expect(await read.json()).toMatchObject({ success: false, error: 'SESSION_TOKEN_SECRET_MISSING' });
   });
 
   it('keeps the token TTL at the 30-day backstop regardless of the 24h idle window', async () => {

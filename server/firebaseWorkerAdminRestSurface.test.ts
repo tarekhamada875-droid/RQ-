@@ -143,58 +143,6 @@ describe('FieldValue.delete (audit fix 2026-11-21)', () => {
   });
 });
 
-describe('FirebaseAuthRest.deleteUser (audit fix 2026-11-21)', () => {
-  afterEach(() => vi.unstubAllGlobals());
-
-  it('calls the Identity Toolkit accounts:delete endpoint with the uid', async () => {
-    const requests: Array<{ url: string; body?: string; auth?: string }> = [];
-    const fetchMock = vi.fn(async (input: unknown, init?: RequestInit) => {
-      const url = String(input);
-      requests.push({
-        url,
-        body: typeof init?.body === 'string' ? init.body : undefined,
-        auth: init?.headers && (init.headers as Record<string, string>).authorization
-      });
-      if (url.includes('oauth2.googleapis.com/token')) {
-        return new Response(JSON.stringify({ access_token: 'test-access-token', expires_in: 3600 }), { status: 200 });
-      }
-      if (url.includes('identitytoolkit.googleapis.com')) {
-        return new Response('{}', { status: 200 });
-      }
-      throw new Error(`Unexpected request: ${url}`);
-    });
-    vi.stubGlobal('fetch', fetchMock);
-    initTestProject('authdelete-test-project');
-
-    const { adminAuth } = await import('./firebaseWorkerAdmin');
-    await (adminAuth as any).deleteUser('uid-to-delete-123');
-
-    const call = requests.find((request) => request.url.includes('identitytoolkit.googleapis.com'));
-    expect(call).toBeDefined();
-    expect(call?.url).toContain('/projects/authdelete-test-project/accounts:delete');
-    expect(JSON.parse(call?.body || '{}')).toEqual({ localId: 'uid-to-delete-123' });
-    expect(call?.auth).toBe('Bearer test-access-token');
-  });
-
-  it('throws a typed error when the API rejects the delete', async () => {
-    const fetchMock = vi.fn(async (input: unknown) => {
-      const url = String(input);
-      if (url.includes('oauth2.googleapis.com/token')) {
-        return new Response(JSON.stringify({ access_token: 'test-access-token', expires_in: 3600 }), { status: 200 });
-      }
-      if (url.includes('identitytoolkit.googleapis.com')) {
-        return new Response('{"error":{"code":404}}', { status: 404 });
-      }
-      throw new Error(`Unexpected request: ${url}`);
-    });
-    vi.stubGlobal('fetch', fetchMock);
-    initTestProject('authdelete-fail-project');
-
-    const { adminAuth } = await import('./firebaseWorkerAdmin');
-    await expect((adminAuth as any).deleteUser('uid-missing')).rejects.toThrow('FIREBASE_AUTH_DELETE_FAILED:404');
-  });
-});
-
 describe('transaction surface contract', () => {
   afterEach(() => vi.unstubAllGlobals());
 

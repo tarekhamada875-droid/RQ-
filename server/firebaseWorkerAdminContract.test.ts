@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { adminAuth, adminDb, FieldValue, initializeFirebaseAdmin } from './firebaseWorkerAdmin';
+import { adminDb, FieldValue, initializeFirebaseAdmin } from './firebaseWorkerAdmin';
 
 /**
  * CONTRACT TEST — the production REST client must implement everything the
@@ -83,14 +83,18 @@ describe('production REST client contract (firebaseAdmin → firebaseWorkerAdmin
     ).toEqual([]);
   });
 
-  it('implements every adminAuth method the routes call', () => {
+  it('keeps the routes free of adminAuth usage (Phase 1 PR 3, 2026-12-06)', () => {
+    // Worker-issued session tokens replaced Firebase Auth everywhere, and
+    // the Identity Toolkit surface (deleteUser/listUsers/verifyIdToken) was
+    // deleted with its last caller (anonAuthCleanup). This scan now guards
+    // the OPPOSITE direction: no non-test server file may call adminAuth
+    // methods — a new call site would silently crash in production, where
+    // adminAuth is a stub proxy with no backing client.
     const { methods, usage } = scan(/\badminAuth\w*\.([a-zA-Z_$][\w$]*)\s*\(/g);
-    expect(methods.length, 'sanity: the scan must find adminAuth usage').toBeGreaterThan(0);
-    const missing = methods.filter((method) => typeof (adminAuth as any)[method] !== 'function');
     expect(
-      missing,
-      `firebaseWorkerAdmin is missing adminAuth methods used by routes. Implement in ` +
-        `server/firebaseWorkerAdmin.ts. Usage:\n${usage.join('\n')}`
+      methods,
+      `Firebase Auth is deleted — routes must not call adminAuth methods. ` +
+        `Use Worker-issued session tokens (server/sessionTokens.ts). Usage:\n${usage.join('\n')}`
     ).toEqual([]);
   });
 

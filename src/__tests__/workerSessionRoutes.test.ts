@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { hashSessionId } from '../../server/auth/sessionMarkers';
 import { PinRateLimiterDurableObject, type PinRateLimiterNamespace } from '../../server/workerPinRateLimiter';
 import { hashPinWithUniqueSalt } from '../../server/pinCrypto';
-import { MockFirestore, mockAdminAuth, installDefaultWorkerTestSessionHeaders } from '../../server/workerTestFirestore';
+import { MockFirestore, mockAdminAuth, installDefaultWorkerTestSessionHeaders, WORKER_TEST_SESSION_TOKEN_SECRET } from '../../server/workerTestFirestore';
+import { mintSessionToken } from '../../server/sessionTokens';
 
 const mockDb = new MockFirestore();
 
@@ -389,11 +390,16 @@ describe('Worker session lifecycle routes', () => {
     expect(await nonAdmin.json()).toMatchObject({ success: false, error: 'FORBIDDEN: Admin role required', code: 'FORBIDDEN', statusCode: 403 });
     expect([...mockDb.records.entries()]).toEqual(before);
 
+    const foreignToken = await mintSessionToken(
+      { uid: 'garage-uid-garage-a', role: 'garage', garageId: 'garage-a', deviceId: 'garage-device' },
+      'foreign-secret-0123456789abcdef-0123456789abcdef'
+    );
     const unauthenticated = await request('/api/auth/invalidate-all-sessions', {
       method: 'POST',
-      headers: { authorization: 'Bearer invalid-token' }
-    });
+      headers: { authorization: `Bearer ${foreignToken}` }
+    }, { SESSION_TOKEN_SECRET: WORKER_TEST_SESSION_TOKEN_SECRET });
     expect(unauthenticated.status).toBe(401);
+    expect(await unauthenticated.json()).toMatchObject({ success: false, error: 'INVALID_TOKEN' });
     expect([...mockDb.records.entries()]).toEqual(before);
   });
 
