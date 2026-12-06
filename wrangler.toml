@@ -21,6 +21,10 @@ new_sqlite_classes = ["PinRateLimiterDurableObject"]
 # Documented Cloudflare Worker Secrets (configured via Cloudflare secret put, never in Git):
 # - FIREBASE_SERVICE_ACCOUNT_JSON
 # - BACKEND_OPERATOR_TOKEN
+# - SESSION_TOKEN_SECRET: HMAC key for Worker-issued session tokens
+#     (Phase 1 PR 1, 2026-12-06). Must be >= 32 chars. Rotate with care:
+#     rotation invalidates every outstanding session token, forcing a
+#     fresh PIN login on each device.
 # - ALLOWED_ORIGINS
 # - PIN_LOOKUP_SALT: RETIRED. PIN lookup hashes use the single documented
 #     salt in server/pinCrypto.ts. Do NOT set this secret — changing the

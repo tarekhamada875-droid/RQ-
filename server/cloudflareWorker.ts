@@ -45,6 +45,7 @@ const workerApp = new Hono<{
     FIREBASE_DATABASE_ID?: string;
     ALLOWED_ORIGINS?: string;
     BACKEND_OPERATOR_TOKEN?: string;
+    SESSION_TOKEN_SECRET?: string;
     SPIKE_DIAGNOSTIC_TOKEN?: string;
     SPIKE_ENVIRONMENT_ALLOWLIST?: string;
     WORKER_VERSION?: string;

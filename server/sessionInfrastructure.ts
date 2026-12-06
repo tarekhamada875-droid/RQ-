@@ -14,6 +14,7 @@
  */
 import type { WorkerUser } from './cloudflareWorker';
 import { adminDb, adminAuth } from './firebaseAdmin';
+import { getSessionTokenSecret, looksLikeSessionToken, verifySessionToken, type SessionTokenClaims } from './sessionTokens';
 import { isValidBackendOperatorToken } from './backendOperatorToken';
 import { cleanPin, normalizePhone, verifyPinMatch, verifyDocMatch } from './pinCrypto';
 import { queryAccountWherePin, queryDelegatesWherePhone, getAdminPin, checkPinAvailabilityAcrossAll, saveEntityPin } from './pinRepository';
@@ -255,12 +256,34 @@ export const requireWorkerAuth: WorkerAuthMiddleware = async function requireWor
     return c.json({ success: false, error: 'UNAUTHORIZED: Bearer token required' }, 401);
   }
 
-  if (!adminAuth) {
+  // Phase 1 (PR 1, 2026-12-06): Worker-issued session tokens. A two-segment
+  // Bearer token is ours by construction (Firebase JWTs have three) and is
+  // verified with the HMAC key — tamper/expiry rejects here, never falls
+  // through to Firebase. With no secret configured the scheme is dormant and
+  // every token goes to the legacy Firebase path (transition safety until
+  // PR 2 flips the browser). The token carries uid/role/garageId, so the
+  // admins/garages role lookup below is skipped for it; session resolution
+  // (device doc + entity existence + 24h idle window) runs identically for
+  // both schemes — the device session doc stays the authorization record.
+  const tokenSecret = getSessionTokenSecret(c.env);
+  let sessionClaims: SessionTokenClaims | null = null;
+  if (tokenSecret) {
+    if (looksLikeSessionToken(token)) {
+      sessionClaims = await verifySessionToken(token, tokenSecret);
+      if (!sessionClaims) {
+        return c.json({ success: false, error: 'INVALID_TOKEN', message: 'Session token verification failed' }, 401);
+      }
+    }
+  }
+
+  if (!sessionClaims && !adminAuth) {
     return c.json({ success: false, error: 'ADMIN_AUTH_NOT_INITIALIZED' }, 503);
   }
 
   try {
-    const decoded = await adminAuth.verifyIdToken(token);
+    const decoded = sessionClaims
+      ? sessionClaims
+      : await adminAuth.verifyIdToken(token);
     const decodedUid = (decoded as any).uid || (decoded as any).user_id || (decoded as any).sub || '';
     let role = (decoded as any).role || 'worker';
     let garageId = (decoded as any).garageId || null;
@@ -269,7 +292,8 @@ export const requireWorkerAuth: WorkerAuthMiddleware = async function requireWor
     // boundary. Token rotation (hourly) produces a new iat → new cache key,
     // so we never serve stale role info from a previous token. Firebase ID
     // tokens always carry iat as a number; the fallback `0` only kicks in
-    // for synthetic test tokens that skip verification.
+    // for synthetic test tokens that skip verification. Session tokens carry
+    // their own iat in the same units.
     const iat = typeof (decoded as any).iat === 'number' ? (decoded as any).iat : 0;
 
     if (!options.skipRoleResolution && adminDb && (!role || role === 'worker')) {
@@ -300,7 +324,10 @@ export const requireWorkerAuth: WorkerAuthMiddleware = async function requireWor
       }
     }
 
-    const sessionId = (c.req.header('x-session-id') || '').trim();
+    // The signed deviceId is authoritative for session tokens; the
+    // x-session-id header remains the source for the legacy Firebase path
+    // (and is still read by route handlers such as device-session listing).
+    const sessionId = sessionClaims?.deviceId || (c.req.header('x-session-id') || '').trim();
     const requiresActiveSession = Boolean(workerSessionDefinition(role));
     if (!options.skipRoleResolution && (requiresActiveSession || role === 'worker') && !sessionId) {
       return c.json({ success: false, error: 'SESSION_REVOKED' }, 401);

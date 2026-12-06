@@ -9,6 +9,7 @@
 import type { WorkerApp } from '../cloudflareWorker';
 import { adminDb } from '../firebaseAdmin';
 import { computeLookupHash } from '../pinCrypto';
+import { SESSION_TOKEN_TTL_MS, getSessionTokenSecret, mintSessionToken } from '../sessionTokens';
 import {
   requireWorkerAuth,
   writeSessionIndex,
@@ -136,7 +137,30 @@ export function registerPinAuthRoutes(workerApp: WorkerApp): void {
       // doc is never written at login.
       const displayName = match.account?.name || (match.role === 'admin' ? 'مدير النظام' : (match.role === 'garage' ? 'مدير الجراج' : match.role));
       const now = new Date();
-      const sessionData = { uid: effectiveUid, role: match.role, entityId: entityDocId, garageId: match.role === 'garage' ? entityDocId : '', displayName, sessionId, isActive: true, lastActive: now, createdAt: now };
+      // Phase 1 (PR 1, 2026-12-06): mint the Worker-issued session token for
+      // this login. The device doc remains the authorization record; the
+      // token is a credential whose expiry is recorded here for diagnostics.
+      // Mint failure is non-fatal while the browser still authenticates with
+      // Firebase tokens (PR 2 flips it) — the login succeeds without a token
+      // and the omission is logged loudly, never silently swallowed.
+      let sessionToken: string | undefined;
+      let sessionTokenExpiresAt: number | undefined;
+      const tokenSecret = getSessionTokenSecret(c.env);
+      if (tokenSecret) {
+        try {
+          const minted = await mintSessionToken(
+            { uid: effectiveUid, role: match.role, garageId: match.role === 'garage' ? entityDocId : null, deviceId: sessionId },
+            tokenSecret
+          );
+          if (minted) {
+            sessionToken = minted;
+            sessionTokenExpiresAt = Date.now() + SESSION_TOKEN_TTL_MS;
+          }
+        } catch (tokenError: any) {
+          console.error('[Worker Auth] session token mint failed:', tokenError?.message || 'unknown');
+        }
+      }
+      const sessionData = { uid: effectiveUid, role: match.role, entityId: entityDocId, garageId: match.role === 'garage' ? entityDocId : '', displayName, sessionId, isActive: true, lastActive: now, createdAt: now, ...(sessionTokenExpiresAt ? { sessionTokenExpiresAt: new Date(sessionTokenExpiresAt) } : {}) };
       await Promise.all([
         adminDb.doc(`${secColl}/${effectiveUid}/sessions/${sessionId}`).set(sessionData, { merge: true }),
         Promise.resolve(writeSessionIndex(null, sessionData)),
@@ -189,7 +213,14 @@ export function registerPinAuthRoutes(workerApp: WorkerApp): void {
         resetDeferred
       });
 
-      return c.json({ success: true, role: match.role, accountId: match.id, account: match.account, sessionClaimed: true });
+      return c.json({
+        success: true,
+        role: match.role,
+        accountId: match.id,
+        account: match.account,
+        sessionClaimed: true,
+        ...(sessionToken ? { sessionToken, sessionTokenExpiresAt } : {})
+      });
     } catch (error: any) {
       console.error('[Worker Auth] Unexpected error in verify-pin:', error);
       return c.json({ success: false, error: 'حدث خطأ في الاتصال بالخادم', message: error?.message || 'unknown' }, 500);
