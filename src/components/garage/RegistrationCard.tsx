@@ -16,7 +16,7 @@ interface RegistrationCardProps {
    *  wires these to the vehicle-ops context (set selectedVehicle,
    *  then confirmCheckOut / handleDeleteVehicle) — checkout happens
    *  in-place on the receipt for the garage flow. */
-  onConfirmCheckOut: (vehicle: Vehicle) => void;
+  onConfirmCheckOut: (vehicle: Vehicle, priceOverride?: number) => void;
   onDeleteVehicle: (vehicle: Vehicle) => void;
   closeKeyboard: () => void;
   inputRef: React.RefObject<HTMLDivElement | null>;
@@ -298,7 +298,7 @@ export const RegistrationCard = memo(({
     }
   };
 
-  const handleGuardedCheckOut = (vehicle: Vehicle) => {
+  const handleGuardedCheckOut = (vehicle: Vehicle, priceOverride?: number) => {
     if (isDebouncing || isLoading) return;
     setIsDebouncing(true);
     setTimeout(() => setIsDebouncing(false), 300);
@@ -307,7 +307,7 @@ export const RegistrationCard = memo(({
     typeOrderRef.current = [];
     inFlightRef.current.clear();
     setHiddenSlots(new Set());
-    onConfirmCheckOut(vehicle);
+    onConfirmCheckOut(vehicle, priceOverride);
   };
 
   // In-place delete (entry-error window) — same draft-clearing contract as

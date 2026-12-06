@@ -19,6 +19,29 @@ import { writeMaintainedGarageDelta, writeMaintainedGarageDailyDelta } from '../
 import { getCairoDateKey } from '../projections';
 import { addMoneyRounded } from '../money';
 import { applyCheckoutReportDelta } from '../reportAggregate';
+import { buildActivityLogEntry } from '../activityLogWriter';
+
+// Owner decision 2026-12-05 ("go do all what is parked"): the checkout
+// request may carry a manual price override — a DISCOUNT-ONLY amount the
+// garage account substitutes for the computed cost (the everyday case:
+// the worker gives a customer a break). Rules enforced here, not in the UI:
+//   - must be a finite number, 0 <= override <= computed cost;
+//   - subscribers are untouchable (their computed cost is 0, so any
+//     override fails the <= bound automatically);
+//   - the grace window still wins: computed cost 0 admits only override 0;
+//   - every override writes an activity_logs entry (30-day TTL) naming the
+//     actor, the computed cost, and the charged cost — the visit doc itself
+//     is deleted by D5, so this log entry is the only durable audit trail.
+export function resolveManualPriceOverride(rawOverride: unknown, computedCost: number): number | null {
+  if (rawOverride === undefined || rawOverride === null) return null;
+  const override = Number(rawOverride);
+  if (!Number.isFinite(override) || override < 0 || override > computedCost) {
+    const err: any = new Error('PRICE_OVERRIDE_INVALID');
+    err.statusCode = 400;
+    throw err;
+  }
+  return Math.round(override * 100) / 100;
+}
 
 export function registerVehicleCheckOut(app: WorkerApp): void {
 // Route 2: POST /api/vehicles/check-out
@@ -93,7 +116,9 @@ app.post('/api/vehicles/check-out', requireWorkerAuth, async (c) => {
       if (preflight.ok === false) throw new Error(preflight.error);
 
       const cost = calculateVehicleCost(vehicleData, garageData);
-      const decision = decideVehicleCheckOut({ today, cost }, checkOutGarage, checkOutVehicle);
+      const manualOverride = resolveManualPriceOverride(body.priceOverride, cost);
+      const effectiveCost = manualOverride ?? cost;
+      const decision = decideVehicleCheckOut({ today, cost: effectiveCost }, checkOutGarage, checkOutVehicle);
       if (decision.ok === false) throw new Error(decision.error);
       const { cost: finalDecisionCost, isNewDay } = decision.value;
 
@@ -159,6 +184,25 @@ app.post('/api/vehicles/check-out', requireWorkerAuth, async (c) => {
         hourlyRate: Number(garageData.hourlyRate || 0)
       });
       writeMaintainedGarageDailyDelta(t, garageId, today, { todayRevenue: finalDecisionCost, todayExits: 1 });
+
+      // Price-override audit trail (owner decision 2026-12-05): the visit doc
+      // is deleted above, so without this entry a discounted checkout would
+      // leave no durable record of what was charged and why. 30-day TTL is
+      // the accepted window for operational overrides.
+      if (manualOverride !== null) {
+        t.set(adminDb.collection('activity_logs').doc(), buildActivityLogEntry({
+          garageId,
+          garageName: garageData.name || '',
+          actionType: 'price_override',
+          actorUid: user?.uid || null,
+          actorRole: user?.role || null,
+          vehicleId,
+          plateNumber: vehicleData.plateNumber || null,
+          computedCost: cost,
+          chargedCost: finalDecisionCost,
+          timestamp: new Date(),
+        }));
+      }
 
       // PR E (wiring audit): no activity_logs write for check-out — the day's
       // daily_stats doc carries the same numbers for the one consumer that

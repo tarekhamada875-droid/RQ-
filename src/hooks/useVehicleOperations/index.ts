@@ -321,7 +321,10 @@ export function useVehicleOperations({
   // vehicles cache is gone.
 
   // Check Out
-  const confirmCheckOut = useCallback(async () => {
+  // priceOverride (owner decision 2026-12-05): discount-only amount the
+  // garage account substitutes for the computed cost; the Worker re-validates
+  // it against the computed price and logs every override.
+  const confirmCheckOut = useCallback(async (priceOverride?: number) => {
     if (!isOnline) {
       showToast('لا يوجد اتصال بالإنترنت. يرجى إعادة المحاولة عند عودة النت.', 'error');
       return;
@@ -346,7 +349,8 @@ export function useVehicleOperations({
         vehicleService.checkOutVehicle(
           garage.id,
           vehicleToOut.id,
-          idempotencyKey
+          idempotencyKey,
+          priceOverride
         )
       );
 
@@ -394,6 +398,11 @@ export function useVehicleOperations({
             errMsg = 'لم يتم العثور على بيانات السيارة';
           } else if (rawErr === 'GARAGE_NOT_FOUND') {
             errMsg = 'لم يتم العثور على الجراج';
+          } else if (rawErr === 'PRICE_OVERRIDE_INVALID') {
+            // Server rejected the manual discount (owner decision 2026-12-06):
+            // the receipt's own validation should catch this first — a miss
+            // here means a stale receipt (price recomputed elsewhere).
+            errMsg = 'السعر المعدل غير صالح، حاول مرة أخرى';
           } else {
             errMsg = rawErr || 'مشكلة في البيانات، حاول مرة أخرى';
           }
@@ -423,7 +432,7 @@ export function useVehicleOperations({
       // pointless. The error classification above already extracts the
       // business error code — if we got a business error, close; if it's a
       // network/transport error, keep the receipt open.
-      const isBusinessError = alreadyOutside || errMsg.includes('تم تسجيل خروجها') || errMsg.includes('لم يتم العثور') || errMsg.includes('مشكلة في البيانات');
+      const isBusinessError = alreadyOutside || errMsg.includes('السعر المعدل غير صالح') || errMsg.includes('تم تسجيل خروجها') || errMsg.includes('لم يتم العثور') || errMsg.includes('مشكلة في البيانات');
       if (isBusinessError) {
         overlay.setSelectedVehicle(null);
       }
