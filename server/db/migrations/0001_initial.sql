@@ -473,3 +473,26 @@ CREATE TABLE system_config (
   updatedAt INTEGER,
   extraJson TEXT
 );
+
+-- ---------------------------------------------------------------------------
+-- MONEY GUARDS (Phase 2 PR 5)
+--
+-- D1 has no interactive transactions, so the check in a Firestore
+-- read-validate-write credit debit must live IN THE DATABASE: a debit that
+-- would push a garage's credits below zero RAISEs ABORT, which fails the
+-- statement and — inside a batch — rolls back the whole atomic write set.
+-- (A plain `UPDATE ... WHERE credits >= ?` would silently match 0 rows and
+-- COMMIT a batch with the debit skipped; that is the trap this trigger
+-- closes. Verified against real D1 behavior in the Phase 2 spike.)
+-- The message string is part of the repo contract: the repos map it to the
+-- INSUFFICIENT_CREDITS error code the routes already return.
+-- Note: no CASE expression here on purpose — D1's migration parser has a
+-- documented statement-splitting bug with unparenthesized CASE in trigger
+-- bodies; a bare WHEN clause avoids it entirely.
+-- ---------------------------------------------------------------------------
+CREATE TRIGGER trg_garages_credits_non_negative
+BEFORE UPDATE OF credits ON garages
+WHEN NEW.credits < 0
+BEGIN
+  SELECT RAISE(ABORT, 'D1_GUARD_INSUFFICIENT_CREDITS');
+END;
