@@ -30,7 +30,7 @@ export const vehicleService = {
     }
   },
   
-  checkOutVehicle: async (garageId: string, vehicleId: string, idempotencyKey?: string) => {
+  checkOutVehicle: async (garageId: string, vehicleId: string, idempotencyKey?: string, priceOverride?: number) => {
     try {
       const data = await apiFetch('/api/vehicles/check-out', {
         method: 'POST',
@@ -39,7 +39,11 @@ export const vehicleService = {
           vehicleId,
           // accept a caller-provided idempotency key so retries can
           // reuse the same key. If none provided, generate a fresh one.
-          idempotencyKey: idempotencyKey || generateIdempotencyKey('vehicle_checkout')
+          idempotencyKey: idempotencyKey || generateIdempotencyKey('vehicle_checkout'),
+          // Manual price override (owner decision 2026-12-05): discount-only,
+          // validated server-side against the computed cost; undefined means
+          // "charge the computed price".
+          ...(priceOverride !== undefined ? { priceOverride } : {})
         }
       });
       return {

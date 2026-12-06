@@ -1,6 +1,8 @@
 import { memo, useRef, useState, useEffect } from 'react';
-import { LogOut, Trash2 } from 'lucide-react';
+import { LogOut, Trash2, PencilLine, X } from 'lucide-react';
 import { Spinner } from '../ui/Spinner';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
+import { normalizeDigits } from '../../utils/plates';
 import { safeDate, formatEntryTimeParts, AR_DAY } from '../../utils/dates';
 import { calculateCost } from '../../utils/cost';
 import { VEHICLE_COST_GRACE_WINDOW_MS } from '../../utils/limits';
@@ -12,8 +14,11 @@ interface CheckoutReceiptProps {
   vehicle: Vehicle;
   garage: Garage;
   /** Parent wires this to the vehicle-ops context (sets selectedVehicle,
-   *  then confirmCheckOut) — same authority chain as the old modal. */
-  onConfirm: (vehicle: Vehicle) => void;
+   *  then confirmCheckOut) — same authority chain as the old modal.
+   *  priceOverride: entrant-discount chosen on the receipt (owner decision
+   *  2026-12-06); the Worker re-validates it against the computed cost and
+   *  writes an activity_logs audit entry for every override. */
+  onConfirm: (vehicle: Vehicle, priceOverride?: number) => void;
   onDelete: (vehicle: Vehicle) => void;
   isLoading: boolean;
   loadingType: string | null;
@@ -29,6 +34,13 @@ const DEFAULT_TAP_COOL_DOWN_MS = 700;
 const ARMED_LABEL = '\u0627\u0636\u063a\u0637 \u062a\u0627\u0646\u064a \u0644\u0644\u062a\u0623\u0643\u064a\u062f';
 const BASE_LABEL = '\u062e\u0631\u0648\u062c';
 const DELETE_ARMED_LABEL = '\u062a\u0623\u0643\u064a\u062f \u0627\u0644\u062d\u0630\u0641';
+const EDIT_PRICE_LABEL = '\u062a\u0639\u062f\u064a\u0644 \u0627\u0644\u0633\u0639\u0631';
+const CLEAR_OVERRIDE_LABEL = '\u0625\u0644\u063a\u0627\u0621 \u0627\u0644\u062a\u0639\u062f\u064a\u0644';
+const OVERRIDDEN_TAG = '\u0633\u0639\u0631 \u0645\u0639\u062f\u0644';
+const EDIT_DIALOG_TITLE = '\u062a\u0639\u062f\u064a\u0644 \u0633\u0639\u0631 \u0627\u0644\u062e\u0631\u0648\u062c';
+const EDIT_DIALOG_CONFIRM = '\u062a\u0637\u0628\u064a\u0642';
+const EDIT_DIALOG_CANCEL = '\u0631\u062c\u0648\u0639';
+const EDIT_ERROR_LABEL = '\u0627\u0644\u0633\u0639\u0631 \u0644\u0627\u0632\u0645 \u064a\u0643\u0648\u0646 \u0628\u064a\u0646 0 \u0648\u0627\u0644\u0633\u0639\u0631 \u0627\u0644\u0645\u062d\u0633\u0648\u0628';
 
 /**
  * CheckoutReceipt — the in-place checkout ticket.
@@ -81,6 +93,13 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
   const [deleteArmed, setDeleteArmed] = useState(false);
   const [stamped, setStamped] = useState(false);
   const [cooling, setCooling] = useState(coolDownMs > 0);
+  // Manual price override (owner decision 2026-12-06): entrant may charge
+  // LESS than the computed price at checkout, never more. null = computed
+  // price; a number (including 0) = the discounted charge.
+  const [priceOverride, setPriceOverride] = useState<number | null>(null);
+  const [isEditOpen, setIsEditOpen] = useState(false);
+  const [editInput, setEditInput] = useState('');
+  const [editError, setEditError] = useState('');
   const timerRef = useRef<NodeJS.Timeout | null>(null);
   const deleteTimerRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -95,6 +114,14 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
     if (deleteTimerRef.current) clearTimeout(deleteTimerRef.current);
   }, []);
 
+  // A different car occupying the receipt slot must not inherit the
+  // previous car's discount or open dialog.
+  useEffect(() => {
+    setPriceOverride(null);
+    setIsEditOpen(false);
+    setEditError('');
+  }, [vehicle.id]);
+
   const handleCheckout = () => {
     if (cooling || isLoading || stamped) return;
     if (!armed) {
@@ -105,7 +132,7 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
     }
     if (timerRef.current) clearTimeout(timerRef.current);
     setStamped(true);
-    onConfirm(vehicle);
+    onConfirm(vehicle, priceOverride ?? undefined);
   };
 
   // Deletion is irreversible and now legal at any age — it gets the same
@@ -122,11 +149,33 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
     onDelete(vehicle);
   };
 
-  const cost = calculateCost(vehicle, garage, now);
+  const computedCost = calculateCost(vehicle, garage, now);
+  // The displayed/charged price honors a validated manual override.
+  const cost = priceOverride ?? computedCost;
   // Owner report 2026-12-05: a 0 price must never offer a checkout — inside
   // the grace window the only correct exit is the delete-as-if-never-existed
   // gesture. Subscribers are excluded (their price panel is not a 0 price).
   const isFreeGraceExit = !vehicle.isSubscriber && diffMs < VEHICLE_COST_GRACE_WINDOW_MS;
+  // The edit chip exists only when there is a real price to discount:
+  // subscribers have no price at all and the grace window is definitionally 0.
+  const canEditPrice = !vehicle.isSubscriber && computedCost > 0 && !stamped;
+
+  const openEditDialog = () => {
+    setEditInput(String(computedCost));
+    setEditError('');
+    setIsEditOpen(true);
+  };
+
+  const applyEdit = () => {
+    const normalized = normalizeDigits(editInput).trim();
+    const parsed = Number(normalized);
+    if (normalized === '' || !Number.isFinite(parsed) || parsed < 0 || parsed > computedCost) {
+      setEditError(EDIT_ERROR_LABEL);
+      return; // dialog stays open — the parent owns `isOpen`
+    }
+    setPriceOverride(Math.round(parsed * 100) / 100);
+    setIsEditOpen(false);
+  };
   const totalMinutes = Math.floor(diffMs / 60000);
   const totalHours = Math.floor(totalMinutes / 60);
   const days = Math.floor(totalHours / 24);
@@ -166,13 +215,20 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
             </span>
           </div>
         ) : (
-          <div className="flex items-baseline justify-center gap-2.5 leading-none">
-            <p className="text-[clamp(104px,32vw,140px)] font-black text-slate-900 dark:text-white font-mono tabular-nums leading-none text-center tracking-[-2px]">
-              {formatArabicDigits(cost)}
-            </p>
+          <div className="flex flex-col items-center leading-none">
+            <div className="flex items-baseline justify-center gap-2.5">
+              <p className="text-[clamp(104px,32vw,140px)] font-black text-slate-900 dark:text-white font-mono tabular-nums leading-none text-center tracking-[-2px]">
+                {formatArabicDigits(cost)}
+              </p>
             <span className="text-[28px] font-black text-slate-500 dark:text-slate-400">
               {'ج.م'}
             </span>
+            </div>
+            {priceOverride !== null && (
+              <span className="mt-1.5 inline-flex items-center bg-slate-900 text-white rounded-full px-2.5 py-0.5 text-[11px] font-black tracking-wide">
+                {OVERRIDDEN_TAG}
+              </span>
+            )}
           </div>
         )}
 
@@ -182,6 +238,24 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
             {duration}
           </span>
         </div>
+
+        {/* Manual price override chip (owner decision 2026-12-06): a tiny
+            dotted-underline affordance under the pill — invisible until you
+            need it, so the receipt stays clutter-free. */}
+        {canEditPrice && (
+          <div className="flex justify-center">
+            <button
+              type="button"
+              onClick={() => (priceOverride !== null ? setPriceOverride(null) : openEditDialog())}
+              disabled={cooling || isLoading}
+              aria-label={priceOverride !== null ? CLEAR_OVERRIDE_LABEL : EDIT_PRICE_LABEL}
+              className="inline-flex items-center gap-1 text-[12px] font-black text-slate-500 dark:text-slate-400 underline decoration-dotted decoration-slate-400 underline-offset-4 cursor-pointer disabled:opacity-50 active:opacity-70"
+            >
+              {priceOverride !== null ? <X className="w-3.5 h-3.5" /> : <PencilLine className="w-3.5 h-3.5" />}
+              <span>{priceOverride !== null ? CLEAR_OVERRIDE_LABEL : EDIT_PRICE_LABEL}</span>
+            </button>
+          </div>
+        )}
       </div>
 
       {/* The detached rail — owner layout pick "الرف المنفصل" (2026-12-05):
@@ -230,6 +304,44 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
         </button>
         )}
       </div>
+
+      {/* Manual price override dialog — owner decision 2026-12-06. Discount
+          only (0..computedCost); the Worker re-validates and audits. */}
+      <ConfirmDialog
+        isOpen={isEditOpen}
+        tone="warning"
+        title={EDIT_DIALOG_TITLE}
+        message={
+          <span className="tabular-nums">
+            {'السعر المحسوب'}:{' '}
+            {formatArabicDigits(computedCost)} {'ج.م'}
+          </span>
+        }
+        confirmText={EDIT_DIALOG_CONFIRM}
+        cancelText={EDIT_DIALOG_CANCEL}
+        onConfirm={applyEdit}
+        onCancel={() => setIsEditOpen(false)}
+      >
+        <div className="flex flex-col items-stretch gap-1">
+          <input
+            type="text"
+            inputMode="decimal"
+            dir="ltr"
+            value={editInput}
+            onChange={(e) => {
+              setEditInput(e.target.value);
+              setEditError('');
+            }}
+            aria-label={EDIT_DIALOG_TITLE}
+            className="w-full rounded-xl border-2 border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-900 px-4 py-3 text-center text-2xl font-black font-mono tabular-nums text-slate-900 dark:text-white outline-none focus:border-amber-500"
+          />
+          {editError && (
+            <span role="alert" className="text-xs font-bold text-red-600 dark:text-red-400 text-center">
+              {editError}
+            </span>
+          )}
+        </div>
+      </ConfirmDialog>
 
       {/* Slam seal — the payoff across the WHOLE receipt. */}
       <div className="receipt-seal-overlay" role="status">

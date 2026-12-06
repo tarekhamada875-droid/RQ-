@@ -204,9 +204,9 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
           plateInputRef={plateInputRef}
           garage={garage}
           handleCheckIn={handleCheckIn}
-          onConfirmCheckOut={(vehicle) => {
+          onConfirmCheckOut={(vehicle, priceOverride) => {
             setSelectedVehicle(vehicle);
-            confirmCheckOut();
+            confirmCheckOut(priceOverride);
           }}
           onDeleteVehicle={(vehicle) => {
             setSelectedVehicle(vehicle);
