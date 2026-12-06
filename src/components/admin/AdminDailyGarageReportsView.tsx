@@ -52,7 +52,7 @@ export const AdminDailyGarageReportsView = ({ onBack }: AdminDailyGarageReportsV
           </button>
           <div>
             <h2 className="text-xl font-black text-slate-900 dark:text-white flex items-center gap-2">
-              <Calendar className="w-5 h-5 text-emerald-500" />
+              <Calendar className="w-5 h-5 text-amber-500" />
               تقارير الجراجات اليومية
             </h2>
             <p className="text-xs font-bold text-slate-500 dark:text-slate-400 mt-0.5">
@@ -81,7 +81,7 @@ export const AdminDailyGarageReportsView = ({ onBack }: AdminDailyGarageReportsV
           onCommit={setSearch}
           onLiveValue={setSearch}
           placeholder="ابحث باسم الجراج أو رقم الهاتف أو المالك..."
-          className="w-full bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-800 rounded-2xl pr-10 pl-4 py-3 text-sm font-bold text-slate-900 dark:text-white placeholder:text-slate-400 focus:border-emerald-500 outline-none"
+          className="w-full bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-800 rounded-2xl pr-10 pl-4 py-3 text-sm font-bold text-slate-900 dark:text-white placeholder:text-slate-400 focus:border-amber-500 outline-none"
         />
       </div>
 
@@ -114,7 +114,7 @@ export const AdminDailyGarageReportsView = ({ onBack }: AdminDailyGarageReportsV
                 <h3 className="font-black text-sm text-slate-900 dark:text-white leading-tight flex-1">
                   {garage.name || 'جراج بدون اسم'}
                 </h3>
-                <div className="w-8 h-8 rounded-lg bg-emerald-500/10 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                <div className="w-8 h-8 rounded-lg bg-amber-500/10 dark:bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
                   <Calendar className="w-4 h-4" />
                 </div>
               </div>

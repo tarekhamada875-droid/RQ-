@@ -158,7 +158,7 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
         {/* THE price — huge, centered, currency to its left, sun-readable. */}
         {vehicle.isSubscriber ? (
           <div className="flex flex-col items-center leading-none">
-            <span className="text-4xl font-black text-emerald-600 dark:text-emerald-400">
+            <span className="text-4xl font-black text-amber-600 dark:text-amber-400">
               {'مشترك شهري'}
             </span>
             <span className="text-xs font-bold text-slate-400 dark:text-slate-500 mt-2">
@@ -178,7 +178,7 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
 
         {/* Duration pill stands alone, centered — owner meta pick ٤ (2026-12-05). */}
         <div className="flex justify-center">
-          <span className="inline-flex items-center bg-emerald-600 text-white rounded-full px-4 py-2 text-[17px] font-black tabular-nums shadow-sm">
+          <span className="inline-flex items-center bg-amber-600 text-white rounded-full px-4 py-2 text-[17px] font-black tabular-nums shadow-sm">
             {duration}
           </span>
         </div>

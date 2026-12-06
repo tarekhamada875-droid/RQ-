@@ -130,11 +130,11 @@ export const AdminPeopleView = memo(({
             <button
               type="button"
               onClick={() => setShowAddForm(false)}
-              className="flex-1 sm:flex-initial flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl font-black text-xs sm:text-sm cursor-pointer bg-emerald-600 text-white shadow-md"
+              className="flex-1 sm:flex-initial flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl font-black text-xs sm:text-sm cursor-pointer bg-amber-600 text-white shadow-md"
             >
               <Briefcase className="w-4 h-4 shrink-0" />
               <span>المناديب المعينون</span>
-              <span className="px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-emerald-700/60 text-white">
+              <span className="px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-amber-700/60 text-white">
                 {delegates.length}
               </span>
             </button>
@@ -148,7 +148,7 @@ export const AdminPeopleView = memo(({
             className={`w-full sm:w-auto px-4 py-2.5 rounded-xl font-black text-xs flex items-center justify-center gap-2 cursor-pointer shadow-sm ${
               showAddForm
                 ? 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
-              : 'bg-emerald-600 text-white'
+              : 'bg-amber-600 text-white'
             }`}
           >
             <Plus className={`w-4 h-4 stroke-[3] ${showAddForm ? 'rotate-45' : ''}`} />
@@ -159,9 +159,9 @@ export const AdminPeopleView = memo(({
 
       {/* Collapsible Add Form */}
       {showAddForm && (
-        <div className="bg-white dark:bg-slate-900 border-2 border-emerald-500/30 rounded-3xl p-6 max-w-xl mx-auto space-y-4 ">
+        <div className="bg-white dark:bg-slate-900 border-2 border-amber-500/30 rounded-3xl p-6 max-w-xl mx-auto space-y-4 ">
           <h3 className="text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
-            <div className="w-8 h-8 rounded-xl flex items-center justify-center font-bold text-xs bg-emerald-500/10 text-emerald-600">
+            <div className="w-8 h-8 rounded-xl flex items-center justify-center font-bold text-xs bg-amber-500/10 text-amber-600">
               <Plus className="w-4 h-4 stroke-[3]" />
             </div>
             <span>إضافة مندوب جديد للنظام</span>
@@ -178,7 +178,7 @@ export const AdminPeopleView = memo(({
                   mask={(v) => v.replace(/[0-9]/g, '')}
                   placeholder="مثال: أحمد محمد..."
                   required
-                  className="w-full p-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl text-xs font-bold text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none focus:border-emerald-500"
+                  className="w-full p-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl text-xs font-bold text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none focus:border-amber-500"
                 />
               </div>
 
@@ -191,7 +191,7 @@ export const AdminPeopleView = memo(({
                   mask={(v) => v.replace(/\D/g, '')}
                   placeholder="01xxxxxxxxx"
                   required
-                  className="w-full p-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl text-xs font-mono font-bold text-slate-900 dark:text-white outline-none focus:border-emerald-500"
+                  className="w-full p-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl text-xs font-mono font-bold text-slate-900 dark:text-white outline-none focus:border-amber-500"
                 />
               </div>
             </div>
@@ -211,7 +211,7 @@ export const AdminPeopleView = memo(({
                   minLength={5}
                   maxLength={5}
                   required
-                  className="w-full p-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl text-xs font-mono font-black text-slate-900 dark:text-white outline-none focus:border-emerald-500 text-center tracking-[0.3em] px-10"
+                  className="w-full p-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl text-xs font-mono font-black text-slate-900 dark:text-white outline-none focus:border-amber-500 text-center tracking-[0.3em] px-10"
                 />
                 <button
                   type="button"
@@ -220,7 +220,7 @@ export const AdminPeopleView = memo(({
                     setDelegateForm((prev) => ({ ...prev, pin: safePin }));
                     pinInputRef.current?.setValue(safePin);
                   }}
-                  className="absolute left-2 top-2 bottom-2 aspect-square flex items-center justify-center bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 rounded-xl cursor-pointer"
+                  className="absolute left-2 top-2 bottom-2 aspect-square flex items-center justify-center bg-amber-50 dark:bg-amber-950/40 text-amber-600 rounded-xl cursor-pointer"
                   title="توليد رقم سري عشوائي"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
@@ -236,7 +236,7 @@ export const AdminPeopleView = memo(({
             <button
               type="submit"
               disabled={isSubmittingDelegate}
-              className="w-full text-white py-3 rounded-2xl font-black text-xs flex items-center justify-center gap-2 shadow-sm cursor-pointer disabled:opacity-50 bg-emerald-600 "
+              className="w-full text-white py-3 rounded-2xl font-black text-xs flex items-center justify-center gap-2 shadow-sm cursor-pointer disabled:opacity-50 bg-amber-600 "
             >
               {isSubmittingDelegate ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -275,7 +275,7 @@ export const AdminPeopleView = memo(({
                 {/* Header */}
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-10 h-10 rounded-2xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 flex items-center justify-center font-black text-sm shrink-0">
+                    <div className="w-10 h-10 rounded-2xl bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 flex items-center justify-center font-black text-sm shrink-0">
                       {d.name.charAt(0)}
                     </div>
                     <div className="min-w-0">
@@ -291,7 +291,7 @@ export const AdminPeopleView = memo(({
                 <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs font-bold">
                   <div className="flex items-center gap-1.5 font-mono">
                     <span className="text-slate-400 font-sans text-[11px]">الرمز:</span>
-                    <span className="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 font-black text-emerald-600 dark:text-emerald-400 border border-slate-200 dark:border-slate-700">
+                    <span className="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 font-black text-amber-600 dark:text-amber-400 border border-slate-200 dark:border-slate-700">
                       {formatDisplayPin(d.pin)}
                     </span>
                   </div>

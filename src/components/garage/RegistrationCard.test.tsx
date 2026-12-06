@@ -510,17 +510,17 @@ describe('RegistrationCard fly-to-plate slots (owner spec 2026-12-02)', () => {
     expect(screen.queryByRole('button', { name: /^ساعة/ })).toBeInTheDocument(); // still valid → ready
   });
 
-  it('highlights the plate as ready (emerald border) once it has 1+ digit and 1+ letter', () => {
+  it('highlights the plate as ready (brand-orange border) once it has 1+ digit and 1+ letter', () => {
     renderRegistrationCard({ isInputFocused: true });
 
     const plateDisplay = screen.getByRole('textbox', { name: 'رقم لوحة السيارة' });
     expect(plateDisplay.className).toContain('border-slate-900');
-    expect(plateDisplay.className).not.toContain('border-emerald-600');
+    expect(plateDisplay.className).not.toContain('border-amber-600');
 
     fireEvent.click(screen.getByRole('button', { name: 'حرف س' }));
     fireEvent.click(screen.getByRole('button', { name: 'رقم ٥' }));
 
-    expect(plateDisplay.className).toContain('border-emerald-600');
+    expect(plateDisplay.className).toContain('border-amber-600');
   });
 
   // AUDIT (owner request 2026-12-02): unmounting the card mid-flight (garage

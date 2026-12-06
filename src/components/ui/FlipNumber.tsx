@@ -63,10 +63,10 @@ const FlipDigit = React.memo(({ digit, size = 'md', color = 'default', displayDi
       sep: 'bg-black/40 dark:bg-slate-300'
     },
     success: {
-      bg: 'bg-emerald-600 dark:bg-emerald-500',
-      topBg: 'bg-emerald-600 dark:bg-emerald-500',
+      bg: 'bg-amber-600 dark:bg-amber-500',
+      topBg: 'bg-amber-600 dark:bg-amber-500',
       text: 'text-white',
-      border: 'border-emerald-700/30 dark:border-emerald-300/30',
+      border: 'border-amber-700/30 dark:border-amber-300/30',
       sep: 'bg-black/20 dark:bg-white/20'
     },
     danger: {

@@ -34,7 +34,7 @@ export const AdminGaragesTabView: React.FC<AdminGaragesTabViewProps> = ({
             {(
         <button
           onClick={onOpenAddGarage}
-          className="w-full bg-slate-900 dark:bg-emerald-600 text-white dark:text-white py-4 rounded-2xl font-black text-base flex items-center justify-center gap-4 outline-none "
+          className="w-full bg-slate-900 dark:bg-amber-600 text-white dark:text-white py-4 rounded-2xl font-black text-base flex items-center justify-center gap-4 outline-none "
         >
           <Plus className="w-5 h-5 stroke-[3]" />
           <span>{'إضافة جراج جديد'}</span>
@@ -56,7 +56,7 @@ export const AdminGaragesTabView: React.FC<AdminGaragesTabViewProps> = ({
                   defaultValue={adminSearch}
                   onCommit={setAdminSearch}
                   onLiveValue={setAdminSearch}
-                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg py-1.5 pr-8 pl-4 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none focus:ring-1 focus:ring-slate-900 dark:focus:ring-emerald-500 font-medium"
+                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg py-1.5 pr-8 pl-4 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none focus:ring-1 focus:ring-slate-900 dark:focus:ring-amber-500 font-medium"
                   dir="auto"
                 />
               </div>
@@ -71,7 +71,7 @@ export const AdminGaragesTabView: React.FC<AdminGaragesTabViewProps> = ({
           <div className="p-3 sm:p-4 flex flex-col gap-2 min-h-[160px] arrive-group">
             {displayedGarages.length === 0 ? (
               <div className="py-16 text-center bg-white dark:bg-slate-900 rounded-3xl border-2 border-dashed border-slate-200 dark:border-slate-800">
-                <Building2 className="w-16 h-16 text-emerald-500/30 dark:text-emerald-500/20 mx-auto mb-4" />
+                <Building2 className="w-16 h-16 text-amber-500/30 dark:text-amber-500/20 mx-auto mb-4" />
                 <h3 className="text-lg font-black text-slate-900 dark:text-white mb-2">{'لا توجد جراجات مسجلة'}</h3>
                 <p className="text-slate-500 dark:text-slate-400 font-bold text-sm max-w-sm mx-auto">
                   {'لم يتم إضافة أي جراجات في النظام حتى الآن أو لا توجد جراجات مطابقة لخيارات البحث الخاصة بك.'}

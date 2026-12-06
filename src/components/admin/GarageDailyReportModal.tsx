@@ -404,7 +404,7 @@ export const GarageDailyReportModal = ({ garage, onClose }: GarageDailyReportMod
         {/* Header */}
         <div className="p-5 border-b border-slate-100 dark:border-slate-800/80 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-11 h-11 bg-emerald-500/10 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 rounded-xl flex items-center justify-center font-black shrink-0">
+            <div className="w-11 h-11 bg-amber-500/10 dark:bg-amber-500/20 text-amber-600 dark:text-amber-400 rounded-xl flex items-center justify-center font-black shrink-0">
               <Calendar className="w-5 h-5" />
             </div>
             <div className="min-w-0">
@@ -454,7 +454,7 @@ export const GarageDailyReportModal = ({ garage, onClose }: GarageDailyReportMod
           {/* Day-count loading state */}
           {isCounting && (
             <div className="flex flex-col items-center justify-center py-8 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800">
-              <Loader2 className="w-7 h-7 animate-spin text-emerald-500 mb-2" />
+              <Loader2 className="w-7 h-7 animate-spin text-amber-500 mb-2" />
               <p className="text-xs font-bold text-slate-500 dark:text-slate-400">جاري فحص أيام العمليات...</p>
             </div>
           )}
@@ -486,7 +486,7 @@ export const GarageDailyReportModal = ({ garage, onClose }: GarageDailyReportMod
               disabled={isExporting}
               aria-expanded={pickerOpen}
               aria-controls="daily-report-day-list"
-              className="w-full flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-emerald-400 dark:hover:border-emerald-600 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed text-right"
+              className="w-full flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-amber-400 dark:hover:border-amber-600 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed text-right"
             >
               <span className="text-sm font-black text-slate-900 dark:text-white">اختر يوماً</span>
               <ChevronDown className={`w-4 h-4 text-slate-400 shrink-0 ${pickerOpen ? 'rotate-180' : ''}`} />
@@ -508,13 +508,13 @@ export const GarageDailyReportModal = ({ garage, onClose }: GarageDailyReportMod
                   role="listitem"
                   onClick={() => handleTapDay(dateId, count)}
                   disabled={isExporting}
-                  className="w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-emerald-400 dark:hover:border-emerald-600 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed text-right"
+                  className="w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-amber-400 dark:hover:border-amber-600 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed text-right"
                 >
                   <span className="min-w-0">
                     <span className="block text-sm font-black text-slate-900 dark:text-white">{dayLabel(dateId)}</span>
                     <span className="block text-[11px] font-bold text-slate-400 dark:text-slate-500">{opsLabel(count)}</span>
                   </span>
-                  <span className="flex items-center gap-2 shrink-0 text-emerald-600 dark:text-emerald-400">
+                  <span className="flex items-center gap-2 shrink-0 text-amber-600 dark:text-amber-400">
                     {isExporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
                   </span>
                 </button>
@@ -533,9 +533,9 @@ export const GarageDailyReportModal = ({ garage, onClose }: GarageDailyReportMod
 
           {/* Export loading state */}
           {isExporting && (
-            <div className="flex flex-col items-center justify-center py-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/60">
-              <Loader2 className="w-7 h-7 animate-spin text-emerald-500 mb-2" />
-              <p className="text-xs font-bold text-emerald-700 dark:text-emerald-300">جاري تحميل البيانات وتصدير الملف...</p>
+            <div className="flex flex-col items-center justify-center py-4 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/60">
+              <Loader2 className="w-7 h-7 animate-spin text-amber-500 mb-2" />
+              <p className="text-xs font-bold text-amber-700 dark:text-amber-300">جاري تحميل البيانات وتصدير الملف...</p>
             </div>
           )}
 
@@ -571,7 +571,7 @@ export const GarageDailyReportModal = ({ garage, onClose }: GarageDailyReportMod
                 type="button"
                 onClick={() => handleDownloadCSV(choiceDay.dateId, 'all')}
                 disabled={isExporting}
-                className="w-full py-3 rounded-2xl bg-emerald-500 text-white font-black text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                className="w-full py-3 rounded-2xl bg-amber-500 text-white font-black text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isExporting ? <Loader2 className="w-5 h-5 animate-spin" /> : <Download className="w-5 h-5" />}
                 <span>تحميل كل العمليات ({formatNumberAr(choiceDay.count)})</span>

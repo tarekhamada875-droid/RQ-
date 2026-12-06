@@ -41,8 +41,8 @@ export default function App() {
   }, [view, forceLight]);
 
   const systemConfig = useSystemConfig();
-  const adminColor = systemConfig?.adminColor || '#10b981';
-  const activeColor = (view && (view.startsWith('admin_') || view === 'admin_dashboard')) ? adminColor : (garage?.shimmerColor || '#10b981');
+  const adminColor = systemConfig?.adminColor || '#FF7000';
+  const activeColor = (view && (view.startsWith('admin_') || view === 'admin_dashboard')) ? adminColor : (garage?.shimmerColor || '#FF7000');
 
   // Audit F-8 (Phase 3, 2026-11-26): the duplicate 4-branch view guard that
   // lived here was deleted. The single source of truth is the router's copy in

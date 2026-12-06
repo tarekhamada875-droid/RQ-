@@ -218,7 +218,7 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
                         <h3 className="truncate text-base font-black leading-tight text-slate-900 dark:text-white sm:text-lg">{garage.name}</h3>
                         <p className="mt-0.5 flex items-center gap-1 text-xs font-bold text-slate-400">
                           <span>المندوب:</span>
-                          <span className="font-black text-emerald-600 dark:text-emerald-400">{garage.createdByDelegateName || 'غير محدد'}</span>
+                          <span className="font-black text-amber-600 dark:text-amber-400">{garage.createdByDelegateName || 'غير محدد'}</span>
                         </p>
                       </div>
                     </div>
@@ -243,7 +243,7 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
                       type="button"
                       onClick={() => void processGarage(garage, 'approve')}
                       disabled={isProcessing}
-                      className="flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-2xl bg-emerald-600 py-3 text-xs font-black text-white shadow-sm disabled:opacity-50 sm:text-sm"
+                      className="flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-2xl bg-amber-600 py-3 text-xs font-black text-white shadow-sm disabled:opacity-50 sm:text-sm"
                     >
                       {isApproving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4 stroke-[3]" />}
                       <span>{isApproving ? 'جاري التفعيل...' : 'تأكيد وتفعيل الجراج'}</span>
@@ -281,7 +281,7 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
                         </h3>
                         <p className="mt-0.5 flex items-center gap-1 text-xs font-bold text-slate-400">
                           <span>المندوب:</span>
-                          <span className="font-black text-emerald-600 dark:text-emerald-400">{request.delegateName || request.delegateId}</span>
+                          <span className="font-black text-amber-600 dark:text-amber-400">{request.delegateName || request.delegateId}</span>
                         </p>
                       </div>
                     </div>
@@ -307,7 +307,7 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
                       type="button"
                       onClick={() => void processCreditRequest(request, 'approve')}
                       disabled={isProcessing}
-                      className="flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-2xl bg-emerald-600 py-3 text-xs font-black text-white shadow-sm disabled:opacity-50 sm:text-sm"
+                      className="flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-2xl bg-amber-600 py-3 text-xs font-black text-white shadow-sm disabled:opacity-50 sm:text-sm"
                     >
                       {isApproving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4 stroke-[3]" />}
                       <span>{isApproving ? 'جاري الموافقة...' : 'موافقة وإضافة الرصيد'}</span>

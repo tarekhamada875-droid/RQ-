@@ -63,7 +63,7 @@ export function ModalSuspenseBackdrop() {
   return (
     <div className="fixed inset-0 z-[60] bg-slate-900/60 dark:bg-slate-950/80 flex items-center justify-center p-4" dir="rtl">
       <div className="bg-white dark:bg-slate-900 rounded-2xl px-8 py-6 flex flex-col items-center gap-3 shadow-lg border border-slate-200 dark:border-slate-800">
-        <Spinner className="w-6 h-6 text-emerald-500" />
+        <Spinner className="w-6 h-6 text-amber-500" />
         <span className="text-xs font-bold text-slate-400 dark:text-slate-500">جاري الفتح...</span>
       </div>
     </div>

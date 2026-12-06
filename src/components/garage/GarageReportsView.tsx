@@ -162,9 +162,9 @@ export const GarageReportsView = memo(({
         <div className="flex-1 flex flex-col items-center justify-center p-6 gap-4">
           <button
             onClick={() => setViewMode('daily')}
-            className="w-full max-w-sm flex items-center gap-4 p-5 bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-800 rounded-2xl hover:border-emerald-500 dark:hover:border-emerald-500 tactile-press outline-none cursor-pointer elev-tile"
+            className="w-full max-w-sm flex items-center gap-4 p-5 bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-800 rounded-2xl hover:border-amber-500 dark:hover:border-amber-500 tactile-press outline-none cursor-pointer elev-tile"
           >
-            <div className="w-12 h-12 bg-emerald-500/10 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 rounded-xl flex items-center justify-center shrink-0">
+            <div className="w-12 h-12 bg-amber-500/10 dark:bg-amber-500/20 text-amber-600 dark:text-amber-400 rounded-xl flex items-center justify-center shrink-0">
               <Calendar className="w-6 h-6" />
             </div>
             <div className="text-right flex-1">
@@ -262,7 +262,7 @@ export const GarageReportsView = memo(({
                   const noticeState = pickReportsNoticeState(freshSummaryAvailable);
                   if (noticeState === 'fresh_summary') {
                     return (
-                      <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold leading-relaxed text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-300">
+                      <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold leading-relaxed text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300">
                         الإحصاءات اليومية محسوبة من ملخص موثوق ومحدث مباشرة مع كل عملية خروج.
                       </p>
                     );

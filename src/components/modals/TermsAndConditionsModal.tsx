@@ -58,7 +58,7 @@ export const TermsAndConditionsModal: React.FC<TermsAndConditionsModalProps> = m
             <ChevronRight className="w-5.5 h-5.5 text-amber-400 dark:text-slate-950 stroke-[3.5]" />
           </button>
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-emerald-500/10 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+            <div className="w-9 h-9 rounded-xl bg-amber-500/10 dark:bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
               <Scale className="w-5 h-5" />
             </div>
             <div className="flex flex-col">
@@ -85,9 +85,9 @@ export const TermsAndConditionsModal: React.FC<TermsAndConditionsModalProps> = m
           </div>
 
           {/* Delegate-specific note — shown to everyone, but contextual for delegates */}
-          <div className="p-3.5 sm:p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-900 dark:text-emerald-200">
+          <div className="p-3.5 sm:p-4 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-900 dark:text-amber-200">
             <h4 className="text-sm font-black mb-1.5 flex items-center gap-2">
-              <span className="w-6 h-6 rounded-lg bg-emerald-500/20 flex items-center justify-center text-xs">مندوب</span>
+              <span className="w-6 h-6 rounded-lg bg-amber-500/20 flex items-center justify-center text-xs">مندوب</span>
               للمندوبين
             </h4>
             <p className="text-[11px] sm:text-xs opacity-90 leading-normal">
@@ -98,7 +98,7 @@ export const TermsAndConditionsModal: React.FC<TermsAndConditionsModalProps> = m
           {/* Article 1 */}
           <section className="space-y-2">
             <div className="flex items-center gap-2 text-slate-900 dark:text-white font-black text-sm">
-              <span className="w-6 h-6 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-xs font-mono text-emerald-600 dark:text-emerald-400">١</span>
+              <span className="w-6 h-6 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-xs font-mono text-amber-600 dark:text-amber-400">١</span>
               <h4>المادة الأولى: الطبيعة القانونية للمنظومة</h4>
             </div>
             <p className="text-slate-600 dark:text-slate-400 pr-8">
@@ -117,7 +117,7 @@ export const TermsAndConditionsModal: React.FC<TermsAndConditionsModalProps> = m
           {/* Article 2 */}
           <section className="space-y-2">
             <div className="flex items-center gap-2 text-slate-900 dark:text-white font-black text-sm">
-              <span className="w-6 h-6 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-xs font-mono text-emerald-600 dark:text-emerald-400">٢</span>
+              <span className="w-6 h-6 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-xs font-mono text-amber-600 dark:text-amber-400">٢</span>
               <h4>المادة الثانية: إخلاء المسؤولية التام والنهائي عن المركبات ومحتوياتها</h4>
             </div>
             <p className="text-slate-600 dark:text-slate-400 pr-8">
@@ -136,7 +136,7 @@ export const TermsAndConditionsModal: React.FC<TermsAndConditionsModalProps> = m
           {/* Article 3 */}
           <section className="space-y-2">
             <div className="flex items-center gap-2 text-slate-900 dark:text-white font-black text-sm">
-              <span className="w-6 h-6 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-xs font-mono text-emerald-600 dark:text-emerald-400">٣</span>
+              <span className="w-6 h-6 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-xs font-mono text-amber-600 dark:text-amber-400">٣</span>
               <h4>المادة الثالثة: سلوك المستخدمين، صحة البيانات، والمخالفات القانونية</h4>
             </div>
             <ul className="list-disc list-inside space-y-1 text-slate-600 dark:text-slate-400 pr-8 text-[11px] sm:text-xs">
@@ -149,7 +149,7 @@ export const TermsAndConditionsModal: React.FC<TermsAndConditionsModalProps> = m
           {/* Article 4 */}
           <section className="space-y-2">
             <div className="flex items-center gap-2 text-slate-900 dark:text-white font-black text-sm">
-              <span className="w-6 h-6 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-xs font-mono text-emerald-600 dark:text-emerald-400">٤</span>
+              <span className="w-6 h-6 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-xs font-mono text-amber-600 dark:text-amber-400">٤</span>
               <h4>المادة الرابعة: التعهد بالتعويض والحماية القضائية الشاملة للمنظومة (Indemnification)</h4>
             </div>
             <p className="text-slate-600 dark:text-slate-400 pr-8 text-[11px] sm:text-xs">
@@ -165,7 +165,7 @@ export const TermsAndConditionsModal: React.FC<TermsAndConditionsModalProps> = m
           {/* Article 5 */}
           <section className="space-y-2">
             <div className="flex items-center gap-2 text-slate-900 dark:text-white font-black text-sm">
-              <span className="w-6 h-6 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-xs font-mono text-emerald-600 dark:text-emerald-400">٥</span>
+              <span className="w-6 h-6 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-xs font-mono text-amber-600 dark:text-amber-400">٥</span>
               <h4>المادة الخامسة: المعاملات المالية، الرسوم، والاشتراكات</h4>
             </div>
             <ul className="list-disc list-inside space-y-1 text-slate-600 dark:text-slate-400 pr-8 text-[11px] sm:text-xs">
@@ -177,7 +177,7 @@ export const TermsAndConditionsModal: React.FC<TermsAndConditionsModalProps> = m
           {/* Article 6 */}
           <section className="space-y-2">
             <div className="flex items-center gap-2 text-slate-900 dark:text-white font-black text-sm">
-              <span className="w-6 h-6 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-xs font-mono text-emerald-600 dark:text-emerald-400">٦</span>
+              <span className="w-6 h-6 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-xs font-mono text-amber-600 dark:text-amber-400">٦</span>
               <h4>المادة السادسة: استمرارية الخدمة والأعطال التقنية</h4>
             </div>
             <p className="text-slate-600 dark:text-slate-400 pr-8 text-[11px] sm:text-xs">
@@ -188,7 +188,7 @@ export const TermsAndConditionsModal: React.FC<TermsAndConditionsModalProps> = m
           {/* Article 7 */}
           <section className="space-y-2">
             <div className="flex items-center gap-2 text-slate-900 dark:text-white font-black text-sm">
-              <span className="w-6 h-6 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-xs font-mono text-emerald-600 dark:text-emerald-400">٧</span>
+              <span className="w-6 h-6 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-xs font-mono text-amber-600 dark:text-amber-400">٧</span>
               <h4>المادة السابعة: الإقرار الصريح، النفاذ، والاختصاص القضائي</h4>
             </div>
             <p className="text-slate-600 dark:text-slate-400 pr-8 text-[11px] sm:text-xs">

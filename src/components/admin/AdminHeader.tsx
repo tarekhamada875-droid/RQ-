@@ -74,8 +74,8 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
               onClick={() => setShowMenu(!showMenu)}
               className={`w-8 h-8 rounded-lg flex items-center justify-center outline-none border-2 ${
                 showMenu 
-                  ? 'bg-emerald-100 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-700/80 text-emerald-600 dark:text-emerald-400' 
-                  : 'bg-emerald-50/30 dark:bg-emerald-950/10 border-emerald-100/50 dark:border-emerald-900/50 text-emerald-600 dark:text-emerald-400'
+                  ? 'bg-amber-100 dark:bg-amber-950/40 border-amber-300 dark:border-amber-700/80 text-amber-600 dark:text-amber-400'
+                  : 'bg-amber-50/30 dark:bg-amber-950/10 border-amber-100/50 dark:border-amber-900/50 text-amber-600 dark:text-amber-400'
               }`}
             >
               <MoreVertical className="w-4 h-4 stroke-[3]" />

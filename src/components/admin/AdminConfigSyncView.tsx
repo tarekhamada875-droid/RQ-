@@ -117,21 +117,21 @@ export const AdminConfigSyncView: React.FC<{ onBack: () => void }> = ({ onBack }
             role="status"
             className={`w-full max-w-sm rounded-2xl border p-4 flex items-start gap-3 ${
               result.ok
-                ? 'bg-emerald-50 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/30'
+                ? 'bg-amber-50 dark:bg-amber-500/10 border-amber-200 dark:border-amber-500/30'
                 : 'bg-amber-50 dark:bg-amber-500/10 border-amber-200 dark:border-amber-500/30'
             }`}
           >
             {result.ok ? (
-              <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+              <CheckCircle2 className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
             ) : (
               <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
             )}
             <div className="space-y-2 min-w-0">
-              <p className={`text-sm font-bold leading-relaxed ${result.ok ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'}`}>
+              <p className={`text-sm font-bold leading-relaxed ${result.ok ? 'text-amber-700 dark:text-amber-300' : 'text-amber-700 dark:text-amber-300'}`}>
                 {result.message}
               </p>
               {result.ok && result.config && (result.config.creditRate != null || !!result.config.paymentWalletNumber) && (
-                <div className="pt-2 space-y-1.5 border-t border-emerald-200/70 dark:border-emerald-500/30">
+                <div className="pt-2 space-y-1.5 border-t border-amber-200/70 dark:border-amber-500/30">
                   {result.config.creditRate != null && (
                     <p className="text-xs font-bold text-slate-600 dark:text-slate-300">
                       سعر الرصيد:{' '}

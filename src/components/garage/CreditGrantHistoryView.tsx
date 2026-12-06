@@ -125,7 +125,7 @@ export const CreditGrantHistoryView = memo(({ garage, onClose, showToast }: Cred
                   <p className="text-xs font-medium text-slate-400 dark:text-slate-500">
                     {formatDate(timestamp)}
                   </p>
-                  <p className="mt-3 text-3xl font-black font-mono text-emerald-600 dark:text-emerald-400 leading-none">
+                  <p className="mt-3 text-3xl font-black font-mono text-amber-600 dark:text-amber-400 leading-none">
                     +{formatNumberAr(amount)} رصيد
                   </p>
                   <p className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 text-sm font-bold text-slate-700 dark:text-slate-300">
