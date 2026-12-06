@@ -3,24 +3,22 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { listenerTracker } from '../utils/listenerTracker';
 
 const sessionMocks = vi.hoisted(() => ({
-  auth: { currentUser: { uid: 'garage-owner' } },
-  onAuthStateChanged: vi.fn(),
-  signOut: vi.fn(),
+  deviceUser: null as { uid: string } | null,
+  ensureDeviceSession: vi.fn(),
+  clearDeviceSession: vi.fn(),
   getCanonicalSessionId: vi.fn(),
   claimEntitySession: vi.fn(),
   releaseEntitySession: vi.fn(),
   refreshEntitySession: vi.fn(),
-  signInAnonymouslyOnce: vi.fn(),
 }));
 
-vi.mock('firebase/auth', () => ({
-  onAuthStateChanged: sessionMocks.onAuthStateChanged,
-  signOut: sessionMocks.signOut,
-}));
-
-vi.mock('../firebase', () => ({
-  auth: sessionMocks.auth,
-  db: {},
+vi.mock('../services/deviceSession', () => ({
+  getDeviceSessionUser: () => sessionMocks.deviceUser,
+  getStoredSessionToken: () => 'test-session-token',
+  ensureDeviceSession: sessionMocks.ensureDeviceSession,
+  setRoleSessionToken: vi.fn(),
+  clearDeviceSession: sessionMocks.clearDeviceSession,
+  getCanonicalSessionId: sessionMocks.getCanonicalSessionId,
 }));
 
 vi.mock('../utils/authDiagnosticLogger', () => ({ logDiagnostic: vi.fn() }));
@@ -32,8 +30,6 @@ vi.mock('../services/authService', () => ({
   releaseEntitySession: sessionMocks.releaseEntitySession,
   refreshEntitySession: sessionMocks.refreshEntitySession,
 }));
-
-vi.mock('../services/anonymousAuth', () => ({ signInAnonymouslyOnce: sessionMocks.signInAnonymouslyOnce }));
 
 import { useGarageSession } from './useGarageSession';
 
@@ -55,16 +51,12 @@ beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
   listenerTracker.reset();
-  sessionMocks.auth.currentUser = { uid: 'garage-owner' };
+  sessionMocks.deviceUser = { uid: 'garage-owner' };
+  sessionMocks.ensureDeviceSession.mockResolvedValue({ uid: 'garage-owner' });
   sessionMocks.getCanonicalSessionId.mockReturnValue('session-lifecycle-test');
-  sessionMocks.onAuthStateChanged.mockImplementation((_auth: unknown, callback: (user: unknown) => void) => {
-    callback({ uid: 'garage-owner', isAnonymous: false });
-    return vi.fn();
-  });
   sessionMocks.claimEntitySession.mockResolvedValue(undefined);
   sessionMocks.releaseEntitySession.mockResolvedValue(undefined);
   sessionMocks.refreshEntitySession.mockResolvedValue(true);
-  sessionMocks.signOut.mockResolvedValue(undefined);
 });
 
 afterEach(() => {
@@ -143,11 +135,9 @@ describe('useGarageSession Firestore listener lifecycle', () => {
 
     await waitFor(() => expect(props.setView).toHaveBeenCalledWith('login'));
     expect(props.showToast).toHaveBeenCalledWith('تم تسجيل خروجك من جهاز آخر', 'error');
-    // PERF (2026-11-20): signOut is no longer called on logout — the Firebase
-    // anonymous account is kept alive and reused on next login so the 2-second
-    // Firebase account-creation round-trip is skipped. Security is unaffected
-    // (the PIN check on the Worker is the actual security gate).
-    expect(sessionMocks.signOut).not.toHaveBeenCalled();
+    // Phase 1 PR 2 (2026-12-06): logout keeps the device session token — it
+    // stays inert (Worker-role gate) and is reused by the next login.
+    expect(sessionMocks.clearDeviceSession).not.toHaveBeenCalled();
 
     hook.unmount();
     intervalSpy.mockRestore();
@@ -192,7 +182,7 @@ describe('useGarageSession Firestore listener lifecycle', () => {
 
     await waitFor(() => expect(hook.result.current.isLoggingOut).toBe(true));
     expect(props.setView).toHaveBeenCalledWith('login');
-    expect(sessionMocks.signOut).not.toHaveBeenCalled();
+    expect(sessionMocks.clearDeviceSession).not.toHaveBeenCalled();
 
     await act(async () => {
       resolveRelease();
@@ -200,12 +190,12 @@ describe('useGarageSession Firestore listener lifecycle', () => {
     });
 
     await waitFor(() => expect(hook.result.current.isLoggingOut).toBe(false));
-    // PERF (2026-11-20): no signOut on logout — anonymous account kept alive.
-    expect(sessionMocks.signOut).not.toHaveBeenCalled();
+    // Phase 1 PR 2 (2026-12-06): the device session token is kept on logout.
+    expect(sessionMocks.clearDeviceSession).not.toHaveBeenCalled();
     hook.unmount();
   });
 
-  it('does not sign out a different Firebase identity after delayed release', async () => {
+  it('keeps the device session intact after delayed release', async () => {
     let resolveRelease!: () => void;
     sessionMocks.releaseEntitySession.mockReturnValueOnce(new Promise<void>((resolve) => {
       resolveRelease = resolve;
@@ -217,7 +207,6 @@ describe('useGarageSession Firestore listener lifecycle', () => {
       void hook.result.current.handleLogout();
     });
     await waitFor(() => expect(hook.result.current.isLoggingOut).toBe(true));
-    sessionMocks.auth.currentUser = { uid: 'new-firebase-user' };
 
     await act(async () => {
       resolveRelease();
@@ -225,7 +214,8 @@ describe('useGarageSession Firestore listener lifecycle', () => {
     });
 
     await waitFor(() => expect(hook.result.current.isLoggingOut).toBe(false));
-    expect(sessionMocks.signOut).not.toHaveBeenCalled();
+    expect(sessionMocks.clearDeviceSession).not.toHaveBeenCalled();
+    expect(sessionMocks.deviceUser).toEqual({ uid: 'garage-owner' });
     hook.unmount();
   });
 
@@ -261,8 +251,8 @@ describe('useGarageSession Firestore listener lifecycle', () => {
     expect(localStorage.getItem('app_theme')).toBeNull();
     expect(localStorage.getItem('app_session_id')).toBe('keep-me');
     expect(localStorage.getItem('rq_canonical_session_id')).toBe('session-lifecycle-test');
-    // PERF (2026-11-20): no signOut on logout — anonymous account kept alive.
-    expect(sessionMocks.signOut).not.toHaveBeenCalled();
+    // The device session (and its canonical session id) survives logout.
+    expect(sessionMocks.clearDeviceSession).not.toHaveBeenCalled();
 
     hook.unmount();
   });
@@ -282,44 +272,34 @@ describe('useGarageSession Firestore listener lifecycle', () => {
     expect(props.setGarage).toHaveBeenCalledWith(null);
     expect(props.setDelegate).toHaveBeenCalledWith(null);
     expect(props.setView).toHaveBeenCalledWith('login');
-    // PERF (2026-11-20): no signOut on logout — anonymous account kept alive.
-    expect(sessionMocks.signOut).not.toHaveBeenCalled();
+    // Phase 1 PR 2 (2026-12-06): logout never wipes the device session store.
+    expect(sessionMocks.clearDeviceSession).not.toHaveBeenCalled();
     expect(hook.result.current.isLoggingOut).toBe(false);
 
     removeItemSpy.mockRestore();
     hook.unmount();
   });
 
-  it('PERF (2026-11-20): keeps the Firebase anonymous account alive after logout so next login reuses it (skips the 2s Firebase round-trip)', async () => {
-    // The owner's debug files showed 9 different Firebase anonymous uids
-    // created over 2 days of normal use — each cost a ~2s round-trip to
-    // Google's servers. The fix: don't call signOut(auth) on logout. The
-    // existing anonymous account is reused on next login because
-    // signInAnonymouslyOnce() short-circuits when auth.currentUser exists.
-    // This test verifies the new behavior: after logout, auth.currentUser
-    // is still set (not signed out), so the next signInAnonymouslyOnce()
-    // call returns the same user without a network round-trip.
+  it('PERF: keeps the device session after logout so the next login skips the bootstrap round-trip', async () => {
+    // Device-session successor of the 2026-11-20 PERF rule (the Firebase
+    // anonymous account was kept alive so next login skipped the ~2s account
+    // round-trip). The Worker-issued device session token is kept after
+    // logout — it stays inert (worker-role gate) — so the next login's
+    // runCoordinator reuses the stored credential instead of bootstrapping.
     const props = createProps();
     const hook = renderHook(() => useGarageSession(props));
     await waitFor(() => expect(hook.result.current.isSessionReady).toBe(true));
-
-    // Set up an existing anonymous user (simulating a prior login).
-    const existingUid = 'existing-anon-uid-123';
-    sessionMocks.auth.currentUser = { uid: existingUid } as any;
-    sessionMocks.signInAnonymouslyOnce.mockClear();
+    const bootstrapsBeforeLogout = sessionMocks.ensureDeviceSession.mock.calls.length;
 
     await act(async () => {
       await hook.result.current.handleLogout();
     });
 
-    // After logout: the Firebase anonymous account is STILL there.
-    expect(sessionMocks.signOut).not.toHaveBeenCalled();
-    expect(sessionMocks.auth.currentUser).toBeTruthy();
-    expect(sessionMocks.auth.currentUser.uid).toBe(existingUid);
-    // And signInAnonymouslyOnce was NOT called during logout (it's only
-    // called during the next login's runCoordinator, which is not triggered
-    // by logout — only by a future login attempt).
-    expect(sessionMocks.signInAnonymouslyOnce).not.toHaveBeenCalled();
+    // After logout: the device session store is untouched — the same uid
+    // resolves and no re-bootstrap is forced by the logout path itself.
+    expect(sessionMocks.clearDeviceSession).not.toHaveBeenCalled();
+    expect(sessionMocks.deviceUser).toEqual({ uid: 'garage-owner' });
+    expect(sessionMocks.ensureDeviceSession).toHaveBeenCalledTimes(bootstrapsBeforeLogout);
 
     hook.unmount();
   });

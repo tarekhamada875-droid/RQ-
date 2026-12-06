@@ -1,6 +1,6 @@
-import { auth } from '../firebase';
 import { debugRecorder, sanitizeValue } from '../debug/debugRecorder';
 import { getApiUrl } from './apiUrl';
+import { ensureDeviceSession, getDeviceSessionUser, getStoredSessionToken } from '../services/deviceSession';
 
 // Debug timing source: performance.now where available (monotonic),
 // Date.now fallback for exotic runtimes.
@@ -76,21 +76,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
-// RELIABILITY (DevTools runtime audit 2026-11-11): concurrent requests each
-// awaited `getIdToken()` independently; when the cached token neared expiry,
-// several requests could trigger overlapping refresh work for the same user.
-// Token fetches are now shared per user while in flight ("single-flight").
-//
-// Deliberately NOT the audit's suggested 5-minute blind TTL with
-// `getIdToken(true)` (forced refresh): forcing refreshes changes token
-// freshness semantics, and caching tokens on a wall-clock TTL risks sending
-// stale credentials — the same class of auth-timing regression that forced
-// the revert of PRs #710–#714. Single-flight deduplication only: once the
-// fetch settles, the next request calls `getIdToken()` again and the
-// Firebase SDK serves its own cached token (refreshing only when near
-// expiry), exactly as before.
-let inFlightTokenFetch: Promise<string> | null = null;
-let inFlightTokenFetchUid: string | null = null;
+// Session token source (Phase 1 PR 2, 2026-12-06): the Bearer credential is
+// the Worker-issued session token stored by src/services/deviceSession.ts —
+// an inert pre-login device token before PIN login, upgraded in place to the
+// role session token afterwards. There is no per-request token refresh to
+// single-flight: the token is static for its 30-day life and the local
+// expiry check in deviceSession re-bootstraps before it can go stale.
+// The /api/auth/device-session bootstrap call itself is excluded from
+// attaching a token (it must never recurse into bootstrapping).
 
 // PERF (owner debug audit 2026-11-17, finding F2): the first admin screen load
 // fired the SAME GETs twice at the same instant (garages list + delegates list,
@@ -127,7 +120,7 @@ const SWR_REVALIDATE_MIN_GAP_MS = 5000;
 const inFlightGets = new Map<string, Promise<unknown>>();
 
 function inFlightGetKey(endpoint: string, options: ApiClientOptions): string {
-  const uid = auth.currentUser?.uid || 'anon';
+  const uid = getDeviceSessionUser()?.uid || 'anon';
   const variant = JSON.stringify({ h: options.headers || {}, t: options.timeoutMs ?? null });
   return `${swrCacheGeneration}|${uid}|${endpoint}|${variant}`;
 }
@@ -159,22 +152,6 @@ export function __resetInFlightGetsForTests(): void {
   swrCacheGeneration = 0;
 }
 
-function fetchTokenOnce(user: { uid?: string; getIdToken: () => Promise<string> }): Promise<string> {
-  const uid = typeof user.uid === 'string' ? user.uid : null;
-  if (inFlightTokenFetch && inFlightTokenFetchUid === uid) {
-    return inFlightTokenFetch;
-  }
-  const fetchPromise = user.getIdToken().finally(() => {
-    if (inFlightTokenFetch === fetchPromise) {
-      inFlightTokenFetch = null;
-      inFlightTokenFetchUid = null;
-    }
-  });
-  inFlightTokenFetch = fetchPromise;
-  inFlightTokenFetchUid = uid;
-  return fetchPromise;
-}
-
 function errorText(result: unknown, status: number): string {
   if (isRecord(result)) {
     if (typeof result.error === 'string') return result.error;
@@ -203,16 +180,20 @@ async function apiFetchOnce<T = Record<string, any>>(endpoint: string, options: 
   const headers: Record<string, string> = { 'Content-Type': 'application/json', ...options.headers };
 
   let token = '';
-  if (auth.currentUser && typeof auth.currentUser.getIdToken === 'function') {
-    try {
-      token = await fetchTokenOnce(auth.currentUser);
-    } catch (cause) {
-      console.warn('[ApiClient] Failed to obtain Firebase ID token:', cause);
-      debugRecorder.record('error', {
-        ev: 'id_token_fetch_failed',
-        endpoint,
-        msg: cause instanceof Error ? cause.message.slice(0, 200) : String(cause).slice(0, 200),
-      });
+  if (!endpoint.includes('/api/auth/device-session')) {
+    token = getStoredSessionToken();
+    if (!token) {
+      try {
+        await ensureDeviceSession();
+        token = getStoredSessionToken();
+      } catch (cause) {
+        console.warn('[ApiClient] Failed to obtain device session token:', cause);
+        debugRecorder.record('error', {
+          ev: 'device_session_token_failed',
+          endpoint,
+          msg: cause instanceof Error ? cause.message.slice(0, 200) : String(cause).slice(0, 200),
+        });
+      }
     }
   }
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -239,7 +220,7 @@ async function apiFetchOnce<T = Record<string, any>>(endpoint: string, options: 
       if (isAuthEndpoint) {
         safeBody = JSON.stringify(options.body);
       } else {
-        const { uid: _uid, role: _role, firebaseIdToken: _firebaseIdToken, ...rest } = options.body as Record<string, unknown>;
+        const { uid: _uid, role: _role, ...rest } = options.body as Record<string, unknown>;
         safeBody = JSON.stringify(rest);
       }
     } else {
@@ -253,7 +234,7 @@ async function apiFetchOnce<T = Record<string, any>>(endpoint: string, options: 
   const dbgSeq = debugRecorder.apiBegin({
     method,
     endpoint,
-    uid: auth.currentUser?.uid || null,
+    uid: getDeviceSessionUser()?.uid || null,
     bodyString: safeBody,
   });
   const dbgStart = nowMs();

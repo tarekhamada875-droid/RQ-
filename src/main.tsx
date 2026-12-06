@@ -19,20 +19,15 @@ debugRecorder.init();
 
 // PERF (DevTools runtime audit 2026-11-11): app-shell boundary.
 //
-// The static `import App` pulled the ENTIRE app module graph — including the
-// 404KB firebase/firestore chunk, every service, and every hook — into the
-// entry's static import closure. The browser downloaded and evaluated ~1MB of
-// JS before the first pixel could paint (the audit measured the render delay
-// at 147-154ms on desktop, and script evaluation scales 4-8x worse on the
-// low-end phones garages actually use).
+// The static `import App` pulled the ENTIRE app module graph — every service
+// and every hook — into the entry's static import closure. The browser
+// downloaded and evaluated ~1MB of JS before the first pixel could paint (the
+// audit measured the render delay at 147-154ms on desktop, and script
+// evaluation scales 4-8x worse on the low-end phones garages actually use).
 //
 // `React.lazy` moves that whole graph behind a dynamic import: the shell
 // paints a self-contained splash immediately, then the app chunks stream in
-// the background. This is deliberately NOT the reverted #711-#714 approach —
-// that rewired firebase.ts/auth initialization and created auth-timing races.
-// Here firebase.ts stays 100% synchronous; React.lazy only changes WHEN the
-// module graph evaluates, and it guarantees the graph (including firestore)
-// is fully evaluated before App code runs. No ordering can be violated.
+// the background.
 const LazyApp = lazy(() => import('./App.tsx'));
 
 // Audit F-17 (Phase 4a, 2026-11-26): the boot splash now uses the shared

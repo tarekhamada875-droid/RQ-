@@ -8,10 +8,9 @@ vi.mock('../api/apiClient', () => ({
   apiFetch: apiMocks.apiFetch,
 }));
 
-vi.mock('../firebase', () => ({
-  db: {},
+vi.mock('../utils/serviceErrors', () => ({
   handleFirestoreError: vi.fn((error) => { throw error; }),
-  OperationType: { LIST: 'LIST' }
+  OperationType: { LIST: 'list' }
 }));
 
 import { adminService } from './adminService';

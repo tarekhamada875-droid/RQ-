@@ -3,12 +3,13 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { LogoutConfirmModal } from '../components/modals/LogoutConfirmModal';
 import { authService } from '../services';
 
-vi.mock('../firebase', () => ({
-  auth: { currentUser: { uid: 'garage-user-123' } },
-  db: {},
-  functions: {},
-  handleFirestoreError: vi.fn(),
-  OperationType: { READ: 'READ' }
+vi.mock('../services/deviceSession', () => ({
+  getStoredSessionToken: () => 'test-session-token',
+  getDeviceSessionUser: () => ({ uid: 'garage-user-123' }),
+  ensureDeviceSession: async () => ({ uid: 'garage-user-123' }),
+  setRoleSessionToken: vi.fn(),
+  clearDeviceSession: vi.fn(),
+  getCanonicalSessionId: () => 'session-1',
 }));
 
 describe('v165 — Logout Admin PIN Verification & Modal Isolation', () => {

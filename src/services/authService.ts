@@ -16,59 +16,24 @@
  * is validate-first against the Worker, so a stale or uncertain release is
  * caught by the server's own answer, not by client-side bookkeeping.
  */
-import { auth } from '../firebase';
 import { normalizeDigits } from '../utils/plates';
 import { apiFetch } from '../api/apiClient';
 import { apiCall } from '../api/apiCall';
-import { debugRecorder } from '../debug/debugRecorder';
 import { EntityRole } from '../types';
+import { setRoleSessionToken } from './deviceSession';
 
 export type { EntityRole };
 export { SESSION_TIMEOUT_MS } from '../domain/auth/sessionPolicy';
-
-/**
- * AUDIT EXTENSION (2026-11-19, owner login-hang investigation):
- * Wrap auth.currentUser.getIdToken() with debug-recorder visibility. The
- * previous call sites used `await auth.currentUser.getIdToken().catch(() => '')`
- * — silent, no timing, no event when it hung. A hung token refresh was the
- * prime suspect in the owner's login-hang incident (rq-debug-2026-11-19
- * file showed 0 API calls past boot, no JS errors, no listener registration
- * past system_config_worker_api — pointing at this exact call as the stall).
- *
- * Behavior is identical: on error or no-current-user, returns ''.
- *
- * The `label` argument flows into the debug event so a single debug file
- * shows which call site a hung token refresh originated from.
- */
-async function getAuthIdTokenForDebug(label: string): Promise<string> {
-  const hasUser = typeof auth.currentUser?.getIdToken === 'function';
-  if (!hasUser) {
-    debugRecorder.authEvent('get_id_token_skipped', { label, reason: 'no_current_user' });
-    return '';
-  }
-  const startMs = Date.now();
-  try {
-    const token = await auth.currentUser!.getIdToken();
-    debugRecorder.authEvent('get_id_token_success', { label, ms: Date.now() - startMs });
-    return token;
-  } catch (err: any) {
-    debugRecorder.authEvent('get_id_token_error', {
-      label,
-      ms: Date.now() - startMs,
-      code: err?.code || null,
-      msg: String(err?.message || '').slice(0, 200),
-    });
-    return '';
-  }
-}
+export { getCanonicalSessionId } from './deviceSession';
 
 async function validateOrRefreshSessionOnServer(uid: string, sessionId: string, role: string, entityId: string): Promise<boolean> {
   if (!uid || !sessionId || !role) return false;
   try {
-    const firebaseIdToken = await getAuthIdTokenForDebug('validateOrRefreshSessionOnServer');
+    // The Bearer session token travels via apiClient's Authorization header;
+    // no credential belongs in the body (Phase 1 PR 2, 2026-12-06).
     const data = await apiFetch<{ valid?: boolean }>('/api/auth/validate-or-refresh-session', {
       method: 'POST',
-      body: { uid, sessionId, role, entityId, firebaseIdToken }
+      body: { uid, sessionId, role, entityId }
     });
     return !!data?.valid;
   } catch (e: any) {
@@ -84,10 +49,9 @@ async function validateOrRefreshSessionOnServer(uid: string, sessionId: string, 
 async function releaseSessionOnServer(uid: string, sessionId: string, role: string, entityId: string): Promise<void> {
   if (!uid || !sessionId || !role) return;
   try {
-    const firebaseIdToken = await getAuthIdTokenForDebug('releaseSessionOnServer');
     await apiFetch('/api/auth/release-session', {
       method: 'POST',
-      body: { uid, sessionId, role, entityId, firebaseIdToken }
+      body: { uid, sessionId, role, entityId }
     });
   } catch (e) {
     console.error('[AuthService] Error releasing session on server:', e);
@@ -98,10 +62,9 @@ async function releaseSessionOnServer(uid: string, sessionId: string, role: stri
 async function claimAdminSessionOnServer(uid: string, sessionId: string, pin?: string): Promise<{ success: boolean; error?: string }> {
   if (!uid || !sessionId) return { success: false, error: 'INVALID_PARAMS' };
   try {
-    const firebaseIdToken = await getAuthIdTokenForDebug('claimAdminSessionOnServer');
     const data = await apiFetch('/api/auth/claim-admin-session', {
       method: 'POST',
-      body: { uid, sessionId, pin, firebaseIdToken }
+      body: { uid, sessionId, pin }
     });
     return { success: !!data?.success, error: data?.error };
   } catch (e: any) {
@@ -109,26 +72,6 @@ async function claimAdminSessionOnServer(uid: string, sessionId: string, pin?: s
     return { success: false, error: e.message };
   }
 }
-
-export const getCanonicalSessionId = (): string => {
-  if (typeof window === 'undefined') return 'server_session';
-  try {
-    let sid = localStorage.getItem('rq_canonical_session_id');
-    if (!sid) {
-      // Also check rq_garage_device_id for backward compatibility
-      sid = localStorage.getItem('rq_garage_device_id');
-      if (!sid) {
-        sid = typeof crypto !== 'undefined' && crypto.randomUUID
-          ? crypto.randomUUID()
-          : 'sess_' + Math.random().toString(36).substring(2) + Date.now().toString(36);
-      }
-      localStorage.setItem('rq_canonical_session_id', sid);
-    }
-    return sid;
-  } catch {
-    return 'fallback_session_' + Date.now();
-  }
-};
 
 const notifyWorkerSessionReady = (): void => {
   if (typeof window !== 'undefined') window.dispatchEvent(new Event('rq-session-ready'));
@@ -255,35 +198,34 @@ export const authService = {
     expectedRole?: 'delegate';
     uid?: string;
     sessionId?: string;
-    firebaseIdToken?: string;
   }): Promise<{
     success: boolean;
     role?: 'admin' | 'delegate' | 'garage';
     accountId?: string;
     account?: any;
     sessionClaimed?: boolean;
+    sessionToken?: string;
+    sessionTokenExpiresAt?: number;
     error?: string;
   }> => {
     try {
-      let token = credentials.firebaseIdToken;
-      if (!token && auth && auth.currentUser) {
-        try {
-          token = await getAuthIdTokenForDebug('authenticateUserCredentials');
-        } catch (tErr) {
-          console.warn('[AuthService] Could not obtain ID token:', tErr);
-        }
-      }
-
-      const payload = {
-        ...credentials,
-        ...(token ? { firebaseIdToken: token } : {})
-      };
-
-      const data = await apiFetch<{ success: boolean; role?: 'admin' | 'delegate' | 'garage'; accountId?: string; account?: any; sessionClaimed?: boolean; error?: string }>('/api/auth/verify-pin', {
+      // The Bearer device token travels via apiClient's Authorization header.
+      const data = await apiFetch<{ success: boolean; role?: 'admin' | 'delegate' | 'garage'; accountId?: string; account?: any; sessionClaimed?: boolean; sessionToken?: string; sessionTokenExpiresAt?: number; error?: string }>('/api/auth/verify-pin', {
         method: 'POST',
-        body: payload
+        body: { ...credentials }
       });
       if (typeof data.success === 'boolean') {
+        // Phase 1 PR 2 (2026-12-06): upgrade the stored device credential with
+        // the Worker-issued role session token. Same uid, new token — the
+        // device-doc session claim on the server is unchanged.
+        if (data.success && data.sessionToken) {
+          setRoleSessionToken(
+            data.sessionToken,
+            typeof data.sessionTokenExpiresAt === 'number'
+              ? data.sessionTokenExpiresAt
+              : Date.now() + 30 * 24 * 60 * 60 * 1000
+          );
+        }
         return data;
       }
     } catch (e: any) {

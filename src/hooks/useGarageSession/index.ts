@@ -11,9 +11,8 @@
  * snapshot) stays here — it threads through every cluster.
  */
 import { useState, useEffect, useMemo } from 'react';
-import { User } from 'firebase/auth';
-import { auth } from '../../firebase';
 import { Garage } from '../../types';
+import { ensureDeviceSession, getDeviceSessionUser, type DeviceSessionUser } from '../../services/deviceSession';
 import {
   getCanonicalSessionId,
   claimEntitySession,
@@ -21,7 +20,6 @@ import {
   refreshEntitySession,
   type EntityRole,
 } from '../../services/authService';
-import { signInAnonymouslyOnce } from '../../services/anonymousAuth';
 import { debugRecorder } from '../../debug/debugRecorder';
 
 import { hasValidStoredEntity } from './storedEntity';
@@ -48,7 +46,7 @@ export function useGarageSession({
   setDelegate,
   showToast,
 }: UseGarageSessionProps) {
-  const [user, setUser] = useState<User | null>(null);
+  const [user, setUser] = useState<DeviceSessionUser | null>(null);
   const [isAuthReady, setIsAuthReady] = useState(false);
   const [sessionId] = useState(() => getCanonicalSessionId());
   const [isSessionReady, setIsSessionReady] = useState(false);
@@ -119,24 +117,23 @@ export function useGarageSession({
         scopeEntityId,
         hasStoredGarage: hasValidStoredEntity('app_garage'),
         hasStoredDelegate: hasValidStoredEntity('app_delegate'),
-        hasCurrentUser: Boolean(auth.currentUser),
+        hasCurrentUser: Boolean(getDeviceSessionUser()),
       });
-      let currentUser = auth.currentUser;
+      let currentUser = getDeviceSessionUser();
       if (!currentUser) {
         debugRecorder.sessionEvent('coordinator_signin_attempt');
         try {
-          currentUser = await signInAnonymouslyOnce();
+          currentUser = await ensureDeviceSession();
           if (!isMounted) return;
           if (isMounted) {
             setUser(currentUser);
             debugRecorder.sessionEvent('coordinator_signin_done', {
               uid: currentUser?.uid || null,
-              isAnonymous: currentUser?.isAnonymous ?? null,
             });
           }
         } catch (authErr: any) {
           if (!isMounted) return;
-          console.error("Anonymous authentication failed:", authErr);
+          console.error("Device session bootstrap failed:", authErr);
           debugRecorder.sessionEvent('coordinator_signin_error', {
             code: authErr?.code || null,
             msg: String(authErr?.message || '').slice(0, 200),
@@ -244,7 +241,7 @@ export function useGarageSession({
 
       let lastHeartbeatTime = Date.now();
       const sendHeartbeat = async () => {
-        if (!activeRole || !activeEntityId || !auth.currentUser) return;
+        if (!activeRole || !activeEntityId || !getDeviceSessionUser()) return;
         // Skip heartbeat when tab is inactive/minimized to save Firebase Spark write quota
         if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
         try {
@@ -252,7 +249,7 @@ export function useGarageSession({
             role: activeRole,
             entityId: activeEntityId,
             sessionId,
-            uid: auth.currentUser.uid
+            uid: getDeviceSessionUser()?.uid || ''
           });
           if (!isMounted) return;
           if (refreshResult === false) {

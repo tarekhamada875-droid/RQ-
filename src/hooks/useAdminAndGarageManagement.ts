@@ -7,11 +7,10 @@ import { authService, claimEntitySession, releaseEntitySession, EntityRole } fro
 import { safeDate } from '../utils/dates';
 import { normalizeDigits, normalizePhone } from '../utils/plates';
 import { APP_TEXT } from '../constants';
-import { auth } from '../firebase';
 
 import { logDiagnostic } from '../utils/authDiagnosticLogger';
 import { classifyAuthFailure } from '../utils/classifyAuthFailure';
-import { signInAnonymouslyOnce } from '../services/anonymousAuth';
+import { ensureDeviceSession, getDeviceSessionUser } from '../services/deviceSession';
 
 interface UseAdminAndGarageManagementProps {
   allGarages: Garage[];
@@ -75,46 +74,31 @@ export function useAdminAndGarageManagement({
     logDiagnostic('LOGIN_ATTEMPT_STARTED', { cleanInputLength: cleanInput.length });
 
     try {
-      let currentUser = auth.currentUser;
+      let currentUser = getDeviceSessionUser();
       logDiagnostic('LOGIN_CHECK_CURRENT_USER', {
         currentUserPresent: Boolean(currentUser),
         uid: currentUser?.uid || null,
-        isAnonymous: currentUser?.isAnonymous || false,
       });
 
       if (!currentUser) {
         try {
-          logDiagnostic('LOGIN_TRIGGERING_SIGN_IN_ANONYMOUSLY');
-          currentUser = await signInAnonymouslyOnce();
+          logDiagnostic('LOGIN_TRIGGERING_DEVICE_SESSION_BOOTSTRAP');
+          currentUser = await ensureDeviceSession();
           setUser(currentUser);
-          logDiagnostic('LOGIN_SIGN_IN_ANONYMOUSLY_SUCCESS', { uid: currentUser.uid });
+          logDiagnostic('LOGIN_DEVICE_SESSION_BOOTSTRAP_SUCCESS', { uid: currentUser.uid });
         } catch (authErr: any) {
-          logDiagnostic('LOGIN_SIGN_IN_ANONYMOUSLY_FAILED', {
+          logDiagnostic('LOGIN_DEVICE_SESSION_BOOTSTRAP_FAILED', {
             error: authErr?.message || String(authErr),
-            code: authErr?.code || null,
           });
-          console.error("Anonymous authentication failed during login:", authErr);
-          const errMsg = authErr?.message || String(authErr);
-          if (errMsg.includes('permission') || errMsg.includes('Permission')) {
-            showToast('تعذر تسجيل الدخول. يرجى المحاولة مرة أخرى', 'error');
-          } else {
-            showToast('تعذر تسجيل الدخول. يرجى المحاولة مرة أخرى', 'error');
-          }
+          console.error("Device session bootstrap failed during login:", authErr);
+showToast('تعذر تسجيل الدخول. يرجى المحاولة مرة أخرى', 'error');
           return;
         }
-      }
-
-      let idToken: string | undefined;
-      try {
-        idToken = await currentUser.getIdToken();
-      } catch (tokenErr) {
-        console.warn('Could not get idToken during login:', tokenErr);
       }
 
       logDiagnostic('LOGIN_AUTHENTICATING_CREDENTIALS');
       const authRes = await authService.authenticateUserCredentials({
         input: cleanInput,
-        firebaseIdToken: idToken,
         uid: currentUser.uid,
         sessionId
       });

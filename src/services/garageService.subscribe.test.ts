@@ -11,10 +11,9 @@ vi.mock('../api/apiClient', async (importOriginal) => {
   return { ...actual, apiFetch: apiMocks.apiFetch };
 });
 
-vi.mock('../firebase', () => ({
-  db: {},
+vi.mock('../utils/serviceErrors', () => ({
   handleFirestoreError: vi.fn((error) => { throw error; }),
-  OperationType: { GET: 'GET', LIST: 'LIST' },
+  OperationType: { GET: 'get', LIST: 'list' },
 }));
 
 vi.mock('../utils/listenerTracker', () => ({

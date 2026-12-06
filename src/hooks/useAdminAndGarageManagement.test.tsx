@@ -7,14 +7,9 @@ import { delegateService, garageService } from '../services';
 
 const mocks = vi.hoisted(() => ({
   authenticateUserCredentials: vi.fn(),
-  currentUser: {
-    uid: 'manager-login-user',
-    getIdToken: vi.fn()
-  },
-  db: {},
+  deviceUser: { uid: 'manager-login-user' } as { uid: string } | null,
   releaseEntitySession: vi.fn(),
   claimEntitySession: vi.fn(),
-  signInAnonymously: vi.fn(),
   logDiagnostic: vi.fn()
 }));
 
@@ -38,11 +33,17 @@ vi.mock('../services/authService', () => ({
   claimEntitySession: mocks.claimEntitySession,
   releaseEntitySession: mocks.releaseEntitySession,
 }));
-vi.mock('../firebase', () => ({
-  auth: { currentUser: mocks.currentUser },
-  db: mocks.db
+vi.mock('../services/deviceSession', () => ({
+  getDeviceSessionUser: () => mocks.deviceUser,
+  getStoredSessionToken: () => 'test-session-token',
+  ensureDeviceSession: async () => {
+    if (!mocks.deviceUser) mocks.deviceUser = { uid: 'manager-login-user' };
+    return mocks.deviceUser;
+  },
+  setRoleSessionToken: vi.fn(),
+  clearDeviceSession: vi.fn(),
+  getCanonicalSessionId: () => 'session-1',
 }));
-vi.mock('firebase/auth', () => ({ signInAnonymously: mocks.signInAnonymously }));
 vi.mock('../utils', () => ({
   safeDate: () => new Date(0),
   normalizeDigits: (value: string) => value,
@@ -85,10 +86,9 @@ const garageAuthResult = {
 
 beforeEach(() => {
   mocks.authenticateUserCredentials.mockReset().mockResolvedValue(garageAuthResult);
-  mocks.currentUser.getIdToken.mockReset().mockResolvedValue('test-token');
+  mocks.deviceUser = { uid: 'manager-login-user' };
   mocks.releaseEntitySession.mockReset().mockResolvedValue(undefined);
   mocks.claimEntitySession.mockReset();
-  mocks.signInAnonymously.mockReset();
   mocks.logDiagnostic.mockReset();
   vi.mocked(garageService.updateGarage).mockReset().mockResolvedValue(undefined);
   vi.mocked(garageService.createGarage).mockReset().mockResolvedValue({ success: true, id: 'garage-created' });

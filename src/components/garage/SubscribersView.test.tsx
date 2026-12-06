@@ -18,14 +18,12 @@ vi.mock('../../services', () => { const _svc = {
     renewSubscriber: vi.fn()
   }; return { garageService: _svc, garageDeletionService: _svc, vehicleService: _svc, delegateService: _svc, adminService: _svc, authService: _svc }; });
 
-vi.mock('../../firebase', () => ({
-  auth: {
-    currentUser: { uid: 'test-user' },
-    onAuthStateChanged: vi.fn((callback) => {
-      callback({ uid: 'test-user' });
-      return vi.fn();
-    })
-  }
+vi.mock('../../services/deviceSession', () => ({
+  getDeviceSessionUser: () => ({ uid: 'test-user' }),
+  getStoredSessionToken: () => 'test-session-token',
+  ensureDeviceSession: async () => ({ uid: 'test-user' }),
+  setRoleSessionToken: vi.fn(),
+  clearDeviceSession: vi.fn(),
 }));
 
 vi.mock('../ui/EgyptianPlate', () => ({ EgyptianPlate: ({ plateNumber }: { plateNumber: string }) => <span>{plateNumber}</span> }));

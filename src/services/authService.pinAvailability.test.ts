@@ -3,7 +3,16 @@ import { apiFetch } from '../api/apiClient';
 import { authService } from './authService';
 
 vi.mock('../api/apiClient', () => ({ apiFetch: vi.fn() }));
-vi.mock('../firebase', () => ({ auth: { currentUser: null }, db: {} }));
+vi.mock('../services/deviceSession', () => ({
+  getDeviceSessionUser: () => null,
+  getStoredSessionToken: () => '',
+  ensureDeviceSession: vi.fn(async () => {
+    throw new Error('no device session in test');
+  }),
+  setRoleSessionToken: vi.fn(),
+  clearDeviceSession: vi.fn(),
+  getCanonicalSessionId: () => 'server_session',
+}));
 vi.mock('../utils', () => ({ normalizeDigits: (value: string) => value }));
 
 describe('authService.checkPinAvailability', () => {

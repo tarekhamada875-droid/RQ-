@@ -5,7 +5,7 @@
  * Split from useGarageSession.ts (F1, pure move).
  */
 import { useState, useRef, useCallback, useEffect } from 'react';
-import { auth } from '../../firebase';
+import { getDeviceSessionUser } from '../../services/deviceSession';
 import { releaseEntitySession, type EntityRole } from '../../services/authService';
 
 interface UseLogoutFlowProps {
@@ -47,7 +47,7 @@ export function useLogoutFlow({
     // Capture active role & entity info before clearing local state
     let activeRole: EntityRole | null = null;
     let activeEntityId: string | null = null;
-    const currentUser = auth.currentUser;
+    const currentUser = getDeviceSessionUser();
 
     if (view === 'garage') {
       if (garage) {
@@ -117,27 +117,17 @@ export function useLogoutFlow({
       console.warn('تعذر إكمال تحرير الجلسة قبل انتهاء المهلة.', error);
     } finally {
       if (releaseTimeout) clearTimeout(releaseTimeout);
-      // PERF (2026-11-20, owner login-latency investigation): we no longer
-      // call signOut(auth) on logout. The Firebase anonymous account is
-      // REUSED on next login — signInAnonymouslyOnce() short-circuits when
-      // auth.currentUser already exists (see anonymousAuth.ts:31), so the
-      // 2-second Firebase round-trip to create a new anonymous account is
-      // skipped entirely. This cuts login time roughly in half on slow
-      // networks (4.5s -> 2.5s on 1.9 Mbps, 8-10s -> 4-5s on bad days).
+      // PERF (2026-11-20, owner login-latency investigation), updated for the
+      // device-session migration (Phase 1 PR 2, 2026-12-06): no credential
+      // reset happens on logout. The stored Worker-issued session token is
+      // kept: after release-session it can only reach /api/auth/verify-pin
+      // (its device doc is inactive, so data routes 401 exactly as the old
+      // anonymous Firebase token did), and the next login upgrades it in
+      // place — no re-bootstrap round trip, no orphaned identities.
       //
-      // SECURITY: this does not weaken security. The Firebase anonymous
-      // account has no permissions — it's just an identity token used as
-      // the uid in Worker API calls. The Worker's PIN verification and
-      // session claim still gate access to actual data. The previous
-      // signOut was purely cosmetic: it destroyed the account but the
-      // PIN check was already the security gate.
-      //
-      // SIDE EFFECT: stopped accumulating orphaned anonymous accounts in
-      // the Firebase Auth database. The owner's debug files showed 9
-      // different uids created over 2 days of normal use — each one
-      // cost a 2-second Firebase round-trip AND is now garbage in the
-      // Firebase Auth user table that has to be cleaned up separately.
-      // Keeping the account alive eliminates both costs.
+      // SECURITY: this does not weaken security. The pre-login token resolves
+      // no device doc and carries no role; the Worker's PIN verification and
+      // session claim still gate access to actual data.
       logoutInProgressRef.current = false;
       setIsLoggingOut(false);
     }
