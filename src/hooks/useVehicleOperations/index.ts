@@ -55,7 +55,7 @@ export function useVehicleOperations({
   // so RegistrationCard can show the red checkout button on the keystroke
   // itself (zero debounce / zero network wait) with zero extra Firestore
   // reads. See useKnownInsideVehicles.ts for the full rationale.
-  const { knownInside, markCheckedIn, markLeft } = useKnownInsideVehicles();
+  const { knownInside, markCheckedIn, markLeft, markUpdated } = useKnownInsideVehicles();
 
   const deletingVehicleRef = useRef<string | null>(null);
 
@@ -71,6 +71,7 @@ export function useVehicleOperations({
   const checkinIntentKeyRef = useRef<{ fingerprint: string; idempotencyKey: string } | null>(null);
   const checkoutIntentKeyRef = useRef<{ fingerprint: string; idempotencyKey: string } | null>(null);
   const deleteIntentKeyRef = useRef<{ fingerprint: string; idempotencyKey: string } | null>(null);
+  const typeChangeIntentKeyRef = useRef<{ fingerprint: string; idempotencyKey: string } | null>(null);
 
   // Check In
   // handleCheckIn takes plateValue as a parameter (the draft
@@ -552,6 +553,77 @@ export function useVehicleOperations({
     }
   }, [isOnline, garage, overlay.selectedVehicle, showToast, setGarage, isTransactionLocked, acquireTransactionLock, releaseTransactionLock, overlay.setSelectedVehicle, overlay.setIsLoading, overlay.setLoadingType, markLeft]);
 
+  // Change Vehicle Type — receipt-mode (parked item #2, owner 2026-12-06).
+  //
+  // The entry type used to be frozen at check-in; the only correction was
+  // delete + re-enter, which RESET the entry time and let the customer
+  // underpay. This switches the tariff type while the Worker PRESERVES the
+  // original entryTime. Same discipline as the other receipt actions: the
+  // receipt stays visibly busy until the Worker confirms, the success tone
+  // fires only on the confirmed path, and the intent key is retry-stable.
+  const handleChangeVehicleType = useCallback(async (newType: 'hourly' | 'overnight') => {
+    if (!isOnline) {
+      showToast('لا يوجد اتصال بالإنترنت. يرجى إعادة المحاولة عند عودة النت.', 'error');
+      return;
+    }
+    if (!garage || !overlay.selectedVehicle) return;
+
+    const vehicleToChange = overlay.selectedVehicle;
+    if (vehicleToChange.type === newType) return; // no-op
+
+    // Same entrant rule as delete — the Worker enforces it too; this early
+    // check just saves a doomed round trip.
+    const isEntrant = vehicleToChange.enteredByEntityId === garage.id && vehicleToChange.enteredByRole === 'garage';
+    if (!isEntrant) {
+      showToast('يمكن فقط لمسجّل هذه السيارة تغيير نوعها', 'error');
+      return;
+    }
+
+    if (isTransactionLocked() || deletingVehicleRef.current === vehicleToChange.id) {
+      return;
+    }
+
+    deletingVehicleRef.current = vehicleToChange.id;
+    overlay.setIsLoading(true);
+    overlay.setLoadingType('changeType');
+    acquireTransactionLock();
+    showToast('جاري تغيير النوع...', 'info');
+
+    try {
+      const intentFingerprint = `${garage.id}:${vehicleToChange.id}:${newType}`;
+      const reusedAttempt = typeChangeIntentKeyRef.current?.fingerprint === intentFingerprint
+        ? typeChangeIntentKeyRef.current
+        : null;
+      const typeChangeIdempotencyKey = reusedAttempt?.idempotencyKey || generateIdempotencyKey('vehicle_type_change');
+      typeChangeIntentKeyRef.current = { fingerprint: intentFingerprint, idempotencyKey: typeChangeIdempotencyKey };
+
+      await vehicleService.changeVehicleType(
+        garage.id,
+        vehicleToChange.id,
+        newType,
+        typeChangeIdempotencyKey
+      );
+
+      // Worker confirmed — patch the receipt's vehicle so the price panel
+      // recomputes at the new tariff (entryTime untouched), plus the echo.
+      const patched = { ...vehicleToChange, type: newType };
+      overlay.setSelectedVehicle(patched);
+      markUpdated(vehicleToChange.id, { type: newType });
+      soundManager.play('checkOut');
+      showToast('تم تغيير النوع بنجاح', 'success');
+      if (typeChangeIntentKeyRef.current?.idempotencyKey === typeChangeIdempotencyKey) typeChangeIntentKeyRef.current = null;
+    } catch (err: any) {
+      // Nothing was mutated client-side — the receipt keeps showing the
+      // current tariff and the worker can retry immediately.
+      showToast('فشل في تغيير النوع، جرب تاني', 'error');
+    } finally {
+      deletingVehicleRef.current = null;
+      await releaseTransactionLock();
+      overlay.setIsLoading(false);
+      overlay.setLoadingType(null);
+    }
+  }, [isOnline, garage, overlay.selectedVehicle, showToast, isTransactionLocked, acquireTransactionLock, releaseTransactionLock, overlay.setSelectedVehicle, overlay.setIsLoading, overlay.setLoadingType, markUpdated]);
+
   // Memoize the return value. Context compares the value
   // prop by Object.is; a new object reference re-renders ALL consumers
   // regardless of inner callback stability. The navigationUi, garageData,
@@ -571,6 +643,7 @@ export function useVehicleOperations({
     handleCheckIn,
     confirmCheckOut,
     handleDeleteVehicle,
+    handleChangeVehicleType,
     knownInsideVehicles: knownInside,
   }), [
     overlay.selectedVehicle,
@@ -586,6 +659,7 @@ export function useVehicleOperations({
     handleCheckIn,
     confirmCheckOut,
     handleDeleteVehicle,
+    handleChangeVehicleType,
     knownInside,
   ]);
 }

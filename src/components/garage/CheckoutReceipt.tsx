@@ -1,5 +1,5 @@
 import { memo, useRef, useState, useEffect } from 'react';
-import { LogOut, Trash2, PencilLine, X } from 'lucide-react';
+import { LogOut, Trash2, PencilLine, X, Repeat } from 'lucide-react';
 import { Spinner } from '../ui/Spinner';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { normalizeDigits } from '../../utils/plates';
@@ -20,6 +20,10 @@ interface CheckoutReceiptProps {
    *  writes an activity_logs audit entry for every override. */
   onConfirm: (vehicle: Vehicle, priceOverride?: number) => void;
   onDelete: (vehicle: Vehicle) => void;
+  /** Entry-type correction (parked item #2, owner 2026-12-06): switch an
+   *  inside car's tariff type while the Worker preserves the original
+   *  entryTime. Omit to hide the chip (e.g. flows without the authority). */
+  onChangeType?: (vehicle: Vehicle, newType: 'hourly' | 'overnight') => void;
   isLoading: boolean;
   loadingType: string | null;
   /** Tap-guard (owner report 2026-12-05): the receipt appears exactly
@@ -34,6 +38,11 @@ const DEFAULT_TAP_COOL_DOWN_MS = 700;
 const ARMED_LABEL = '\u0627\u0636\u063a\u0637 \u062a\u0627\u0646\u064a \u0644\u0644\u062a\u0623\u0643\u064a\u062f';
 const BASE_LABEL = '\u062e\u0631\u0648\u062c';
 const DELETE_ARMED_LABEL = '\u062a\u0623\u0643\u064a\u062f \u0627\u0644\u062d\u0630\u0641';
+const CHANGE_TYPE_LABEL = 'تغيير النوع';
+const TYPE_LABELS: Record<'hourly' | 'overnight', string> = {
+  hourly: 'ساعة',
+  overnight: 'مبيت',
+};
 const EDIT_PRICE_LABEL = '\u062a\u0639\u062f\u064a\u0644 \u0627\u0644\u0633\u0639\u0631';
 const CLEAR_OVERRIDE_LABEL = '\u0625\u0644\u063a\u0627\u0621 \u0627\u0644\u062a\u0639\u062f\u064a\u0644';
 const OVERRIDDEN_TAG = '\u0633\u0639\u0631 \u0645\u0639\u062f\u0644';
@@ -80,6 +89,7 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
   garage,
   onConfirm,
   onDelete,
+  onChangeType,
   isLoading,
   loadingType,
   coolDownMs = DEFAULT_TAP_COOL_DOWN_MS,
@@ -100,7 +110,9 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [editInput, setEditInput] = useState('');
   const [editError, setEditError] = useState('');
+  const [typeArmed, setTypeArmed] = useState(false);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
+  const typeTimerRef = useRef<NodeJS.Timeout | null>(null);
   const deleteTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   useEffect(() => {
@@ -112,14 +124,16 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
   useEffect(() => () => {
     if (timerRef.current) clearTimeout(timerRef.current);
     if (deleteTimerRef.current) clearTimeout(deleteTimerRef.current);
+    if (typeTimerRef.current) clearTimeout(typeTimerRef.current);
   }, []);
 
   // A different car occupying the receipt slot must not inherit the
-  // previous car's discount or open dialog.
+  // previous car's discount, open dialog, or armed type toggle.
   useEffect(() => {
     setPriceOverride(null);
     setIsEditOpen(false);
     setEditError('');
+    setTypeArmed(false);
   }, [vehicle.id]);
 
   const handleCheckout = () => {
@@ -164,6 +178,28 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
     setEditInput(String(computedCost));
     setEditError('');
     setIsEditOpen(true);
+  };
+
+  // Entry-type correction (parked item #2): the chip arms to the OTHER
+  // type with a live price preview, then confirms on the second tap —
+  // the same two-step language as checkout and delete. The Worker
+  // preserves the original entryTime; only the tariff definition changes.
+  const targetType: 'hourly' | 'overnight' = vehicle.type === 'overnight' ? 'hourly' : 'overnight';
+  const canChangeType = Boolean(onChangeType) && !vehicle.isSubscriber && !stamped &&
+    vehicle.enteredByEntityId === garage.id && vehicle.enteredByRole === 'garage';
+  const typePreviewCost = calculateCost({ ...vehicle, type: targetType }, garage, now);
+
+  const handleTypeChip = () => {
+    if (cooling || isLoading || stamped || !onChangeType) return;
+    if (!typeArmed) {
+      if (typeTimerRef.current) clearTimeout(typeTimerRef.current);
+      setTypeArmed(true);
+      typeTimerRef.current = setTimeout(() => setTypeArmed(false), 10000);
+      return;
+    }
+    if (typeTimerRef.current) clearTimeout(typeTimerRef.current);
+    setTypeArmed(false);
+    onChangeType(vehicle, targetType);
   };
 
   const applyEdit = () => {
@@ -242,18 +278,44 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
         {/* Manual price override chip (owner decision 2026-12-06): a tiny
             dotted-underline affordance under the pill — invisible until you
             need it, so the receipt stays clutter-free. */}
-        {canEditPrice && (
-          <div className="flex justify-center">
-            <button
-              type="button"
-              onClick={() => (priceOverride !== null ? setPriceOverride(null) : openEditDialog())}
-              disabled={cooling || isLoading}
-              aria-label={priceOverride !== null ? CLEAR_OVERRIDE_LABEL : EDIT_PRICE_LABEL}
-              className="inline-flex items-center gap-1 text-[12px] font-black text-slate-500 dark:text-slate-400 underline decoration-dotted decoration-slate-400 underline-offset-4 cursor-pointer disabled:opacity-50 active:opacity-70"
-            >
-              {priceOverride !== null ? <X className="w-3.5 h-3.5" /> : <PencilLine className="w-3.5 h-3.5" />}
-              <span>{priceOverride !== null ? CLEAR_OVERRIDE_LABEL : EDIT_PRICE_LABEL}</span>
-            </button>
+        {(canEditPrice || canChangeType) && (
+          <div className="flex justify-center items-center gap-4">
+            {canEditPrice && (
+              <button
+                type="button"
+                onClick={() => (priceOverride !== null ? setPriceOverride(null) : openEditDialog())}
+                disabled={cooling || isLoading}
+                aria-label={priceOverride !== null ? CLEAR_OVERRIDE_LABEL : EDIT_PRICE_LABEL}
+                className="inline-flex items-center gap-1 text-[12px] font-black text-slate-500 dark:text-slate-400 underline decoration-dotted decoration-slate-400 underline-offset-4 cursor-pointer disabled:opacity-50 active:opacity-70"
+              >
+                {priceOverride !== null ? <X className="w-3.5 h-3.5" /> : <PencilLine className="w-3.5 h-3.5" />}
+                <span>{priceOverride !== null ? CLEAR_OVERRIDE_LABEL : EDIT_PRICE_LABEL}</span>
+              </button>
+            )}
+            {canChangeType && (
+              <button
+                type="button"
+                onClick={handleTypeChip}
+                disabled={cooling || isLoading}
+                aria-label={typeArmed
+                  ? `تأكيد تغيير النوع إلى ${TYPE_LABELS[targetType]}`
+                  : CHANGE_TYPE_LABEL}
+                className={`inline-flex items-center gap-1 text-[12px] font-black underline decoration-dotted underline-offset-4 cursor-pointer disabled:opacity-50 active:opacity-70 ${typeArmed ? 'receipt-pop receipt-halo-o bg-amber-600 text-white rounded-full px-3 py-1 no-underline' : 'text-slate-500 dark:text-slate-400 decoration-slate-400'}`}
+              >
+                {isLoading && loadingType === 'changeType' ? (
+                  <Spinner className="!text-slate-500 dark:!text-slate-400" />
+                ) : (
+                  <Repeat className="w-3.5 h-3.5" />
+                )}
+                <span className="tabular-nums">
+                  {isLoading && loadingType === 'changeType'
+                    ? ''
+                    : typeArmed
+                      ? `${TYPE_LABELS[targetType]} · ${formatArabicDigits(typePreviewCost)} ج.م؟`
+                      : CHANGE_TYPE_LABEL}
+                </span>
+              </button>
+            )}
           </div>
         )}
       </div>
