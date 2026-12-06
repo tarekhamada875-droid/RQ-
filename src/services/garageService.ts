@@ -187,6 +187,23 @@ export const garageService = {
     }
   },
 
+  // Phase 2 (owner connected-audit plan): admin maintenance healer - recount
+  // inside vehicles from the actual vehicle records and heal both counter
+  // copies (garage doc + maintained summary) server-side. Returns the
+  // authoritative post-recalc count.
+  recalculateCarsInside: async (garageId: string): Promise<number> => {
+    try {
+      const data = await apiFetch<{ success: boolean; count: number }>('/api/garages/recalculate-cars-inside', {
+        method: 'POST',
+        body: { garageId },
+      });
+      return data.count ?? 0;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `garages/${garageId}/carsInside`);
+      throw error;
+    }
+  },
+
   // BFF read (Phase 5): the Worker's garage detail route is the single read
   // path; a 404 maps to null exactly like the removed direct getDoc.
   getGarageById: async (id: string): Promise<Garage | null> => {
