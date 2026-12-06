@@ -39,3 +39,18 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           gh pr merge "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --auto --squash
+
+      # Refinement (2026-12-05, owner-approved): native auto-merge silently
+      # stalls when the head branch is BEHIND main — the PR stays open with
+      # green checks and "This branch has no conflicts" until someone notices.
+      # One API call detects that state and updates the branch (a merge of
+      # main into the head branch), which unblocks the queue immediately.
+      - name: Update BEHIND branches so auto-merge can complete
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          STATE=$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json mergeStateStatus --jq .mergeStateStatus)
+          if [ "$STATE" = "BEHIND" ]; then
+            gh pr update-branch "$PR_NUMBER" --repo "$GITHUB_REPOSITORY"
+          fi
