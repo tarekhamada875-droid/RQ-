@@ -7,7 +7,7 @@ import { ModalShell } from './ModalShell';
  * ConfirmDialog — the canonical confirm dialog. Every confirm dialog in
  * the app renders through this component, so:
  *
- *   - tones are consistent (danger red / warning amber / success emerald)
+ *   - tones are consistent (danger red / warning amber / success brand-orange)
  *   - Escape, focus trap, initial focus, backdrop click and body scroll
  *     lock all come from ModalShell — including for dialogs that
  *     previously had NO a11y at all (delegate details inline confirms)
@@ -50,13 +50,13 @@ interface ConfirmDialogProps {
 const TONE_ICON_CLASSES: Record<ConfirmTone, string> = {
   danger: 'bg-red-50 dark:bg-red-950/50 text-red-600 dark:text-red-400',
   warning: 'bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400',
-  success: 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400',
+  success: 'bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400',
 };
 
 const TONE_CONFIRM_CLASSES: Record<ConfirmTone, string> = {
   danger: 'bg-red-600 active:bg-red-800',
   warning: 'bg-amber-600 active:bg-amber-800',
-  success: 'bg-emerald-600 active:bg-emerald-800',
+  success: 'bg-amber-600 active:bg-amber-800',
 };
 
 const DEFAULT_ICONS: Record<ConfirmTone, React.ReactNode> = {
@@ -121,7 +121,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
       active={isOpen}
       closeOnBackdrop={!isProcessing}
       zIndex={zIndex}
-      panelClassName={`bg-white dark:bg-slate-900 w-full max-w-sm rounded-2xl overflow-hidden border border-slate-100 dark:border-slate-800 shadow-2xl focus-visible:ring-2 focus-visible:ring-emerald-500 ${panelClassName}`}
+      panelClassName={`bg-white dark:bg-slate-900 w-full max-w-sm rounded-2xl overflow-hidden border border-slate-100 dark:border-slate-800 shadow-2xl focus-visible:ring-2 focus-visible:ring-amber-500 ${panelClassName}`}
       backdropClassName={backdropClassName}
     >
       <div className="p-8 text-center">

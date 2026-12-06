@@ -583,7 +583,7 @@ export const RegistrationCard = memo(({
 
               <div className={`absolute inset-0 w-full h-full bg-white rounded-xl overflow-hidden flex flex-col z-10 ${
                 isInputFocused ? 'border-[3px] ring-2 ring-blue-500/20' : 'border-2 md:border-[3px]'
-              } ${isPlateValidMemo ? 'border-emerald-600' : 'border-slate-900'}`} dir="ltr" role="textbox" aria-label="رقم لوحة السيارة" aria-describedby="registration-plate-input-description">
+              } ${isPlateValidMemo ? 'border-amber-600' : 'border-slate-900'}`} dir="ltr" role="textbox" aria-label="رقم لوحة السيارة" aria-describedby="registration-plate-input-description">
                 {/* Authentic Egyptian Plate Header */}
                 <div className="flex items-center justify-between px-3 sm:px-6 font-black bg-[#0057b7] text-white shrink-0 h-8 sm:h-11 md:h-14 border-b-2 border-slate-900/20 select-none">
                   {/* Left Screw Rivet */}
@@ -668,7 +668,7 @@ export const RegistrationCard = memo(({
                         <button 
                           disabled={!isPlateValidMemo || isLoading || isDebouncing}
                           onClick={() => handleGuardedCheckIn('hourly')}
-                          className={`tactile-press touch-manipulation ${showOnlyHourly ? 'w-full' : 'flex-1'} py-4 md:py-8 rounded-2xl md:rounded-[2rem] flex flex-col items-center justify-center gap-1 md:gap-2 focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                          className={`tactile-press touch-manipulation ${showOnlyHourly ? 'w-full' : 'flex-1'} py-4 md:py-8 rounded-2xl md:rounded-[2rem] flex flex-col items-center justify-center gap-1 md:gap-2 focus-visible:ring-2 focus-visible:ring-amber-500 ${
                             isPlateValidMemo && !isLoading && !isDebouncing
                               ? 'bg-white dark:bg-slate-900 border-2 md:border-3 border-slate-900 dark:border-slate-100 text-slate-900 dark:text-slate-100 ' 
                               : 'bg-slate-100 dark:bg-slate-800/40 border-2 border-slate-200 dark:border-slate-800/80 text-slate-400 dark:text-slate-600 cursor-not-allowed opacity-50'
@@ -688,9 +688,9 @@ export const RegistrationCard = memo(({
                         <button 
                           disabled={!isPlateValidMemo || isLoading || isDebouncing}
                           onClick={() => handleGuardedCheckIn('overnight')}
-                          className={`tactile-press touch-manipulation ${showOnlyOvernight ? 'w-full' : 'flex-1'} py-4 md:py-8 rounded-2xl md:rounded-[2rem] flex flex-col items-center justify-center gap-1 md:gap-2 focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                          className={`tactile-press touch-manipulation ${showOnlyOvernight ? 'w-full' : 'flex-1'} py-4 md:py-8 rounded-2xl md:rounded-[2rem] flex flex-col items-center justify-center gap-1 md:gap-2 focus-visible:ring-2 focus-visible:ring-amber-500 ${
                             isPlateValidMemo && !isLoading && !isDebouncing
-                              ? 'bg-emerald-600 dark:bg-emerald-600 border-2 md:border-3 border-emerald-700 dark:border-emerald-500 text-white font-black ' 
+                              ? 'bg-amber-600 dark:bg-amber-600 border-2 md:border-3 border-amber-700 dark:border-amber-500 text-white font-black '
                               : 'bg-slate-100 dark:bg-slate-800/40 border-2 border-slate-200 dark:border-slate-800/80 text-slate-400 dark:text-slate-600 cursor-not-allowed opacity-50'
                           }`}
                         >

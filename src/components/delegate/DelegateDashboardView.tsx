@@ -265,7 +265,7 @@ export const DelegateDashboardView = memo(({
                       }}
                       className="w-full flex items-center gap-2.5 px-3 py-2 text-right text-slate-700 dark:text-slate-300 rounded-xl font-bold text-xs cursor-pointer"
                     >
-                      <FileText className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                      <FileText className="w-4 h-4 text-amber-600 dark:text-amber-400" />
                       <span>الشروط والأحكام</span>
                     </button>
                   </div>
@@ -307,14 +307,14 @@ export const DelegateDashboardView = memo(({
             </div>
             {/* Unsettled commission — what the admin still owes, hasn't paid yet */}
             <div className="border-r border-amber-200/60 dark:border-amber-900/60">
-              <p className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300 mb-1.5">
+              <p className="text-[11px] font-bold text-amber-700 dark:text-amber-300 mb-1.5">
                 غير مُصرف
               </p>
               <div className="flex items-baseline justify-center gap-1 font-mono leading-none">
                 <FitText minFontSize={20}>
                   {formatNumberEn(unsettledCommission, { maximumFractionDigits: 1 })}
                 </FitText>
-                <span className="text-sm font-black text-emerald-600 dark:text-emerald-400">ج.م</span>
+                <span className="text-sm font-black text-amber-600 dark:text-amber-400">ج.م</span>
               </div>
             </div>
           </div>
@@ -403,7 +403,7 @@ export const DelegateDashboardView = memo(({
                   </span>
                 ) : (
                   <>
-                    <span className="self-start text-[11px] font-bold px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                    <span className="self-start text-[11px] font-bold px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-400">
                       نشط
                     </span>
 

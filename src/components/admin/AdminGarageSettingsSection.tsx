@@ -64,7 +64,7 @@ export const AdminGarageSettingsSection = ({
                 {/* Pricing Rates Configuration */}
                 <div className="p-5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/80 space-y-4">
                   <h4 className="text-xs font-black text-slate-900 dark:text-white flex items-center gap-2">
-                    <Settings className="w-4 h-4 text-emerald-600" />
+                    <Settings className="w-4 h-4 text-amber-600" />
                     <span>{'تعريفة أسعار الركنة'}</span>
                   </h4>
   
@@ -84,7 +84,7 @@ export const AdminGarageSettingsSection = ({
                         className={`w-full bg-white dark:bg-slate-800 border-2 rounded-xl px-4 py-3 text-lg font-black text-slate-900 dark:text-white text-center outline-none font-mono ${
                           !rateCheck.allowed
                             ? 'opacity-60 cursor-not-allowed border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-900'
-                            : 'border-slate-200 dark:border-slate-700 focus:border-emerald-500'
+                            : 'border-slate-200 dark:border-slate-700 focus:border-amber-500'
                         }`}
                       />
                     </div>
@@ -103,7 +103,7 @@ export const AdminGarageSettingsSection = ({
                         className={`w-full bg-white dark:bg-slate-800 border-2 rounded-xl px-4 py-3 text-lg font-black text-slate-900 dark:text-white text-center outline-none font-mono ${
                           !rateCheck.allowed
                             ? 'opacity-60 cursor-not-allowed border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-900'
-                            : 'border-slate-200 dark:border-slate-700 focus:border-emerald-500'
+                            : 'border-slate-200 dark:border-slate-700 focus:border-amber-500'
                         }`}
                       />
                     </div>
@@ -128,7 +128,7 @@ export const AdminGarageSettingsSection = ({
                     onClick={handleSaveRates}
                     className={`w-full py-3.5 text-center rounded-xl font-black text-xs flex items-center justify-center gap-2 ${
                       rateCheck.allowed && hasRateChanges 
-                        ? 'bg-emerald-600 text-white cursor-pointer' 
+                        ? 'bg-amber-600 text-white cursor-pointer'
                         : 'bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-600 cursor-not-allowed'
                     }`}
                   >

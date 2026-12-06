@@ -42,7 +42,7 @@ export const AdminGarageHeroAndStats = memo(({
           <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
             garage.isLocked
               ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-900/60'
-              : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-900/60'
+              : 'bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 border border-amber-200 dark:border-amber-900/60'
           }`}>
             <Car className="w-5 h-5" />
           </div>
@@ -54,7 +54,7 @@ export const AdminGarageHeroAndStats = memo(({
             <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black shrink-0 ${
               garage.isLocked
                 ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-400'
-                : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400'
+                : 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-400'
             }`}>
               {garage.isLocked ? 'معطل' : 'نشط'}
             </span>
@@ -71,10 +71,10 @@ export const AdminGarageHeroAndStats = memo(({
 
             {/* Owner PIN quick view / edit */}
             <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-lg border border-slate-200 dark:border-slate-700">
-              <Key className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+              <Key className="w-3 h-3 text-amber-600 dark:text-amber-400" />
               <span className="text-[10px] text-slate-500">{'رمز المالك:'}</span>
               <div className="flex items-center gap-1.5">
-                <span className="font-mono font-black text-emerald-600 dark:text-emerald-400">
+                <span className="font-mono font-black text-amber-600 dark:text-amber-400">
                   {formatDisplayPin(garage.pin || garage.ownerPin)}
                 </span>
                 <button
@@ -84,7 +84,7 @@ export const AdminGarageHeroAndStats = memo(({
                     e.preventDefault();
                     onOpenEditPin();
                   }}
-                  className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold cursor-pointer"
+                  className="text-[10px] text-amber-600 dark:text-amber-400 font-bold cursor-pointer"
                 >
                   {'تعديل'}
                 </button>
@@ -98,7 +98,7 @@ export const AdminGarageHeroAndStats = memo(({
             onClick={onToggleLock}
             className={`px-3.5 py-2 rounded-[10px] font-black text-[11px] flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer shrink-0 ${
               garage.isLocked
-                ? 'bg-emerald-600 text-white'
+                ? 'bg-amber-600 text-white'
                 : 'bg-rose-600 text-white'
             }`}
           >

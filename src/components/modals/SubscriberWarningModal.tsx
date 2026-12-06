@@ -26,10 +26,10 @@ export const SubscriberWarningModal: React.FC<SubscriberWarningModalProps> = mem
       <>
         رقم اللوحة بتاع مشترك شهري شغال وفعّال دلوقتي.
         <br />
-        <span className="text-emerald-600 dark:text-emerald-400 font-black">مش هيتسجل</span> في قائمة العربيات اللي جوّه.
+        <span className="text-amber-600 dark:text-amber-400 font-black">مش هيتسجل</span> في قائمة العربيات اللي جوّه.
       </>
     }
-    icon={<AlertCircle className="w-10 h-10 text-emerald-500 dark:text-emerald-400" />}
+    icon={<AlertCircle className="w-10 h-10 text-amber-500 dark:text-amber-400" />}
     confirmText="تمام"
     onConfirm={onConfirm}
     zIndex="z-[110]"

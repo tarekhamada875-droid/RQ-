@@ -117,7 +117,7 @@ export const AdminPinSettingsView: React.FC<AdminPinSettingsViewProps> = ({
   return (
     <div className="max-w-2xl mx-auto font-sans">
       <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 p-6 sm:p-10 relative overflow-hidden elev-panel">
-        <div className="absolute top-0 right-0 w-48 h-48 bg-gradient-to-bl from-emerald-500/5 to-transparent rounded-full -mr-16 -mt-16 pointer-events-none" />
+        <div className="absolute top-0 right-0 w-48 h-48 bg-gradient-to-bl from-amber-500/5 to-transparent rounded-full -mr-16 -mt-16 pointer-events-none" />
         
         {!isAdminPinVerified ? (
           /* Stage 1: Identity verification */
@@ -157,7 +157,7 @@ export const AdminPinSettingsView: React.FC<AdminPinSettingsViewProps> = ({
                 <button
                   type="submit"
                   disabled={isVerifyingCurrent}
-                  className="flex-1 h-14 bg-emerald-600 disabled:opacity-50 text-white font-black text-sm sm:text-base rounded-2xl flex items-center justify-center gap-2 outline-none cursor-pointer"
+                  className="flex-1 h-14 bg-amber-600 disabled:opacity-50 text-white font-black text-sm sm:text-base rounded-2xl flex items-center justify-center gap-2 outline-none cursor-pointer"
                 >
                   {isVerifyingCurrent ? (
                     <Loader2 className="w-5 h-5 animate-spin" />
@@ -192,8 +192,8 @@ export const AdminPinSettingsView: React.FC<AdminPinSettingsViewProps> = ({
           /* Stage 2: Verified - Set a new admin passcode */
           <div>
             <div className="mb-8 text-center space-y-3 relative z-10">
-              <div className="w-14 h-14 bg-emerald-500/10 dark:bg-emerald-500/20 rounded-2xl flex items-center justify-center mx-auto ">
-                <Key className="w-7 h-7 text-emerald-600 dark:text-emerald-400 stroke-[2.5]" />
+              <div className="w-14 h-14 bg-amber-500/10 dark:bg-amber-500/20 rounded-2xl flex items-center justify-center mx-auto ">
+                <Key className="w-7 h-7 text-amber-600 dark:text-amber-400 stroke-[2.5]" />
               </div>
               <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white">
                 {'رمز دخول الآدمن'}
@@ -218,7 +218,7 @@ export const AdminPinSettingsView: React.FC<AdminPinSettingsViewProps> = ({
                   aria-label={"رمز الدخول الجديد"}
                   required
                   placeholder="•••••"
-                  className="w-full max-w-xs mx-auto text-center p-4 bg-slate-50 dark:bg-slate-800 border-2 border-slate-100 dark:border-slate-800 rounded-2xl font-black text-2xl text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-emerald-500 dark:focus:border-emerald-500 focus:bg-white dark:focus:bg-slate-900 outline-none tracking-[0.3em] font-mono"
+                  className="w-full max-w-xs mx-auto text-center p-4 bg-slate-50 dark:bg-slate-800 border-2 border-slate-100 dark:border-slate-800 rounded-2xl font-black text-2xl text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-amber-500 dark:focus:border-amber-500 focus:bg-white dark:focus:bg-slate-900 outline-none tracking-[0.3em] font-mono"
                   autoFocus
                 />
               </div>
@@ -227,7 +227,7 @@ export const AdminPinSettingsView: React.FC<AdminPinSettingsViewProps> = ({
                 <button
                   type="submit"
                   disabled={isSavingAdminPin}
-                  className="flex-1 h-14 bg-emerald-600 text-white font-black text-sm sm:text-base rounded-2xl flex items-center justify-center gap-2 outline-none cursor-pointer"
+                  className="flex-1 h-14 bg-amber-600 text-white font-black text-sm sm:text-base rounded-2xl flex items-center justify-center gap-2 outline-none cursor-pointer"
                 >
                   {isSavingAdminPin ? (
                     <>
@@ -260,7 +260,7 @@ export const AdminPinSettingsView: React.FC<AdminPinSettingsViewProps> = ({
                 </p>
               )}
               {adminPinSuccess && (
-                <p role="status" className="mt-4 text-center text-sm font-black text-emerald-500">
+                <p role="status" className="mt-4 text-center text-sm font-black text-amber-500">
                   {adminPinSuccess}
                 </p>
               )}

@@ -7,7 +7,7 @@ describe('LicensePlateKeyboard interaction styling', () => {
     render(<LicensePlateKeyboard onKeyPress={vi.fn()} currentValue="أ" />);
 
     const selectedKey = screen.getByRole('button', { name: 'حرف أ' });
-    expect(selectedKey.className).toContain('bg-emerald-600');
+    expect(selectedKey.className).toContain('bg-amber-600');
     expect(selectedKey.className).toContain('text-white');
     expect(selectedKey.className).not.toMatch(/transition-|scale-|shadow-/);
   });

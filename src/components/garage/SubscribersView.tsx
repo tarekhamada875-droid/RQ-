@@ -43,7 +43,7 @@ const STATUS_EXPIRES_TODAY: SubscriberStatus = {
 
 const STATUS_ACTIVE: SubscriberStatus = {
   label: 'ساري',
-  color: 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-900',
+  color: 'bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 border-amber-200 dark:border-amber-900',
   isAlert: false,
   isExpired: false,
   alertMessage: '',

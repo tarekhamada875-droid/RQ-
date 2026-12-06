@@ -68,7 +68,7 @@ export const GarageDashboardHeaderAndDrawer = memo(({
                 {(expiringSubscribersCount > 0 || hasNewCreditGrant) && !isMenuOpen && (
                   <span
                     className={`absolute top-0.5 right-0.5 w-2 h-2 rounded-full border border-slate-900 ${
-                      expiringSubscribersCount > 0 ? 'bg-red-500' : 'bg-emerald-500'
+                      expiringSubscribersCount > 0 ? 'bg-red-500' : 'bg-amber-500'
                     }`}
                   />
                 )}
@@ -146,7 +146,7 @@ export const GarageDashboardHeaderAndDrawer = memo(({
                       <span className="font-bold text-sm">تاريخ الشحن</span>
                     </div>
                     {hasNewCreditGrant && (
-                      <span className="px-2 py-0.5 rounded-md bg-emerald-500 text-white text-xs font-black">جديد</span>
+                      <span className="px-2 py-0.5 rounded-md bg-amber-500 text-white text-xs font-black">جديد</span>
                     )}
                   </button>
 
@@ -180,7 +180,7 @@ export const GarageDashboardHeaderAndDrawer = memo(({
                     className="w-full flex items-center justify-between p-2.5 bg-[#faf9f6] dark:bg-slate-900 text-slate-800 dark:text-slate-200 rounded-xl border-2 border-slate-200 dark:border-slate-800 outline-none cursor-pointer"
                   >
                     <div className="flex items-center gap-2.5">
-                      <div className="w-8 h-8 rounded-lg bg-emerald-500/10 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0 ">
+                      <div className="w-8 h-8 rounded-lg bg-amber-500/10 dark:bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 ">
                         <FileText className="w-4 h-4" />
                       </div>
                       <span className="font-bold text-sm">الشروط والأحكام</span>

@@ -92,7 +92,7 @@ export const SubscriberCard = memo(
             <div className="flex items-center gap-2">
               <button
                 onClick={() => onRenew(subscriber)}
-                className="px-3.5 py-2 bg-emerald-600 text-white rounded-xl text-xs font-black flex items-center gap-1.5 outline-none h-8 shadow-sm "
+                className="px-3.5 py-2 bg-amber-600 text-white rounded-xl text-xs font-black flex items-center gap-1.5 outline-none h-8 shadow-sm "
               >
                 <RefreshCw className="w-3.5 h-3.5 stroke-[2.5]" />
                 <span>تجديد الاشتراك</span>
