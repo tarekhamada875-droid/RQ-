@@ -1,5 +1,6 @@
 import { beforeEach, vi, describe, it, expect } from 'vitest';
-import { MockFirestore, mockAdminAuth } from '../../server/workerTestFirestore';
+import { MockFirestore, mockAdminAuth, WORKER_TEST_SESSION_TOKEN_SECRET } from '../../server/workerTestFirestore';
+import { mintSessionToken } from '../../server/sessionTokens';
 
 const mockDb = new MockFirestore();
 const diagnosticToken = '0123456789abcdef0123456789abcdef';
@@ -40,7 +41,7 @@ describe('CF2 — Cloudflare Worker Runtime Compatibility Spike', () => {
     expect(versionBody.status).toBe('operational');
   });
 
-  it('2. Requires the diagnostic secret separately from the Firebase token', async () => {
+  it('2. Requires the diagnostic secret separately from the session token', async () => {
     const missingDiagnosticRes = await api.fetch(new Request('http://localhost/api/test-auth-verify', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -49,13 +50,27 @@ describe('CF2 — Cloudflare Worker Runtime Compatibility Spike', () => {
     expect(missingDiagnosticRes.status).toBe(401);
     expect((await missingDiagnosticRes.json() as any).error).toBe('DIAGNOSTIC_CREDENTIAL_REQUIRED');
 
-    const missingFirebaseTokenRes = await api.fetch(new Request('http://localhost/api/test-auth-verify', {
+    const missingSessionTokenRes = await api.fetch(new Request('http://localhost/api/test-auth-verify', {
       method: 'POST',
       headers: { ...diagnosticHeaders, 'Content-Type': 'application/json' },
       body: JSON.stringify({})
     }), preproductionEnv);
-    expect(missingFirebaseTokenRes.status).toBe(401);
-    expect((await missingFirebaseTokenRes.json() as any).error).toBe('TOKEN_REQUIRED');
+    expect(missingSessionTokenRes.status).toBe(401);
+    expect((await missingSessionTokenRes.json() as any).error).toBe('TOKEN_REQUIRED');
+
+    const missingSecretRes = await api.fetch(new Request('http://localhost/api/test-auth-verify', {
+      method: 'POST',
+      headers: {
+        ...diagnosticHeaders,
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${await mintSessionToken({ uid: 'admin-uid', role: 'admin', garageId: null, deviceId: 'spike-session' }, WORKER_TEST_SESSION_TOKEN_SECRET)}`
+      },
+      body: JSON.stringify({})
+    }), preproductionEnv);
+    expect(missingSecretRes.status).toBe(503);
+    expect((await missingSecretRes.json() as any).error).toBe('SESSION_TOKEN_SECRET_MISSING');
+
+    const envWithSecret = { ...preproductionEnv, SESSION_TOKEN_SECRET: WORKER_TEST_SESSION_TOKEN_SECRET };
 
     const invalidTokenRes = await api.fetch(new Request('http://localhost/api/test-auth-verify', {
       method: 'POST',
@@ -65,21 +80,26 @@ describe('CF2 — Cloudflare Worker Runtime Compatibility Spike', () => {
         Authorization: 'Bearer invalid_test_token_format'
       },
       body: JSON.stringify({})
-    }), preproductionEnv);
+    }), envWithSecret);
     expect(invalidTokenRes.status).toBe(401);
     expect((await invalidTokenRes.json() as any).error).toBe('AUTH_VERIFICATION_FAILED');
 
+    const validToken = await mintSessionToken({ uid: 'admin-uid', role: 'admin', garageId: null, deviceId: 'spike-session' }, WORKER_TEST_SESSION_TOKEN_SECRET);
     const validTokenRes = await api.fetch(new Request('http://localhost/api/test-auth-verify', {
       method: 'POST',
       headers: {
         ...diagnosticHeaders,
         'Content-Type': 'application/json',
-        Authorization: 'Bearer valid-admin-token'
+        Authorization: `Bearer ${validToken}`
       },
       body: JSON.stringify({})
-    }), preproductionEnv);
+    }), envWithSecret);
     expect(validTokenRes.status).toBe(200);
-    expect((await validTokenRes.json() as any).success).toBe(true);
+    const validBody = await validTokenRes.json() as any;
+    expect(validBody.success).toBe(true);
+    expect(validBody.uid).toBe('admin-uid');
+    expect(validBody.role).toBe('admin');
+    expect(validBody.deviceId).toBe('spike-session');
   });
 
   it('3. Fails closed for production, missing environment, or an unlisted environment', async () => {

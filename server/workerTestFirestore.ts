@@ -424,15 +424,21 @@ export const mockAdminAuth = {
 
 /**
  * Adapt integration requests with role-claim test tokens to realistic active
- * sessions (Phase 1 PR 2, 2026-12-06): the recognized synthetic Bearer is
+ * sessions (Phase 1 PR 3, 2026-12-06): the recognized synthetic Bearer is
  * REPLACED with a real HMAC session token minted for the same principal, and
  * the matching SESSION_TOKEN_SECRET is merged into the request env — so the
  * auth middleware exercises the production session-token path, not a mock.
- * The session documents are virtual, read-only test fixtures; they do
- * not appear in the mock's persistent records or affect write assertions.
- * Supplying x-session-id explicitly (including an empty value) always takes
- * precedence: the request passes through untouched (legacy synthetic-token
- * path via mockAdminAuth), so revoked/missing-session cases remain testable.
+ * Principals with a default active session (admin/delegate/garage) also get
+ * virtual session + entity documents seeded; these are read-only test
+ * fixtures that do not appear in the mock's persistent records or affect
+ * write assertions.
+ * Supplying x-session-id explicitly always takes precedence: the token is
+ * minted with deviceId = the header value (empty header → a dead-session id
+ * with no documents), and no virtual documents are seeded — so
+ * revoked/missing-session and worker-resolution cases remain testable.
+ * Worker and viewer principals have no default session: their tokens are
+ * minted against a dead-session id (worker → SESSION_REVOKED; viewer's role
+ * has no session infrastructure, so route-level authorization applies).
  */
 export const WORKER_TEST_SESSION_TOKEN_SECRET = 'rq-worker-test-session-token-secret-0123456789abcdef';
 
@@ -441,43 +447,66 @@ export function installDefaultWorkerTestSessionHeaders(api: { fetch: (...args: a
   api.fetch = async (input: any, ...rest: any[]) => {
     if (!(input instanceof Request)) return originalFetch(input, ...rest);
     const token = (input.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
-    let principal: { uid: string; role: 'admin' | 'delegate' | 'garage'; entityId: string; garageId?: string; sessions: string; entityCollection: string; sessionId: string } | undefined;
-    if (token === 'valid-admin-token') principal = { uid: 'admin-uid', role: 'admin', entityId: 'auth_pin', sessions: 'admin_sessions', entityCollection: 'admin_settings', sessionId: 'test-active-admin' };
-    else if (token === 'valid-delegate-token' || token === 'valid-delegate-token-delegate-a') principal = { uid: 'delegate-uid', role: 'delegate', entityId: token.endsWith('-delegate-a') ? 'delegate-a' : 'delegate-uid', sessions: 'delegate_sessions', entityCollection: 'delegates', sessionId: 'test-active-delegate' };
+    let principal: { uid: string; role: 'admin' | 'delegate' | 'garage' | 'worker' | 'viewer'; entityId: string; garageId?: string; sessions?: string; entityCollection?: string; sessionId?: string } | undefined;
+    if (token === 'valid-admin-token' || token === 'admin-token') principal = { uid: 'admin-uid', role: 'admin', entityId: 'auth_pin', sessions: 'admin_sessions', entityCollection: 'admin_settings', sessionId: 'test-active-admin' };
+    else if (token === 'valid-delegate-token' || token === 'valid-delegate-token-delegate-a' || token === 'delegate-token') principal = { uid: 'delegate-uid', role: 'delegate', entityId: token.endsWith('-delegate-a') ? 'delegate-a' : 'delegate-uid', sessions: 'delegate_sessions', entityCollection: 'delegates', sessionId: 'test-active-delegate' };
+    else if (token === 'valid-worker-token' || token === 'worker-token') principal = { uid: 'worker-uid', role: 'worker', entityId: 'worker-uid' };
+    else if (token === 'valid-viewer-token' || token === 'viewer-token') principal = { uid: 'viewer-uid', role: 'viewer', entityId: 'viewer-uid' };
     else {
       const garageRelogin = token.match(/^valid-garage-relogin-token-(.+)$/);
       const garage = token.match(/^valid-garage-token-(.+)$/);
       if (garageRelogin) principal = { uid: `garage-relogin-uid-${garageRelogin[1]}`, role: 'garage', entityId: garageRelogin[1], garageId: garageRelogin[1], sessions: 'garage_sessions', entityCollection: 'garages', sessionId: `test-active-garage-relogin-${garageRelogin[1]}` };
       else if (garage) principal = { uid: `garage-uid-${garage[1]}`, role: 'garage', entityId: garage[1], garageId: garage[1], sessions: 'garage_sessions', entityCollection: 'garages', sessionId: `test-active-garage-${garage[1]}` };
     }
-    if (!principal || input.headers.has('x-session-id')) return originalFetch(input, ...rest);
+    if (!principal) return originalFetch(input, ...rest);
 
-    const sessionPath = `${principal.sessions}/${principal.uid}/sessions/${principal.sessionId}`;
-    const entityPath = `${principal.entityCollection}/${principal.entityId}`;
-    const existingEntity = db.records.get(entityPath) || {};
-    db.setVirtualDocument(sessionPath, {
-      uid: principal.uid,
-      role: principal.role,
-      entityId: principal.entityId,
-      ...(principal.garageId ? { garageId: principal.garageId } : {}),
-      sessionId: principal.sessionId,
-      isActive: true,
-      lastActive: new Date()
-    });
-    db.setVirtualDocument(entityPath, {
-      ...existingEntity,
-      activeSessionIds: [...new Set([...(existingEntity.activeSessionIds || []), principal.sessionId])],
-      currentSessionId: existingEntity.currentSessionId || principal.sessionId
-    });
+    const explicitSessionHeader = input.headers.has('x-session-id');
+    const explicitSessionId = (input.headers.get('x-session-id') || '').trim();
+    let deviceId: string;
+    let seedDefaultSession = false;
+    if (explicitSessionHeader) {
+      deviceId = explicitSessionId || `dead-session-${principal.uid}`;
+    } else if (principal.sessionId) {
+      deviceId = principal.sessionId;
+      seedDefaultSession = true;
+    } else {
+      deviceId = `dead-session-${principal.uid}`;
+    }
 
+    if (seedDefaultSession) {
+      const sessionPath = `${principal.sessions}/${principal.uid}/sessions/${principal.sessionId}`;
+      const entityPath = `${principal.entityCollection}/${principal.entityId}`;
+      const existingEntity = db.records.get(entityPath) || {};
+      db.setVirtualDocument(sessionPath, {
+        uid: principal.uid,
+        role: principal.role,
+        entityId: principal.entityId,
+        ...(principal.garageId ? { garageId: principal.garageId } : {}),
+        sessionId: principal.sessionId,
+        isActive: true,
+        lastActive: new Date()
+      });
+      db.setVirtualDocument(entityPath, {
+        ...existingEntity,
+        activeSessionIds: [...new Set([...(existingEntity.activeSessionIds || []), principal.sessionId])],
+        currentSessionId: existingEntity.currentSessionId || principal.sessionId
+      });
+    }
+
+    const callerEnv = rest[0] || {};
+    const effectiveSecret = (callerEnv as any).SESSION_TOKEN_SECRET !== undefined
+      ? (callerEnv as any).SESSION_TOKEN_SECRET
+      : WORKER_TEST_SESSION_TOKEN_SECRET;
     const sessionToken = await mintSessionToken(
-      { uid: principal.uid, role: principal.role, garageId: principal.garageId || null, deviceId: principal.sessionId },
-      WORKER_TEST_SESSION_TOKEN_SECRET
+      { uid: principal.uid, role: principal.role, garageId: principal.garageId || null, deviceId },
+      effectiveSecret
     );
     const headers = new Headers(input.headers);
     headers.set('authorization', `Bearer ${sessionToken}`);
-    headers.set('x-session-id', principal.sessionId);
-    const env = { ...(rest[0] || {}), SESSION_TOKEN_SECRET: WORKER_TEST_SESSION_TOKEN_SECRET };
+    if (seedDefaultSession && principal.sessionId) {
+      headers.set('x-session-id', principal.sessionId);
+    }
+    const env = { ...callerEnv, SESSION_TOKEN_SECRET: effectiveSecret };
     return originalFetch(new Request(input, { headers }), env, ...rest.slice(1));
   };
 }

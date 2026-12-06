@@ -16,7 +16,7 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { MockFirestore, mockAdminAuth } from './workerTestFirestore';
+import { MockFirestore, installDefaultWorkerTestSessionHeaders, mockAdminAuth } from './workerTestFirestore';
 import { hashSessionId } from './auth/sessionMarkers';
 import { GARAGE_SUBCOLLECTIONS } from './adapters/garageDeletionCleanupAdapter';
 import { garageDocumentToCheckOutState } from './adapters/vehicleCheckOutAdapter';
@@ -36,6 +36,8 @@ vi.mock('./firebaseAdmin', () => ({
 }));
 
 import { api } from './api';
+
+installDefaultWorkerTestSessionHeaders(api as any, mockDb);
 
 const garageId = 'deletion-fence-garage';
 const device = { token: `valid-garage-token-${garageId}`, uid: `garage-uid-${garageId}` };
