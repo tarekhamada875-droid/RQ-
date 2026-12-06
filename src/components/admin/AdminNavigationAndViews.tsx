@@ -62,6 +62,9 @@ interface AdminNavigationAndViewsProps {
   displayedGarages: Garage[];
   adminSearch: string;
   setAdminSearch: (s: string) => void;
+  /** Phase 3 server search: amber retry strip state (fail-loud contract). */
+  serverSearchError?: boolean;
+  onRetryServerSearch?: () => void;
   onSelectGarage: (garage: Garage) => void;
   onSelectDelegate: (delegate: Delegate) => void;
   onOpenAddGarage?: () => void;
@@ -86,6 +89,8 @@ export const AdminNavigationAndViews: React.FC<AdminNavigationAndViewsProps> = (
   displayedGarages,
   adminSearch,
   setAdminSearch,
+  serverSearchError,
+  onRetryServerSearch,
   onSelectGarage,
   onSelectDelegate,
   onOpenAddGarage,
@@ -304,13 +309,15 @@ export const AdminNavigationAndViews: React.FC<AdminNavigationAndViewsProps> = (
       ) : activeTab === 'garages' ? (
         <AdminGaragesTabView
           displayedGarages={displayedGarages}
-          hasMore={adminGarageHasMore}
+          hasMore={adminGarageHasMore && !adminSearch}
           isLoading={adminListsLoading}
           hasError={adminListsError}
           onLoadMore={onLoadMoreAdminGarages}
           onRefresh={onRefreshAdminLists}
           adminSearch={adminSearch}
           setAdminSearch={setAdminSearch}
+          serverSearchError={serverSearchError}
+          onRetryServerSearch={onRetryServerSearch}
           onSelectGarage={onSelectGarage}
           onOpenAddGarage={onOpenAddGarage || (() => {})}
         />
