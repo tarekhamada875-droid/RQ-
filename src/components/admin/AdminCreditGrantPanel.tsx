@@ -171,7 +171,7 @@ export const AdminCreditGrantPanel: React.FC<Props> = ({ garage }) => {
         {/* Big balance block */}
         <div className="flex sm:flex-col items-baseline sm:items-start gap-x-1.5 sm:gap-y-0.5 sm:pl-3.5 sm:border-l sm:border-slate-200 dark:sm:border-slate-800 shrink-0">
           <span className="text-[11px] font-black text-slate-500 dark:text-slate-400">الرصيد الحالي</span>
-          <span className="font-mono text-2xl font-black text-emerald-600 dark:text-emerald-400 leading-none">{formatNumberEn(currentBalance)}</span>
+          <span className="font-mono text-2xl font-black text-amber-600 dark:text-amber-400 leading-none">{formatNumberEn(currentBalance)}</span>
           <span className="text-[10px] font-black text-slate-500 dark:text-slate-400">رصيد</span>
         </div>
 
@@ -182,7 +182,7 @@ export const AdminCreditGrantPanel: React.FC<Props> = ({ garage }) => {
             role="tab"
             aria-selected={mode === 'grant'}
             onClick={() => { setMode('grant'); setError(''); setSuccess(''); setAmount(''); }}
-            className={`flex-1 sm:flex-none rounded-full px-3.5 py-1.5 text-[11.5px] font-black inline-flex items-center justify-center gap-1.5 cursor-pointer ${mode === 'grant' ? 'bg-emerald-600 text-white' : 'text-slate-500 dark:text-slate-400'}`}
+            className={`flex-1 sm:flex-none rounded-full px-3.5 py-1.5 text-[11.5px] font-black inline-flex items-center justify-center gap-1.5 cursor-pointer ${mode === 'grant' ? 'bg-amber-600 text-white' : 'text-slate-500 dark:text-slate-400'}`}
           >
             <Coins className="h-3.5 w-3.5" />إضافة رصيد
           </button>
@@ -212,9 +212,9 @@ export const AdminCreditGrantPanel: React.FC<Props> = ({ garage }) => {
               mask={(v) => normalizeDigits(v).replace(/[^\d-]/g, '')}
               placeholder={mode === 'grant' ? 'أدخل المبلغ المحصل' : 'مثال: -50'}
               aria-describedby={error ? 'credit-amount-error' : success ? 'credit-amount-success' : undefined}
-              className={`flex-1 min-w-0 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-[15px] font-bold text-slate-900 placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none ${mode === 'grant' ? 'focus:border-emerald-500' : 'focus:border-amber-500'} dark:border-slate-700 dark:bg-slate-950 dark:text-white`}
+              className={`flex-1 min-w-0 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-[15px] font-bold text-slate-900 placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none ${mode === 'grant' ? 'focus:border-amber-500' : 'focus:border-amber-500'} dark:border-slate-700 dark:bg-slate-950 dark:text-white`}
             />
-            <button type="submit" disabled={submitting} className={`w-full sm:w-auto sm:min-w-[130px] rounded-xl px-5 py-2.5 text-xs font-black text-white disabled:opacity-50 shrink-0 ${mode === 'grant' ? 'bg-emerald-600 ' : 'bg-amber-600 '}`}>
+            <button type="submit" disabled={submitting} className={`w-full sm:w-auto sm:min-w-[130px] rounded-xl px-5 py-2.5 text-xs font-black text-white disabled:opacity-50 shrink-0 ${mode === 'grant' ? 'bg-amber-600 ' : 'bg-amber-600 '}`}>
               {submitting
                 ? (mode === 'grant' ? 'جارٍ إضافة الرصيد…' : 'جارٍ تطبيق الخصم…')
                 : (mode === 'grant' ? 'إضافة رصيد' : 'تطبيق الخصم')}
@@ -223,14 +223,14 @@ export const AdminCreditGrantPanel: React.FC<Props> = ({ garage }) => {
           {mode === 'grant' && previewCredits !== null && (
             <p aria-live="polite" className="text-center text-xs font-bold text-slate-500 dark:text-slate-400">
               <span className="font-mono">{formatNumberEn(parsedAmount)}</span> ج.م ←{' '}
-              <span className="font-mono font-black text-emerald-600 dark:text-emerald-400">{formatNumberEn(previewCredits)}</span> رصيد
+              <span className="font-mono font-black text-amber-600 dark:text-amber-400">{formatNumberEn(previewCredits)}</span> رصيد
               {ownEgpPerCredit !== null && (
                 <span className="text-amber-600 dark:text-amber-400"> · سعر خاص {formatEgpPerCredit(ownEgpPerCredit)} ج.م/رصيد</span>
               )}
             </p>
           )}
           {error && <p id="credit-amount-error" role="alert" className="text-sm text-red-600">{error}</p>}
-          {success && <p id="credit-amount-success" role="status" className="text-sm font-semibold text-emerald-600">{success}</p>}
+          {success && <p id="credit-amount-success" role="status" className="text-sm font-semibold text-amber-600">{success}</p>}
         </form>
       </div>
     </section>

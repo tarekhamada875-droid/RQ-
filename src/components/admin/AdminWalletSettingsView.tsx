@@ -167,7 +167,7 @@ export const AdminWalletSettingsView: React.FC<AdminWalletSettingsViewProps> = (
               </p>
             )}
             {saveSuccess && (
-              <p role="status" className="mt-2 text-center text-sm font-black text-emerald-500">
+              <p role="status" className="mt-2 text-center text-sm font-black text-amber-500">
                 {saveSuccess}
               </p>
             )}

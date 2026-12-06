@@ -160,7 +160,7 @@ export const AdminGarageCreditRateSection: React.FC<Props> = ({ garage }) => {
                 onClick={() => { setSelectedEgpPerCredit(preset); setError(''); setSuccess(''); }}
                 className={`relative flex w-full cursor-pointer flex-col items-center gap-0.5 rounded-xl border-2 px-1.5 pb-3 pt-6 ${
                   isSelected
-                    ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/30'
+                    ? 'border-amber-500 bg-amber-50 dark:bg-amber-950/30'
                     : 'border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-800/40'
                 }`}
               >
@@ -170,18 +170,18 @@ export const AdminGarageCreditRateSection: React.FC<Props> = ({ garage }) => {
                   </span>
                 )}
                 {isSelected && (
-                  <span className="absolute left-1.5 top-1.5 flex h-[18px] w-[18px] items-center justify-center rounded-full bg-emerald-500 text-white">
+                  <span className="absolute left-1.5 top-1.5 flex h-[18px] w-[18px] items-center justify-center rounded-full bg-amber-500 text-white">
                     <Check className="h-3 w-3 stroke-[3]" />
                   </span>
                 )}
-                <span className={`font-mono text-xl font-black leading-tight ${isSelected ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-900 dark:text-white'}`}>
+                <span className={`font-mono text-xl font-black leading-tight ${isSelected ? 'text-amber-700 dark:text-amber-300' : 'text-slate-900 dark:text-white'}`}>
                   {formatEgpPerCredit(preset)}
                 </span>
                 <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500">ج.م/رصيد</span>
                 <span className={`mt-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${
                   isSelected
-                    ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300'
-                    : 'bg-emerald-50 text-emerald-600 dark:bg-emerald-900/40 dark:text-emerald-400'
+                    ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-300'
+                    : 'bg-amber-50 text-amber-600 dark:bg-amber-900/40 dark:text-amber-400'
                 }`}>
                   {formatNumberEn(previewCredits)} رصيد
                 </span>
@@ -200,7 +200,7 @@ export const AdminGarageCreditRateSection: React.FC<Props> = ({ garage }) => {
           type="button"
           onClick={handleSave}
           disabled={isSaving || !hasChanges}
-          className="flex h-14 items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-8 text-sm font-black text-white disabled:cursor-not-allowed disabled:opacity-50"
+          className="flex h-14 items-center justify-center gap-2 rounded-2xl bg-amber-600 px-8 text-sm font-black text-white disabled:cursor-not-allowed disabled:opacity-50"
         >
           {isSaving ? (
             <>
@@ -228,7 +228,7 @@ export const AdminGarageCreditRateSection: React.FC<Props> = ({ garage }) => {
       </div>
 
       {error && <p role="alert" className="mt-2 text-center text-sm font-black text-red-500">{error}</p>}
-      {success && <p role="status" className="mt-2 text-center text-sm font-black text-emerald-500">{success}</p>}
+      {success && <p role="status" className="mt-2 text-center text-sm font-black text-amber-500">{success}</p>}
     </section>
   );
 };

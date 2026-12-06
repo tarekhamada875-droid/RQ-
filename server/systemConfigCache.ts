@@ -37,7 +37,7 @@ import { adminDb } from './firebaseAdmin';
 const ACTIVE_SYSTEM_CONFIG_FIELDS = ['adminColor', 'paymentWalletNumber', 'creditRate'] as const;
 
 const DEFAULT_SYSTEM_CONFIG = {
-  adminColor: '#10b981',
+  adminColor: '#FF7000',
   paymentWalletNumber: '',
   creditRate: 1
 };

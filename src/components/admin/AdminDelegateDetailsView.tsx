@@ -129,14 +129,14 @@ export const AdminDelegateDetailsView = memo(({
                 </div>
               </div>
               <div className="border-r border-amber-200/60 dark:border-amber-900/60">
-                <p className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300 mb-1.5">
+                <p className="text-[11px] font-bold text-amber-700 dark:text-amber-300 mb-1.5">
                   غير مُصرف
                 </p>
                 <div className="flex items-baseline justify-center gap-1 font-mono leading-none">
-                  <span className="text-2xl font-black text-emerald-600 dark:text-emerald-400">
+                  <span className="text-2xl font-black text-amber-600 dark:text-amber-400">
                     {formatNumberEn(unsettledCommission, { maximumFractionDigits: 0 })}
                   </span>
-                  <span className="text-sm font-black text-emerald-600 dark:text-emerald-400">ج.م</span>
+                  <span className="text-sm font-black text-amber-600 dark:text-amber-400">ج.م</span>
                 </div>
               </div>
             </div>

@@ -50,7 +50,7 @@ export const AdminGarageModals = memo(({
       {/* Edit Owner PIN Modal */}
       {showEditGaragePinModal && (
         <ModalShell onClose={closeEditPin} zIndex="z-50" panelClassName="bg-white dark:bg-slate-900 rounded-3xl w-full max-w-sm overflow-hidden border border-slate-200/80 dark:border-slate-800 p-6 sm:p-8 text-right">
-          <div className="w-12 h-12 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 rounded-2xl flex items-center justify-center mx-auto mb-4 border border-emerald-100 dark:border-emerald-900/60">
+          <div className="w-12 h-12 bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 rounded-2xl flex items-center justify-center mx-auto mb-4 border border-amber-100 dark:border-amber-900/60">
             <Key className="w-6 h-6 stroke-[2.5]" />
           </div>
 
@@ -85,7 +85,7 @@ export const AdminGarageModals = memo(({
                   mask={(v) => normalizeDigits(v).replace(/\D/g, '').slice(0, 5)}
                   placeholder="••••"
                   autoFocus
-                  className="w-full text-center text-xl font-mono font-black tracking-widest py-3 px-4 bg-slate-50 dark:bg-slate-950 border-2 border-slate-200 dark:border-slate-800 focus:border-emerald-500 dark:focus:border-emerald-500 rounded-2xl text-slate-900 dark:text-white outline-none placeholder:text-slate-400 dark:placeholder:text-slate-500"
+                  className="w-full text-center text-xl font-mono font-black tracking-widest py-3 px-4 bg-slate-50 dark:bg-slate-950 border-2 border-slate-200 dark:border-slate-800 focus:border-amber-500 dark:focus:border-amber-500 rounded-2xl text-slate-900 dark:text-white outline-none placeholder:text-slate-400 dark:placeholder:text-slate-500"
                 />
                 {pinError && (
                   <p className="text-xs font-bold text-rose-500 text-center mt-2 ">
@@ -103,7 +103,7 @@ export const AdminGarageModals = memo(({
                   type="button"
                   onClick={onRegeneratePin}
                   disabled={isUpdatingGaragePin}
-                  className="flex items-center gap-1.5 text-[11px] font-black text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-100 dark:border-emerald-900/60 px-3 py-1.5 rounded-xl cursor-pointer disabled:opacity-50 shrink-0"
+                  className="flex items-center gap-1.5 text-[11px] font-black text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 border border-amber-100 dark:border-amber-900/60 px-3 py-1.5 rounded-xl cursor-pointer disabled:opacity-50 shrink-0"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
                   <span>{'توليد رمز آخر'}</span>
@@ -118,7 +118,7 @@ export const AdminGarageModals = memo(({
               <button
                 type="submit"
                 disabled={isUpdatingGaragePin || !/^\d{5}$/.test(garagePinInput)}
-                className="flex-1 h-12 bg-emerald-600 text-white rounded-2xl font-black text-xs sm:text-sm disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer "
+                className="flex-1 h-12 bg-amber-600 text-white rounded-2xl font-black text-xs sm:text-sm disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer "
               >
                 {isUpdatingGaragePin ? (
                   <>

@@ -11,9 +11,9 @@ import { AlertTriangle, RefreshCw } from 'lucide-react';
  *
  * Audit F-17 (Phase 4a, 2026-11-26): previously the app had five full-screen
  * status screens that were structural near-duplicates of each other:
- *   - BootSplash (main.tsx): cream bg, emerald spinner, "جاري تحميل البيانات..."
- *   - Logout screen (App.tsx): cream bg, emerald spinner, "جاري الخروج..."
- *   - Gate screen (App.tsx): cream bg, emerald spinner, "جاري التحميل..."
+ *   - BootSplash (main.tsx): cream bg, brand-orange spinner, "جاري تحميل البيانات..."
+ *   - Logout screen (App.tsx): cream bg, brand-orange spinner, "جاري الخروج..."
+ *   - Gate screen (App.tsx): cream bg, brand-orange spinner, "جاري التحميل..."
  *   - ErrorBoundary reloading branch: dark bg, amber spinner, "جاري تحديث النظام..."
  *   - ErrorBoundary crash branch: dark bg, red icon, "عفواً، حدث خطأ مفاجئ"
  *
@@ -24,7 +24,7 @@ import { AlertTriangle, RefreshCw } from 'lucide-react';
  * `action` slots cover the ErrorBoundary crash branch's extra content.
  *
  * Tones:
- *   - 'loading'  (default): cream bg, emerald border-spinner. Boot/logout/gate.
+ *   - 'loading'  (default): cream bg, brand-orange border-spinner. Boot/logout/gate.
  *   - 'reloading':           dark bg, amber border-spinner. Stale-chunk auto-reload.
  *   - 'error':               dark bg, red alert icon.       Crash with action button.
  */
@@ -45,7 +45,7 @@ const TONE_CONFIG: Record<FullScreenStatusTone, {
 }> = {
   loading: {
     container: 'bg-[#faf9f6] dark:bg-slate-950',
-    icon: <div className="w-12 h-12 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin mb-4" />,
+    icon: <div className="w-12 h-12 border-4 border-amber-500 border-t-transparent rounded-full animate-spin mb-4" />,
   },
   reloading: {
     container: 'bg-slate-900',

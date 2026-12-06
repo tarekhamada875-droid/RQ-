@@ -138,7 +138,7 @@ export const LogoutConfirmModal: React.FC<LogoutConfirmModalProps> = memo(({
     >
       <div className="text-center mb-6">
         <p className="text-slate-500 dark:text-slate-400 font-bold text-sm leading-relaxed px-4">
-          <span className="text-emerald-600 dark:text-emerald-400 text-sm font-black mt-2 block select-none">
+          <span className="text-amber-600 dark:text-amber-400 text-sm font-black mt-2 block select-none">
             (متبقي لك {Math.max(0, 3 - attempts)} محاولات)
           </span>
         </p>
@@ -152,7 +152,7 @@ export const LogoutConfirmModal: React.FC<LogoutConfirmModalProps> = memo(({
             className={`${getBoxSize()} rounded-2xl border-2 flex items-center justify-center font-black relative overflow-hidden shrink-0 ${
               error 
                 ? 'border-red-500 text-red-500 bg-red-50 dark:bg-red-950/30' 
-                : (deferredPin[i] ? 'border-emerald-500 text-white bg-emerald-600' : 'border-slate-200 dark:border-slate-800 text-transparent bg-slate-50/50 dark:bg-slate-800/50')
+                : (deferredPin[i] ? 'border-amber-500 text-white bg-amber-600' : 'border-slate-200 dark:border-slate-800 text-transparent bg-slate-50/50 dark:bg-slate-800/50')
             }`}
           >
             <span className="relative z-10">{deferredPin[i] ? '•' : ''}</span>
@@ -205,7 +205,7 @@ export const LogoutConfirmModal: React.FC<LogoutConfirmModalProps> = memo(({
           type="button"
           onClick={handleLogoutSubmit}
           disabled={pin.length < 4 || isLoggingOut}
-          className="w-full h-14 bg-emerald-600 disabled:bg-slate-100 dark:disabled:bg-slate-800 disabled:text-slate-400 dark:disabled:text-slate-600 text-white font-black text-base rounded-2xl flex items-center justify-center gap-2 outline-none cursor-pointer"
+          className="w-full h-14 bg-amber-600 disabled:bg-slate-100 dark:disabled:bg-slate-800 disabled:text-slate-400 dark:disabled:text-slate-600 text-white font-black text-base rounded-2xl flex items-center justify-center gap-2 outline-none cursor-pointer"
         >
           {isLoggingOut ? (
             <Loader2 className="w-5 h-5 animate-spin" />

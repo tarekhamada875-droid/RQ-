@@ -158,7 +158,7 @@ export const AdminIncomeView: React.FC<AdminIncomeViewProps> = ({ onBack, showTo
       {/* Lifetime total card */}
       {summaryState === 'loading' ? (
         <div className="h-36 rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-center" aria-label="بيتحمل إجمالي الدخل">
-          <Loader2 className="w-7 h-7 animate-spin text-emerald-500" />
+          <Loader2 className="w-7 h-7 animate-spin text-amber-500" />
         </div>
       ) : summaryState === 'error' ? (
         <div className="rounded-3xl border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/30 px-5 py-6 text-center">
@@ -172,10 +172,10 @@ export const AdminIncomeView: React.FC<AdminIncomeViewProps> = ({ onBack, showTo
           </button>
         </div>
       ) : (
-        <div className="rounded-3xl bg-gradient-to-bl from-emerald-500 to-emerald-600 text-white p-6 sm:p-8 relative overflow-hidden elev-panel">
+        <div className="rounded-3xl bg-gradient-to-bl from-amber-500 to-amber-600 text-white p-6 sm:p-8 relative overflow-hidden elev-panel">
           <div className="absolute top-0 left-0 w-40 h-40 bg-white/10 rounded-full -ml-12 -mt-12 pointer-events-none" />
           <div className="flex items-center justify-between relative z-10">
-            <p className="text-sm font-black text-emerald-50">{'إجمالي الدخل'}</p>
+            <p className="text-sm font-black text-amber-50">{'إجمالي الدخل'}</p>
             <div className="w-11 h-11 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
               <Banknote className="w-5 h-5" />
             </div>
@@ -268,7 +268,7 @@ export const AdminIncomeView: React.FC<AdminIncomeViewProps> = ({ onBack, showTo
                   <p className="mt-2 text-xs font-bold text-slate-400 dark:text-slate-500">
                     {formatDate(row.occurredAt)}
                   </p>
-                  <p className="mt-3 text-2xl font-black font-mono text-emerald-600 dark:text-emerald-400 leading-none">
+                  <p className="mt-3 text-2xl font-black font-mono text-amber-600 dark:text-amber-400 leading-none">
                     +{formatNumberEn(egp)}
                     <span className="text-xs font-black font-sans mr-1.5">{'ج.م'}</span>
                   </p>

@@ -198,7 +198,7 @@ function seedFoundingShape(): void {
     walletNumber: '01000000000',
     subscriptionPrices: { weekly: 900, monthly: 3500 },
     monthlySubscribersFlatFee: 250,
-    adminColor: '#10b981',
+    adminColor: '#FF7000',
     creditRate: 1,
   });
 }

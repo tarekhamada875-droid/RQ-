@@ -103,9 +103,9 @@ export const AdminActiveSessionsView: React.FC<AdminActiveSessionsViewProps> = (
         <button type="button" onClick={onBack} className="px-4 py-2 rounded-xl border-2 border-slate-200 dark:border-slate-700 text-sm font-black text-slate-600 dark:text-slate-300 ">{'عودة'}</button>
       </div>
 
-      <div className="rounded-2xl border border-emerald-100 dark:border-emerald-900/40 bg-emerald-50/70 dark:bg-emerald-950/20 p-4 flex gap-3 items-start">
-        <ShieldCheck className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-        <p className="text-xs leading-6 font-bold text-emerald-900 dark:text-emerald-200">{'المعرّفات المعروضة هنا غير قابلة لعكسها إلى رقم الجلسة الحقيقي. لا تشاركها خارج فريقك.'}</p>
+      <div className="rounded-2xl border border-amber-100 dark:border-amber-900/40 bg-amber-50/70 dark:bg-amber-950/20 p-4 flex gap-3 items-start">
+        <ShieldCheck className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+        <p className="text-xs leading-6 font-bold text-amber-900 dark:text-amber-200">{'المعرّفات المعروضة هنا غير قابلة لعكسها إلى رقم الجلسة الحقيقي. لا تشاركها خارج فريقك.'}</p>
       </div>
 
       {error && (
@@ -123,18 +123,18 @@ export const AdminActiveSessionsView: React.FC<AdminActiveSessionsViewProps> = (
       </div>
 
       {isLoading ? (
-        <div className="py-16 flex flex-col items-center gap-3 text-slate-400"><Loader2 className="w-8 h-8 animate-spin text-emerald-500" /><span className="text-sm font-bold">{'جاري تحميل الجلسات...'}</span></div>
+        <div className="py-16 flex flex-col items-center gap-3 text-slate-400"><Loader2 className="w-8 h-8 animate-spin text-amber-500" /><span className="text-sm font-bold">{'جاري تحميل الجلسات...'}</span></div>
       ) : sessions.length === 0 ? (
         <div className="py-16 text-center rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 text-sm font-bold text-slate-500">{'لا توجد جلسات نشطة ظاهرة لهذا الحساب.'}</div>
       ) : (
         <div className="space-y-3">
           {sessions.map((session) => (
             <article key={session.id} className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 flex flex-col sm:flex-row sm:items-center gap-4 elev-tile ">
-              <div className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${session.isCurrent ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'}`}>{deviceIcon(session)}</div>
+              <div className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${session.isCurrent ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'}`}>{deviceIcon(session)}</div>
               <div className="min-w-0 flex-1 space-y-1">
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="font-black text-slate-900 dark:text-white">{session.isCurrent ? 'هذا الجهاز' : 'جهاز مسجّل'}</span>
-                  {session.isCurrent && <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 text-[10px] font-black"><CheckCircle2 className="w-3 h-3" />{'الحالي'}</span>}
+                  {session.isCurrent && <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 px-2 py-0.5 text-[10px] font-black"><CheckCircle2 className="w-3 h-3" />{'الحالي'}</span>}
                   {!session.isActive && <span className="rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 px-2 py-0.5 text-[10px] font-black">{'غير نشط'}</span>}
                 </div>
                 <div className="flex items-center gap-1.5 text-xs font-bold text-slate-500 dark:text-slate-400"><Clock3 className="w-3.5 h-3.5" /> {'آخر نشاط:'} {formatTimestamp(session.lastActive, 'ar-EG')}</div>

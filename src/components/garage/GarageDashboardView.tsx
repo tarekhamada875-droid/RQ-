@@ -228,7 +228,7 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
             className="flex items-center justify-center gap-2 py-2.5 px-4 rounded-2xl bg-slate-900/[0.04] dark:bg-slate-800/40 text-slate-500 dark:text-slate-400"
             role="status"
           >
-            <Spinner className="w-4 h-4 text-emerald-500" />
+            <Spinner className="w-4 h-4 text-amber-500" />
             <span className="text-xs font-bold">
               {loadingType === 'hourly' || loadingType === 'overnight'
                 ? 'جاري تسجيل دخول السيارة...'

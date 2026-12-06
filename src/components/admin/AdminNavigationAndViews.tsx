@@ -251,7 +251,7 @@ export const AdminNavigationAndViews: React.FC<AdminNavigationAndViewsProps> = (
             >
               <div className="flex items-center justify-between">
                 <h3 className="font-black text-slate-900 dark:text-white text-base">سعر الرصيد</h3>
-                <div className="w-11 h-11 rounded-xl bg-emerald-500 text-white flex items-center justify-center shrink-0">
+                <div className="w-11 h-11 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0">
                   <Coins className="w-5 h-5" />
                 </div>
               </div>
@@ -285,7 +285,7 @@ export const AdminNavigationAndViews: React.FC<AdminNavigationAndViewsProps> = (
             >
               <div className="flex items-center justify-between">
                 <h3 className="font-black text-slate-900 dark:text-white text-base">{'الدخل'}</h3>
-                <div className="w-11 h-11 rounded-xl bg-emerald-500 text-white flex items-center justify-center shrink-0">
+                <div className="w-11 h-11 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0">
                   <Banknote className="w-5 h-5" />
                 </div>
               </div>

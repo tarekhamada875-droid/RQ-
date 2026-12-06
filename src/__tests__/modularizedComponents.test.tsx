@@ -43,7 +43,7 @@ vi.mock('../services', () => { const _svc = {
     subscribeToCreditGrantLogs: vi.fn(() => () => {}),
     subscribeToSubscribers: vi.fn(() => () => {}),
     subscribeToSystemConfig: vi.fn((cb) => {
-      cb({ adminColor: '#10b981' });
+      cb({ adminColor: '#FF7000' });
       return () => {};
     }),
   }; return { garageService: _svc, garageDeletionService: _svc, vehicleService: _svc, delegateService: _svc, adminService: _svc, authService: _svc }; });

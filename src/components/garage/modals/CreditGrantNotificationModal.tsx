@@ -103,7 +103,7 @@ export const CreditGrantNotificationModal: React.FC<CreditGrantNotificationModal
           </button>
 
           <div className="text-center mt-2">
-            <div className="w-16 h-16 bg-emerald-500 text-white rounded-2xl flex items-center justify-center mx-auto mb-5">
+            <div className="w-16 h-16 bg-amber-500 text-white rounded-2xl flex items-center justify-center mx-auto mb-5">
               <Coins className="w-8 h-8" />
             </div>
 
@@ -111,7 +111,7 @@ export const CreditGrantNotificationModal: React.FC<CreditGrantNotificationModal
               تم شحن الرصيد بنجاح!
             </h3>
 
-            <p className="text-3xl font-black font-mono text-emerald-600 dark:text-emerald-400 leading-none mb-6">
+            <p className="text-3xl font-black font-mono text-amber-600 dark:text-amber-400 leading-none mb-6">
               +{formatNumberAr(creditAmount)} رصيد
             </p>
 
@@ -141,7 +141,7 @@ export const CreditGrantNotificationModal: React.FC<CreditGrantNotificationModal
 
             <button
               onClick={onClose}
-              className="w-full bg-emerald-600 text-white py-4 px-6 rounded-2xl font-black text-base block"
+              className="w-full bg-amber-600 text-white py-4 px-6 rounded-2xl font-black text-base block"
             >
               تمام
             </button>
@@ -190,8 +190,8 @@ export const CreditGrantNotificationModal: React.FC<CreditGrantNotificationModal
               isReferralReward
                 ? 'bg-amber-500 '
                 : isTrial
-                ? 'bg-emerald-500 '
-                : 'bg-emerald-500 '
+                ? 'bg-amber-500 '
+                : 'bg-amber-500 '
             } text-white rounded-2xl flex items-center justify-center mx-auto mb-5 `}
           >
             {isReferralReward ? (
@@ -212,7 +212,7 @@ export const CreditGrantNotificationModal: React.FC<CreditGrantNotificationModal
               isReferralReward
                 ? 'text-amber-600 dark:text-amber-400'
                 : isTrial
-                ? 'text-emerald-600 dark:text-emerald-400'
+                ? 'text-amber-600 dark:text-amber-400'
                 : 'text-slate-400 dark:text-slate-500'
             }`}
           >
@@ -255,7 +255,7 @@ export const CreditGrantNotificationModal: React.FC<CreditGrantNotificationModal
                   <span className="text-xs font-bold text-slate-400 dark:text-slate-500">
                     المبلغ:
                   </span>
-                  <span className="text-base font-black text-emerald-600 dark:text-emerald-400 font-mono">
+                  <span className="text-base font-black text-amber-600 dark:text-amber-400 font-mono">
                     {displayAmount}
                   </span>
                 </div>
@@ -277,7 +277,7 @@ export const CreditGrantNotificationModal: React.FC<CreditGrantNotificationModal
             className={`w-full ${
               isReferralReward
                 ? 'bg-amber-500 '
-                : 'bg-emerald-600 '
+                : 'bg-amber-600 '
             } text-white py-4 px-6 rounded-2xl font-black text-base block`}
           >
             تمام
