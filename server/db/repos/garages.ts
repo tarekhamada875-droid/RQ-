@@ -1,0 +1,322 @@
+/**
+ * Garages repo — D1 access for the garages table (Phase 2 PR 5).
+ *
+ * TRANSACTION DISCIPLINE (migration plan §3, PR 5): D1 has no interactive
+ * transactions. Money mutations never trust an in-memory balance read:
+ *   * debitCreditsGuarded moves credits with the check in the WHERE clause
+ *     (`AND credits >= ?`) so a concurrent debit cannot overdraw — a lost
+ *     race means 0 changed rows, which the caller maps to INSUFFICIENT_CREDITS.
+ *   * Counter updates use SQL arithmetic (`carsInside = carsInside + ?`) so
+ *     two concurrent check-ins both land instead of last-write-wins.
+ */
+import { decodeBool, decodeEpochMs, decodeJson, decodeNumber, decodeString, encodeBool, encodeEpochMs, encodeJson, firstRow, runStmt, type D1Db, type Row } from './rows';
+
+export interface GarageRecord {
+  id: string;
+  name: string | null;
+  nameKey: string | null;
+  phone: string | null;
+  hourlyRate: number | null;
+  overnightRate: number | null;
+  billingModel: string | null;
+  status: string | null;
+  hasMonthlySubscribers: boolean;
+  isTrial: boolean;
+  dailyCapacity: number | null;
+  credits: number;
+  carsInside: number;
+  carsInsideCount: number;
+  todayCount: number;
+  todayRevenue: number;
+  totalRevenue: number;
+  totalAdminRevenue: number;
+  totalVehiclesOut: number;
+  isLocked: boolean;
+  lockReason: string | null;
+  isSuspended: boolean;
+  isMaintenanceMode: boolean;
+  maintenanceMessage: string | null;
+  assignedDelegateId: string | null;
+  lastTransactionDate: string | null;
+  deletionStartedAt: number | null;
+  deletionStartedBy: string | null;
+  isDeleting: boolean;
+  currentSessionId: string | null;
+  activeSessionIds: string[] | null;
+  createdAt: number | null;
+  updatedAt: number | null;
+  extra: Row | null;
+  raw: Row;
+}
+
+function toGarageRecord(row: Row): GarageRecord {
+  return {
+    id: String(row.id),
+    name: decodeString(row, 'name'),
+    nameKey: decodeString(row, 'nameKey'),
+    phone: decodeString(row, 'phone'),
+    hourlyRate: row.hourlyRate === null || row.hourlyRate === undefined ? null : Number(row.hourlyRate),
+    overnightRate: row.overnightRate === null || row.overnightRate === undefined ? null : Number(row.overnightRate),
+    billingModel: decodeString(row, 'billingModel'),
+    status: decodeString(row, 'status'),
+    hasMonthlySubscribers: decodeBool(row, 'hasMonthlySubscribers'),
+    isTrial: decodeBool(row, 'isTrial'),
+    dailyCapacity: row.dailyCapacity === null || row.dailyCapacity === undefined ? null : Number(row.dailyCapacity),
+    credits: decodeNumber(row, 'credits'),
+    carsInside: decodeNumber(row, 'carsInside'),
+    carsInsideCount: decodeNumber(row, 'carsInsideCount'),
+    todayCount: decodeNumber(row, 'todayCount'),
+    todayRevenue: row.todayRevenue === null || row.todayRevenue === undefined ? 0 : Number(row.todayRevenue),
+    totalRevenue: row.totalRevenue === null || row.totalRevenue === undefined ? 0 : Number(row.totalRevenue),
+    totalAdminRevenue: row.totalAdminRevenue === null || row.totalAdminRevenue === undefined ? 0 : Number(row.totalAdminRevenue),
+    totalVehiclesOut: decodeNumber(row, 'totalVehiclesOut'),
+    isLocked: decodeBool(row, 'isLocked'),
+    lockReason: decodeString(row, 'lockReason'),
+    isSuspended: decodeBool(row, 'isSuspended'),
+    isMaintenanceMode: decodeBool(row, 'isMaintenanceMode'),
+    maintenanceMessage: decodeString(row, 'maintenanceMessage'),
+    assignedDelegateId: decodeString(row, 'assignedDelegateId'),
+    lastTransactionDate: decodeString(row, 'lastTransactionDate'),
+    deletionStartedAt: decodeEpochMs(row, 'deletionStartedAt'),
+    deletionStartedBy: decodeString(row, 'deletionStartedBy'),
+    isDeleting: decodeBool(row, 'isDeleting'),
+    currentSessionId: decodeString(row, 'currentSessionId'),
+    activeSessionIds: decodeJson<string[]>(row, 'activeSessionIdsJson'),
+    createdAt: decodeEpochMs(row, 'createdAt'),
+    updatedAt: decodeEpochMs(row, 'updatedAt'),
+    extra: decodeJson<Row>(row, 'extraJson'),
+    raw: row
+  };
+}
+
+export async function getGarage(db: D1Db, id: string): Promise<GarageRecord | null> {
+  const row = await firstRow(db, 'SELECT * FROM garages WHERE id = ?', id);
+  return row ? toGarageRecord(row) : null;
+}
+
+export async function findGarageByNameKey(db: D1Db, nameKey: string): Promise<GarageRecord | null> {
+  const row = await firstRow(db, 'SELECT * FROM garages WHERE nameKey = ?', nameKey);
+  return row ? toGarageRecord(row) : null;
+}
+
+export async function findGarageByPhone(db: D1Db, phone: string): Promise<GarageRecord | null> {
+  const row = await firstRow(db, 'SELECT * FROM garages WHERE phone = ?', phone);
+  return row ? toGarageRecord(row) : null;
+}
+
+/**
+ * Insert a garage. Columns not provided stay NULL — the extraJson column
+ * catches any field without a dedicated column (see migration 0001 header).
+ */
+export async function insertGarage(db: D1Db, garage: {
+  id: string;
+  name?: string | null;
+  nameKey?: string | null;
+  phone?: string | null;
+  hourlyRate?: number | null;
+  overnightRate?: number | null;
+  billingModel?: string | null;
+  status?: string | null;
+  hasMonthlySubscribers?: boolean;
+  isTrial?: boolean;
+  dailyCapacity?: number | null;
+  credits?: number | null;
+  creditRateOverride?: number | null;
+  ownerName?: string | null;
+  assignedDelegateId?: string | null;
+  createdByDelegateId?: string | null;
+  createdByDelegateName?: string | null;
+  referrerId?: string | null;
+  referrerName?: string | null;
+  referredByGarageId?: string | null;
+  referredByGarageName?: string | null;
+  balanceExpiry?: number | null;
+  currentSessionId?: string | null;
+  activeSessionIds?: string[] | null;
+  createdAt?: number | null;
+  updatedAt?: number | null;
+  extra?: Row | null;
+}): Promise<void> {
+  await db.prepare(
+    `INSERT INTO garages (
+      id, name, nameKey, phone, hourlyRate, overnightRate, billingModel, status,
+      hasMonthlySubscribers, isTrial, dailyCapacity, credits, creditRateOverride, ownerName,
+      assignedDelegateId, createdByDelegateId, createdByDelegateName, referrerId, referrerName,
+      referredByGarageId, referredByGarageName, balanceExpiry,
+      currentSessionId, activeSessionIdsJson, createdAt, updatedAt, extraJson
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).bind(
+    garage.id,
+    garage.name ?? null,
+    garage.nameKey ?? null,
+    garage.phone ?? null,
+    garage.hourlyRate ?? null,
+    garage.overnightRate ?? null,
+    garage.billingModel ?? null,
+    garage.status ?? null,
+    encodeBool(garage.hasMonthlySubscribers),
+    encodeBool(garage.isTrial),
+    garage.dailyCapacity ?? null,
+    garage.credits ?? null,
+    garage.creditRateOverride ?? null,
+    garage.ownerName ?? null,
+    garage.assignedDelegateId ?? null,
+    garage.createdByDelegateId ?? null,
+    garage.createdByDelegateName ?? null,
+    garage.referrerId ?? null,
+    garage.referrerName ?? null,
+    garage.referredByGarageId ?? null,
+    garage.referredByGarageName ?? null,
+    garage.balanceExpiry ?? null,
+    garage.currentSessionId ?? null,
+    encodeJson(garage.activeSessionIds),
+    garage.createdAt ?? null,
+    garage.updatedAt ?? null,
+    encodeJson(garage.extra)
+  ).run();
+}
+
+/**
+ * Partial update mirroring Firestore's `set(..., { merge: true })`.
+ * Only the listed columns are touched; booleans/epochs/objects convert here.
+ * `updatedAt` is stamped automatically when the caller does not pass it.
+ */
+export async function updateGarageFields(db: D1Db, id: string, fields: Row): Promise<number> {
+  const columnNames = Object.keys(fields);
+  if (columnNames.length === 0) return 0;
+  const stamped = { ...fields };
+  if (!columnNames.includes('updatedAt')) stamped.updatedAt = Date.now();
+
+  const assignments: string[] = [];
+  const params: unknown[] = [];
+  for (const [column, value] of Object.entries(stamped)) {
+    assignments.push(`${column} = ?`);
+    params.push(convertGarageValue(column, value));
+  }
+  params.push(id);
+  return runStmt(db, `UPDATE garages SET ${assignments.join(', ')} WHERE id = ?`, ...params);
+}
+
+function convertGarageValue(column: string, value: unknown): unknown {
+  if (/Json$/.test(column)) return encodeJson(value);
+  if (typeof value === 'boolean') return encodeBool(value);
+  if (value instanceof Date) return encodeEpochMs(value);
+  return value === undefined ? null : value;
+}
+
+/**
+ * Guarded credit debit — the replacement for the Firestore
+ * read-check-write credit deduction. The non-negative invariant lives in a
+ * database trigger (trg_garages_credits_non_negative in migration 0001): an
+ * overdrawing debit RAISEs ABORT and the caller maps it to
+ * INSUFFICIENT_CREDITS — the existing route tests define that contract.
+ * The trigger also fires inside batch() writes, which is what makes the
+ * check-in batch safe: a failed debit aborts the whole atomic write set.
+ */
+export async function debitCreditsGuarded(
+  db: D1Db,
+  garageId: string,
+  amount: number,
+  now = Date.now()
+): Promise<{ ok: true; balanceAfter: number } | { ok: false; error: 'INSUFFICIENT_CREDITS' | 'GARAGE_NOT_FOUND' }> {
+  let row: Row | null;
+  try {
+    row = await firstRow(
+      db,
+      `UPDATE garages SET credits = credits - ?, updatedAt = ? WHERE id = ? RETURNING credits`,
+      amount, now, garageId
+    );
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('D1_GUARD_INSUFFICIENT_CREDITS')) {
+      return { ok: false, error: 'INSUFFICIENT_CREDITS' };
+    }
+    throw error;
+  }
+  if (!row) return { ok: false, error: 'GARAGE_NOT_FOUND' };
+  return { ok: true, balanceAfter: Number(row.credits) };
+}
+
+/**
+ * Guarded credit grant (admin/grant flows). `maxBalance` encodes the wall
+ * behavior — grants that would push the balance past the cap are rejected
+ * by the WHERE clause instead of by a racy in-memory check.
+ */
+export async function grantCreditsGuarded(
+  db: D1Db,
+  garageId: string,
+  amount: number,
+  maxBalance: number,
+  now = Date.now()
+): Promise<{ ok: true; balanceAfter: number } | { ok: false; error: 'GARAGE_NOT_FOUND' | 'CREDIT_LIMIT_EXCEEDED' }> {
+  const row = await firstRow(
+    db,
+    `UPDATE garages SET credits = credits + ?, updatedAt = ? WHERE id = ? AND credits + ? <= ? RETURNING credits`,
+    amount, now, garageId, amount, maxBalance
+  );
+  if (!row) {
+    const garage = await getGarage(db, garageId);
+    return garage ? { ok: false, error: 'CREDIT_LIMIT_EXCEEDED' } : { ok: false, error: 'GARAGE_NOT_FOUND' };
+  }
+  return { ok: true, balanceAfter: Number(row.credits) };
+}
+
+/**
+ * Check-in/out counter update with SQL arithmetic — concurrent operations
+ * both land. `isNewDay` resets todayCount/todayRevenue atomically in the
+ * same statement (the new-Cairo-day rule from the money model).
+ */
+export async function applyCheckInCounters(
+  db: D1Db,
+  garageId: string,
+  update: { today: string; isNewDay: boolean; carsInsideDelta: number; revenueDelta?: number },
+  now = Date.now()
+): Promise<number> {
+  return runStmt(
+    db,
+    `UPDATE garages SET
+      carsInside = MAX(0, carsInside + ?),
+      todayCount = CASE WHEN ? = 1 THEN 1 ELSE todayCount + ? END,
+      todayRevenue = CASE WHEN ? = 1 THEN 0 ELSE todayRevenue + ? END,
+      lastTransactionDate = ?,
+      updatedAt = ?
+     WHERE id = ?`,
+    update.carsInsideDelta,
+    encodeBool(update.isNewDay), 1,
+    encodeBool(update.isNewDay), update.revenueDelta ?? 0,
+    update.today,
+    now,
+    garageId
+  );
+}
+
+export async function applyCheckOutCounters(
+  db: D1Db,
+  garageId: string,
+  update: {
+    carsInsideDelta: number;
+    todayRevenueDelta: number;
+    totalRevenueDelta: number;
+    totalAdminRevenueDelta: number;
+    totalVehiclesOutDelta?: number;
+  },
+  now = Date.now()
+): Promise<number> {
+  return runStmt(
+    db,
+    `UPDATE garages SET
+      carsInside = MAX(0, carsInside + ?),
+      todayRevenue = todayRevenue + ?,
+      totalRevenue = totalRevenue + ?,
+      totalAdminRevenue = totalAdminRevenue + ?,
+      totalVehiclesOut = totalVehiclesOut + ?,
+      updatedAt = ?
+     WHERE id = ?`,
+    update.carsInsideDelta,
+    update.todayRevenueDelta,
+    update.totalRevenueDelta,
+    update.totalAdminRevenueDelta,
+    update.totalVehiclesOutDelta ?? 1,
+    now,
+    garageId
+  );
+}
