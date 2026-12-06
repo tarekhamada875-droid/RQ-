@@ -65,6 +65,7 @@ Unchanged: PinRateLimiter Durable Object, all route business logic, the React ap
 ## 3. Phase 2 — D1 Foundation
 
 ### PR 4 — binding + schema + migrations
+- **Spike first (before writing PR 4):** do a throwaway verification — `npx wrangler d1 create rq`, apply a draft schema, run one insert + query from a local Worker. If anything here surprises you (limits, tooling, types), STOP and reassess — the rest of this plan assumes D1 behaves as documented. One hour of cheap verification before days of building.
 - `wrangler.toml`: add
   ```toml
   [[d1_databases]]
