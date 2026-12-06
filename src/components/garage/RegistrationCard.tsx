@@ -18,6 +18,9 @@ interface RegistrationCardProps {
    *  in-place on the receipt for the garage flow. */
   onConfirmCheckOut: (vehicle: Vehicle, priceOverride?: number) => void;
   onDeleteVehicle: (vehicle: Vehicle) => void;
+  /** Entry-type correction (parked item #2, owner 2026-12-06) — forwarded
+   *  to the receipt's type chip. Omit to hide the chip. */
+  onChangeType?: (vehicle: Vehicle, newType: 'hourly' | 'overnight') => void;
   closeKeyboard: () => void;
   inputRef: React.RefObject<HTMLDivElement | null>;
   isLoading?: boolean;
@@ -123,6 +126,7 @@ export const RegistrationCard = memo(({
   handleCheckIn,
   onConfirmCheckOut,
   onDeleteVehicle,
+  onChangeType,
   closeKeyboard,
   inputRef,
   isLoading = false,
@@ -656,6 +660,7 @@ export const RegistrationCard = memo(({
                 garage={garage}
                 onConfirm={handleGuardedCheckOut}
                 onDelete={handleGuardedDelete}
+                onChangeType={onChangeType}
                 isLoading={isLoading}
                 loadingType={loadingType}
                 coolDownMs={receiptCoolDownMs}

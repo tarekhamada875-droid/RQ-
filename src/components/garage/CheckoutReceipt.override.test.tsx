@@ -29,6 +29,8 @@ const INSIDE_VEHICLE: Vehicle = {
   type: 'hourly',
   garageId: 'g-1',
   status: 'inside',
+  enteredByEntityId: 'g-1',
+  enteredByRole: 'garage',
 } as unknown as Vehicle;
 
 const SUBSCRIBER_VEHICLE: Vehicle = {
@@ -161,5 +163,30 @@ describe('CheckoutReceipt manual price override', () => {
   it('shows no edit chip for subscribers (no price exists)', () => {
     renderReceipt(SUBSCRIBER_VEHICLE);
     expect(screen.queryByRole('button', { name: EDIT_CHIP_LABEL })).toBeNull();
+  });
+
+  // Entry-type correction (parked item #2, owner 2026-12-06): the type chip
+  // arms to the OTHER type with a price preview, then confirms on the second
+  // tap — the same two-step language as checkout and delete.
+  const TYPE_CHIP_LABEL = 'تغيير النوع';
+
+  it('arms the type chip on the first tap and fires onChangeType on the second', () => {
+    const onChangeType = vi.fn();
+    renderReceipt(INSIDE_VEHICLE, { onChangeType });
+    const chip = screen.getByRole('button', { name: TYPE_CHIP_LABEL });
+    fireEvent.click(chip);
+    // Armed state names the target type (hourly → مبيت) with the preview.
+    const armed = screen.getByRole('button', { name: /تأكيد تغيير النوع إلى مبيت/ });
+    expect(armed).toBeTruthy();
+    fireEvent.click(armed);
+    expect(onChangeType).toHaveBeenCalledTimes(1);
+    expect(onChangeType).toHaveBeenCalledWith(INSIDE_VEHICLE, 'overnight');
+  });
+
+  it('shows no type chip for subscribers or without the onChangeType authority', () => {
+    renderReceipt(SUBSCRIBER_VEHICLE, { onChangeType: vi.fn() });
+    expect(screen.queryByRole('button', { name: TYPE_CHIP_LABEL })).toBeNull();
+    renderReceipt();
+    expect(screen.queryByRole('button', { name: TYPE_CHIP_LABEL })).toBeNull();
   });
 });

@@ -85,6 +85,23 @@ export const vehicleService = {
     }
   },
 
+  // Entry-type correction (parked item #2, owner "go do all what is
+  // parked", 2026-12-06): switch an inside car's tariff type while the
+  // Worker PRESERVES the original entryTime. Same intent-key contract as
+  // delete — the caller owns the retry-stable key.
+  changeVehicleType: async (garageId: string, vehicleId: string, type: 'hourly' | 'overnight', idempotencyKey?: string) => {
+    await apiFetch('/api/vehicles/change-type', {
+      method: 'POST',
+      body: {
+        garageId,
+        vehicleId,
+        type,
+        idempotencyKey: idempotencyKey || generateIdempotencyKey('vehicle_type_change')
+      }
+    });
+    return true;
+  },
+
   /**
    * PR2 (2026-11-23): one-shot SINGLE-READ vehicle lookup by document ID.
    * The vehicle doc ID IS the normalized plate raw (the check-in route

@@ -20,6 +20,8 @@ import type { Vehicle } from '../../types';
  *      incl. authoritative entryTime / type / isSubscriber).
  *   2. Worker-confirmed check-out → markLeft (car left, echo cleared).
  *   3. Worker-confirmed delete of an inside car → markLeft.
+ *   4. Worker-confirmed entry-type change → markUpdated (type patch,
+ *      same zero-extra-reads contract).
  * The debounced server verification in RegistrationCard still runs for
  * every valid typed plate exactly as before — the echo only PRECEDES it
  * (instant UI) and never replaces it, so a stale echo is corrected by the
@@ -51,8 +53,18 @@ export function useKnownInsideVehicles() {
     );
   }, []);
 
+  // Worker-confirmed field patch for an inside car (entry-type change):
+  // keeps the echo's tariff in step without any extra reads. The debounced
+  // server lookup still corrects it authoritatively on the next type.
+  const markUpdated = useCallback((vehicleId: string, patch: Partial<Vehicle>) => {
+    if (!vehicleId || !patch || Object.keys(patch).length === 0) return;
+    setKnownInside((prev) =>
+      prev.map((v) => (v.id === vehicleId || v.plateNumberRaw === vehicleId ? { ...v, ...patch } : v)),
+    );
+  }, []);
+
   return useMemo(
-    () => ({ knownInside, markCheckedIn, markLeft }),
-    [knownInside, markCheckedIn, markLeft],
+    () => ({ knownInside, markCheckedIn, markLeft, markUpdated }),
+    [knownInside, markCheckedIn, markLeft, markUpdated],
   );
 }

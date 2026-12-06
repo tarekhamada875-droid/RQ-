@@ -727,4 +727,141 @@ describe('CF5 — Cloudflare Worker Vehicle Operational Routes', () => {
     expect(foundBody.vehicle.status).toBe('inside');
   });
 
+  // Entry-type correction (parked item #2, owner "go do all what is parked",
+  // 2026-12-06): the entry type used to be frozen at check-in and the only
+  // fix was delete + re-enter, which reset the entry time and let the
+  // customer underpay. The new route switches the tariff while PRESERVING
+  // the original entryTime, entrant-only, with an activity-log trail.
+  describe('POST /api/vehicles/change-type', () => {
+    const typeHeaders = { 'Content-Type': 'application/json', 'Authorization': `Bearer valid-garage-token-${testGarageId}` };
+
+    async function checkInside(plateRaw: string, type: string, key: string) {
+      const res = await api.fetch(new Request('http://localhost/api/vehicles/check-in', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer valid-garage-token-${testGarageId}`, 'x-idempotency-key': key },
+        body: JSON.stringify({ garageId: testGarageId, plateNumber: plateRaw, plateRaw, type })
+      }), workerEnv);
+      expect(res.status).toBe(200);
+      return mockDb.records.get(`garages/${testGarageId}/vehicles/${plateRaw}`);
+    }
+
+    it('lets the entrant switch the type while preserving the entry time and counters', async () => {
+      const vehicle = await checkInside('TYP1001', 'hourly', 'typecheckin-1');
+      const entryTimeBefore = vehicle?.entryTime;
+      const carsInsideBefore = mockDb.records.get(`garages/${testGarageId}`)?.carsInside;
+
+      const res = await api.fetch(new Request('http://localhost/api/vehicles/change-type', {
+        method: 'POST',
+        headers: { ...typeHeaders, 'x-idempotency-key': 'typechange-1' },
+        body: JSON.stringify({ garageId: testGarageId, vehicleId: 'TYP1001', type: 'overnight' })
+      }), workerEnv);
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({ success: true });
+
+      const after = mockDb.records.get(`garages/${testGarageId}/vehicles/TYP1001`);
+      expect(after?.type).toBe('overnight');
+      // THE money rule: the original entry time is untouched.
+      expect(after?.entryTime).toEqual(entryTimeBefore);
+      // Counters do not move — the type only defines the tariff.
+      expect(mockDb.records.get(`garages/${testGarageId}`)?.carsInside).toBe(carsInsideBefore);
+      // Audit trail exists with old and new type.
+      const logEntry = [...mockDb.records.values()].find((r: any) => r.actionType === 'entry_type_change');
+      expect(logEntry).toMatchObject({ previousType: 'hourly', newType: 'overnight' });
+    });
+
+    it('is a no-op success when the requested type equals the current type', async () => {
+      await checkInside('TYP2002', 'hourly', 'typecheckin-2');
+      const writesBefore = mockDb.documentWriteCount;
+      const res = await api.fetch(new Request('http://localhost/api/vehicles/change-type', {
+        method: 'POST',
+        headers: typeHeaders,
+        body: JSON.stringify({ garageId: testGarageId, vehicleId: 'TYP2002', type: 'hourly' })
+      }), workerEnv);
+      expect(res.status).toBe(200);
+      expect(mockDb.documentWriteCount).toBe(writesBefore);
+    });
+
+    it('rejects an unsupported type with 400 before any write', async () => {
+      await checkInside('TYP3003', 'hourly', 'typecheckin-3');
+      const writesBefore = mockDb.documentWriteCount;
+      const res = await api.fetch(new Request('http://localhost/api/vehicles/change-type', {
+        method: 'POST',
+        headers: typeHeaders,
+        body: JSON.stringify({ garageId: testGarageId, vehicleId: 'TYP3003', type: 'motorcycle' })
+      }), workerEnv);
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({ success: false, error: 'INVALID_VEHICLE_TYPE' });
+      expect(mockDb.documentWriteCount).toBe(writesBefore);
+      expect(mockDb.records.get(`garages/${testGarageId}/vehicles/TYP3003`)?.type).toBe('hourly');
+    });
+
+    it('denies legacy, peer, and admin callers — only the entrant account may correct the type', async () => {
+      const legacyPath = `garages/${testGarageId}/vehicles/LEGTYPE1`;
+      mockDb.seed(legacyPath, {
+        plateNumber: 'LEG TYPE 1',
+        plateNumberRaw: 'LEGTYPE1',
+        status: 'inside',
+        type: 'hourly',
+        enteredByUid: `garage-uid-${testGarageId}`,
+        enteredByEntityId: testGarageId
+      });
+
+      // Legacy record without entrant role metadata — fail-closed 403.
+      const legacyRes = await api.fetch(new Request('http://localhost/api/vehicles/change-type', {
+        method: 'POST',
+        headers: { ...typeHeaders, 'x-idempotency-key': 'legacy-type' },
+        body: JSON.stringify({ garageId: testGarageId, vehicleId: 'LEGTYPE1', type: 'overnight' })
+      }), workerEnv);
+      expect(legacyRes.status).toBe(403);
+      expect(mockDb.records.get(legacyPath)?.type).toBe('hourly');
+
+      // Peer garage token — the entrant is someone else, 403.
+      const peerRes = await api.fetch(new Request('http://localhost/api/vehicles/change-type', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer valid-garage-token-other-garage' },
+        body: JSON.stringify({ garageId: testGarageId, vehicleId: 'LEGTYPE1', type: 'overnight' })
+      }), workerEnv);
+      expect(peerRes.status).toBe(403);
+
+      // Admin — no role bypasses the entrant rule, 403.
+      const adminRes = await api.fetch(new Request('http://localhost/api/vehicles/change-type', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer valid-admin-token' },
+        body: JSON.stringify({ garageId: testGarageId, vehicleId: 'LEGTYPE1', type: 'overnight' })
+      }), workerEnv);
+      expect(adminRes.status).toBe(403);
+    });
+
+    it('refuses a vehicle that already left with 409 and changes nothing', async () => {
+      const outsidePath = `garages/${testGarageId}/vehicles/OUTTYPE1`;
+      mockDb.seed(outsidePath, {
+        plateNumber: 'OUT TYPE 1',
+        plateNumberRaw: 'OUTTYPE1',
+        status: 'outside',
+        type: 'hourly',
+        enteredByUid: `garage-uid-${testGarageId}`,
+        enteredByEntityId: testGarageId,
+        enteredByRole: 'garage'
+      });
+      const res = await api.fetch(new Request('http://localhost/api/vehicles/change-type', {
+        method: 'POST',
+        headers: typeHeaders,
+        body: JSON.stringify({ garageId: testGarageId, vehicleId: 'OUTTYPE1', type: 'overnight' })
+      }), workerEnv);
+      expect(res.status).toBe(409);
+      expect(mockDb.records.get(outsidePath)?.type).toBe('hourly');
+    });
+
+    it('replays the committed result for a repeated idempotency key', async () => {
+      await checkInside('TYP4004', 'hourly', 'typecheckin-4');
+      const headers = { ...typeHeaders, 'x-idempotency-key': 'typechange-replay' };
+      const body = JSON.stringify({ garageId: testGarageId, vehicleId: 'TYP4004', type: 'overnight' });
+      const first = await api.fetch(new Request('http://localhost/api/vehicles/change-type', { method: 'POST', headers, body }), workerEnv);
+      expect(first.status).toBe(200);
+      const replay = await api.fetch(new Request('http://localhost/api/vehicles/change-type', { method: 'POST', headers, body }), workerEnv);
+      expect(replay.status).toBe(200);
+      expect(mockDb.records.get(`garages/${testGarageId}/vehicles/TYP4004`)?.type).toBe('overnight');
+    });
+  });
+
 });
