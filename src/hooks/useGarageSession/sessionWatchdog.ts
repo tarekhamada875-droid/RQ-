@@ -6,7 +6,7 @@
  * useGarageSession.ts (F1, pure move).
  */
 import { useEffect } from 'react';
-import { auth } from '../../firebase';
+import { getDeviceSessionUser } from '../../services/deviceSession';
 import { debugRecorder } from '../../debug/debugRecorder';
 import { hasValidStoredEntity } from './storedEntity';
 
@@ -30,9 +30,8 @@ export function useSessionWatchdog(isAuthReady: boolean, isSessionReady: boolean
         msSinceAuthReady: 15_000,
         hasStoredGarage: hasValidStoredEntity('app_garage'),
         hasStoredDelegate: hasValidStoredEntity('app_delegate'),
-        hasCurrentUser: Boolean(auth.currentUser),
-        uid: auth.currentUser?.uid || null,
-        isAnonymous: auth.currentUser?.isAnonymous ?? null,
+        hasCurrentUser: Boolean(getDeviceSessionUser()),
+        uid: getDeviceSessionUser()?.uid || null,
       });
     }, 15_000);
 

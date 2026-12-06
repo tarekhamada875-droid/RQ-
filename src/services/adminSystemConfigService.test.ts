@@ -1,24 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { waitFor } from '@testing-library/react';
 
-const { apiFetchMock, authMock } = vi.hoisted(() => ({
-  apiFetchMock: vi.fn(),
-  authMock: { currentUser: { uid: 'test-user' } as { uid: string } | null }
+const { apiCallMock } = vi.hoisted(() => ({
+  apiCallMock: vi.fn(),
 }));
 
-vi.mock('../api/apiClient', () => ({ apiFetch: apiFetchMock }));
-vi.mock('../firebase', () => ({
-  auth: authMock,
-  handleFirestoreError: vi.fn(),
-  OperationType: { UPDATE: 'update' }
+vi.mock('../api/apiCall', () => ({ apiCall: apiCallMock }));
+vi.mock('./deviceSession', () => ({
+  getDeviceSessionUser: () => ({ uid: 'test-user' }),
 }));
 
 import { adminSystemConfigService } from './adminSystemConfigService';
 
 describe('adminSystemConfigService Worker-backed subscription', () => {
   beforeEach(() => {
-    apiFetchMock.mockReset();
-    authMock.currentUser = { uid: 'test-user' };
+    apiCallMock.mockReset();
   });
 
   afterEach(() => {
@@ -27,7 +23,7 @@ describe('adminSystemConfigService Worker-backed subscription', () => {
 
   it('refreshes after the authenticated Worker session becomes ready', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    apiFetchMock
+    apiCallMock
       .mockRejectedValueOnce(new Error('session not active yet'))
       .mockResolvedValueOnce({
         success: true,
@@ -47,7 +43,7 @@ describe('adminSystemConfigService Worker-backed subscription', () => {
     await waitFor(() => expect(onConfig).toHaveBeenCalledWith({
       adminColor: '#223344'
     }));
-    expect(apiFetchMock).toHaveBeenCalledTimes(2);
+    expect(apiCallMock).toHaveBeenCalledTimes(2);
 
     unsubscribe();
   });

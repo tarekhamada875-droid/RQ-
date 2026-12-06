@@ -7,6 +7,7 @@
 // deliberately limited to what production routes actually use; add a feature
 // here only when a route starts using it, keeping it in sync with
 // firebaseWorkerAdmin's REST surface (contract-tested).
+import { mintSessionToken } from './sessionTokens';
 
 export class MockDocumentSnapshot {
   constructor(
@@ -423,17 +424,24 @@ export const mockAdminAuth = {
 
 /**
  * Adapt integration requests with role-claim test tokens to realistic active
- * sessions. The session documents are virtual, read-only test fixtures; they do
+ * sessions (Phase 1 PR 2, 2026-12-06): the recognized synthetic Bearer is
+ * REPLACED with a real HMAC session token minted for the same principal, and
+ * the matching SESSION_TOKEN_SECRET is merged into the request env — so the
+ * auth middleware exercises the production session-token path, not a mock.
+ * The session documents are virtual, read-only test fixtures; they do
  * not appear in the mock's persistent records or affect write assertions.
  * Supplying x-session-id explicitly (including an empty value) always takes
- * precedence, so revoked/missing-session cases remain testable.
+ * precedence: the request passes through untouched (legacy synthetic-token
+ * path via mockAdminAuth), so revoked/missing-session cases remain testable.
  */
+export const WORKER_TEST_SESSION_TOKEN_SECRET = 'rq-worker-test-session-token-secret-0123456789abcdef';
+
 export function installDefaultWorkerTestSessionHeaders(api: { fetch: (...args: any[]) => any }, db: MockFirestore) {
   const originalFetch = api.fetch.bind(api);
-  api.fetch = (input: any, ...rest: any[]) => {
+  api.fetch = async (input: any, ...rest: any[]) => {
     if (!(input instanceof Request)) return originalFetch(input, ...rest);
     const token = (input.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
-    let principal: { uid: string; role: string; entityId: string; garageId?: string; sessions: string; entityCollection: string; sessionId: string } | undefined;
+    let principal: { uid: string; role: 'admin' | 'delegate' | 'garage'; entityId: string; garageId?: string; sessions: string; entityCollection: string; sessionId: string } | undefined;
     if (token === 'valid-admin-token') principal = { uid: 'admin-uid', role: 'admin', entityId: 'auth_pin', sessions: 'admin_sessions', entityCollection: 'admin_settings', sessionId: 'test-active-admin' };
     else if (token === 'valid-delegate-token' || token === 'valid-delegate-token-delegate-a') principal = { uid: 'delegate-uid', role: 'delegate', entityId: token.endsWith('-delegate-a') ? 'delegate-a' : 'delegate-uid', sessions: 'delegate_sessions', entityCollection: 'delegates', sessionId: 'test-active-delegate' };
     else {
@@ -462,8 +470,14 @@ export function installDefaultWorkerTestSessionHeaders(api: { fetch: (...args: a
       currentSessionId: existingEntity.currentSessionId || principal.sessionId
     });
 
+    const sessionToken = await mintSessionToken(
+      { uid: principal.uid, role: principal.role, garageId: principal.garageId || null, deviceId: principal.sessionId },
+      WORKER_TEST_SESSION_TOKEN_SECRET
+    );
     const headers = new Headers(input.headers);
+    headers.set('authorization', `Bearer ${sessionToken}`);
     headers.set('x-session-id', principal.sessionId);
-    return originalFetch(new Request(input, { headers }), ...rest);
+    const env = { ...(rest[0] || {}), SESSION_TOKEN_SECRET: WORKER_TEST_SESSION_TOKEN_SECRET };
+    return originalFetch(new Request(input, { headers }), env, ...rest.slice(1));
   };
 }

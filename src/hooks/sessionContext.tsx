@@ -1,5 +1,5 @@
 import { createContext, useContext, type ReactNode } from 'react';
-import type { User } from 'firebase/auth';
+import type { DeviceSessionUser } from '../services/deviceSession';
 
 /**
  * Session shared state — auth user, session id, logout flow.
@@ -13,8 +13,8 @@ import type { User } from 'firebase/auth';
  * useSession() to get what they need.
  */
 export interface SessionContextValue {
-  user: User | null;
-  setUser: (u: User | null) => void;
+  user: DeviceSessionUser | null;
+  setUser: (u: DeviceSessionUser | null) => void;
   isAuthReady: boolean;
   sessionId: string;
   isSessionReady: boolean;

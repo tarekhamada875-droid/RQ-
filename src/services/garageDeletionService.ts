@@ -1,5 +1,5 @@
 import { apiFetch } from '../api/apiClient';
-import { handleFirestoreError, OperationType } from '../firebase';
+import { handleFirestoreError, OperationType } from '../utils/serviceErrors';
 
 export type GarageDeletionProgress = {
   phase: 'preparing' | 'deleting' | 'finalizing' | 'complete' | 'failed';

@@ -38,14 +38,14 @@ vi.mock('../../../services', () => {
   return { garageService: _svc, garageDeletionService: _svc, vehicleService: _svc, delegateService: _svc, adminService: _svc, authService: _svc };
 });
 
-vi.mock('../../../firebase', () => ({
-  auth: {
-    currentUser: null,
-    onAuthStateChanged: vi.fn((cb) => {
-      cb(null);
-      return () => {};
-    }),
-  },
+vi.mock('../../../services/deviceSession', () => ({
+  getDeviceSessionUser: () => null,
+  getStoredSessionToken: () => '',
+  ensureDeviceSession: vi.fn(async () => {
+    throw new Error('no device session in test');
+  }),
+  setRoleSessionToken: vi.fn(),
+  clearDeviceSession: vi.fn(),
 }));
 
 beforeAll(() => {

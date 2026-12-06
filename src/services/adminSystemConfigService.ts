@@ -1,4 +1,5 @@
-import { auth, handleFirestoreError, OperationType } from '../firebase';
+import { handleFirestoreError, OperationType } from '../utils/serviceErrors';
+import { getDeviceSessionUser } from './deviceSession';
 import { apiCall } from '../api/apiCall';
 import { listenerTracker } from '../utils/listenerTracker';
 import type { SystemConfig } from '../types';
@@ -10,7 +11,7 @@ const DEFAULT_SYSTEM_CONFIG: SystemConfig = {
 const configListeners = new Set<(config: SystemConfig | null) => void>();
 
 const getSystemConfig = async (): Promise<SystemConfig | null> => {
-  if (!auth.currentUser) return null;
+  if (!getDeviceSessionUser()) return null;
 
   try {
     // PERF (owner debug audit 2026-11-17, finding F7): this read fires on every

@@ -1,5 +1,5 @@
 import { apiFetch } from '../api/apiClient';
-import { handleFirestoreError, OperationType } from '../firebase';
+import { handleFirestoreError, OperationType } from '../utils/serviceErrors';
 import { generateIdempotencyKey } from '../types/apiContracts';
 import type { Subscriber } from '../types';
 import type { SubscriberPageCursor, SubscriberPageInfo, SubscriberPage } from './adminServiceTypes';

@@ -25,14 +25,12 @@ vi.mock('../../services', () => ({
   adminService: serviceMocks,
   authService: serviceMocks,
 }));
-vi.mock('../../firebase', () => ({
-  auth: {
-    currentUser: { uid: 'garage-owner-test' },
-    onAuthStateChanged: vi.fn((callback) => {
-      callback({ uid: 'garage-owner-test' });
-      return vi.fn();
-    }),
-  },
+vi.mock('../../services/deviceSession', () => ({
+  getDeviceSessionUser: () => ({ uid: 'garage-owner-test' }),
+  getStoredSessionToken: () => 'test-session-token',
+  ensureDeviceSession: async () => ({ uid: 'garage-owner-test' }),
+  setRoleSessionToken: vi.fn(),
+  clearDeviceSession: vi.fn(),
 }));
 vi.mock('../../utils/ThemeContext', () => ({ useTheme: () => ({ theme: 'light' }) }));
 vi.mock('../../utils/sounds', () => ({ soundManager: { play: vi.fn() } }));

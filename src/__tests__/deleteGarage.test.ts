@@ -7,11 +7,9 @@ vi.mock('../api/apiClient', async (importOriginal) => {
 import { garageDeletionService } from '../services';
 import { deleteGarageWithRecovery, garageDeletionFailureMessage } from '../services/garageDeletionService';
 
-vi.mock('../firebase', () => ({
-  db: {},
-  auth: { currentUser: { getIdToken: vi.fn().mockResolvedValue('mock_token') } },
+vi.mock('../utils/serviceErrors', () => ({
   handleFirestoreError: vi.fn((err) => { throw err; }),
-  OperationType: { DELETE: 'DELETE' }
+  OperationType: { DELETE: 'delete' }
 }));
 
 describe('v167 - Garage Deletion', () => {

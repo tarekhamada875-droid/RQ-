@@ -1,4 +1,4 @@
-import { handleFirestoreError, OperationType } from '../firebase';
+import { handleFirestoreError, OperationType } from '../utils/serviceErrors';
 import { apiFetch, ApiError } from '../api/apiClient';
 import type { Garage } from '../types';
 import { validateGarageCreation } from '../domain/garage/validation';

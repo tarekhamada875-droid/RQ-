@@ -13,7 +13,7 @@ import { useBackHandler } from "../../hooks/backHandler";
 import { useGarageInput } from "../../hooks/garageInput";
 import { useVehicleOps } from "../../hooks/vehicleOpsContext";
 import { Spinner } from "../ui/Spinner";
-import { auth } from "../../firebase";
+import { ensureDeviceSession, getDeviceSessionUser } from "../../services/deviceSession";
 import { useSystemConfig } from '../../hooks/useSystemConfig';
 import { rateToEgpPerCredit } from '../../utils/creditRate';
 import { useCreditGrantNotification } from '../../hooks/useCreditGrantNotification';
@@ -69,7 +69,7 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
   // (back handler registration moved below — needs isCreditGrantNotificationOpen
   // and isMenuOpen which are defined later in the component)
 
-  const [isAuthenticated, setIsAuthenticated] = useState(!!auth.currentUser);
+  const [isAuthenticated, setIsAuthenticated] = useState(!!getDeviceSessionUser());
 
   const garageId = garage?.id;
   // On-demand subscribers listener (2026-11-15): only subscribe when the
@@ -101,10 +101,19 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
   }, [todayCairoKey, subscriberPage.subscribers]);
 
   useEffect(() => {
-    const unsub = auth.onAuthStateChanged((user) => {
-      setIsAuthenticated(!!user);
-    });
-    return () => unsub();
+    // Device-session equivalent of the old auth-state listener: resolved as
+    // soon as a device session exists (mirrors the app-level gate, which
+    // unblocks on bootstrap failure too).
+    if (isAuthenticated) return;
+    let cancelled = false;
+    ensureDeviceSession()
+      .catch(() => null)
+      .finally(() => {
+        if (!cancelled) setIsAuthenticated(true);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const prepaidCreditsEnabled = garage?.billingModel === 'prepaid_credits' || typeof garage?.credits === 'number';

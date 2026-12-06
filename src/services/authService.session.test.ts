@@ -7,7 +7,16 @@ const serviceMocks = vi.hoisted(() => ({
 
 vi.mock('../api/apiClient', () => ({ apiFetch: serviceMocks.apiFetch }));
 vi.mock('../api/apiCall', () => ({ apiCall: serviceMocks.apiCall }));
-vi.mock('../firebase', () => ({ auth: { currentUser: null }, db: {} }));
+vi.mock('../services/deviceSession', () => ({
+  getDeviceSessionUser: () => null,
+  getStoredSessionToken: () => '',
+  ensureDeviceSession: vi.fn(async () => {
+    throw new Error('no device session in test');
+  }),
+  setRoleSessionToken: vi.fn(),
+  clearDeviceSession: vi.fn(),
+  getCanonicalSessionId: () => 'server_session',
+}));
 vi.mock('../debug/debugRecorder', () => ({
   debugRecorder: { authEvent: vi.fn(), sessionEvent: vi.fn() },
 }));

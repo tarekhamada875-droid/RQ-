@@ -23,6 +23,10 @@ const MAX_REQUEST_BODY_BYTES = 1_048_576; // same 1 MiB limit the production Wor
 
 const localEnv: Record<string, unknown> = {
   ENVIRONMENT: 'local',
+  // Dev-only HMAC key for Worker-issued session tokens (Phase 1 PR 2). The
+  // production value is a Cloudflare secret provisioned by the deploy job;
+  // this stand-in only ever signs tokens for the local emulator harness.
+  SESSION_TOKEN_SECRET: process.env.SESSION_TOKEN_SECRET || 'local-dev-only-session-token-secret-0123456789abcdef',
   FIREBASE_PROJECT_ID: process.env.FIREBASE_PROJECT_ID,
   FIREBASE_DATABASE_ID: process.env.FIREBASE_DATABASE_ID,
   ALLOWED_ORIGINS: process.env.ALLOWED_ORIGINS ?? '',

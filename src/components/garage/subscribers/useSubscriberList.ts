@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { adminService } from '../../../services';
-import { auth } from '../../../firebase';
+import { ensureDeviceSession, getDeviceSessionUser } from '../../../services/deviceSession';
 import type { Subscriber } from '../../../types';
 import { safeDate } from '../../../utils/dates';
 import { normalizeArabicSearch } from '../../../utils/plates';
@@ -24,7 +24,7 @@ export function useSubscriberList(
   const [hasMoreSubscribers, setHasMoreSubscribers] = useState(false);
   const [isLoadingMoreSubscribers, setIsLoadingMoreSubscribers] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [isAuthResolved, setIsAuthResolved] = useState(!!auth.currentUser);
+  const [isAuthResolved, setIsAuthResolved] = useState(!!getDeviceSessionUser());
   // True until the first Firestore snapshot (or shared subscriber page) lands.
   // Used by SubscribersView to render a skeleton instead of a blank list area
   // during first-page hydration.
@@ -35,10 +35,20 @@ export function useSubscriberList(
   const subscriberRequestGenerationRef = useRef(0);
 
   useEffect(() => {
-    const unsubscribe = auth.onAuthStateChanged((u) => {
-      setIsAuthResolved(!!u);
-    });
-    return () => unsubscribe();
+    // Device-session equivalent of the old auth-state listener: resolved as
+    // soon as a device session exists (instant on a stored-session hit, after
+    // bootstrap otherwise). Mirrors the app-level gate, which also unblocks on
+    // bootstrap failure.
+    if (isAuthResolved) return;
+    let cancelled = false;
+    ensureDeviceSession()
+      .catch(() => null)
+      .finally(() => {
+        if (!cancelled) setIsAuthResolved(true);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {

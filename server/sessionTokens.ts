@@ -17,9 +17,17 @@
  * enforced by the session doc exactly as before. iat/exp are Unix SECONDS to
  * match the PR-F auth-cache convention.
  */
+export type SessionTokenRole = 'admin' | 'delegate' | 'garage' | 'worker';
+
 export interface SessionTokenClaims {
   uid: string;
-  role: 'admin' | 'delegate' | 'garage';
+  /**
+   * 'worker' tokens are pre-login device credentials (PR 2): they carry no
+   * role session, resolve to no device doc, and can only reach
+   * /api/auth/verify-pin — the same inertness the Firebase anonymous token
+   * had. All other roles are the post-login session roles.
+   */
+  role: SessionTokenRole;
   garageId: string | null;
   /** The client-generated sessionId — the device-doc key for this session. */
   deviceId: string;
@@ -102,7 +110,7 @@ function constantTimeEquals(a: Uint8Array, b: Uint8Array): boolean {
 }
 
 export async function mintSessionToken(
-  claims: { uid: string; role: 'admin' | 'delegate' | 'garage'; garageId?: string | null; deviceId: string },
+  claims: { uid: string; role: SessionTokenRole; garageId?: string | null; deviceId: string },
   secret: string,
   ttlMs: number = SESSION_TOKEN_TTL_MS,
   nowMs: number = Date.now()
@@ -143,7 +151,7 @@ export async function verifySessionToken(
     !claims
     || typeof claims.uid !== 'string' || claims.uid.length === 0
     || typeof claims.deviceId !== 'string' || claims.deviceId.length === 0
-    || (claims.role !== 'admin' && claims.role !== 'delegate' && claims.role !== 'garage')
+    || (claims.role !== 'admin' && claims.role !== 'delegate' && claims.role !== 'garage' && claims.role !== 'worker')
     || typeof claims.iat !== 'number'
     || typeof claims.exp !== 'number'
   ) {

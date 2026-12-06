@@ -7,10 +7,9 @@ vi.mock('../api/apiClient', async (importOriginal) => {
   return { ...actual, apiFetch: apiFetchMock };
 });
 
-vi.mock('../firebase', () => ({
-  db: {},
+vi.mock('../utils/serviceErrors', () => ({
   handleFirestoreError: vi.fn((error) => { throw error; }),
-  OperationType: { UPDATE: 'UPDATE' }
+  OperationType: { UPDATE: 'update' }
 }));
 
 import { delegateService } from '../services/delegateService';
