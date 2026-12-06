@@ -14,6 +14,17 @@ FIREBASE_DATABASE_ID = "ai-studio-b470b79a-6ebe-4e99-9d28-d7bc08d72759"
 name = "PIN_RATE_LIMITER"
 class_name = "PinRateLimiterDurableObject"
 
+# D1 binding (Phase 2 PR 4 of the Firebase-to-Cloudflare migration). Used for
+# local dev and `npx wrangler d1 migrations apply rq --local`. The database_id
+# is intentionally a placeholder: the real D1 database is created at cutover
+# (migration-plan PR 10) — Phase 2/3 leave production untouched, so
+# wrangler.deploy.toml must NOT gain this binding until then.
+[[d1_databases]]
+binding = "DB"
+database_name = "rq"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "server/db/migrations"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["PinRateLimiterDurableObject"]

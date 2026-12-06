@@ -19,3 +19,6 @@ artifacts/
 # Generated UI baseline / smoke output
 tmp/
 .audit-decisions/
+
+# Wrangler local dev state (D1 sqlite files, DO state)
+.wrangler/

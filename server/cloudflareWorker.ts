@@ -14,6 +14,7 @@ import { registerAdminPendingQueues } from './adminPendingQueues';
 import { registerIncomeRoutes } from './incomeRoutes';
 
 import { PinRateLimiterNamespace } from './workerPinRateLimiter';
+import type { D1TestDatabase } from './db/testD1';
 
 // Extracted modules (split from this file in the round-18 refactor).
 import { requireWorkerAuth } from './sessionInfrastructure';
@@ -50,6 +51,7 @@ const workerApp = new Hono<{
     WORKER_VERSION?: string;
     WORKER_COMMIT_SHA?: string;
     PIN_RATE_LIMITER?: PinRateLimiterNamespace;
+    DB?: D1TestDatabase;
   };
   Variables: {
     correlationId: string;
