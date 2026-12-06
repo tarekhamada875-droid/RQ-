@@ -132,7 +132,6 @@ describe('useVehicleOperations confirmed feedback', () => {
 
     act(() => {
       result.current.setSelectedVehicle(insideVehicle);
-      result.current.setShowCheckOutModal(true);
     });
 
     let operation!: Promise<void>;
@@ -145,7 +144,6 @@ describe('useVehicleOperations confirmed feedback', () => {
     expect(result.current.garage?.todayRevenue).toBe(10);
     expect(result.current.garage?.totalVehiclesOut).toBe(0);
     expect(result.current.garage?.totalRevenue).toBe(100);
-    expect(result.current.showCheckOutModal).toBe(true);
     expect(result.current.selectedVehicle).toEqual(insideVehicle);
 
     await act(async () => {
@@ -167,7 +165,6 @@ describe('useVehicleOperations confirmed feedback', () => {
     expect(result.current.garage?.todayRevenue).toBe(15);
     expect(result.current.garage?.totalVehiclesOut).toBe(1);
     expect(result.current.garage?.totalRevenue).toBe(105);
-    expect(result.current.showCheckOutModal).toBe(false);
     expect(result.current.selectedVehicle).toBeNull();
   });
 

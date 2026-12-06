@@ -11,7 +11,7 @@ import { useServerTime } from './useServerTime';
  *
  * AUDIT F-1 (2026-11-26): the context is split in two so the 60-second tick
  * only reaches the components that genuinely display a running clock
- * (CheckOutModal's elapsed time). Everything else — specifically the
+ * (the receipt's elapsed time). Everything else — specifically the
  * vehicle-operations hook whose confirmCheckOut needed the corrected time
  * only at confirm time — consumes the STABLE getNow() function, whose
  * identity never changes, so a tick no longer re-renders the whole active

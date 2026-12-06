@@ -16,7 +16,6 @@ vi.mock('../hooks/vehicleOpsContext', () => ({
   VehicleOpsProvider: ({ children }: any) => children,
   useVehicleOps: () => ({
     setSelectedVehicle: vi.fn(),
-    setShowCheckOutModal: vi.fn(),
     handleCheckIn: vi.fn(),
     isLoading: false,
   }),

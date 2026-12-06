@@ -14,8 +14,8 @@ interface RegistrationCardProps {
   handleCheckIn: (type: 'hourly' | 'overnight', plateValue: string) => Promise<string | null>;
   /** In-place checkout receipt (owner pick C, 2026-12-05): the parent
    *  wires these to the vehicle-ops context (set selectedVehicle,
-   *  then confirmCheckOut / handleDeleteVehicle). The CheckOutModal
-   *  detour is gone for the garage flow. */
+   *  then confirmCheckOut / handleDeleteVehicle) — checkout happens
+   *  in-place on the receipt for the garage flow. */
   onConfirmCheckOut: (vehicle: Vehicle) => void;
   onDeleteVehicle: (vehicle: Vehicle) => void;
   closeKeyboard: () => void;

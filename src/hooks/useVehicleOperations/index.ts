@@ -44,7 +44,7 @@ export function useVehicleOperations({
   // produced a new callback → a new memoized operations object → new context
   // values → a full re-render of the active dashboard (~1,440 wasted renders
   // per device per day while idle). The ticking clock remains only where it
-  // is actually displayed: CheckOutModal's elapsed time.
+  // is actually displayed: the checkout receipt's elapsed time.
   const getNow = useServerTimeGetNow();
   // The plate draft was moved to RegistrationCard local state. The draft no
   // longer lives in this hook (a context bucket), so every keystroke only
@@ -365,7 +365,6 @@ export function useVehicleOperations({
         (serverGaragePatch as any)._confirmedTransactionUntil = Date.now() + 2000;
         setGarage(prev => prev ? { ...prev, ...serverGaragePatch } : prev);
       }
-      overlay.setShowCheckOutModal(false);
       overlay.setSelectedVehicle(null);
       soundManager.play('checkOut');
       // PERF (owner plan 2026-12-01): the car left — drop it from the
@@ -418,15 +417,14 @@ export function useVehicleOperations({
       if (alreadyOutside) {
         markLeft(vehicleToOut.id);
       }
-      // on ambiguous/network errors, keep the modal open so the user
+      // on ambiguous/network errors, keep the receipt open so the user
       // can retry with the same context. Only close on definite business
       // failures (ALREADY_OUTSIDE, VEHICLE_NOT_FOUND, etc.) where retry is
       // pointless. The error classification above already extracts the
       // business error code — if we got a business error, close; if it's a
-      // network/transport error, keep the modal open.
+      // network/transport error, keep the receipt open.
       const isBusinessError = alreadyOutside || errMsg.includes('تم تسجيل خروجها') || errMsg.includes('لم يتم العثور') || errMsg.includes('مشكلة في البيانات');
       if (isBusinessError) {
-        overlay.setShowCheckOutModal(false);
         overlay.setSelectedVehicle(null);
       }
     } finally {
@@ -436,7 +434,7 @@ export function useVehicleOperations({
       overlay.setIsLoading(false);
       overlay.setLoadingType(null);
     }
-  }, [isOnline, garage, overlay.selectedVehicle, overlay.isLoading, closeKeyboard, showToast, getNow, setGarage, isTransactionLocked, acquireTransactionLock, releaseTransactionLock, overlay.setShowCheckOutModal, overlay.setSelectedVehicle, overlay.setIsLoading, overlay.setLoadingType, markLeft]);
+  }, [isOnline, garage, overlay.selectedVehicle, overlay.isLoading, closeKeyboard, showToast, getNow, setGarage, isTransactionLocked, acquireTransactionLock, releaseTransactionLock, overlay.setSelectedVehicle, overlay.setIsLoading, overlay.setLoadingType, markLeft]);
 
   // Delete Vehicle — receipt-mode (mirrors check-in/check-out).
   //
@@ -520,7 +518,6 @@ export function useVehicleOperations({
         } : prev);
       }
       // Worker confirmed - NOW dismiss the receipt and play the tone.
-      overlay.setShowCheckOutModal(false);
       overlay.setSelectedVehicle(null);
       soundManager.play('checkOut');
       showToast('اللوحة اتمسحت بنجاح', 'success');
@@ -544,7 +541,7 @@ export function useVehicleOperations({
       overlay.setIsLoading(false);
       overlay.setLoadingType(null);
     }
-  }, [isOnline, garage, overlay.selectedVehicle, showToast, setGarage, isTransactionLocked, acquireTransactionLock, releaseTransactionLock, overlay.setShowCheckOutModal, overlay.setSelectedVehicle, overlay.setIsLoading, overlay.setLoadingType, markLeft]);
+  }, [isOnline, garage, overlay.selectedVehicle, showToast, setGarage, isTransactionLocked, acquireTransactionLock, releaseTransactionLock, overlay.setSelectedVehicle, overlay.setIsLoading, overlay.setLoadingType, markLeft]);
 
   // Memoize the return value. Context compares the value
   // prop by Object.is; a new object reference re-renders ALL consumers
@@ -554,8 +551,6 @@ export function useVehicleOperations({
   return useMemo(() => ({
     selectedVehicle: overlay.selectedVehicle,
     setSelectedVehicle: overlay.setSelectedVehicle,
-    showCheckOutModal: overlay.showCheckOutModal,
-    setShowCheckOutModal: overlay.setShowCheckOutModal,
     isLoading: overlay.isLoading,
     setIsLoading: overlay.setIsLoading,
     loadingType: overlay.loadingType,
@@ -571,8 +566,6 @@ export function useVehicleOperations({
   }), [
     overlay.selectedVehicle,
     overlay.setSelectedVehicle,
-    overlay.showCheckOutModal,
-    overlay.setShowCheckOutModal,
     overlay.isLoading,
     overlay.setIsLoading,
     overlay.loadingType,

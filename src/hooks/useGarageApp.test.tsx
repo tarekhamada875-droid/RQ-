@@ -53,8 +53,6 @@ vi.mock('./useVehicleOperations', () => ({
   useVehicleOperations: () => ({
     selectedVehicle: null,
     setSelectedVehicle: vi.fn(),
-    showCheckOutModal: false,
-    setShowCheckOutModal: vi.fn(),
     isLoading: false,
     setIsLoading: vi.fn(),
     loadingType: null,

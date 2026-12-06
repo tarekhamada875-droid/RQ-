@@ -74,7 +74,6 @@ describe('GPU-only rendering contract (owner perf plan 2026-12-01)', () => {
     const expected = [
       'src/components/garage/subscribers/SubscriberCard.tsx',
       'src/components/garage/dashboard/GarageActiveCountCard.tsx',
-      'src/components/modals/CheckOutModal.tsx',
     ];
     for (const rel of expected) {
       const content = readFileSync(join(root, rel), 'utf8');
@@ -100,7 +99,6 @@ describe('GPU-only rendering contract (owner perf plan 2026-12-01)', () => {
     const expected = [
       'src/components/ui/FlipNumber.tsx',                                  // cars-inside counter
       'src/components/garage/dashboard/GarageSubscriptionCard.tsx',        // credit balance
-      'src/components/modals/CheckOutModal.tsx',                           // live cost + elapsed timer
       'src/components/garage/RegistrationCard.tsx',                        // plate digits
       'src/components/ui/EgyptianPlate.tsx',                               // plate digits everywhere
     ];
