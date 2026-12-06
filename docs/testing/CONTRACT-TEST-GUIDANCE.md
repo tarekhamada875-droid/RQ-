@@ -4,7 +4,7 @@ These contracts protect behavior while repeated implementations are consolidated
 
 ## Session claims
 
-A first claim succeeds, a concurrent claim for the same entity fails with the role-specific conflict, refresh by the owning session is idempotent, and release clears ownership only when the caller owns the current session. Cover Admin, garage, delegate, and staff roles.
+A first claim succeeds, a concurrent claim for the same entity fails with the role-specific conflict, refresh by the owning session is idempotent, and release clears ownership only when the caller owns the current session. Cover Admin, garage, and delegate roles. Staff roles no longer exist (eradicated by owner directive, PR #938) — do not reference them.
 
 ## Confirmation modals
 
