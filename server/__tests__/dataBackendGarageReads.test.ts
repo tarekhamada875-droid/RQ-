@@ -511,6 +511,71 @@ describe('Phase 3 PR 6 — dual-backend read parity (garage-scoped doors)', () =
     expect(d1Grant).toEqual(fsGrant);
   });
 
+  it('vehicle doors: inside, by-plate (hit and miss), day history', async () => {
+    seedFirestoreGarages();
+    seedFirestoreLogsAndLedger();
+    const { start } = getCairoDayBounds(TODAY);
+    const vehicles = [
+      { id: 'ABC 123', status: 'inside', entryMs: start.getTime() + 30000, exitMs: null, cost: null, isSubscriber: true, debit: { creditsUsed: 0 } },
+      { id: 'XYZ 999', status: 'inside', entryMs: start.getTime() + 90000, exitMs: null, cost: null, isSubscriber: false, debit: null },
+      { id: 'OLD 001', status: 'exited', entryMs: start.getTime() - 60000, exitMs: start.getTime() + 120000, cost: 10, isSubscriber: false, debit: null }
+    ];
+    const vehicleDoc = (v: (typeof vehicles)[number]) => ({
+      garageId: 'g1',
+      plate: v.id,
+      plateNumber: v.id.replace(/\s+/g, ''),
+      plateNumberRaw: v.id,
+      type: 'car',
+      status: v.status,
+      isSubscriber: v.isSubscriber,
+      entryTime: new Date(v.entryMs),
+      exitTime: v.exitMs === null ? null : new Date(v.exitMs),
+      totalCost: v.cost,
+      staffId: 'admin-uid',
+      staffName: 'Admin',
+      enteredByUid: 'admin-uid',
+      enteredByEntityId: 'auth_pin',
+      enteredByRole: 'admin',
+      operationId: `op-${v.id}`,
+      operationVersion: 1,
+      ...(v.debit ? { creditDebit: v.debit } : {})
+    });
+    for (const v of vehicles) mockDb.seed(`garages/g1/vehicles/${v.id}`, vehicleDoc(v));
+    const fsInside = await (await adminGet('/api/vehicles/inside?garageId=g1')).json();
+    expect(fsInside.vehicles.map((v: any) => v.id)).toEqual(['XYZ 999', 'ABC 123']);
+    expect(fsInside.count).toBe(2);
+    expect(fsInside.truncated).toBe(false);
+    const fsPlate = await (await adminGet('/api/vehicles/by-plate?garageId=g1&plate=ABC%20123')).json();
+    const fsPlateMiss = await (await adminGet('/api/vehicles/by-plate?garageId=g1&plate=NOPE')).json();
+    const fsHistory = await (await adminGet('/api/vehicles/history?garageId=g1&limit=3')).json();
+    expect(fsHistory.logs.map((l: any) => l.id)).toEqual(['log-credit', 'log-3', 'log-2']);
+
+    const db = createTestD1();
+    await seedD1All(db);
+    for (const v of vehicles) {
+      const doc = vehicleDoc(v);
+      await db.prepare(
+        `INSERT INTO vehicles (garageId, id, plate, plateNumber, plateNumberRaw, type, status, isSubscriber,
+           entryTime, exitTime, totalCost, staffId, staffName, enteredByUid, enteredByEntityId, enteredByRole,
+           operationId, operationVersion, creditDebitJson)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).bind(
+        'g1', v.id, doc.plate, doc.plateNumber, doc.plateNumberRaw, doc.type, v.status, v.isSubscriber ? 1 : 0,
+        v.entryMs, v.exitMs, v.cost, 'admin-uid', 'Admin', 'admin-uid', 'auth_pin', 'admin',
+        doc.operationId, 1, v.debit ? JSON.stringify(v.debit) : null
+      ).run();
+    }
+    d1State.db = db;
+    const d1Inside = await (await adminGet('/api/vehicles/inside?garageId=g1')).json();
+    expect(d1Inside).toEqual(fsInside);
+    const d1Plate = await (await adminGet('/api/vehicles/by-plate?garageId=g1&plate=ABC%20123')).json();
+    expect(d1Plate).toEqual(fsPlate);
+    const d1PlateMiss = await (await adminGet('/api/vehicles/by-plate?garageId=g1&plate=NOPE')).json();
+    expect(d1PlateMiss).toEqual(fsPlateMiss);
+    const d1History = await (await adminGet('/api/vehicles/history?garageId=g1&limit=3')).json();
+    expect(d1History).toEqual(fsHistory);
+  });
+
   it('GET /api/garages/:id/credit-ledger pages identically for admins, with kind filter', async () => {
     seedFirestoreGarages();
     seedFirestoreLogsAndLedger();
