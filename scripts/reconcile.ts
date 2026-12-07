@@ -22,6 +22,7 @@ import {
   compareStats,
   computeD1Stats,
   computeFirestoreStats,
+  describeReconcileMismatches,
   renderReconcileTable,
   reconcileHasMismatch,
   type FsCollectionSource
@@ -78,6 +79,8 @@ async function main(): Promise<void> {
   }
 
   if (reconcileHasMismatch(rows)) {
+    const masked = describeReconcileMismatches(rows);
+    if (masked) console.error(`[reconcile] mismatched checks (money values masked — full table in ${outputPath ?? 'the printed table above'}):\n${masked}`);
     console.error('[reconcile] MISMATCH — do not flip DATA_BACKEND until this exits 0.');
     process.exit(1);
   }

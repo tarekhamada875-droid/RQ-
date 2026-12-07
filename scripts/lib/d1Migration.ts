@@ -831,3 +831,18 @@ export function renderReconcileTable(rows: readonly ReconcileRow[]): string {
 export function reconcileHasMismatch(rows: readonly ReconcileRow[]): boolean {
   return rows.some((row) => !row.ok);
 }
+
+/**
+ * One line per mismatched check for CI logs, which are world-readable on this
+ * public repo: counts are printed as-is, money sums (per-garage/total credits)
+ * are masked. The full unmasked table stays in the runner-local report file.
+ */
+export function describeReconcileMismatches(rows: readonly ReconcileRow[]): string {
+  return rows
+    .filter((row) => !row.ok)
+    .map((row) => {
+      const money = row.label.includes('credits');
+      return `${row.label}: firestore=${money ? '***' : row.fsValue} d1=${money ? '***' : row.d1Value}`;
+    })
+    .join('\n');
+}
