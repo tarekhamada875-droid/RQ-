@@ -14,6 +14,7 @@ import {
   COLLECTION_MAPS,
   IMPORT_ORDER,
   type FsCollectionSource,
+  aggregateMappingGaps,
   buildImportBatches,
   compareStats,
   computeD1Stats,
@@ -25,8 +26,10 @@ import {
   rowInsertStatement,
   roleForSessionCollection,
   type DumpEntry,
+  type MappingGap,
   type Row
 } from '../../scripts/lib/d1Migration';
+import { ADMIN_SUMMARY_DOC_SPEC, rowToDoc } from '../../server/db/docShape';
 
 const DAY = 24 * 60 * 60 * 1000;
 const T0 = new Date('2026-12-01T10:00:00.000Z');
@@ -289,6 +292,41 @@ describe('Phase 4 PR 9 — migration mapping core', () => {
     expect(event.row.occurredAt).toBe(T0.toISOString());
     expect(event.row.createdAt).toBe(T0.getTime());
     expect(JSON.parse(String(event.row.payloadJson))).toEqual({ plate: 'ABC' });
+  });
+
+  it('maps admin_summary.stale as a boolean and decodes it back (runtime parity found by the production dump)', () => {
+    const map = COLLECTION_MAPS['admin_summary'];
+    const row = docToRow(map, {
+      id: 'global',
+      data: { schemaVersion: 3, summaryScope: 'admin', stale: true, totalGarages: 4, totalRevenue: 120.5, updatedAt: T0 }
+    }).row;
+    expect(row.stale).toBe(1);
+    const decoded = rowToDoc({ ...row, id: 'global' } as unknown as Row, ADMIN_SUMMARY_DOC_SPEC);
+    expect(decoded.stale).toBe(true);
+
+    const fresh = docToRow(map, { id: 'global', data: { stale: false, updatedAt: T0 } }).row;
+    expect(fresh.stale).toBe(0);
+    expect(rowToDoc({ ...fresh, id: 'global' } as unknown as Row, ADMIN_SUMMARY_DOC_SPEC).stale).toBe(false);
+  });
+
+  it('collects every mapping gap in one pass instead of stopping at the first, and still throws without a collector', () => {
+    const map = COLLECTION_MAPS['admin_summary'];
+    const gaps: MappingGap[] = [];
+    docToRow(map, { id: 'global', data: { stale: true, updatedAt: T0 } }, (gap) => gaps.push(gap));
+    expect(gaps).toEqual([]);
+
+    const untyped = { id: 'x', data: { stale: true, isTrial: false, updatedAt: T0 } } as DumpEntry;
+    const collected: MappingGap[] = [];
+    const other = COLLECTION_MAPS['garages.maintained_summary'];
+    docToRow({ ...other, spec: { ...other.spec, booleans: ['isTrial'] } } as typeof other, untyped, (gap) => collected.push(gap));
+    docToRow({ ...other, spec: { ...other.spec, booleans: ['isTrial'] } } as typeof other, { id: 'y', data: { stale: { nested: true }, updatedAt: T0 } }, (gap) => collected.push(gap));
+    const unique = aggregateMappingGaps(collected);
+    expect(unique).toHaveLength(2);
+    expect(unique[0]).toMatchObject({ collection: 'garages.maintained_summary', docId: 'x', column: 'stale', kind: 'boolean' });
+    expect(unique[1]).toMatchObject({ collection: 'garages.maintained_summary', docId: 'y', column: 'stale', kind: 'object' });
+
+    const gapMap = { ...other, spec: { ...other.spec, booleans: ['isTrial'] } } as typeof other;
+    expect(() => docToRow(gapMap, untyped)).toThrow(/MIGRATION_MAPPING_GAP/);
   });
 
   it('rehearses export → import → reconcile with zero mismatches on the real schema', async () => {

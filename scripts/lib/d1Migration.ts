@@ -419,7 +419,28 @@ function jsonNestedColumns(spec?: TableDocSpec): readonly string[] {
   return spec?.jsonNested ? Object.keys(spec.jsonNested) : [];
 }
 
-export function docToRow(map: CollectionMap, entry: DumpEntry): DocToRowResult {
+/** One unmappable doc field: the import collects these instead of stopping at the first one. */
+export interface MappingGap {
+  collection: string;
+  docId: string;
+  column: string;
+  kind: string;
+}
+
+/** Dedupe by collection+column+kind (one example docId per gap), keeping first-seen order. */
+export function aggregateMappingGaps(gaps: MappingGap[]): MappingGap[] {
+  const seen = new Set<string>();
+  const unique: MappingGap[] = [];
+  for (const gap of gaps) {
+    const key = `${gap.collection}.${gap.column}:${gap.kind}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    unique.push(gap);
+  }
+  return unique;
+}
+
+export function docToRow(map: CollectionMap, entry: DumpEntry, onGap?: (gap: MappingGap) => void): DocToRowResult {
   const row: Row = {};
   for (const column of map.columns) row[column] = null;
   row[map.idColumn] = entry.id;
@@ -468,7 +489,12 @@ export function docToRow(map: CollectionMap, entry: DumpEntry): DocToRowResult {
       row[column] = toIntBool(value);
       continue;
     }
-    row[column] = plainValue(column, value);
+    try {
+      row[column] = plainValue(column, value);
+    } catch (error) {
+      if (!onGap) throw error;
+      onGap({ collection: map.dumpName, docId: entry.id, column, kind: typeof value });
+    }
   }
 
   if (map.deriveCreatedAtFrom && map.columns.includes('createdAt')) {
