@@ -33,6 +33,8 @@
 import type { PinRateLimiterNamespace } from './workerPinRateLimiter';
 import { SYSTEM_CONFIG_VERSION_BUCKET } from './workerPinRateLimiter';
 import { adminDb } from './firebaseAdmin';
+import { resolveDataBackend } from './dataBackend';
+import { getSystemConfigRow } from './db/repos/systemConfig';
 
 const ACTIVE_SYSTEM_CONFIG_FIELDS = ['adminColor', 'paymentWalletNumber', 'creditRate'] as const;
 
@@ -92,7 +94,25 @@ export async function bumpSystemConfigCacheVersion(ns: PinRateLimiterNamespace):
   return callVersionBoard(ns, 'config_version_bump');
 }
 
-async function buildConfigBody(): Promise<{ success: true; config: Record<string, any> }> {
+/**
+ * Backend-aware fresh read: the D1 port's config writes must be visible to
+ * the served config, so the uncached read follows DATA_BACKEND like every
+ * other door (Firestore stays the default until the PR 10 cutover).
+ */
+async function buildConfigBody(env?: {
+  DATA_BACKEND?: string;
+  DB?: unknown;
+}): Promise<{ success: true; config: Record<string, any> }> {
+  if (env && resolveDataBackend(env) === 'd1' && env.DB) {
+    const row = await getSystemConfigRow(env.DB as any, 'global');
+    const activeConfig: Record<string, any> = {};
+    if (row) {
+      for (const field of ACTIVE_SYSTEM_CONFIG_FIELDS) {
+        if (row[field] !== null && row[field] !== undefined) activeConfig[field] = row[field];
+      }
+    }
+    return { success: true, config: { ...DEFAULT_SYSTEM_CONFIG, ...activeConfig } };
+  }
   const snap = await adminDb.doc('system_config/global').get();
   if (!snap.exists) {
     return { success: true, config: { ...DEFAULT_SYSTEM_CONFIG } };
@@ -113,8 +133,8 @@ function jsonHeaders(extra: Record<string, string> = {}): Headers {
 /**
  * Fresh (uncached) read — identical to the pre-cache implementation.
  */
-export async function loadSystemConfigFresh(c: { json: (body: unknown) => Response }): Promise<Response> {
-  const body = await buildConfigBody();
+export async function loadSystemConfigFresh(c: { env?: Record<string, unknown>; json: (body: unknown) => Response }): Promise<Response> {
+  const body = await buildConfigBody(c.env as any);
   return c.json(body);
 }
 
@@ -123,7 +143,7 @@ export async function loadSystemConfigFresh(c: { json: (body: unknown) => Respon
  */
 export async function loadSystemConfigCached(
   c: {
-    env?: { PIN_RATE_LIMITER?: PinRateLimiterNamespace };
+    env?: { PIN_RATE_LIMITER?: PinRateLimiterNamespace } & Record<string, unknown>;
     json: (body: unknown) => Response;
   }
 ): Promise<Response> {
@@ -143,7 +163,7 @@ export async function loadSystemConfigCached(
       const text = await cached.text();
       return new Response(text, { status: 200, headers: jsonHeaders({ 'x-rq-config-cache': 'hit' }) });
     }
-    const body = await buildConfigBody();
+    const body = await buildConfigBody(c.env as any);
     // The cached ENTRY carries the long TTL; the response to the CLIENT
     // carries no-store (see jsonHeaders) so browser caches never bypass
     // the version board.
@@ -175,19 +195,19 @@ export async function syncSystemConfigCache(
   if (!ns) {
     // No version board → nothing is cached anywhere → everything is
     // already fresh by definition.
-    const body = await buildConfigBody();
+    const body = await buildConfigBody(c.env as any);
     return c.json({ ...body, cacheSync: 'not_configured' });
   }
   const version = await bumpSystemConfigCacheVersion(ns);
   if (version === null) {
     console.warn('[systemConfigCache] version bump failed — copies stay until TTL or manual retry');
-    const body = await buildConfigBody();
+    const body = await buildConfigBody(c.env as any);
     return c.json({ ...body, cacheSync: 'failed' });
   }
   try {
     const cache = getCache();
     if (cache) {
-      const body = await buildConfigBody();
+      const body = await buildConfigBody(c.env as any);
       const entry = new Response(JSON.stringify(body), {
         status: 200,
         headers: { 'content-type': 'application/json', 'cache-control': `public, max-age=${SYSTEM_CONFIG_CACHE_TTL_SECONDS}` }
@@ -195,7 +215,7 @@ export async function syncSystemConfigCache(
       await cache.put(`${CACHE_KEY_PREFIX}${version}`, entry);
       return c.json({ ...body, cacheSync: 'ok' });
     }
-    const body = await buildConfigBody();
+    const body = await buildConfigBody(c.env as any);
     return c.json({ ...body, cacheSync: 'ok' });
   } catch (err) {
     console.warn('[systemConfigCache] eager warm failed (colos will self-warm):', err);

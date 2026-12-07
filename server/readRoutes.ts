@@ -9,6 +9,7 @@ import { CREDIT_PRICE_MAX, CREDIT_PRICE_MIN, PAYMENT_WALLET_NUMBER_MAX_LENGTH } 
 import { roundCreditRateForStorage } from './domain/creditRateStorage';
 import { loadSystemConfigCached, syncSystemConfigCache } from './systemConfigCache';
 import { resolveDataBackend } from './dataBackend';
+import { upsertSystemConfigFields } from './db/repos/systemConfig';
 import { listDelegatesDoor } from './db/readPort/adminReads';
 
 export function registerReadRoutes(app: WorkerApp): void {
@@ -84,7 +85,12 @@ app.post('/api/admin/update-system-config', requireWorkerAuth, withAdmin(async (
       updatePayload.creditRate = roundCreditRateForStorage(rate);
     }
 
-    await adminDb.doc('system_config/global').set(updatePayload, { merge: true });
+    if (resolveDataBackend(c.env) === 'd1') {
+      if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
+      await upsertSystemConfigFields(c.env.DB, updatePayload);
+    } else {
+      await adminDb.doc('system_config/global').set(updatePayload, { merge: true });
+    }
     // Auto-sync (owner-approved perf plan 2026-11-21): bump the version board
     // so every colo's 30-day cache copy is invalid immediately, then warm
     // this colo. MUST NOT fail the save: a failed bump only means copies stay
