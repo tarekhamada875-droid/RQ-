@@ -329,6 +329,20 @@ describe('Phase 4 PR 9 — migration mapping core', () => {
     expect(() => docToRow(gapMap, untyped)).toThrow(/MIGRATION_MAPPING_GAP/);
   });
 
+  it('derives sessions.role from the storage path even when the doc data omits it (production batch 0078)', () => {
+    const row = docToRow(COLLECTION_MAPS['sessions'], {
+      id: 'sess9', parent: 'garage-uid', role: 'garage',
+      data: { uid: 'garage-uid', isActive: true, lastActive: T0 }
+    }).row;
+    expect(row.role).toBe('garage');
+
+    const otherRole = docToRow(COLLECTION_MAPS['sessions'], {
+      id: 'sess10', parent: 'del-uid', role: 'delegate',
+      data: { uid: 'del-uid', role: 'garage', isActive: true, lastActive: T0 }
+    }).row;
+    expect(otherRole.role).toBe('delegate');
+  });
+
   it('rehearses export → import → reconcile with zero mismatches on the real schema', async () => {
     const mock = seedMigrationStore();
     const entries = walkDumpEntries(mock);

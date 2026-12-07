@@ -446,7 +446,7 @@ export function docToRow(map: CollectionMap, entry: DumpEntry, onGap?: (gap: Map
   row[map.idColumn] = entry.id;
   if (map.parentColumn) row[map.parentColumn] = entry.parent ?? null;
   if (map.pathColumn) row[map.pathColumn] = entry.path ?? null;
-  if (map.role) row.role = entry.role ?? map.role;
+
 
   const inverseRenames = invertRenames({ ...(map.spec?.renames ?? {}), ...(map.renames ?? {}) });
   const jsonColumns = new Set<string>([...jsonSpreadColumns(map.spec), ...jsonNestedColumns(map.spec)]);
@@ -495,6 +495,14 @@ export function docToRow(map: CollectionMap, entry: DumpEntry, onGap?: (gap: Map
       if (!onGap) throw error;
       onGap({ collection: map.dumpName, docId: entry.id, column, kind: typeof value });
     }
+  }
+
+  // The storage path ({role}_sessions/{uid}/sessions/{id}) is the authority for a
+  // session's role — production docs may omit the role field entirely (batch 0078)
+  // or carry a stale one, so the collectionGroup-derived entry.role wins over both.
+  const pathRole = entry.role ?? map.role;
+  if (pathRole !== undefined && (map.role !== undefined || map.columns.includes('role'))) {
+    row.role = pathRole;
   }
 
   if (map.deriveCreatedAtFrom && map.columns.includes('createdAt')) {
