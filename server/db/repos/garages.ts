@@ -275,9 +275,9 @@ export async function applyCheckInCounters(
   return runStmt(
     db,
     `UPDATE garages SET
-      carsInside = MAX(0, carsInside + ?),
-      todayCount = CASE WHEN ? = 1 THEN 1 ELSE todayCount + ? END,
-      todayRevenue = CASE WHEN ? = 1 THEN 0 ELSE todayRevenue + ? END,
+      carsInside = MAX(0, COALESCE(carsInside, 0) + ?),
+      todayCount = CASE WHEN ? = 1 THEN 1 ELSE COALESCE(todayCount, 0) + ? END,
+      todayRevenue = CASE WHEN ? = 1 THEN 0 ELSE COALESCE(todayRevenue, 0) + ? END,
       lastTransactionDate = ?,
       updatedAt = ?
      WHERE id = ?`,
@@ -299,24 +299,30 @@ export async function applyCheckOutCounters(
     totalRevenueDelta: number;
     totalAdminRevenueDelta: number;
     totalVehiclesOutDelta?: number;
+    today: string;
+    isNewDay: boolean;
   },
   now = Date.now()
 ): Promise<number> {
   return runStmt(
     db,
     `UPDATE garages SET
-      carsInside = MAX(0, carsInside + ?),
-      todayRevenue = todayRevenue + ?,
-      totalRevenue = totalRevenue + ?,
-      totalAdminRevenue = totalAdminRevenue + ?,
-      totalVehiclesOut = totalVehiclesOut + ?,
+      carsInside = MAX(0, COALESCE(carsInside, 0) + ?),
+      todayRevenue = CASE WHEN ? = 1 THEN ? ELSE COALESCE(todayRevenue, 0) + ? END,
+      totalRevenue = COALESCE(totalRevenue, 0) + ?,
+      totalAdminRevenue = COALESCE(totalAdminRevenue, 0) + ?,
+      totalVehiclesOut = COALESCE(totalVehiclesOut, 0) + ?,
+      todayCount = CASE WHEN ? = 1 THEN 0 ELSE COALESCE(todayCount, 0) END,
+      lastTransactionDate = ?,
       updatedAt = ?
      WHERE id = ?`,
     update.carsInsideDelta,
-    update.todayRevenueDelta,
+    encodeBool(update.isNewDay), update.todayRevenueDelta, update.todayRevenueDelta,
     update.totalRevenueDelta,
     update.totalAdminRevenueDelta,
     update.totalVehiclesOutDelta ?? 1,
+    encodeBool(update.isNewDay),
+    update.today,
     now,
     garageId
   );

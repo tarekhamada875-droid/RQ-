@@ -20,6 +20,8 @@ import { withAdmin } from '../routes/combinators';
 import { parseMoneyAmount, addMoneyRounded } from '../money';
 import { writeMaintainedAdminDelta } from '../workerMaintenance';
 import { buildActivityLogEntry } from '../activityLogWriter';
+import { resolveDataBackend } from '../dataBackend';
+import { grantCreditsDoor, applyCorrectionDoor } from '../db/writePort/creditGrantWrites';
 
 export function registerCreditWriteRoutes(app: WorkerApp): void {
   // Admin confirms offline payment and explicitly grants non-expiring prepaid credits.
@@ -41,6 +43,24 @@ export function registerCreditWriteRoutes(app: WorkerApp): void {
       const paymentAmountEgp = validateNumber(sanitized.paymentAmountEgp, 'paymentAmountEgp', { min: CREDIT_AMOUNT_MIN_EGP, max: CREDIT_AMOUNT_MAX_EGP, integerOnly: true });
       const callerUid = user.uid;
       const requestFingerprint = createRequestFingerprint({ garageId, amount: sanitized.amount, paymentAmountEgp, reason });
+
+      if (resolveDataBackend(c.env) === 'd1') {
+        if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
+        const outcome = await grantCreditsDoor(c.env.DB, {
+          garageId,
+          paymentAmountEgp,
+          reason,
+          callerUid,
+          callerDisplayName: user.displayName || null,
+          idempotencyKey,
+          requestFingerprint
+        });
+        if (outcome.status === 'duplicate') return c.json({ success: true, data: outcome.cachedResult });
+        if (outcome.status === 'reuse-error') throw new Error('IDEMPOTENCY_KEY_REUSE');
+        if (outcome.status === 'rejected') throw new Error(outcome.error);
+        return c.json({ success: true, data: outcome.resultData });
+      }
+
       let granted: any = null;
       await adminDb.runTransaction(async (t: any) => {
         const { isDuplicate, cachedResult } = await checkIdempotencyInTransaction(t, idempotencyKey, '/api/garages/:id/credit-grants', callerUid, requestFingerprint);
@@ -252,6 +272,24 @@ export function registerCreditWriteRoutes(app: WorkerApp): void {
       if (amount === 0) return c.json({ success: false, error: 'INVALID_CREDIT_AMOUNT' }, 400);
       const callerUid = user.uid;
       const requestFingerprint = createRequestFingerprint({ garageId, amount, reason, kind: 'correction' });
+
+      if (resolveDataBackend(c.env) === 'd1') {
+        if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
+        const outcome = await applyCorrectionDoor(c.env.DB, {
+          garageId,
+          amount,
+          reason,
+          callerUid,
+          callerDisplayName: user.displayName || null,
+          idempotencyKey,
+          requestFingerprint
+        });
+        if (outcome.status === 'duplicate') return c.json({ success: true, data: outcome.cachedResult });
+        if (outcome.status === 'reuse-error') throw new Error('IDEMPOTENCY_KEY_REUSE');
+        if (outcome.status === 'rejected') throw new Error(outcome.error);
+        return c.json({ success: true, data: outcome.resultData });
+      }
+
       let correction: any = null;
       await adminDb.runTransaction(async (t: any) => {
         const { isDuplicate, cachedResult } = await checkIdempotencyInTransaction(t, idempotencyKey, '/api/garages/:id/credit-corrections', callerUid, requestFingerprint);

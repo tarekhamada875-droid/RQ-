@@ -7,6 +7,8 @@
 
 import type { WorkerApp } from '../cloudflareWorker';
 import { adminDb } from '../firebaseAdmin';
+import { resolveDataBackend } from '../dataBackend';
+import { checkInVehicleDoor } from '../db/writePort/vehicleWrites';
 import { requireWorkerAuth } from '../sessionInfrastructure';
 import { validateIdempotencyKey, validatePlate } from '../validation';
 import { mapDomainErrorToStatus } from '../routes/helpers';
@@ -86,6 +88,40 @@ app.post('/api/vehicles/check-in', requireWorkerAuth, async (c) => {
     const today = getCairoDateKey(new Date());
     const requestFingerprint = createRequestFingerprint({ garageId, plateNumber, plateRaw, type: vehicleType });
     const operationId = createOperationId(garageId, idempotencyKey || undefined);
+    const resolvedStaffName = user?.displayName || (callerRole === 'admin' ? 'مدير النظام' : (callerRole === 'garage' ? 'مدير الجراج' : 'مستخدم'));
+
+    if (resolveDataBackend(c.env) === 'd1') {
+      if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
+      const outcome = await checkInVehicleDoor(c.env.DB, {
+        garageId,
+        plateNumber,
+        plateRaw,
+        vehicleType,
+        actorUid: user?.uid || 'system',
+        actorRole: callerRole || 'system',
+        actorEntityId: entrantEntityId || null,
+        staffName: resolvedStaffName,
+        today,
+        operationId,
+        idempotencyKey,
+        requestFingerprint
+      });
+      if (outcome.status === 'duplicate') {
+        const durationMs = Date.now() - requestStartedAt;
+        c.header('Server-Timing', `check-in;dur=${durationMs}`);
+        return c.json({ success: true, data: outcome.cachedResult || {} });
+      }
+      if (outcome.status === 'reuse-error') throw new Error('IDEMPOTENCY_KEY_REUSE');
+      if (outcome.status === 'rejected') {
+        if (outcome.error === 'VEHICLE_ALREADY_INSIDE' && outcome.conflictVehicle) {
+          conflictVehicle = outcome.conflictVehicle;
+        }
+        throw new Error(outcome.error);
+      }
+      const durationMs = Date.now() - requestStartedAt;
+      c.header('Server-Timing', `check-in;dur=${durationMs}`);
+      return c.json({ success: true, data: outcome.resultData });
+    }
 
     let resultData: Record<string, any> = {};
 
@@ -135,7 +171,6 @@ app.post('/api/vehicles/check-in', requireWorkerAuth, async (c) => {
       if (!garageSnap.exists) throw new Error('GARAGE_NOT_FOUND');
       const garageData = garageSnap.data() || {};
 
-      const resolvedStaffName = user?.displayName || (callerRole === 'admin' ? 'مدير النظام' : (callerRole === 'garage' ? 'مدير الجراج' : 'مستخدم'));
       const checkInGarage = garageDocumentToCheckInState(garageData, isSubscriberAuthoritative);
       const checkInVehicle = vehicleDocumentToCheckInState(vehicleSnap.exists ? vehicleSnap.data() || {} : null);
       const decision = decideVehicleCheckIn({ today }, checkInGarage, checkInVehicle);

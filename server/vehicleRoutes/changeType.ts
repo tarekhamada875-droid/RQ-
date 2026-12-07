@@ -30,6 +30,8 @@ import { recordDomainEventInTransaction } from '../events';
 import { createOperationId, nextOperationVersion } from '../deltaProjection';
 import { canMutateGarageOwnedData } from '../domain/authorization';
 import { buildActivityLogEntry } from '../activityLogWriter';
+import { resolveDataBackend } from '../dataBackend';
+import { changeVehicleTypeDoor } from '../db/writePort/vehicleWrites';
 
 const VEHICLE_TYPE_CHANGE_IDEMPOTENCY_SCOPE = '/api/vehicles/change-type';
 const SUPPORTED_VEHICLE_TYPES = new Set(['hourly', 'overnight']);
@@ -73,6 +75,25 @@ app.post('/api/vehicles/change-type', requireWorkerAuth, async (c: any) => {
       operation: 'change-type',
       type
     });
+
+    if (resolveDataBackend(c.env) === 'd1') {
+      if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
+      const outcome = await changeVehicleTypeDoor(c.env.DB, {
+        garageId,
+        vehicleId,
+        type,
+        actorUid: user?.uid || 'system',
+        actorRole: callerRole || 'system',
+        actorEntityId: user?.entityId || null,
+        staffName: user?.displayName || null,
+        idempotencyKey,
+        requestFingerprint
+      });
+      if (outcome.status === 'duplicate') return c.json({ success: true });
+      if (outcome.status === 'reuse-error') throw new Error('IDEMPOTENCY_KEY_REUSE');
+      if (outcome.status === 'rejected') throw new Error(outcome.error);
+      return c.json({ success: true });
+    }
 
     await adminDb.runTransaction(async (t: any) => {
       // Idempotency probe joins the parallel read batch (same rationale as
