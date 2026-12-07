@@ -21,6 +21,9 @@ vi.mock('./firebaseAdmin', () => ({
 }));
 
 import { scheduled } from './cloudflareWorker';
+import { createTestD1 } from './db/testD1';
+import { getSession, getSessionIndex, upsertSession, upsertSessionIndex } from './db/repos/sessions';
+import { hashSessionId } from './auth/sessionMarkers';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -51,5 +54,37 @@ describe('nightly maintenance cron', () => {
 
     // Resolving the waitUntil promise must not throw even if cleanup rejects.
     await expect(scheduled({}, {}, { waitUntil }, inWindow)).resolves.toBeUndefined();
+  });
+
+  it('sweeps expired D1 sessions and drains their index rows under DATA_BACKEND=d1', async () => {
+    const db = createTestD1();
+    const now = Date.now();
+    await upsertSession(db, { role: 'delegate', uid: 'live-uid', sessionId: 'live-sess', entityId: 'del-1', isActive: true, lastActive: now, updatedAt: now });
+    await upsertSession(db, { role: 'delegate', uid: 'stale-uid', sessionId: 'stale-sess', entityId: 'del-1', isActive: true, lastActive: now - 25 * 60 * 60 * 1000, updatedAt: now });
+    await upsertSessionIndex(db, { id: hashSessionId('stale-uid:stale-sess'), uid: 'stale-uid', sessionHash: hashSessionId('stale-sess'), role: 'delegate', entityCollection: 'delegates', entityId: 'del-1', isActive: true, lastActive: now - 25 * 60 * 60 * 1000, updatedAt: now });
+    await upsertSessionIndex(db, { id: hashSessionId('live-uid:live-sess'), uid: 'live-uid', sessionHash: hashSessionId('live-sess'), role: 'delegate', entityCollection: 'delegates', entityId: 'del-1', isActive: true, lastActive: now, updatedAt: now });
+
+    const waitUntil = vi.fn((promise: Promise<unknown>) => promise);
+    const inWindow = new Date(Date.UTC(2026, 0, 15, 2, 2));
+    await scheduled({}, { DATA_BACKEND: 'd1', DB: db }, { waitUntil }, inWindow);
+
+    expect(waitUntil).toHaveBeenCalledTimes(1);
+    await (waitUntil.mock.calls[0]?.[0] as Promise<unknown>);
+    expect((await getSession(db, 'delegate', 'stale-uid', 'stale-sess'))!.isActive).toBe(false);
+    expect((await getSession(db, 'delegate', 'live-uid', 'live-sess'))!.isActive).toBe(true);
+    expect((await getSessionIndex(db, hashSessionId('stale-uid:stale-sess')))).toBeNull();
+    expect((await getSessionIndex(db, hashSessionId('live-uid:live-sess')))! .isActive).toBe(true);
+  });
+
+  it('leaves D1 sessions untouched outside the cleanup window', async () => {
+    const db = createTestD1();
+    const now = Date.now();
+    await upsertSession(db, { role: 'delegate', uid: 'stale-uid', sessionId: 'stale-sess', entityId: 'del-1', isActive: true, lastActive: now - 25 * 60 * 60 * 1000, updatedAt: now });
+
+    const waitUntil = vi.fn();
+    await scheduled({}, { DATA_BACKEND: 'd1', DB: db }, { waitUntil }, new Date(Date.UTC(2026, 0, 15, 11, 30)));
+
+    expect(waitUntil).not.toHaveBeenCalled();
+    expect((await getSession(db, 'delegate', 'stale-uid', 'stale-sess'))!.isActive).toBe(true);
   });
 });

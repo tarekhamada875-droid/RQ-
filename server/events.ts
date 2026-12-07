@@ -87,13 +87,13 @@ function isValidEventMoneyAmount(value: unknown): value is number {
   return typeof value === 'number' && parseMoneyAmount(value) !== null;
 }
 
-function redactSensitive(value: unknown): unknown {
+export function redactSensitive(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(redactSensitive);
   if (!value || typeof value !== 'object') return value;
   return Object.fromEntries(Object.entries(value).flatMap(([key, child]) => SENSITIVE_KEYS.test(key) ? [] : [[key, redactSensitive(child)]]));
 }
 
-function validateEventParams(params: CreateEventParams): void {
+export function validateEventParams(params: CreateEventParams): void {
   if (EVENT_AGGREGATE_TYPES[params.eventType] !== params.aggregateType) throw new Error('INVALID_EVENT_AGGREGATE');
   if (!params.aggregateId || !params.eventType || !params.actorUid || !params.actorRole) throw new Error('INVALID_EVENT_ENVELOPE');
   if (JSON.stringify(params.payload).length > 32_000) throw new Error('EVENT_PAYLOAD_TOO_LARGE');

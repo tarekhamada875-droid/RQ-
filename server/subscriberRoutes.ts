@@ -1,5 +1,7 @@
 import type { WorkerApp } from './cloudflareWorker';
 import { adminDb } from './firebaseAdmin';
+import { resolveDataBackend } from './dataBackend';
+import { addSubscriberDoor, renewSubscriberDoor, updateSubscriberDoor, deleteSubscriberDoor } from './db/writePort/subscriberWrites';
 import { requireWorkerAuth } from './sessionInfrastructure';
 import { validateId, validateDateRange, validatePlate, validateIdempotencyKey } from './validation';
 import { mapDomainErrorToStatus } from './routes/helpers';
@@ -42,6 +44,25 @@ app.post('/api/subscribers/add', requireWorkerAuth, async (c) => {
     const idempotencyKey = validateIdempotencyKey(body.idempotencyKey || c.req.header('x-idempotency-key') || c.req.header('idempotency-key'));
     const requestFingerprint = createRequestFingerprint({ garageId: validatedGarageId, subscriberData: { ...subscriberFields, plateNumber, plateNumberRaw: plateRaw, ...dates } });
     let resultData: { id: string } = { id: subscriberId };
+
+    if (resolveDataBackend(c.env) === 'd1') {
+      if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
+      const outcome = await addSubscriberDoor(c.env.DB, {
+        garageId: validatedGarageId,
+        subscriberId,
+        subscriberFields,
+        plateNumber,
+        plateRaw,
+        dates,
+        actorUid: user?.uid || 'system',
+        actorRole: callerRole,
+        idempotencyKey,
+        requestFingerprint
+      });
+      if (outcome.status === 'duplicate') return c.json({ success: true, id: (outcome.cachedResult as any)?.id || subscriberId });
+      if (outcome.status === 'reuse-error') return c.json({ success: false, error: 'IDEMPOTENCY_KEY_REUSE' }, 500);
+      return c.json({ success: true, id: outcome.id });
+    }
 
     await adminDb.runTransaction(async (t: any) => {
       if (idempotencyKey) {
@@ -125,6 +146,23 @@ app.post('/api/subscribers/renew', requireWorkerAuth, async (c) => {
     const garageRef = adminDb.collection('garages').doc(validatedGarageId);
     const requestFingerprint = createRequestFingerprint({ garageId: validatedGarageId, subscriberId, newDates: dates });
     let resultData: any = { success: true };
+
+    if (resolveDataBackend(c.env) === 'd1') {
+      if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
+      const outcome = await renewSubscriberDoor(c.env.DB, {
+        garageId: validatedGarageId,
+        subscriberId: validateId(subscriberId, 'subscriberId', true),
+        dates,
+        actorUid: user?.uid || 'system',
+        actorRole: callerRole,
+        idempotencyKey,
+        requestFingerprint
+      });
+      if (outcome.status === 'duplicate') return c.json((outcome.cachedResult as any) || { success: true });
+      if (outcome.status === 'reuse-error') return c.json({ success: false, error: 'IDEMPOTENCY_KEY_REUSE' }, 500);
+      if (outcome.status === 'no-op') return c.json({ success: true, credits: outcome.credits });
+      return c.json(outcome.resultData);
+    }
 
     await adminDb.runTransaction(async (t: any) => {
       if (idempotencyKey) {
@@ -282,6 +320,20 @@ app.post('/api/subscribers/update', requireWorkerAuth, async (c) => {
     const updateGarageRef = adminDb.collection('garages').doc(validatedGarageId);
     const requestFingerprint = createRequestFingerprint({ garageId: validatedGarageId, subscriberId, subscriberData });
 
+    if (resolveDataBackend(c.env) === 'd1') {
+      if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
+      await updateSubscriberDoor(c.env.DB, {
+        garageId: validatedGarageId,
+        subscriberId: validateId(subscriberId, 'subscriberId', true),
+        subscriberData,
+        actorUid: user?.uid || 'system',
+        actorRole: callerRole,
+        idempotencyKey,
+        requestFingerprint
+      });
+      return c.json({ success: true });
+    }
+
     await adminDb.runTransaction(async (t: any) => {
       if (idempotencyKey) {
         const duplicate = await checkIdempotencyInTransaction(t, idempotencyKey, '/api/subscribers/update', user?.uid, requestFingerprint);
@@ -362,6 +414,19 @@ app.post('/api/subscribers/delete', requireWorkerAuth, async (c) => {
     const subscriberRef = adminDb.collection(`garages/${validatedGarageId}/subscribers`).doc(validateId(subscriberId, 'subscriberId', true));
     const deleteGarageRef = adminDb.collection('garages').doc(validatedGarageId);
     const requestFingerprint = createRequestFingerprint({ garageId: validatedGarageId, subscriberId });
+
+    if (resolveDataBackend(c.env) === 'd1') {
+      if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
+      await deleteSubscriberDoor(c.env.DB, {
+        garageId: validatedGarageId,
+        subscriberId: validateId(subscriberId, 'subscriberId', true),
+        actorUid: user?.uid || 'system',
+        actorRole: callerRole,
+        idempotencyKey,
+        requestFingerprint
+      });
+      return c.json({ success: true });
+    }
 
     await adminDb.runTransaction(async (t: any) => {
       if (idempotencyKey) {

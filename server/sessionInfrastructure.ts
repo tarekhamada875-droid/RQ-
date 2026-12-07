@@ -23,16 +23,13 @@ import { hashSessionId, toSessionSummary } from './auth/sessionMarkers';
 import { canInvalidateAllSessions } from './domain/authorization';
 import { checkWorkerPinRateLimit, resetWorkerPinRateLimit } from './workerPinRateLimiter';
 import { getCachedRole, setCachedRole, getCachedSession, setCachedSession } from './authCache';
+import { resolveDataBackend } from './dataBackend';
+import { resolveWorkerSessionUserD1, WORKER_SESSION_DEFINITIONS } from './db/writePort/sessionWrites';
+import type { D1Db } from './db/repos/rows';
 
 export interface WorkerAuthMiddleware {
   (c: any, next: () => Promise<void>, options?: { skipRoleResolution?: boolean }): Promise<any | void>;
 }
-
-const WORKER_SESSION_DEFINITIONS: Record<string, { sessions: string; entity: string }> = {
-  admin: { sessions: 'admin_sessions', entity: 'admin_settings' },
-  delegate: { sessions: 'delegate_sessions', entity: 'delegates' },
-  garage: { sessions: 'garage_sessions', entity: 'garages' }
-};
 
 /**
  * The one idle window every Worker session lives inside (owner decision,
@@ -99,9 +96,16 @@ function updateSessionIndex(uid: string, sessionId: string, updates: Record<stri
 async function resolveWorkerSessionUser(
   uid: string,
   sessionId: string,
-  expectedRole?: string
+  expectedRole?: string,
+  d1?: D1Db | null
 ): Promise<{ user: WorkerUser; error?: never } | { user?: never; error: 'SESSION_REVOKED' | 'SESSION_EXPIRED' }> {
-  if (!adminDb || !uid || !sessionId) return { error: 'SESSION_REVOKED' };
+  if (!uid || !sessionId) return { error: 'SESSION_REVOKED' };
+
+  // PR 7 (2026-12-06): under the D1 backend the session rows live in the
+  // sessions/session_index tables — same indexed path, same legacy walk.
+  if (d1) return resolveWorkerSessionUserD1(d1, uid, sessionId, expectedRole, SESSION_IDLE_EXPIRY_MS);
+
+  if (!adminDb) return { error: 'SESSION_REVOKED' };
 
   const indexedSessionSnap = await adminDb.doc(sessionIndexPath(uid, sessionId)).get();
   if (indexedSessionSnap.exists) {
@@ -343,7 +347,8 @@ export const requireWorkerAuth: WorkerAuthMiddleware = async function requireWor
         c.set('user', cachedSession.user);
         return next();
       }
-      const resolution = await resolveWorkerSessionUser(decodedUid, sessionId, workerSessionDefinition(role) ? role : undefined);
+      const d1Database = resolveDataBackend(c.env) === 'd1' ? c.env.DB : null;
+      const resolution = await resolveWorkerSessionUser(decodedUid, sessionId, workerSessionDefinition(role) ? role : undefined, d1Database);
       if (!resolution.user) {
         return c.json({ success: false, error: resolution.error }, 401);
       }

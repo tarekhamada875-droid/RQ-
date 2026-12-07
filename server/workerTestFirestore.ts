@@ -8,6 +8,9 @@
 // here only when a route starts using it, keeping it in sync with
 // firebaseWorkerAdmin's REST surface (contract-tested).
 import { mintSessionToken } from './sessionTokens';
+import { hashSessionId } from './auth/sessionMarkers';
+import { upsertSession, upsertSessionIndex } from './db/repos/sessions';
+import type { D1BackendTestState } from './workerTestD1';
 
 export class MockDocumentSnapshot {
   constructor(
@@ -442,7 +445,11 @@ export const mockAdminAuth = {
  */
 export const WORKER_TEST_SESSION_TOKEN_SECRET = 'rq-worker-test-session-token-secret-0123456789abcdef';
 
-export function installDefaultWorkerTestSessionHeaders(api: { fetch: (...args: any[]) => any }, db: MockFirestore) {
+export function installDefaultWorkerTestSessionHeaders(
+  api: { fetch: (...args: any[]) => any },
+  db: MockFirestore,
+  d1State?: D1BackendTestState
+) {
   const originalFetch = api.fetch.bind(api);
   api.fetch = async (input: any, ...rest: any[]) => {
     if (!(input instanceof Request)) return originalFetch(input, ...rest);
@@ -471,6 +478,47 @@ export function installDefaultWorkerTestSessionHeaders(api: { fetch: (...args: a
       seedDefaultSession = true;
     } else {
       deviceId = `dead-session-${principal.uid}`;
+    }
+
+    if (seedDefaultSession && d1State?.db) {
+      // PR 7 (2026-12-06): under the D1 backend the auth middleware resolves
+      // sessions from the sessions/session_index tables, so the virtual
+      // session fixtures are mirrored as real D1 rows. The entity row is
+      // INSERT OR IGNORE — data-backend tests seed their own richer rows.
+      const d1 = d1State.db;
+      const now = Date.now();
+      await upsertSession(d1, {
+        role: principal.role,
+        uid: principal.uid,
+        sessionId: principal.sessionId!,
+        entityId: principal.entityId,
+        garageId: principal.garageId ?? null,
+        isActive: true,
+        lastActive: now,
+        createdAt: now,
+        updatedAt: now
+      });
+      await upsertSessionIndex(d1, {
+        id: hashSessionId(`${principal.uid}:${principal.sessionId}`),
+        uid: principal.uid,
+        sessionHash: hashSessionId(principal.sessionId!),
+        role: principal.role,
+        entityCollection: principal.entityCollection ?? null,
+        entityId: principal.entityId,
+        garageId: principal.garageId ?? null,
+        isActive: true,
+        lastActive: now,
+        updatedAt: now
+      });
+      if (principal.role === 'admin') {
+        await d1.prepare('INSERT OR IGNORE INTO admin_settings (id, updatedAt) VALUES (?, ?)').bind('auth_pin', now).run();
+      }
+      if (principal.role === 'delegate') {
+        await d1.prepare('INSERT OR IGNORE INTO delegates (id, updatedAt) VALUES (?, ?)').bind(principal.entityId, now).run();
+      }
+      if (principal.role === 'garage') {
+        await d1.prepare('INSERT OR IGNORE INTO garages (id, updatedAt) VALUES (?, ?)').bind(principal.entityId, now).run();
+      }
     }
 
     if (seedDefaultSession) {

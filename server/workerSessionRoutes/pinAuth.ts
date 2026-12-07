@@ -8,6 +8,9 @@
  */
 import type { WorkerApp } from '../cloudflareWorker';
 import { adminDb } from '../firebaseAdmin';
+import { resolveDataBackend } from '../dataBackend';
+import { claimWorkerSessionD1 } from '../db/writePort/sessionWrites';
+import { getAdminPinD1, queryAccountWherePinD1 } from '../db/writePort/pinRepo';
 import { computeLookupHash } from '../pinCrypto';
 import { SESSION_TOKEN_TTL_MS, getSessionTokenSecret, mintSessionToken } from '../sessionTokens';
 import {
@@ -89,9 +92,14 @@ export function registerPinAuthRoutes(workerApp: WorkerApp): void {
       // collection query — they used to be recomputed per collection (~4 extra
       // scryptSync runs of ~100ms CPU each inside the isolate).
       const precomputedHash = computeLookupHash(normalizedPin);
+      const useD1 = resolveDataBackend(c.env) === 'd1';
+      const d1 = useD1 ? c.env.DB : null;
+      if (useD1 && !d1) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
       const [adminPinStored, ...collectionResults] = await Promise.all([
-        getAdminPin(),
-        ...collectionsToCheck.map((collection) => queryAccountWherePin(collection.name, normalizedPin, precomputedHash))
+        d1 ? getAdminPinD1(d1) : getAdminPin(),
+        ...collectionsToCheck.map((collection) => d1
+          ? queryAccountWherePinD1(d1, collection.name, normalizedPin, precomputedHash)
+          : queryAccountWherePin(collection.name, normalizedPin, precomputedHash))
       ]);
       const pinLookupMs = Date.now() - pinLookupStartedAt;
 
@@ -161,10 +169,25 @@ export function registerPinAuthRoutes(workerApp: WorkerApp): void {
         }
       }
       const sessionData = { uid: effectiveUid, role: match.role, entityId: entityDocId, garageId: match.role === 'garage' ? entityDocId : '', displayName, sessionId, isActive: true, lastActive: now, createdAt: now, ...(sessionTokenExpiresAt ? { sessionTokenExpiresAt: new Date(sessionTokenExpiresAt) } : {}) };
-      await Promise.all([
-        adminDb.doc(`${secColl}/${effectiveUid}/sessions/${sessionId}`).set(sessionData, { merge: true }),
-        Promise.resolve(writeSessionIndex(null, sessionData)),
-      ]);
+      if (d1) {
+        await claimWorkerSessionD1(d1, {
+          uid: effectiveUid,
+          role: match.role,
+          entityId: entityDocId,
+          garageId: match.role === 'garage' ? entityDocId : '',
+          displayName,
+          sessionId,
+          isActive: true,
+          lastActive: now.getTime(),
+          createdAt: now.getTime(),
+          ...(sessionTokenExpiresAt ? { sessionTokenExpiresAt } : {})
+        });
+      } else {
+        await Promise.all([
+          adminDb.doc(`${secColl}/${effectiveUid}/sessions/${sessionId}`).set(sessionData, { merge: true }),
+          Promise.resolve(writeSessionIndex(null, sessionData)),
+        ]);
+      }
       const sessionClaimMs = Date.now() - sessionClaimStartedAt;
 
       const rawCorrelationId = String(c.get('correlationId') || '');
