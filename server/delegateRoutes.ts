@@ -6,6 +6,9 @@
  */
 import type { WorkerApp } from './cloudflareWorker';
 import { adminDb } from './firebaseAdmin';
+import { resolveDataBackend } from './dataBackend';
+import { checkPinAvailabilityAcrossAllD1 } from './db/writePort/pinRepo';
+import { createDelegateDoor, updateDelegateDoor, deleteDelegateDoor } from './db/writePort/delegateWrites';
 import { requireWorkerAuth } from './sessionInfrastructure';
 import { ValidationError, validateId, validateIdempotencyKey, validateNewPin, validateString } from './validation';
 import { checkIdempotencyInTransaction, createRequestFingerprint, storeIdempotencyInTransaction } from './idempotency';
@@ -46,6 +49,28 @@ app.post('/api/delegates/create', requireWorkerAuth, withAdmin(async (c) => {
     const normPhone = phone ? normalizePhone(phone) : '';
     const normPin = validateNewPin(pin);
 
+    if (resolveDataBackend(c.env) === 'd1') {
+      if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
+      const pinCheck = await checkPinAvailabilityAcrossAllD1(c.env.DB, normPin);
+      if (pinCheck.taken) {
+        return c.json({
+          success: false,
+          error: 'PIN_ALREADY_TAKEN',
+          takenBy: { name: pinCheck.name || '', role: pinCheck.role }
+        }, 400);
+      }
+      const outcome = await createDelegateDoor(c.env.DB, {
+        name: normName.trim(),
+        phone: normPhone,
+        pin: normPin,
+        actorUid: user?.uid ?? null,
+        idempotencyKey,
+        requestFingerprint
+      });
+      if (outcome.status === 'duplicate') return c.json((outcome.cachedResult as any) || { success: true });
+      if (outcome.status === 'reuse-error') return c.json({ success: false, error: 'IDEMPOTENCY_KEY_REUSE' }, 500);
+      return c.json({ success: true, id: outcome.id });
+    }
 
     const pinCheck = await checkPinAvailabilityAcrossAll(normPin);
     if (pinCheck.taken) {
@@ -118,8 +143,14 @@ app.post('/api/delegates/update', requireWorkerAuth, async (c) => {
 
     const normalizedPin = pin ? validateNewPin(pin, 'newPin') : null;
     if (normalizedPin) {
-      const pinCheck = await checkPinAvailabilityAcrossAll(normalizedPin, delegateId);
-      if (pinCheck.taken) return c.json({ success: false, error: 'PIN_ALREADY_TAKEN' }, 409);
+      if (resolveDataBackend(c.env) === 'd1') {
+        if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
+        const pinCheck = await checkPinAvailabilityAcrossAllD1(c.env.DB, normalizedPin, delegateId);
+        if (pinCheck.taken) return c.json({ success: false, error: 'PIN_ALREADY_TAKEN' }, 409);
+      } else {
+        const pinCheck = await checkPinAvailabilityAcrossAll(normalizedPin, delegateId);
+        if (pinCheck.taken) return c.json({ success: false, error: 'PIN_ALREADY_TAKEN' }, 409);
+      }
     }
 
     const updates: Record<string, any> = { updatedAt: new Date() };
@@ -129,6 +160,19 @@ app.post('/api/delegates/update', requireWorkerAuth, async (c) => {
     // same canonical form, otherwise an edited phone can no longer match the
     // canonical form the login lookup compares against.
     if (phone !== undefined) updates.phone = normalizePhone(phone);
+
+    if (resolveDataBackend(c.env) === 'd1') {
+      if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
+      const outcome = await updateDelegateDoor(c.env.DB, {
+        id: delegateId,
+        name: name ? String(name).trim() : undefined,
+        phone: phone !== undefined ? normalizePhone(phone) : undefined,
+        pin: normalizedPin
+      });
+      if (outcome.status === 'not-found') return c.json({ success: false, error: 'DELEGATE_NOT_FOUND' }, 404);
+      if (outcome.status === 'pin-previously-used') return c.json({ success: false, error: 'PIN_PREVIOUSLY_USED' }, 500);
+      return c.json({ success: true });
+    }
 
     const delegateRef = adminDb.collection('delegates').doc(delegateId);
     await adminDb.runTransaction(async (t: any) => {
@@ -156,6 +200,19 @@ app.post('/api/delegates/delete', requireWorkerAuth, withErrorHandler(async (c) 
   const { id } = body;
   if (!id || !adminDb) return c.json({ success: false, error: 'INVALID_REQUEST' }, 400);
   const delegateId = validateId(id, 'id', true);
+  if (resolveDataBackend(c.env) === 'd1') {
+    if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
+    const outcome = await deleteDelegateDoor(c.env.DB, delegateId);
+    if (outcome.status === 'not-found') return c.json({ success: false, error: 'DELEGATE_NOT_FOUND' }, 404);
+    if (outcome.status === 'unsettled') {
+      return c.json({
+        success: false,
+        error: 'DELEGATE_HAS_UNSETTLED_COMMISSION',
+        unsettledCycleTotal: outcome.unsettledCycleTotal
+      }, 409);
+    }
+    return c.json({ success: true });
+  }
   const delegateRef = adminDb.collection('delegates').doc(delegateId);
   let missingDelegate = false;
   let unsettledCycleTotal = 0;

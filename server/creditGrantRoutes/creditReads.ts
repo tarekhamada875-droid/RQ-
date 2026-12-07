@@ -14,6 +14,8 @@ import { withAdmin } from '../routes/combinators';
 import { parseFirestorePageRequest, firestorePageStartAfter, buildFirestorePage } from '../firestorePagination';
 import { resolveDataBackend } from '../dataBackend';
 import { creditLedgerDoor } from '../db/readPort/creditLedgerReads';
+import { getGarageDoc } from '../db/repos/garages';
+import { runStmt } from '../db/repos/rows';
 
 export function registerCreditReadRoutes(app: WorkerApp): void {
   // -- Per-garage credit price (admin-only; preset-only in the UI) -------------
@@ -31,6 +33,26 @@ export function registerCreditReadRoutes(app: WorkerApp): void {
       const garageId = validateId(c.req.param('id'), 'garageId', true);
       const body = await c.req.json().catch(() => ({} as Record<string, any>));
       const sanitized = sanitizePayload(body, ['egpPerCredit', 'clear'], false);
+      if (resolveDataBackend(c.env) === 'd1') {
+        if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
+        const garageRow = await getGarageDoc(c.env.DB, garageId);
+        if (!garageRow) return c.json({ success: false, error: 'GARAGE_NOT_FOUND' }, 404);
+        if (garageRow.billingModel !== 'prepaid_credits') {
+          return c.json({ success: false, error: 'GARAGE_NOT_PREPAID' }, 400);
+        }
+        if (sanitized.clear === true) {
+          // Absence is the "follows the global price" state — NULL column.
+          await runStmt(c.env.DB, 'UPDATE garages SET creditRateOverride = NULL, updatedAt = ? WHERE id = ?', Date.now(), garageId);
+          return c.json({ success: true, cleared: true });
+        }
+        const egpPerCredit = validateNumber(sanitized.egpPerCredit, 'egpPerCredit', { min: CREDIT_PRICE_MIN, max: CREDIT_PRICE_MAX });
+        const creditRate = roundCreditRateForStorage(1 / egpPerCredit);
+        if (!Number.isFinite(creditRate) || creditRate <= 0) {
+          return c.json({ success: false, error: 'INVALID_CREDIT_RATE' }, 400);
+        }
+        await runStmt(c.env.DB, 'UPDATE garages SET creditRateOverride = ?, updatedAt = ? WHERE id = ?', creditRate, Date.now(), garageId);
+        return c.json({ success: true, cleared: false, creditRate, egpPerCredit });
+      }
       const garageRef = adminDb.doc(`garages/${garageId}`);
       const garageSnap = await garageRef.get();
       if (!garageSnap.exists) return c.json({ success: false, error: 'GARAGE_NOT_FOUND' }, 404);
