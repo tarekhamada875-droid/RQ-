@@ -46,20 +46,22 @@ jobs:
           npm ci
           npm i --no-save wrangler@4.147.0
 
-      - name: Ensure the production D1 database exists
+      - name: Resolve or create the production D1 database
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           UUID_RE='[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
-          DB_ID="$(npx wrangler d1 info rq 2>/dev/null | grep -oE "$UUID_RE" | head -1 || true)"
+          # `d1 list` is the authoritative lookup: `d1 info` resolves through the
+          # config's database_id (a placeholder here), not by database name.
+          DB_ID="$(npx wrangler d1 list --json 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const arr=JSON.parse(s);const m=(Array.isArray(arr)?arr:[]).find(x=>x&&x.name==="rq");console.log(m?String(m.uuid||m.databaseId||m.id||""):"")}catch{console.log("")}})')"
           if [ -z "$DB_ID" ]; then
             echo "D1 database 'rq' not found; creating it (location hint: weur, next to the Frankfurt-placed Worker)..."
-            npx wrangler d1 create rq --location weur 2>&1 | tee /tmp/d1-create.log
+            npx wrangler d1 create rq --location weur 2>&1 | tee /tmp/d1-create.log || true
             DB_ID="$(grep -oE "$UUID_RE" /tmp/d1-create.log | head -1 || true)"
           fi
           if [ -z "$DB_ID" ]; then
-            echo "::error::Could not resolve the D1 database id. Create the 'rq' database in the Cloudflare dashboard (Workers & Pages -> D1), then re-run this workflow."
+            echo "::error::Could not resolve the D1 database id. Check that the CLOUDFLARE_API_TOKEN has Account | D1 | Edit permission and the 'rq' database exists, then re-run this workflow."
             exit 1
           fi
           echo "D1_DATABASE_ID=$DB_ID" >> "$GITHUB_ENV"
