@@ -27,8 +27,8 @@ vi.mock('../../server/firebaseAdmin', () => ({
 }));
 
 import { api } from '../api';
-installDefaultWorkerTestSessionHeaders(api as any, mockDb);
 const d1State: D1BackendTestState = { db: null };
+installDefaultWorkerTestSessionHeaders(api as any, mockDb, d1State);
 installD1BackendEnv(api as any, d1State);
 
 const workerEnv = { BACKEND_OPERATOR_TOKEN: 'test-operator-token-32-chars-long!!' };
