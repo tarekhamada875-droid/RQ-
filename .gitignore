@@ -22,3 +22,6 @@ tmp/
 
 # Wrangler local dev state (D1 sqlite files, DO state)
 .wrangler/
+
+# Phase 4 migration dump (one-shot Firebase export; never commit data)
+migration-dump/
