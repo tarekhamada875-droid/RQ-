@@ -275,9 +275,9 @@ export async function applyCheckInCounters(
   return runStmt(
     db,
     `UPDATE garages SET
-      carsInside = MAX(0, carsInside + ?),
-      todayCount = CASE WHEN ? = 1 THEN 1 ELSE todayCount + ? END,
-      todayRevenue = CASE WHEN ? = 1 THEN 0 ELSE todayRevenue + ? END,
+      carsInside = MAX(0, COALESCE(carsInside, 0) + ?),
+      todayCount = CASE WHEN ? = 1 THEN 1 ELSE COALESCE(todayCount, 0) + ? END,
+      todayRevenue = CASE WHEN ? = 1 THEN 0 ELSE COALESCE(todayRevenue, 0) + ? END,
       lastTransactionDate = ?,
       updatedAt = ?
      WHERE id = ?`,

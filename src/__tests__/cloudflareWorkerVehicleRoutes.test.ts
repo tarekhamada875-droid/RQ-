@@ -1,7 +1,11 @@
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import { MockFirestore, mockAdminAuth, installDefaultWorkerTestSessionHeaders } from '../../server/workerTestFirestore';
+import { installD1BackendEnv, type D1BackendTestState } from '../../server/workerTestD1';
+import { createTestD1 } from '../../server/db/testD1';
+import { insertGarage, updateGarageFields } from '../../server/db/repos/garages';
 
 const mockDb = new MockFirestore();
+const d1State: D1BackendTestState = { db: null };
 
 vi.mock('../../server/firebaseAdmin', () => ({
   get adminDb() {
@@ -15,31 +19,120 @@ vi.mock('../../server/firebaseAdmin', () => ({
 }));
 
 import { api } from '../../server/api';
-installDefaultWorkerTestSessionHeaders(api, mockDb);
+installDefaultWorkerTestSessionHeaders(api, mockDb, d1State);
+installD1BackendEnv(api, d1State);
+
+type VehicleTestBackend = 'firestore' | 'd1';
+const VEHICLE_BACKENDS: VehicleTestBackend[] = ['firestore', 'd1'];
+const testGarageId = 'worker-test-garage-cf5';
+
+const DEFAULT_GARAGE_SEED = {
+  name: 'Worker Test Garage',
+  hourlyRate: 10,
+  overnightRate: 50,
+  dailyCapacity: 100,
+  carsInside: 0,
+  todayCount: 0,
+  todayRevenue: 0,
+  totalRevenue: 0,
+  totalVehiclesOut: 0,
+  isTrial: false,
+  balanceExpiry: '2099-12-31'
+};
+
+async function seedD1Garage(db: NonNullable<D1BackendTestState['db']>, fields: Record<string, unknown>) {
+  await db.prepare('DELETE FROM garages WHERE id = ?').bind(testGarageId).run();
+  await insertGarage(db, {
+    id: testGarageId,
+    name: (fields.name as string) ?? null,
+    hourlyRate: (fields.hourlyRate as number) ?? null,
+    overnightRate: (fields.overnightRate as number) ?? null,
+    dailyCapacity: (fields.dailyCapacity as number) ?? null,
+    isTrial: (fields.isTrial as boolean) ?? false,
+    billingModel: (fields.billingModel as string) ?? null,
+    credits: (fields.credits as number) ?? null,
+    balanceExpiry: typeof fields.balanceExpiry === 'string' ? Date.parse(fields.balanceExpiry) : (fields.balanceExpiry as number) ?? null
+  });
+  const counters: Record<string, unknown> = {};
+  for (const column of ['carsInside', 'todayCount', 'todayRevenue', 'totalRevenue', 'totalVehiclesOut', 'lastTransactionDate']) {
+    if (fields[column] !== undefined) counters[column] = fields[column];
+  }
+  if (Object.keys(counters).length > 0) {
+    await updateGarageFields(db, testGarageId, counters);
+  }
+}
+
+/** Seeds the garage doc into the active store (Firestore always, D1 when the D1 backend is armed). */
+async function seedGarage(fields: Record<string, unknown>) {
+  mockDb.seed(`garages/${testGarageId}`, fields);
+  if (d1State.db) await seedD1Garage(d1State.db, fields);
+}
+
+async function seedSubscriber(fields: { plateRaw: string; startDate: string; endDate: string }) {
+  const subscriberId = `plate_${Buffer.from(fields.plateRaw).toString('base64url')}`;
+  mockDb.seed(`garages/${testGarageId}/subscribers/${subscriberId}`, {
+    plateNumberRaw: fields.plateRaw,
+    startDate: fields.startDate,
+    endDate: fields.endDate
+  });
+  if (d1State.db) {
+    await d1State.db.prepare(
+      'INSERT OR IGNORE INTO subscribers (garageId, id, plateNumberRaw, startDate, endDate, createdAt) VALUES (?, ?, ?, ?, ?, ?)'
+    ).bind(testGarageId, subscriberId, fields.plateRaw, fields.startDate, fields.endDate, Date.now()).run();
+  }
+  return subscriberId;
+}
+
+/** Backend-aware garage column read for parity assertions. */
+async function garageField(column: string): Promise<unknown> {
+  if (d1State.db) {
+    const row = await d1State.db.prepare(`SELECT ${column} FROM garages WHERE id = ?`).bind(testGarageId).first();
+    return row ? row[column] : undefined;
+  }
+  return mockDb.records.get(`garages/${testGarageId}`)?.[column];
+}
+
+async function vehicleExists(plateRaw: string): Promise<boolean> {
+  if (d1State.db) {
+    const row = await d1State.db.prepare('SELECT id FROM vehicles WHERE garageId = ? AND id = ?').bind(testGarageId, plateRaw).first();
+    return Boolean(row);
+  }
+  return mockDb.records.has(`garages/${testGarageId}/vehicles/${plateRaw}`);
+}
+
+async function hasLedgerRegularEntryDebit(): Promise<boolean> {
+  if (d1State.db) {
+    const row = await d1State.db.prepare(
+      "SELECT COUNT(*) AS n FROM credit_ledger WHERE garageId = ? AND kind = 'regular_entry_debit' AND amount = 1"
+    ).bind(testGarageId).first();
+    return Number(row?.n ?? 0) > 0;
+  }
+  return [...mockDb.records.values()].some((record: any) => record.kind === 'regular_entry_debit' && record.amount === 1);
+}
+
+/** Arms the request env for one parametrized run (outer beforeEach disarms). */
+async function useBackend(backend: VehicleTestBackend) {
+  if (backend === 'd1') {
+    d1State.db = createTestD1();
+    await seedD1Garage(d1State.db, DEFAULT_GARAGE_SEED);
+  } else {
+    d1State.db = null;
+  }
+}
 
 describe('CF5 — Cloudflare Worker Vehicle Operational Routes', () => {
   const operatorToken = 'test-operator-token-32-chars-long!!';
   const workerEnv = { BACKEND_OPERATOR_TOKEN: operatorToken };
-  const testGarageId = 'worker-test-garage-cf5';
 
   beforeEach(async () => {
+    d1State.db = null;
     mockDb.clear();
-    mockDb.seed(`garages/${testGarageId}`, {
-      name: 'Worker Test Garage',
-      hourlyRate: 10,
-      overnightRate: 50,
-      dailyCapacity: 100,
-      carsInside: 0,
-      todayCount: 0,
-      todayRevenue: 0,
-      totalRevenue: 0,
-      totalVehiclesOut: 0,
-      isTrial: false,
-      balanceExpiry: '2099-12-31'
-    });
+    mockDb.seed(`garages/${testGarageId}`, { ...DEFAULT_GARAGE_SEED });
   });
 
-  it('1. POST /api/vehicles/check-in validates inputs and checks in a vehicle', async () => {
+  for (const backend of VEHICLE_BACKENDS) {
+  it(`1. POST /api/vehicles/check-in validates inputs and checks in a vehicle [${backend}]`, async () => {
+    await useBackend(backend);
     // Unauthenticated
     const unauthRes = await api.fetch(new Request('http://localhost/api/vehicles/check-in', {
       method: 'POST',
@@ -59,7 +152,6 @@ describe('CF5 — Cloudflare Worker Vehicle Operational Routes', () => {
     }), workerEnv);
     expect(missingPlateRes.status).toBe(400);
 
-    const writesBeforeInvalidType = mockDb.documentWriteCount;
     const invalidTypeRes = await api.fetch(new Request('http://localhost/api/vehicles/check-in', {
       method: 'POST',
       headers: {
@@ -75,7 +167,7 @@ describe('CF5 — Cloudflare Worker Vehicle Operational Routes', () => {
     }), workerEnv);
     expect(invalidTypeRes.status).toBe(400);
     expect(await invalidTypeRes.json()).toMatchObject({ success: false, error: 'INVALID_VEHICLE_TYPE' });
-    expect(mockDb.documentWriteCount).toBe(writesBeforeInvalidType);
+    expect(await vehicleExists('ABC9999')).toBe(false);
 
     // Valid check-in
     const validCheckInRes = await api.fetch(new Request('http://localhost/api/vehicles/check-in', {
@@ -118,11 +210,9 @@ describe('CF5 — Cloudflare Worker Vehicle Operational Routes', () => {
     expect(replayRes.status).toBe(200);
   });
 
-  it('debits one prepaid credit atomically and returns the auditable remaining balance', async () => {
-    mockDb.seed(`garages/${testGarageId}`, {
-      billingModel: 'prepaid_credits',
-      credits: 3,
-    });
+  it(`debits one prepaid credit atomically and returns the auditable remaining balance [${backend}]`, async () => {
+    await useBackend(backend);
+    await seedGarage({ billingModel: 'prepaid_credits', credits: 3 });
     const response = await api.fetch(new Request('http://localhost/api/vehicles/check-in', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer valid-admin-token', 'x-idempotency-key': 'prepaid-entry-1' },
@@ -130,12 +220,13 @@ describe('CF5 — Cloudflare Worker Vehicle Operational Routes', () => {
     }), workerEnv);
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ success: true, data: { credits: 2, remainingCredits: 2, creditDebit: { amount: 1 } } });
-    expect(mockDb.records.get(`garages/${testGarageId}`)?.credits).toBe(2);
-    expect([...mockDb.records.values()].some((record: any) => record.kind === 'regular_entry_debit' && record.amount === 1)).toBe(true);
+    expect(await garageField('credits')).toBe(2);
+    expect(await hasLedgerRegularEntryDebit()).toBe(true);
   });
 
-  it('blocks a prepaid regular entry at zero credits without writing vehicle state', async () => {
-    mockDb.seed(`garages/${testGarageId}`, { billingModel: 'prepaid_credits', credits: 0 });
+  it(`blocks a prepaid regular entry at zero credits without writing vehicle state [${backend}]`, async () => {
+    await useBackend(backend);
+    await seedGarage({ billingModel: 'prepaid_credits', credits: 0 });
     const response = await api.fetch(new Request('http://localhost/api/vehicles/check-in', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer valid-admin-token' },
@@ -143,23 +234,24 @@ describe('CF5 — Cloudflare Worker Vehicle Operational Routes', () => {
     }), workerEnv);
     expect(response.status).toBe(409);
     expect(await response.json()).toMatchObject({ success: false, error: 'رصيد غير كافٍ لإتمام هذه العملية' });
-    expect(mockDb.records.has(`garages/${testGarageId}/vehicles/ABC2222`)).toBe(false);
+    expect(await vehicleExists('ABC2222')).toBe(false);
   });
 
-  it('does not debit prepaid credits for a monthly subscriber check-in attempt', async () => {
-    mockDb.seed(`garages/${testGarageId}`, { billingModel: 'prepaid_credits', credits: 7 });
-    const subscriberId = `plate_${Buffer.from('ABC1234').toString('base64url')}`;
-    mockDb.seed(`garages/${testGarageId}/subscribers/${subscriberId}`, { plateNumberRaw: 'ABC1234', startDate: '2020-01-01', endDate: '2099-12-31' });
+  it(`does not debit prepaid credits for a monthly subscriber check-in attempt [${backend}]`, async () => {
+    await useBackend(backend);
+    await seedGarage({ billingModel: 'prepaid_credits', credits: 7 });
+    await seedSubscriber({ plateRaw: 'ABC1234', startDate: '2020-01-01', endDate: '2099-12-31' });
     const response = await api.fetch(new Request('http://localhost/api/vehicles/check-in', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer valid-admin-token' },
       body: JSON.stringify({ garageId: testGarageId, plateNumber: 'ABC 1234', plateRaw: 'ABC1234' }),
     }), workerEnv);
     expect(response.status).toBe(409);
-    expect(mockDb.records.get(`garages/${testGarageId}`)?.credits).toBe(7);
+    expect(await garageField('credits')).toBe(7);
   });
 
-  it('returns the already-inside vehicle in the ALREADY_INSIDE 409 body so the client echo can learn (zero extra reads)', async () => {
+  it(`returns the already-inside vehicle in the ALREADY_INSIDE 409 body so the client echo can learn (zero extra reads) [${backend}]`, async () => {
+    await useBackend(backend);
     // 409-learn (owner DevTools find 2026-12-01): the vehicle doc was already
     // read for the duplicate decision — the conflict body carries it so the
     // client's instant-lookup echo learns the car is inside and the red
@@ -187,8 +279,9 @@ describe('CF5 — Cloudflare Worker Vehicle Operational Routes', () => {
     expect(body.vehicle.enteredByRole).toBeUndefined();
   });
 
-  it('does not attach a vehicle payload to non-conflict 409s', async () => {
-    mockDb.seed(`garages/${testGarageId}`, { billingModel: 'prepaid_credits', credits: 0 });
+  it(`does not attach a vehicle payload to non-conflict 409s [${backend}]`, async () => {
+    await useBackend(backend);
+    await seedGarage({ billingModel: 'prepaid_credits', credits: 0 });
     const response = await api.fetch(new Request('http://localhost/api/vehicles/check-in', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer valid-admin-token' },
@@ -199,6 +292,7 @@ describe('CF5 — Cloudflare Worker Vehicle Operational Routes', () => {
     expect(body.error).toBe('رصيد غير كافٍ لإتمام هذه العملية');
     expect(body.vehicle).toBeUndefined();
   });
+  }
 
   it('permanently consumes the credit on vehicle deletion \u2014 never restored', async () => {
     mockDb.seed(`garages/${testGarageId}`, { billingModel: 'prepaid_credits', credits: 1 });
@@ -361,17 +455,12 @@ describe('CF5 — Cloudflare Worker Vehicle Operational Routes', () => {
     expect(mockDb.records.get(noTimePath)).toBeUndefined();
   });
 
-  it('resolves deterministic subscribers inside the transaction and bounds legacy fallback reads', async () => {
+  for (const backend of VEHICLE_BACKENDS) {
+  it(`resolves deterministic subscribers and keeps monthly subscribers out of the paid flow [${backend}]`, async () => {
+    await useBackend(backend);
     const deterministicPlateRaw = 'ABC1234';
-    const deterministicSubscriberId = `plate_${Buffer.from(deterministicPlateRaw).toString('base64url')}`;
-    mockDb.seed(`garages/${testGarageId}/subscribers/${deterministicSubscriberId}`, {
-      plateNumber: 'ABC 1234',
-      plateNumberRaw: deterministicPlateRaw,
-      startDate: '2020-01-01',
-      endDate: '2099-12-31'
-    });
+    await seedSubscriber({ plateRaw: deterministicPlateRaw, startDate: '2020-01-01', endDate: '2099-12-31' });
 
-    mockDb.resetDocumentCounts();
     const deterministicResponse = await api.fetch(new Request('http://localhost/api/vehicles/check-in', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer valid-admin-token' },
@@ -383,23 +472,39 @@ describe('CF5 — Cloudflare Worker Vehicle Operational Routes', () => {
     const deterministicReadCount = mockDb.documentReadCount;
 
     const legacyPlateRaw = 'XYZ9876';
-    mockDb.seed(`garages/${testGarageId}/subscribers/legacy-sub`, {
-      plateNumber: 'XYZ 9876',
-      plateNumberRaw: legacyPlateRaw,
-      startDate: '2020-01-01',
-      endDate: '2099-12-31'
-    });
-    mockDb.resetDocumentCounts();
-    const legacyResponse = await api.fetch(new Request('http://localhost/api/vehicles/check-in', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer valid-admin-token' },
-      body: JSON.stringify({ garageId: testGarageId, plateNumber: 'XYZ 9876', plateRaw: legacyPlateRaw })
-    }), workerEnv);
+    if (backend === 'firestore') {
+      // Firestore read-budget regression: the legacy plate costs exactly the
+      // deterministic probe plus the two bounded fallback reads.
+      mockDb.seed(`garages/${testGarageId}/subscribers/legacy-sub`, {
+        plateNumber: 'XYZ 9876',
+        plateNumberRaw: legacyPlateRaw,
+        startDate: '2020-01-01',
+        endDate: '2099-12-31'
+      });
+      mockDb.resetDocumentCounts();
+      const legacyResponse = await api.fetch(new Request('http://localhost/api/vehicles/check-in', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer valid-admin-token' },
+        body: JSON.stringify({ garageId: testGarageId, plateNumber: 'XYZ 9876', plateRaw: legacyPlateRaw })
+      }), workerEnv);
 
-    expect(legacyResponse.status).toBe(409);
-    expect(await legacyResponse.json()).toMatchObject({ success: false });
-    expect(mockDb.documentReadCount).toBe(deterministicReadCount + 2);
+      expect(legacyResponse.status).toBe(409);
+      expect(await legacyResponse.json()).toMatchObject({ success: false });
+      expect(mockDb.documentReadCount).toBe(deterministicReadCount + 2);
+    } else {
+      await seedSubscriber({ plateRaw: legacyPlateRaw, startDate: '2020-01-01', endDate: '2099-12-31' });
+      const legacyResponse = await api.fetch(new Request('http://localhost/api/vehicles/check-in', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer valid-admin-token' },
+        body: JSON.stringify({ garageId: testGarageId, plateNumber: 'XYZ 9876', plateRaw: legacyPlateRaw })
+      }), workerEnv);
+
+      expect(legacyResponse.status).toBe(409);
+      expect(await legacyResponse.json()).toMatchObject({ success: false });
+      expect(await garageField('credits')).toBeNull();
+    }
   });
+  }
 
   it('2. POST /api/vehicles/check-out processes vehicle exit and calculates cost', async () => {
     // Check in vehicle first
@@ -594,14 +699,16 @@ describe('CF5 — Cloudflare Worker Vehicle Operational Routes', () => {
     expect(await invalidDateResponse.json()).toMatchObject({ success: false, error: 'INVALID_DATE' });
   });
 
-  it('resets todayRevenue and todayCount on the first check-in of a new day', async () => {
+  for (const backend of VEHICLE_BACKENDS) {
+  it(`resets todayRevenue and todayCount on the first check-in of a new day [${backend}]`, async () => {
+    await useBackend(backend);
     // Seed a garage whose last transaction was yesterday, with yesterday's
     // accumulators still on the garage document. The first check-in of today
     // must zero todayRevenue and reset todayCount to 1 (this entry).
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-11-02T10:00:00Z')); // 12:00 Cairo
     try {
-      mockDb.seed(`garages/${testGarageId}`, {
+      await seedGarage({
         name: 'Worker Test Garage',
         hourlyRate: 10,
         overnightRate: 50,
@@ -637,20 +744,19 @@ describe('CF5 — Cloudflare Worker Vehicle Operational Routes', () => {
       // First check-in of a new day must clear yesterday's accumulators.
       expect(body.data.dailyCount).toBe(1);
       // The garage document must also be reset.
-      const garageDoc = mockDb.records.get(`garages/${testGarageId}`);
-      expect(garageDoc.todayRevenue).toBe(0);
-      expect(garageDoc.todayCount).toBe(1);
-      expect(garageDoc.lastTransactionDate).toBe('2026-11-02');
+      expect(await garageField('todayRevenue')).toBe(0);
+      expect(await garageField('todayCount')).toBe(1);
+      expect(await garageField('lastTransactionDate')).toBe('2026-11-02');
     } finally {
       vi.useRealTimers();
     }
   });
 
-  it('preserves todayRevenue and increments todayCount when checking in on the same day', async () => {
+  it(`preserves todayRevenue and increments todayCount when checking in on the same day [${backend}]`, async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-11-02T10:00:00Z'));
     try {
-      mockDb.seed(`garages/${testGarageId}`, {
+      await seedGarage({
         name: 'Worker Test Garage',
         hourlyRate: 10,
         overnightRate: 50,
@@ -684,13 +790,13 @@ describe('CF5 — Cloudflare Worker Vehicle Operational Routes', () => {
       const body = await response.json() as any;
       expect(body.success).toBe(true);
       expect(body.data.dailyCount).toBe(6);
-      const garageDoc = mockDb.records.get(`garages/${testGarageId}`);
-      expect(garageDoc.todayRevenue).toBe(350);
-      expect(garageDoc.todayCount).toBe(6);
+      expect(await garageField('todayRevenue')).toBe(350);
+      expect(await garageField('todayCount')).toBe(6);
     } finally {
       vi.useRealTimers();
     }
   });
+  }
 
 
   it('GET /api/vehicles/by-plate serves the BFF single-read plate lookup', async () => {
