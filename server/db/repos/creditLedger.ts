@@ -5,6 +5,7 @@
  * indexed so audit tools can match ledger entries to idempotency records.
  */
 import { decodeBool, decodeEpochMs, decodeJson, decodeNumber, decodeString, encodeBool, firstRow, type D1Db, type Row } from './rows';
+import { CREDIT_LEDGER_DOC_SPEC, rowToDoc } from '../docShape';
 
 export interface CreditLedgerEntry {
   id: string;
@@ -50,7 +51,9 @@ function toLedgerEntry(row: Row): CreditLedgerEntry {
   };
 }
 
-export async function insertLedgerEntry(db: D1Db, entry: CreditLedgerEntry): Promise<void> {
+export type NewCreditLedgerEntry = { id: string } & Partial<Omit<CreditLedgerEntry, 'id'>>;
+
+export async function insertLedgerEntry(db: D1Db, entry: NewCreditLedgerEntry): Promise<void> {
   await db.prepare(
     `INSERT INTO credit_ledger (id, garageId, garageName, kind, amount, balanceBefore, balanceAfter,
        actorUid, actorRole, reason, occurredAt, idempotencyKey, source, paymentConfirmed,
@@ -58,21 +61,21 @@ export async function insertLedgerEntry(db: D1Db, entry: CreditLedgerEntry): Pro
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).bind(
     entry.id,
-    entry.garageId,
-    entry.garageName,
-    entry.kind,
-    entry.amount,
-    entry.balanceBefore,
-    entry.balanceAfter,
-    entry.actorUid,
-    entry.actorRole,
-    entry.reason,
-    entry.occurredAt,
-    entry.idempotencyKey,
-    entry.source,
-    encodeBool(entry.paymentConfirmed),
-    entry.paymentAmountEgp,
-    entry.referredGarageId,
+    entry.garageId ?? null,
+    entry.garageName ?? null,
+    entry.kind ?? null,
+    entry.amount ?? null,
+    entry.balanceBefore ?? null,
+    entry.balanceAfter ?? null,
+    entry.actorUid ?? null,
+    entry.actorRole ?? null,
+    entry.reason ?? null,
+    entry.occurredAt ?? null,
+    entry.idempotencyKey ?? null,
+    entry.source ?? null,
+    encodeBool(entry.paymentConfirmed ?? false),
+    entry.paymentAmountEgp ?? null,
+    entry.referredGarageId ?? null,
     entry.extra ? JSON.stringify(entry.extra) : null,
     entry.createdAt ?? Date.now()
   ).run();
@@ -94,4 +97,49 @@ export async function listLedgerByGarage(db: D1Db, garageId: string, limit = 50)
 export async function countLedgerEntriesByKey(db: D1Db, idempotencyKey: string): Promise<number> {
   const row = await firstRow(db, 'SELECT COUNT(*) AS n FROM credit_ledger WHERE idempotencyKey = ?', idempotencyKey);
   return row ? Number(row.n) : 0;
+}
+
+export interface LedgerPage {
+  docs: Array<Row & { id: string }>;
+  hasMore: boolean;
+}
+
+/**
+ * Paged paid-grant ledger rows ordered by (occurredAt DESC, id DESC) — the
+ * income history door's cursor contract (occurredAt is TEXT ISO, so string
+ * comparison matches the Firestore orderBy semantics).
+ */
+export async function listPaidGrantsPage(
+  db: D1Db,
+  pageSize: number,
+  cursor: { occurredAt: string; id: string } | null
+): Promise<LedgerPage> {
+  const params: unknown[] = [];
+  let where = "WHERE kind = 'paid_grant'";
+  if (cursor) {
+    where += ' AND ((occurredAt < ?) OR (occurredAt = ? AND id < ?))';
+    params.push(cursor.occurredAt, cursor.occurredAt, cursor.id);
+  }
+  params.push(pageSize + 1);
+  const result = await db
+    .prepare(`SELECT * FROM credit_ledger ${where} ORDER BY occurredAt DESC, id DESC LIMIT ?`)
+    .bind(...params)
+    .all();
+  const rows = result.results || [];
+  const hasMore = rows.length > pageSize;
+  const pageRows = hasMore ? rows.slice(0, pageSize) : rows;
+  return {
+    docs: pageRows.map((row) => ({ id: String(row.id), ...rowToDoc(row, CREDIT_LEDGER_DOC_SPEC) })),
+    hasMore
+  };
+}
+
+/** The income history door's legacy-name resolution: one indexed lookup. */
+export async function resolveGarageNames(db: D1Db, garageIds: string[]): Promise<Map<string, string>> {
+  const nameById = new Map<string, string>();
+  for (const garageId of garageIds) {
+    const row = await firstRow(db, 'SELECT name FROM garages WHERE id = ?', garageId);
+    if (row && row.name !== null && row.name !== undefined) nameById.set(garageId, String(row.name));
+  }
+  return nameById;
 }
