@@ -26,6 +26,28 @@ import {
 
 const DUMP_DIR = join(process.cwd(), 'migration-dump');
 
+/**
+ * Fresh-start mode (migration-cutover.yml `fresh_start`): MIGRATION_COLLECTIONS
+ * narrows the dump to a comma-separated list of TOP-LEVEL collections only —
+ * garage subcollections and the collectionGroup('sessions') enumeration are
+ * skipped. Used to carry over just the PIN/settings lockboxes while everything
+ * else starts empty (the pre-launch fresh start agreed with the owner).
+ */
+function requestedTopLevelCollections(): string[] | null {
+  const raw = process.env.MIGRATION_COLLECTIONS;
+  if (raw === undefined || raw.trim().length === 0) return null;
+  const names = raw.split(',').map((name) => name.trim()).filter((name) => name.length > 0);
+  if (names.length === 0) {
+    throw new Error('MIGRATION_COLLECTIONS_EMPTY: set a comma-separated list of top-level collection names');
+  }
+  const valid = new Set<string>(TOP_LEVEL_COLLECTIONS);
+  const unknown = names.filter((name) => !valid.has(name));
+  if (unknown.length > 0) {
+    throw new Error(`MIGRATION_COLLECTIONS_UNKNOWN: ${unknown.join(', ')} — only top-level collections are filterable: ${TOP_LEVEL_COLLECTIONS.join(', ')}`);
+  }
+  return names;
+}
+
 function writeNdjson(fileName: string, entries: DumpEntry[]): number {
   writeFileSync(join(DUMP_DIR, fileName), entries.map((entry) => JSON.stringify(entry)).join('\n') + '\n');
   return entries.length;
@@ -75,10 +97,20 @@ async function main(): Promise<void> {
 
   const manifest: Record<string, unknown> = { exportedAt: new Date().toISOString(), counts: {} };
   const counts = manifest.counts as Record<string, number>;
+  const filter = requestedTopLevelCollections();
+  if (filter) manifest.filteredTo = filter;
 
-  for (const name of TOP_LEVEL_COLLECTIONS) {
+  const topLevel = filter ? TOP_LEVEL_COLLECTIONS.filter((name) => filter.includes(name)) : [...TOP_LEVEL_COLLECTIONS];
+  for (const name of topLevel) {
     counts[name] = await dumpTopLevelCollection(name);
     console.log(`[export] ${name}: ${counts[name]}`);
+  }
+
+  if (filter) {
+    console.log(`[export] fresh-start filter active — skipping garage subcollections and sessions (carrying over: ${filter.join(', ')})`);
+    writeFileSync(join(DUMP_DIR, 'manifest.json'), JSON.stringify(manifest, null, 2));
+    console.log(`[export] manifest: ${join(DUMP_DIR, 'manifest.json')}`);
+    return;
   }
 
   const garageSubCounts = await dumpGarageSubcollections();
