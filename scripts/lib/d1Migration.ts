@@ -446,7 +446,14 @@ export function docToRow(map: CollectionMap, entry: DumpEntry, onGap?: (gap: Map
   row[map.idColumn] = entry.id;
   if (map.parentColumn) row[map.parentColumn] = entry.parent ?? null;
   if (map.pathColumn) row[map.pathColumn] = entry.path ?? null;
-  if (map.role) row.role = entry.role ?? map.role;
+  // The storage path ({role}_sessions/{uid}/sessions/{id}) is the authority for a
+  // session's role — production docs may omit the role field entirely, so the
+  // collectionGroup-derived entry.role must reach the row even without a static map.role.
+  if (map.role) {
+    row.role = entry.role ?? map.role;
+  } else if (map.columns.includes('role') && entry.role) {
+    row.role = entry.role;
+  }
 
   const inverseRenames = invertRenames({ ...(map.spec?.renames ?? {}), ...(map.renames ?? {}) });
   const jsonColumns = new Set<string>([...jsonSpreadColumns(map.spec), ...jsonNestedColumns(map.spec)]);
