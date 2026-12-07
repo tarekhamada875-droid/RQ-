@@ -71,7 +71,7 @@ export const CREDIT_LEDGER_DOC_SPEC: TableDocSpec = {
 
 export const ADMIN_SUMMARY_DOC_SPEC: TableDocSpec = {
   timestamps: ['updatedAt'],
-  booleans: [],
+  booleans: ['stale'],
   jsonSpread: ['extraJson']
 };
 

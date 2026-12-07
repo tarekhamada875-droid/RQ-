@@ -18,11 +18,13 @@ import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import {
   COLLECTION_MAPS,
+  aggregateMappingGaps,
   buildImportBatches,
   docToRow,
   renderBatchSql,
   rowInsertStatement,
-  type DumpEntry
+  type DumpEntry,
+  type MappingGap
 } from './lib/d1Migration';
 
 const DUMP_DIR = join(process.cwd(), 'migration-dump');
@@ -61,6 +63,8 @@ async function main(): Promise<void> {
   const counts: Record<string, number> = {};
   const unknownDumps: string[] = [];
   const droppedWarnings: string[] = [];
+  const mappingGaps: MappingGap[] = [];
+  const onGap = (gap: MappingGap): void => { mappingGaps.push(gap); };
 
   for (const fileName of dumpFiles) {
     const records = readDumpEntries(fileName);
@@ -73,7 +77,7 @@ async function main(): Promise<void> {
       if (map.skipImport) {
         continue;
       }
-      const { row, droppedFields } = docToRow(map, entry);
+      const { row, droppedFields } = docToRow(map, entry, onGap);
       if (droppedFields.length > 0) {
         droppedWarnings.push(`${dumpName}/${entry.id}: ${droppedFields.join(', ')}`);
       }
@@ -86,6 +90,15 @@ async function main(): Promise<void> {
 
   if (unknownDumps.length > 0) {
     throw new Error(`MIGRATION_UNKNOWN_COLLECTIONS: ${[...new Set(unknownDumps)].join(', ')}`);
+  }
+
+  const uniqueGaps = aggregateMappingGaps(mappingGaps);
+  if (uniqueGaps.length > 0) {
+    console.error('[import] MAPPING GAPS — dump fields with no declared kind (nothing was imported):');
+    for (const gap of uniqueGaps) {
+      console.error(`[import]   ${gap.collection}/${gap.docId}: column ${gap.column} holds a ${gap.kind}`);
+    }
+    throw new Error(`MIGRATION_MAPPING_GAP: ${uniqueGaps.length} unmapped field kind(s) — declare them in the spec and re-run`);
   }
 
   const batches = buildImportBatches(perTable, BATCH_SIZE);
