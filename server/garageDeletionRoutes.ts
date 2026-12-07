@@ -3,6 +3,13 @@ import { claimGarageDeletion, markGarageDeletionFailed } from './adapters/garage
 import { processGarageDeletionStep } from './adapters/garageDeletionCleanupAdapter';
 import { mapDomainErrorToStatus } from './routes/helpers';
 import { validateId } from './validation';
+import { resolveDataBackend } from './dataBackend';
+import {
+  claimGarageDeletionDoor,
+  markGarageDeletionFailedDoor,
+  processGarageDeletionStepDoor
+} from './db/writePort/garageDeletionWrites';
+import { firstRow } from './db/repos/rows';
 
 function deletionRateLimitScope(context: any, user: any): { actorKey: string; collection: string } {
   const environment = String(context.env?.ENVIRONMENT || 'production').trim() || 'production';
@@ -19,13 +26,24 @@ export async function startGarageDeletionRoute(context: any) {
     const body = await context.req.json().catch(() => ({}));
     const garageId = validateId(body?.garageId, 'garageId', true);
 
-    const claim = await claimGarageDeletion(
-      adminDb,
-      garageId,
-      user?.role,
-      user?.uid,
-      deletionRateLimitScope(context, user)
-    );
+    let claim;
+    if (resolveDataBackend(context.env) === 'd1') {
+      if (!context.env.DB) return context.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
+      claim = await claimGarageDeletionDoor(context.env.DB, {
+        garageId,
+        callerRole: user?.role,
+        callerUid: user?.uid,
+        actorKey: deletionRateLimitScope(context, user).actorKey
+      });
+    } else {
+      claim = await claimGarageDeletion(
+        adminDb,
+        garageId,
+        user?.role,
+        user?.uid,
+        deletionRateLimitScope(context, user)
+      );
+    }
     if (claim.kind === 'forbidden') {
       return context.json({ success: false, code: 'FORBIDDEN', error: 'FORBIDDEN: Admin role required', statusCode: 403 }, 403);
     }
@@ -85,11 +103,21 @@ export async function advanceGarageDeletionRoute(context: any) {
   }
 
   try {
-    const step = await processGarageDeletionStep(adminDb, garageId, jobToken, {
-      uid: user?.uid,
-      role: user?.role,
-      displayName: user?.displayName
-    });
+    let step;
+    if (resolveDataBackend(context.env) === 'd1') {
+      if (!context.env.DB) return context.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
+      step = await processGarageDeletionStepDoor(context.env.DB, garageId, jobToken, {
+        uid: user?.uid,
+        role: user?.role,
+        displayName: user?.displayName
+      });
+    } else {
+      step = await processGarageDeletionStep(adminDb, garageId, jobToken, {
+        uid: user?.uid,
+        role: user?.role,
+        displayName: user?.displayName
+      });
+    }
     return context.json({ success: true, garageId, ...step });
   } catch (error: any) {
     if (error?.message === 'GARAGE_DELETION_IN_PROGRESS') {
@@ -107,7 +135,12 @@ export async function advanceGarageDeletionRoute(context: any) {
             ? 'GARAGE_DELETION_TARGET_CHANGED'
             : 'GARAGE_DELETION_FAILED';
     console.error('[Worker GarageDeletion] Step failed:', errorCode, error);
-    await markGarageDeletionFailed(adminDb, garageId, jobToken, errorCode).catch((markError) => {
+    const markFailure = resolveDataBackend(context.env) === 'd1'
+      ? (context.env.DB
+          ? markGarageDeletionFailedDoor(context.env.DB, garageId, jobToken, errorCode)
+          : Promise.resolve())
+      : markGarageDeletionFailed(adminDb, garageId, jobToken, errorCode);
+    await markFailure.catch((markError) => {
       console.error('[Worker GarageDeletion] Failed to persist failure state:', markError);
     });
     const statusCode = errorCode === 'GARAGE_DELETION_TARGET_CHANGED' ? 409 : 500;
@@ -118,6 +151,28 @@ export async function advanceGarageDeletionRoute(context: any) {
 export async function readGarageDeletionStatusRoute(context: any) {
   try {
     const garageId = validateId(context.req.query('garageId'), 'garageId', true);
+    if (resolveDataBackend(context.env) === 'd1') {
+      if (!context.env.DB) return context.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
+      const row = await firstRow(context.env.DB, 'SELECT * FROM garage_deletion_jobs WHERE id = ?', garageId);
+      if (!row) {
+        return context.json({ success: false, code: 'DELETION_JOB_NOT_FOUND', error: 'DELETION_JOB_NOT_FOUND', statusCode: 404 }, 404);
+      }
+      const expiresAtMs = row.leaseExpiresAt === null || row.leaseExpiresAt === undefined
+        ? NaN
+        : Number(row.leaseExpiresAt);
+      const isStale = row.status === 'running' && Number.isFinite(expiresAtMs) && expiresAtMs <= Date.now();
+      const status = isStale ? 'stale' : (typeof row.status === 'string' ? row.status : 'unknown');
+      return context.json({
+        success: true,
+        garageId,
+        status,
+        phase: isStale ? 'failed' : (row.phase || status),
+        processedRecords: Number.isFinite(Number(row.processedRecords)) ? Math.max(0, Number(row.processedRecords)) : 0,
+        errorCode: typeof row.errorCode === 'string' ? row.errorCode : null,
+        retryable: status === 'failed' || status === 'stale'
+      });
+    }
+
     const snapshot = await adminDb.doc(`garage_deletion_jobs/${garageId}`).get();
     if (!snapshot.exists) {
       return context.json({ success: false, code: 'DELETION_JOB_NOT_FOUND', error: 'DELETION_JOB_NOT_FOUND', statusCode: 404 }, 404);
