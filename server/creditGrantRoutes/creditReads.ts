@@ -12,6 +12,8 @@ import { CREDIT_PRICE_MAX, CREDIT_PRICE_MIN } from '../domain/limits';
 import { mapDomainErrorToStatus } from '../routes/helpers';
 import { withAdmin } from '../routes/combinators';
 import { parseFirestorePageRequest, firestorePageStartAfter, buildFirestorePage } from '../firestorePagination';
+import { resolveDataBackend } from '../dataBackend';
+import { creditLedgerDoor } from '../db/readPort/creditLedgerReads';
 
 export function registerCreditReadRoutes(app: WorkerApp): void {
   // -- Per-garage credit price (admin-only; preset-only in the UI) -------------
@@ -83,6 +85,29 @@ export function registerCreditReadRoutes(app: WorkerApp): void {
         return c.json({ success: false, error: 'INVALID_LEDGER_KIND' }, 400);
       }
       const pageRequest = parseFirestorePageRequest(c.req.query('limit'), c.req.query('cursor'), `credit-ledger:${garageId}`);
+
+      if (resolveDataBackend(c.env) === 'd1') {
+        if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
+        const cursor = pageRequest.cursor
+          ? {
+              occurredAt: pageRequest.cursor.orderValue instanceof Date
+                ? pageRequest.cursor.orderValue.toISOString()
+                : String(pageRequest.cursor.orderValue),
+              id: pageRequest.cursor.documentId
+            }
+          : null;
+        const payload = await creditLedgerDoor(
+          c.env.DB,
+          garageId,
+          kindFilter || null,
+          pageRequest.pageSize,
+          cursor,
+          pageRequest.scope,
+          user?.role === 'admin'
+        );
+        return c.json({ success: true, data: payload.entries, hasMore: payload.hasMore, nextCursor: payload.nextCursor });
+      }
+
       const collection = adminDb.collection('credit_ledger');
       const buildQuery = (withKind: boolean) => {
         let q = collection.where('garageId', '==', garageId);

@@ -11,6 +11,8 @@ import { requireWorkerAuth } from '../sessionInfrastructure';
 import { withErrorHandler } from '../routes/combinators';
 import { safeDateMillis } from '../workerReadHelpers';
 import { getCairoDateKey, getCairoDayBounds } from '../projections';
+import { resolveDataBackend } from '../dataBackend';
+import { vehicleByPlateDoor, vehicleHistoryDoor, vehiclesInsideDoor } from '../db/readPort/vehicleReads';
 
 export function registerVehicleReads(app: WorkerApp): void {
 // Route 5: GET /api/vehicles/inside
@@ -26,6 +28,11 @@ app.get('/api/vehicles/inside', requireWorkerAuth, withErrorHandler(async (c) =>
 
   if (!isAdmin && !isGarageScoped) {
     return c.json({ success: false, error: 'FORBIDDEN: Garage scope required' }, 403);
+  }
+
+  if (resolveDataBackend(c.env) === 'd1') {
+    if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
+    return c.json({ success: true, ...(await vehiclesInsideDoor(c.env.DB, garageId)) });
   }
 
   const snap = await adminDb.collection(`garages/${garageId}/vehicles`)
@@ -74,6 +81,11 @@ app.get('/api/vehicles/by-plate', requireWorkerAuth, withErrorHandler(async (c) 
     return c.json({ success: false, error: 'FORBIDDEN: Garage scope required' }, 403);
   }
 
+  if (resolveDataBackend(c.env) === 'd1') {
+    if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
+    return c.json({ success: true, ...(await vehicleByPlateDoor(c.env.DB, garageId, plateRaw)) });
+  }
+
   const snap = await adminDb.doc(`garages/${garageId}/vehicles/${plateRaw}`).get();
   const vehicle = snap.exists ? { id: snap.id, ...snap.data() } : null;
   return c.json({ success: true, vehicle });
@@ -102,6 +114,14 @@ app.get('/api/vehicles/history', requireWorkerAuth, withErrorHandler(async (c) =
     return c.json({ success: false, error: 'INVALID_DATE' }, 400);
   }
   const limitQuery = Math.min(100, Math.max(1, Number(c.req.query('limit')) || 50));
+
+  if (resolveDataBackend(c.env) === 'd1') {
+    if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
+    return c.json({
+      success: true,
+      ...(await vehicleHistoryDoor(c.env.DB, garageId, dateRange.start.getTime(), dateRange.end.getTime(), limitQuery))
+    });
+  }
 
   const snap = await adminDb.collection('activity_logs')
     .where('garageId', '==', garageId)

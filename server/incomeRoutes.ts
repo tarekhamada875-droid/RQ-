@@ -39,12 +39,20 @@ import { requireWorkerAuth } from './sessionInfrastructure';
 import { withAdmin, withErrorHandler } from './routes/combinators';
 import { addMoneyRounded } from './money';
 import { parseFirestorePageRequest, firestorePageStartAfter, buildFirestorePage } from './firestorePagination';
+import { resolveDataBackend } from './dataBackend';
+import { incomeHistoryDoor, incomeSummaryDoor } from './db/readPort/adminReads';
 
 const RECOUNT_PAGE_SIZE = 450;
 
 export function registerIncomeRoutes(app: WorkerApp): void {
 
 app.get('/api/admin/income/summary', requireWorkerAuth, withErrorHandler(withAdmin(async (c: any) => {
+  if (resolveDataBackend(c.env) === 'd1') {
+    if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
+    const payload = await incomeSummaryDoor(c.env.DB);
+    return c.json({ success: true, data: payload });
+  }
+
   const summaryRef = adminDb.doc('admin_summary/global');
   const summarySnap = await summaryRef.get();
   const summary = summarySnap.exists ? summarySnap.data() || {} : {};
@@ -79,6 +87,21 @@ app.get('/api/admin/income/summary', requireWorkerAuth, withErrorHandler(withAdm
 
 app.get('/api/admin/income/history', requireWorkerAuth, withErrorHandler(withAdmin(async (c: any) => {
   const pageRequest = parseFirestorePageRequest(c.req.query('limit'), c.req.query('cursor'), 'income-history');
+
+  if (resolveDataBackend(c.env) === 'd1') {
+    if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
+    const cursor = pageRequest.cursor
+      ? {
+          occurredAt: pageRequest.cursor.orderValue instanceof Date
+            ? pageRequest.cursor.orderValue.toISOString()
+            : String(pageRequest.cursor.orderValue),
+          id: pageRequest.cursor.documentId
+        }
+      : null;
+    const payload = await incomeHistoryDoor(c.env.DB, pageRequest.pageSize, cursor, pageRequest.scope);
+    return c.json({ success: true, data: payload });
+  }
+
   const collection = adminDb.collection('credit_ledger');
   const base = collection
     .where('kind', '==', 'paid_grant')

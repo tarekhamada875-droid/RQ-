@@ -5,6 +5,7 @@
  * the money model compares Cairo day strings, never timestamps.
  */
 import { decodeEpochMs, decodeJson, decodeString, firstRow, runStmt, type D1Db, type Row } from './rows';
+import { SUBSCRIBER_DOC_SPEC, rowToDoc } from '../docShape';
 
 export interface SubscriberRecord {
   garageId: string;
@@ -125,4 +126,52 @@ export async function updateSubscriberFields(db: D1Db, garageId: string, subscri
 
 export async function deleteSubscriber(db: D1Db, garageId: string, subscriberId: string): Promise<number> {
   return runStmt(db, 'DELETE FROM subscribers WHERE garageId = ? AND id = ?', garageId, subscriberId);
+}
+
+// ── Read-port helpers (Phase 3 PR 6) — return Firestore doc shapes ──────────
+
+export interface SubscribersPage {
+  docs: Array<Row & { id: string }>;
+  hasMore: boolean;
+}
+
+/** Paginated subscriber list for one garage, ordered (createdAt DESC, id DESC). */
+export async function listSubscribersPage(
+  db: D1Db,
+  garageId: string,
+  pageSize: number,
+  cursor: { createdAt: number; id: string } | null
+): Promise<SubscribersPage> {
+  const params: unknown[] = [garageId];
+  let where = 'WHERE garageId = ?';
+  if (cursor) {
+    where += ' AND ((createdAt < ?) OR (createdAt = ? AND id < ?))';
+    params.push(cursor.createdAt, cursor.createdAt, cursor.id);
+  }
+  params.push(pageSize + 1);
+  const result = await db
+    .prepare(`SELECT * FROM subscribers ${where} ORDER BY createdAt DESC, id DESC LIMIT ?`)
+    .bind(...params)
+    .all();
+  const rows = result.results || [];
+  const hasMore = rows.length > pageSize;
+  const pageRows = hasMore ? rows.slice(0, pageSize) : rows;
+  return {
+    docs: pageRows.map((row) => ({ id: String(row.id), ...rowToDoc(row, SUBSCRIBER_DOC_SPEC) })),
+    hasMore
+  };
+}
+
+/** The by-plate BFF door: single doc lookup by the raw plate. */
+export async function getSubscriberDocByPlateRaw(
+  db: D1Db,
+  garageId: string,
+  plateRaw: string
+): Promise<(Row & { id: string }) | null> {
+  const row = await firstRow(
+    db,
+    'SELECT * FROM subscribers WHERE garageId = ? AND plateNumberRaw = ? LIMIT 1',
+    garageId, plateRaw
+  );
+  return row ? { id: String(row.id), ...rowToDoc(row, SUBSCRIBER_DOC_SPEC) } : null;
 }

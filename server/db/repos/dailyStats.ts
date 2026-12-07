@@ -5,6 +5,7 @@
  * is the only place that knows about the rename.
  */
 import { decodeEpochMs, decodeJson, decodeNumber, firstRow, runStmt, type D1Db, type Row } from './rows';
+import { DAILY_STATS_DOC_SPEC, rowToDoc } from '../docShape';
 
 export interface DailyStatsRecord {
   garageId: string;
@@ -89,4 +90,59 @@ export async function writeDailyReport(
        reportJson = excluded.reportJson`,
     garageId, dateId, reportAggregateVersion, JSON.stringify(report), Date.now()
   );
+}
+
+// ── Read-port helpers (Phase 3 PR 6) — return Firestore doc shapes ──────────
+
+/** Doc-shaped daily_stats read (the report doors). Null when the day has no doc. */
+export async function getDailyStatsDoc(
+  db: D1Db,
+  garageId: string,
+  dateId: string
+): Promise<(Row & { dateId: string }) | null> {
+  const row = await firstRow(db, 'SELECT * FROM daily_stats WHERE garageId = ? AND dateId = ?', garageId, dateId);
+  if (!row) return null;
+  return { dateId: String(row.dateId), ...rowToDoc(row, DAILY_STATS_DOC_SPEC) };
+}
+
+/** The monthly-revenue door: all daily_stats from a date, newest day first. */
+export async function listDailyStatsSince(
+  db: D1Db,
+  garageId: string,
+  fromDateId: string
+): Promise<Array<Row & { dateId: string }>> {
+  const result = await db
+    .prepare('SELECT * FROM daily_stats WHERE garageId = ? AND dateId >= ? ORDER BY dateId DESC')
+    .bind(garageId, fromDateId)
+    .all();
+  return (result.results || []).map((row) => ({ dateId: String(row.dateId), ...rowToDoc(row, DAILY_STATS_DOC_SPEC) }));
+}
+
+/** Test/seed helper: write an explicit daily_stats row (Firestore field names). */
+export async function insertDailyStats(
+  db: D1Db,
+  garageId: string,
+  dateId: string,
+  fields: Row
+): Promise<void> {
+  const { limit, report, ...rest } = fields as Row & { limit?: unknown; report?: Row };
+  const values: Row = { ...rest, limitValue: limit ?? null };
+  const columns = ['count', 'limitValue', 'revenue', 'reportAggregateVersion', 'reportJson', 'createdAt'];
+  const reportJson = report ? JSON.stringify(report) : null;
+  await db
+    .prepare(
+      `INSERT INTO daily_stats (garageId, dateId, ${columns.join(', ')})
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    .bind(
+      garageId,
+      dateId,
+      values.count ?? null,
+      values.limitValue,
+      values.revenue ?? null,
+      values.reportAggregateVersion ?? null,
+      reportJson,
+      values.createdAt ?? Date.now()
+    )
+    .run();
 }

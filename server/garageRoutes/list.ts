@@ -14,6 +14,8 @@ import { buildFirestorePage, firestorePageStartAfter, parseFirestorePageRequest 
 import { isUsableMaintainedSummary, maintainedGarageSummaryRef, readMaintainedCount } from '../workerMaintenance';
 import { normalizeArabicNameKey } from '../garageIdentity';
 import { normalizeDigits } from '../pinCrypto';
+import { resolveDataBackend } from '../dataBackend';
+import { garageListPageDoor, garageSearchDoor } from '../db/readPort/garageReads';
 
 // Phase 3 (owner connected-audit plan): server-side admin search. The
 // client previously filtered only the pages it had loaded, so a garage on
@@ -37,6 +39,7 @@ function createdAtMillis(data: any): number {
   const value = data?.createdAt;
   if (value == null) return 0;
   if (typeof value === 'number') return value;
+  if (value instanceof Date) return value.getTime();
   if (typeof value === 'string') {
     const parsed = Date.parse(value);
     return Number.isFinite(parsed) ? parsed : 0;
@@ -72,6 +75,11 @@ app.get('/api/garages', requireWorkerAuth, withErrorHandler(async (c) => {
       ? normalizeDigits(rawSearch).replace(/[^0-9]/g, '')
       : normalizeArabicNameKey(rawSearch);
     if (searchPrefix) {
+      if (resolveDataBackend(c.env) === 'd1') {
+        if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
+        const payload = await garageSearchDoor(c.env.DB, searchField, searchPrefix);
+        return c.json({ success: true, ...payload });
+      }
       const snap = await prefixRangeQuery(garagesCollection, searchField, searchPrefix).get();
       const byId = new Map<string, any>();
       for (const docSnap of snap.docs) {
@@ -102,6 +110,20 @@ app.get('/api/garages', requireWorkerAuth, withErrorHandler(async (c) => {
   } catch (error: any) {
     return c.json({ success: false, error: error?.message === 'INVALID_PAGE_SIZE' ? 'INVALID_PAGE_SIZE' : 'INVALID_PAGE_CURSOR' }, 400);
   }
+
+  if (resolveDataBackend(c.env) === 'd1') {
+    if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
+    const delegateId = user?.role === 'delegate' ? (user.entityId || user.uid) : null;
+    const payload = await garageListPageDoor(
+      c.env.DB,
+      pageRequest.pageSize,
+      pageRequest.cursor?.documentId ?? null,
+      delegateId,
+      pageScope
+    );
+    return c.json({ success: true, ...payload });
+  }
+
   query = query.orderBy('__name__', 'desc');
   query = firestorePageStartAfter(query, garagesCollection, pageRequest.cursor, '__name__');
   const snap = await query.limit(pageRequest.pageSize + 1).get();

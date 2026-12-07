@@ -5,6 +5,7 @@
  * Firestore expireAt scan logic).
  */
 import { decodeEpochMs, decodeJson, decodeString, firstRow, runStmt, type D1Db, type Row } from './rows';
+import { ACTIVITY_LOG_DOC_SPEC, rowToDoc } from '../docShape';
 
 export interface ActivityLogRecord {
   id: string;
@@ -75,4 +76,73 @@ export async function deleteExpiredActivityLogs(db: D1Db, now = Date.now()): Pro
 export async function countActivityLogs(db: D1Db, garageId: string): Promise<number> {
   const row = await firstRow(db, 'SELECT COUNT(*) AS n FROM activity_logs WHERE garageId = ?', garageId);
   return row ? Number(row.n) : 0;
+}
+
+// ── Read-port helpers (Phase 3 PR 6) — return Firestore doc shapes ──────────
+
+export async function countActivityLogsInRange(
+  db: D1Db,
+  garageId: string,
+  startMs: number,
+  endMs: number
+): Promise<number> {
+  const row = await firstRow(
+    db,
+    'SELECT COUNT(*) AS n FROM activity_logs WHERE garageId = ? AND timestamp >= ? AND timestamp < ?',
+    garageId, startMs, endMs
+  );
+  return row ? Number(row.n) : 0;
+}
+
+export interface ActivityLogsPage {
+  docs: Array<Row & { id: string }>;
+  hasMore: boolean;
+}
+
+/**
+ * Paginated logs for one garage day, ordered (timestamp DESC, id DESC) — the
+ * same cursor contract as the Firestore `orderBy('timestamp','desc')
+ * .orderBy('__name__','desc')` page. Without a cursor this also serves the
+ * 'latest' mode (limit 200, no pagination).
+ */
+export async function listActivityLogsInRange(
+  db: D1Db,
+  garageId: string,
+  startMs: number,
+  endMs: number,
+  pageSize: number,
+  cursor: { timestamp: number; id: string } | null
+): Promise<ActivityLogsPage> {
+  const params: unknown[] = [garageId, startMs, endMs];
+  let where = 'WHERE garageId = ? AND timestamp >= ? AND timestamp < ?';
+  if (cursor) {
+    where += ' AND ((timestamp < ?) OR (timestamp = ? AND id < ?))';
+    params.push(cursor.timestamp, cursor.timestamp, cursor.id);
+  }
+  params.push(pageSize + 1);
+  const result = await db
+    .prepare(`SELECT * FROM activity_logs ${where} ORDER BY timestamp DESC, id DESC LIMIT ?`)
+    .bind(...params)
+    .all();
+  const rows = result.results || [];
+  const hasMore = rows.length > pageSize;
+  const pageRows = hasMore ? rows.slice(0, pageSize) : rows;
+  return {
+    docs: pageRows.map((row) => ({ id: String(row.id), ...rowToDoc(row, ACTIVITY_LOG_DOC_SPEC) })),
+    hasMore
+  };
+}
+
+/** The credit-grant-logs/latest door: single newest log of one action type. */
+export async function latestActivityLogByActionType(
+  db: D1Db,
+  garageId: string,
+  actionType: string
+): Promise<(Row & { id: string }) | null> {
+  const row = await firstRow(
+    db,
+    'SELECT * FROM activity_logs WHERE garageId = ? AND actionType = ? ORDER BY timestamp DESC LIMIT 1',
+    garageId, actionType
+  );
+  return row ? { id: String(row.id), ...rowToDoc(row, ACTIVITY_LOG_DOC_SPEC) } : null;
 }

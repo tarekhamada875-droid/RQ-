@@ -4,6 +4,7 @@
  * raw plate string — the same doc id Firestore uses today.
  */
 import { decodeBool, decodeEpochMs, decodeJson, decodeString, encodeBool, encodeEpochMs, encodeJson, firstRow, runStmt, type D1Db, type Row } from './rows';
+import { VEHICLE_DOC_SPEC, rowToDoc } from '../docShape';
 
 export interface VehicleRecord {
   garageId: string;
@@ -154,4 +155,38 @@ export async function transitionVehicleStatus(
     ...params
   );
   return changes > 0;
+}
+
+// ── Read-port helpers (Phase 3 PR 6) — return Firestore doc shapes ──────────
+
+export interface VehiclesInsidePage {
+  docs: Array<Row & { id: string }>;
+  truncated: boolean;
+}
+
+/**
+ * The inside-vehicles screen: newest 1000 `inside` docs ordered by entryTime
+ * desc — the cap drops the OLDEST entries, never the freshest (audit fix
+ * 2026-11-21). `truncated` mirrors the Firestore `snap.size >= 1000` probe.
+ */
+export async function listVehiclesInside(
+  db: D1Db,
+  garageId: string,
+  limit = 1000
+): Promise<VehiclesInsidePage> {
+  const result = await db
+    .prepare('SELECT * FROM vehicles WHERE garageId = ? AND status = ? ORDER BY entryTime DESC LIMIT ?')
+    .bind(garageId, 'inside', limit)
+    .all();
+  const rows = result.results || [];
+  return {
+    docs: rows.map((row) => ({ id: String(row.id), ...rowToDoc(row, VEHICLE_DOC_SPEC) })),
+    truncated: rows.length >= limit
+  };
+}
+
+/** The by-plate BFF door: the vehicle doc id IS the normalized plate raw. */
+export async function getVehicleDoc(db: D1Db, garageId: string, vehicleId: string): Promise<(Row & { id: string }) | null> {
+  const row = await firstRow(db, 'SELECT * FROM vehicles WHERE garageId = ? AND id = ?', garageId, vehicleId);
+  return row ? { id: String(row.id), ...rowToDoc(row, VEHICLE_DOC_SPEC) } : null;
 }

@@ -10,6 +10,7 @@
  *     two concurrent check-ins both land instead of last-write-wins.
  */
 import { decodeBool, decodeEpochMs, decodeJson, decodeNumber, decodeString, encodeBool, encodeEpochMs, encodeJson, firstRow, runStmt, type D1Db, type Row } from './rows';
+import { GARAGE_DOC_SPEC, rowToDoc } from '../docShape';
 
 export interface GarageRecord {
   id: string;
@@ -319,4 +320,66 @@ export async function applyCheckOutCounters(
     now,
     garageId
   );
+}
+
+// ── Read-port helpers (Phase 3 PR 6) — return Firestore doc shapes ──────────
+
+export async function getGarageDoc(db: D1Db, id: string): Promise<(Row & { id: string }) | null> {
+  const row = await firstRow(db, 'SELECT * FROM garages WHERE id = ?', id);
+  return row ? { id: String(row.id), ...rowToDoc(row, GARAGE_DOC_SPEC) } : null;
+}
+
+export interface GaragesPage {
+  docs: Array<Row & { id: string }>;
+  hasMore: boolean;
+}
+
+/**
+ * The admin/delegate garage list page. Firestore orders by __name__ desc, so
+ * the D1 page walks ids descending; createdByDelegateId mirrors the
+ * delegate-scoped `where('createdByDelegateId','==',...)` filter.
+ */
+export async function listGaragesPage(
+  db: D1Db,
+  pageSize: number,
+  cursorId: string | null,
+  createdByDelegateId: string | null
+): Promise<GaragesPage> {
+  const params: unknown[] = [];
+  const conds: string[] = [];
+  if (createdByDelegateId !== null) {
+    conds.push('createdByDelegateId = ?');
+    params.push(createdByDelegateId);
+  }
+  if (cursorId) {
+    conds.push('id < ?');
+    params.push(cursorId);
+  }
+  const where = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
+  params.push(pageSize + 1);
+  const result = await db
+    .prepare(`SELECT * FROM garages ${where} ORDER BY id DESC LIMIT ?`)
+    .bind(...params)
+    .all();
+  const rows = result.results || [];
+  const hasMore = rows.length > pageSize;
+  const pageRows = hasMore ? rows.slice(0, pageSize) : rows;
+  return {
+    docs: pageRows.map((row) => ({ id: String(row.id), ...rowToDoc(row, GARAGE_DOC_SPEC) })),
+    hasMore
+  };
+}
+
+/** Search-mode prefix range scan (nameKey or phone) — capped by the caller. */
+export async function searchGaragesByPrefix(
+  db: D1Db,
+  field: 'nameKey' | 'phone',
+  prefix: string,
+  limit: number
+): Promise<Array<Row & { id: string }>> {
+  const result = await db
+    .prepare(`SELECT * FROM garages WHERE ${field} >= ? AND ${field} <= ? LIMIT ?`)
+    .bind(prefix, `${prefix}\uf8ff`, limit)
+    .all();
+  return (result.results || []).map((row) => ({ id: String(row.id), ...rowToDoc(row, GARAGE_DOC_SPEC) }));
 }

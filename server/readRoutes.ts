@@ -8,6 +8,8 @@ import { safeDateMillis, sanitizeDelegateDoc } from './workerReadHelpers';
 import { CREDIT_PRICE_MAX, CREDIT_PRICE_MIN, PAYMENT_WALLET_NUMBER_MAX_LENGTH } from './domain/limits';
 import { roundCreditRateForStorage } from './domain/creditRateStorage';
 import { loadSystemConfigCached, syncSystemConfigCache } from './systemConfigCache';
+import { resolveDataBackend } from './dataBackend';
+import { listDelegatesDoor } from './db/readPort/adminReads';
 
 export function registerReadRoutes(app: WorkerApp): void {
 
@@ -145,6 +147,16 @@ app.get('/api/admin/delegates', requireWorkerAuth, withErrorHandler(withAdmin(as
     } catch {
       return c.json({ success: false, error: 'INVALID_PAGE_CURSOR' }, 400);
     }
+  }
+
+  if (resolveDataBackend(c.env) === 'd1') {
+    if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
+    const payload = await listDelegatesDoor(
+      c.env.DB,
+      pageSize,
+      cursorCreatedAt !== null && cursorId ? { createdAt: cursorCreatedAt, id: cursorId } : null
+    );
+    return c.json({ success: true, ...payload });
   }
 
   const delegatesCollection = adminDb.collection('delegates');

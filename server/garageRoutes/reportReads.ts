@@ -17,6 +17,8 @@ import { canManageGarageScopedData as decideGarageScope } from '../domain/author
 import { getCairoDateKey, getCairoDayBounds } from '../projections';
 import { buildFirestorePage, firestorePageStartAfter, parseFirestorePageRequest } from '../firestorePagination';
 import { validateId } from '../validation';
+import { resolveDataBackend } from '../dataBackend';
+import { dayCountsDoor, dayLogsDoor, monthlyRevenueDoor, todayStatsDoor } from '../db/readPort/garageReportReads';
 
 const DAY_ID_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const DAY_COUNTS_MAX_DAYS = 31;
@@ -32,6 +34,10 @@ app.get('/api/garages/:id/reports/today-stats', requireWorkerAuth, withErrorHand
   const user = c.get('user');
   if (!decideGarageScope(user, garageId)) return c.json({ success: false, error: 'FORBIDDEN: Garage scope required' }, 403);
   const today = getCairoDateKey(new Date());
+  if (resolveDataBackend(c.env) === 'd1') {
+    if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
+    return c.json({ success: true, data: await todayStatsDoor(c.env.DB, garageId, today) });
+  }
   const snap = await adminDb.doc(`garages/${garageId}/daily_stats/${today}`).get();
   // No doc today means no activity today — the caller renders zeros honestly.
   const stats = snap.exists ? (snap.data() || {}) : null;
@@ -47,6 +53,11 @@ app.get('/api/garages/:id/reports/monthly-revenue', requireWorkerAuth, withError
   const thirtyDaysAgo = new Date(now);
   thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
   const thirtyDaysAgoKey = getCairoDateKey(thirtyDaysAgo);
+
+  if (resolveDataBackend(c.env) === 'd1') {
+    if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
+    return c.json({ success: true, data: await monthlyRevenueDoor(c.env.DB, garageId, thirtyDaysAgoKey) });
+  }
 
   const snap = await adminDb.collection(`garages/${garageId}/daily_stats`)
     .where('dateId', '>=', thirtyDaysAgoKey)
@@ -76,6 +87,11 @@ app.get('/api/garages/:id/reports/day-counts', requireWorkerAuth, withErrorHandl
   if (dateIds.length === 0 || dateIds.length > DAY_COUNTS_MAX_DAYS) return c.json({ success: false, error: 'INVALID_DAYS' }, 400);
   if (dateIds.some((dateId) => !DAY_ID_PATTERN.test(dateId))) return c.json({ success: false, error: 'INVALID_DAYS' }, 400);
 
+  if (resolveDataBackend(c.env) === 'd1') {
+    if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
+    return c.json({ success: true, data: await dayCountsDoor(c.env.DB, garageId, dateIds) });
+  }
+
   const entries = await Promise.all(dateIds.map(async (dateId) => {
     const { start, end } = getCairoDayBounds(dateId);
     const snap = await adminDb.collection('activity_logs')
@@ -100,6 +116,31 @@ app.get('/api/garages/:id/reports/day-logs', requireWorkerAuth, withErrorHandler
   const dateId = (c.req.query('dateId') || '').trim();
   if (!DAY_ID_PATTERN.test(dateId)) return c.json({ success: false, error: 'INVALID_DATE_ID' }, 400);
   const mode = c.req.query('mode') === 'all' ? 'all' : 'latest';
+
+  if (resolveDataBackend(c.env) === 'd1') {
+    if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
+    const pageRequest = mode === 'all'
+      ? parseFirestorePageRequest(c.req.query('limit'), c.req.query('cursor'), 'garage-day-logs')
+      : null;
+    const cursor = pageRequest?.cursor
+      ? {
+          timestamp: pageRequest.cursor.orderValue instanceof Date
+            ? pageRequest.cursor.orderValue.getTime()
+            : Number(pageRequest.cursor.orderValue),
+          id: pageRequest.cursor.documentId
+        }
+      : null;
+    const payload = await dayLogsDoor(
+      c.env.DB,
+      garageId,
+      dateId,
+      mode,
+      pageRequest?.pageSize ?? 200,
+      cursor,
+      'garage-day-logs'
+    );
+    return c.json({ success: true, data: payload });
+  }
 
   const { start, end } = getCairoDayBounds(dateId);
   const collection = adminDb.collection('activity_logs');
