@@ -21,6 +21,9 @@ import { getCairoDayBounds } from '../projections';
 import { buildActivityLogEntry } from '../activityLogWriter';
 import { mapDomainErrorToStatus } from '../routes/helpers';
 import { findGarageIdentityConflict, normalizeArabicNameKey } from '../garageIdentity';
+import { resolveDataBackend } from '../dataBackend';
+import { createGarageDoor } from '../db/writePort/garageCreateWrites';
+import { checkPinAvailabilityAcrossAllD1 } from '../db/writePort/pinRepo';
 
 export function registerGarageCreate(app: WorkerApp): void {
 // Handler 1: Create Garage (POST /api/garages/create)
@@ -30,6 +33,7 @@ app.post('/api/garages/create', requireWorkerAuth, enforceWorkerFinancialRateLim
     const callerRole = user?.role;
     const callerUid = user?.uid;
     const callerName = user?.displayName || '';
+    const d1 = resolveDataBackend(c.env) === 'd1' ? c.env.DB : null;
 
     if (!canSubmitGarageApplication(user)) {
       return c.json({ success: false, error: 'FORBIDDEN: Creation not permitted for role' }, 403);
@@ -75,7 +79,13 @@ app.post('/api/garages/create', requireWorkerAuth, enforceWorkerFinancialRateLim
       // back to a wider random pool). Final uniqueness is re-verified
       // inside the create-garage transaction via checkPinAvailabilityAcrossAll.
       const generated = await generateUniquePin(
-        async (candidate) => checkPinAvailabilityAcrossAll(candidate),
+        async (candidate) => {
+          if (d1) {
+            const d1Check = await checkPinAvailabilityAcrossAllD1(d1, candidate);
+            return { taken: d1Check.taken };
+          }
+          return checkPinAvailabilityAcrossAll(candidate);
+        },
       );
       normPin = generated.pin;
     } else {
@@ -97,6 +107,73 @@ app.post('/api/garages/create', requireWorkerAuth, enforceWorkerFinancialRateLim
         delegateEntityId: delegateEntityId || null,
         payload: fingerprintPayload
       });
+    }
+
+    if (d1) {
+      let delegateQuotaDateKeyD1: string | null = null;
+      let cairoDayStartMsD1: number | null = null;
+      let cairoNextDayStartMsD1: number | null = null;
+      if (callerRole === 'delegate' && delegateEntityId) {
+        const cairoParts = new Intl.DateTimeFormat('en-US', {
+          timeZone: 'Africa/Cairo',
+          year: 'numeric', month: '2-digit', day: '2-digit'
+        }).formatToParts(new Date()).reduce<Record<string, string>>((acc, part) => {
+          if (part.type !== 'literal') acc[part.type] = part.value;
+          return acc;
+        }, {});
+        delegateQuotaDateKeyD1 = `${cairoParts.year}-${cairoParts.month}-${cairoParts.day}`;
+        const bounds = getCairoDayBounds(delegateQuotaDateKeyD1);
+        cairoDayStartMsD1 = bounds.start.getTime();
+        cairoNextDayStartMsD1 = bounds.end.getTime();
+      }
+      const outcome = await createGarageDoor(d1, {
+        name,
+        phone: rawPhone ? normalizePhone(rawPhone) : '',
+        hourlyRate: rawHourlyRate !== undefined
+          ? validateNumber(rawHourlyRate, 'hourlyRate', { min: 0, max: 10000, required: false })
+          : 0,
+        overnightRate: rawOvernightRate !== undefined
+          ? validateNumber(rawOvernightRate, 'overnightRate', { min: 0, max: 10000, required: false })
+          : 0,
+        pin: normPin,
+        callerRole: callerRole || null,
+        callerUid: callerUid || null,
+        callerName,
+        delegateEntityId: delegateEntityId ?? null,
+        createdByDelegateId: createdByDelegateId ?? null,
+        createdByDelegateName: createdByDelegateName ?? null,
+        referrerId: referrerId ?? null,
+        referrerName: referrerName ?? null,
+        referredByGarageId: referredByGarageId ?? null,
+        referredByGarageName: referredByGarageName ?? null,
+        idempotencyKey,
+        requestFingerprint: requestFingerprint ?? null,
+        delegateQuotaDateKey: delegateQuotaDateKeyD1,
+        cairoDayStartMs: cairoDayStartMsD1,
+        cairoNextDayStartMs: cairoNextDayStartMsD1
+      });
+      switch (outcome.status) {
+        case 'duplicate':
+          return c.json((outcome.cachedResult as any) || { success: true });
+        case 'reuse-error':
+          throw new Error('IDEMPOTENCY_KEY_REUSE');
+        case 'quota-exceeded':
+          return c.json({ success: false, error: 'DELEGATE_DAILY_GARAGE_LIMIT_REACHED' }, 409);
+        case 'pin-taken':
+          return c.json({
+            success: false,
+            error: 'PIN_ALREADY_TAKEN',
+            takenBy: { name: outcome.takenBy.name || '', role: outcome.takenBy.role }
+          }, 400);
+        case 'name-taken':
+          throw new Error('GARAGE_NAME_TAKEN');
+        case 'phone-taken':
+          throw new Error('GARAGE_PHONE_TAKEN');
+        case 'pin-previously-used':
+          throw new Error('PIN_PREVIOUSLY_USED');
+        case 'created':
+          return c.json(outcome.resultData);
+      }
     }
 
     const readExistingResult = async (): Promise<{ isDuplicate: boolean; cachedResult?: any }> => {
