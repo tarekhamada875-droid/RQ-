@@ -538,7 +538,13 @@ export interface ImportBatch {
   readonly statements: readonly string[];
 }
 
-/** Group per-table statements into transaction-wrapped batches of `batchSize` rows. */
+/**
+ * Group per-table statements into request-sized batches of `batchSize` rows.
+ * Remote D1 rejects explicit BEGIN/COMMIT in `wrangler d1 execute` files, so
+ * there is no transaction wrapper — batch atomicity comes from INSERT OR
+ * REPLACE idempotency (a partial batch is fully repaired by a re-run) plus the
+ * mandatory reconcile step, the same pattern as the D1 repo layer (plan §7.1).
+ */
 export function buildImportBatches(perTable: Map<string, string[]>, batchSize = 100): ImportBatch[] {
   const batches: ImportBatch[] = [];
   for (const dumpName of IMPORT_ORDER) {
@@ -546,10 +552,9 @@ export function buildImportBatches(perTable: Map<string, string[]>, batchSize = 
     if (!statements || statements.length === 0) continue;
     const map = COLLECTION_MAPS[dumpName];
     for (let index = 0; index < statements.length; index += batchSize) {
-      const chunk = statements.slice(index, index + batchSize);
       batches.push({
         table: map.table,
-        statements: ['BEGIN;', ...chunk, 'COMMIT;']
+        statements: statements.slice(index, index + batchSize)
       });
     }
   }
