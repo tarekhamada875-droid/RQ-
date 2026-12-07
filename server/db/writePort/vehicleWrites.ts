@@ -8,18 +8,26 @@
  * in the same logical step.
  */
 import { firstRow, runStmt, type D1Db, type Row } from '../repos/rows';
-import { getVehicleDoc, upsertVehicle } from '../repos/vehicles';
-import { getGarageDoc, debitCreditsGuarded, applyCheckInCounters } from '../repos/garages';
+import { getVehicleDoc, upsertVehicle, deleteVehicle } from '../repos/vehicles';
+import { getGarageDoc, debitCreditsGuarded, applyCheckInCounters, applyCheckOutCounters } from '../repos/garages';
 import { lookupSubscriberByPlate } from '../repos/subscribers';
 import { insertLedgerEntry } from '../repos/creditLedger';
+import { insertActivityLog } from '../repos/activityLogs';
 import { claimIdempotencyRecord, saveIdempotencyResult } from '../repos/idempotency';
 import { MAINTAINED_SUMMARY_VERSION } from '../../workerMaintenance';
 import { bumpMaintainedGarageDailyDelta } from './subscriberWrites';
 import { garageDocumentToCheckInState, vehicleDocumentToCheckInState } from '../../adapters/vehicleCheckInAdapter';
 import { decideVehicleCheckIn } from '../../domain/vehicleCheckIn';
+import { decideVehicleCheckOut, resolveManualPriceOverride } from '../../domain/vehicleCheckOut';
+import { garageDocumentToCheckOutState, vehicleDocumentToCheckOutState } from '../../adapters/vehicleCheckOutAdapter';
+import { calculateVehicleCost } from '../../domain/vehicleCost';
 import { debitRegularEntry, materializeCreditLedgerEntry } from '../../domain/prepaidCreditLedger';
 import { nextOperationVersion } from '../../deltaProjection';
-import { emptyDailyReportAggregate } from '../../reportAggregate';
+import { emptyDailyReportAggregate, applyCheckoutReportDelta } from '../../reportAggregate';
+import { normalizePlateRaw } from '../../validation';
+import { getCairoDateKey } from '../../projections';
+import { addMoneyRounded } from '../../money';
+import { buildActivityLogEntry } from '../../activityLogWriter';
 
 function encodeMaintainedValue(value: unknown): unknown {
   if (typeof value === 'boolean') return value ? 1 : 0;
@@ -275,4 +283,182 @@ export async function checkInVehicleDoor(
     await saveIdempotencyResult(db, claimId, resultData);
   }
   return { status: 'checked-in', resultData };
+}
+
+export interface CheckOutVehicleDoorArgs {
+  garageId: string;
+  vehicleId: string;
+  priceOverride?: unknown;
+  actorUid: string;
+  actorRole: string;
+  idempotencyKey?: string | null;
+  requestFingerprint?: string | null;
+  now?: number;
+}
+
+export type CheckOutVehicleOutcome =
+  | { status: 'duplicate'; cachedResult: unknown }
+  | { status: 'reuse-error' }
+  | { status: 'rejected'; error: string }
+  | { status: 'checked-out'; resultData: Row };
+
+/**
+ * POST /api/vehicles/check-out under D1. Mirrors the Firestore transaction:
+ * idempotency probe, garage/vehicle reads with the canonical-plate fallback,
+ * the preflight + cost + price-override + final decisions, then the vehicle
+ * DELETE (owner decision 2026-11-30, D5 — the finished visit is deleted, not
+ * shelved), garage counters, daily_stats report delta, maintained summaries,
+ * and the price-override audit log.
+ */
+export async function checkOutVehicleDoor(
+  db: D1Db,
+  args: CheckOutVehicleDoorArgs
+): Promise<CheckOutVehicleOutcome> {
+  const now = args.now ?? Date.now();
+  let claimId: string | null = null;
+  if (args.idempotencyKey) {
+    const claim = await claimIdempotencyRecord(db, {
+      idempotencyKey: args.idempotencyKey,
+      endpoint: '/api/vehicles/check-out',
+      actorUid: args.actorUid || null,
+      requestFingerprint: args.requestFingerprint ?? null
+    }, now);
+    if (claim.status === 'duplicate') return { status: 'duplicate', cachedResult: claim.cachedResult };
+    if (claim.status === 'reuse-error') return { status: 'reuse-error' };
+    claimId = claim.id;
+  }
+
+  const canonicalVehicleId = normalizePlateRaw(args.vehicleId) || args.vehicleId;
+  const garageDoc = await getGarageDoc(db, args.garageId);
+  let vehicleDoc = await getVehicleDoc(db, args.garageId, args.vehicleId);
+  if (!vehicleDoc && canonicalVehicleId !== args.vehicleId) {
+    const altDoc = await getVehicleDoc(db, args.garageId, canonicalVehicleId);
+    if (altDoc) vehicleDoc = altDoc;
+  }
+  const today = getCairoDateKey(new Date(now));
+  const statsRow = await firstRow(
+    db, 'SELECT * FROM daily_stats WHERE garageId = ? AND dateId = ?', args.garageId, today
+  );
+
+  const checkOutGarage = garageDocumentToCheckOutState(garageDoc);
+  const checkOutVehicle = vehicleDocumentToCheckOutState(vehicleDoc);
+  const preflight = decideVehicleCheckOut({ today, cost: 0 }, checkOutGarage, checkOutVehicle);
+  if (preflight.ok === false) return { status: 'rejected', error: preflight.error };
+
+  const garageData: Row = garageDoc || {};
+  const vehicleData: Row = vehicleDoc || {};
+  const cost = calculateVehicleCost(vehicleData as any, garageData as any);
+  let manualOverride: number | null = null;
+  try {
+    manualOverride = resolveManualPriceOverride(args.priceOverride, cost);
+  } catch {
+    return { status: 'rejected', error: 'PRICE_OVERRIDE_INVALID' };
+  }
+  const effectiveCost = manualOverride ?? cost;
+  const decision = decideVehicleCheckOut({ today, cost: effectiveCost }, checkOutGarage, checkOutVehicle);
+  if (decision.ok === false) return { status: 'rejected', error: decision.error };
+  const { cost: finalDecisionCost, isNewDay } = decision.value;
+
+  await deleteVehicle(db, args.garageId, String(vehicleData.id));
+
+  const updatedGarageState = {
+    totalRevenue: addMoneyRounded(garageData.totalRevenue, finalDecisionCost),
+    totalVehiclesOut: Number(garageData.totalVehiclesOut || 0) + 1,
+    todayRevenue: isNewDay ? finalDecisionCost : addMoneyRounded(garageData.todayRevenue, finalDecisionCost),
+    todayCount: isNewDay ? 0 : (garageData.todayCount || 0),
+    lastTransactionDate: today,
+    carsInside: Math.max(0, Number(garageData.carsInside || 0) - 1)
+  };
+  await applyCheckOutCounters(db, args.garageId, {
+    carsInsideDelta: -1,
+    todayRevenueDelta: finalDecisionCost,
+    totalRevenueDelta: finalDecisionCost,
+    totalAdminRevenueDelta: 0,
+    totalVehiclesOutDelta: 1,
+    today,
+    isNewDay
+  }, now);
+  const resultData: Row = { cost: finalDecisionCost, ...updatedGarageState };
+
+  const vehicleType = vehicleData.type || 'hourly';
+  if (!statsRow) {
+    await runStmt(
+      db,
+      `INSERT INTO daily_stats (garageId, dateId, count, limitValue, revenue, reportAggregateVersion, reportJson, createdAt)
+       VALUES (?, ?, 0, NULL, ?, 1, ?, ?)`,
+      args.garageId, today, finalDecisionCost,
+      JSON.stringify(applyCheckoutReportDelta(undefined, { type: vehicleType, amount: finalDecisionCost })),
+      now
+    );
+  } else {
+    const revenue = addMoneyRounded(statsRow.revenue, finalDecisionCost);
+    if (Number(statsRow.reportAggregateVersion) === 1) {
+      const report = applyCheckoutReportDelta(
+        statsRow.reportJson ? JSON.parse(String(statsRow.reportJson)) : undefined,
+        { type: vehicleType, amount: finalDecisionCost }
+      );
+      await runStmt(
+        db,
+        'UPDATE daily_stats SET revenue = ?, reportJson = ? WHERE garageId = ? AND dateId = ?',
+        revenue, JSON.stringify(report), args.garageId, today
+      );
+    } else {
+      await runStmt(
+        db,
+        'UPDATE daily_stats SET revenue = ? WHERE garageId = ? AND dateId = ?',
+        revenue, args.garageId, today
+      );
+    }
+  }
+
+  await bumpMaintainedGarageDelta(db, args.garageId, { carsInside: -1 }, {
+    name: garageData.name || '',
+    balanceExpiry: garageData.balanceExpiry || null,
+    isTrial: Boolean(garageData.isTrial),
+    dailyCapacity: Number(garageData.dailyCapacity || 0),
+    hourlyRate: Number(garageData.hourlyRate || 0)
+  }, now);
+  await bumpMaintainedGarageDailyDelta(db, args.garageId, today, {
+    todayRevenue: finalDecisionCost,
+    todayExits: 1
+  }, now);
+
+  // Price-override audit trail (owner decision 2026-12-05): the visit doc is
+  // deleted above, so without this entry a discounted checkout would leave no
+  // durable record of what was charged and why. 30-day TTL.
+  if (manualOverride !== null) {
+    const activityEntry = buildActivityLogEntry({
+      garageId: args.garageId,
+      garageName: garageData.name || '',
+      actionType: 'price_override',
+      actorUid: args.actorUid || null,
+      actorRole: args.actorRole || null,
+      vehicleId: args.vehicleId,
+      plateNumber: vehicleData.plateNumber || null,
+      computedCost: cost,
+      chargedCost: finalDecisionCost,
+      timestamp: new Date(now),
+    });
+    await insertActivityLog(db, {
+      id: `log_${crypto.randomUUID().replace(/-/g, '').slice(0, 20)}`,
+      garageId: args.garageId,
+      actionType: 'price_override',
+      actorUid: args.actorUid || null,
+      actorRole: args.actorRole || null,
+      timestamp: now,
+      expireAt: activityEntry.expireAt instanceof Date ? activityEntry.expireAt.getTime() : Number(activityEntry.expireAt),
+      payload: {
+        garageName: activityEntry.garageName,
+        vehicleId: activityEntry.vehicleId,
+        plateNumber: activityEntry.plateNumber,
+        computedCost: activityEntry.computedCost,
+        chargedCost: activityEntry.chargedCost
+      }
+    });
+  }
+
+  if (claimId) {
+    await saveIdempotencyResult(db, claimId, resultData);
+  }
+  return { status: 'checked-out', resultData };
 }

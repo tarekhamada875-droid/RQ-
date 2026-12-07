@@ -12,36 +12,21 @@ import { validateIdempotencyKey, normalizePlateRaw } from '../validation';
 import { mapDomainErrorToStatus } from '../routes/helpers';
 import { checkIdempotencyInTransaction, createRequestFingerprint, storeIdempotencyInTransaction } from '../idempotency';
 import { calculateVehicleCost } from '../domain/vehicleCost';
-import { decideVehicleCheckOut } from '../domain/vehicleCheckOut';
+import { decideVehicleCheckOut, resolveManualPriceOverride } from '../domain/vehicleCheckOut';
 import { garageDocumentToCheckOutState, vehicleDocumentToCheckOutState } from '../adapters/vehicleCheckOutAdapter';
 import { authorizeVehicleGarageScope } from '../domain/authorization';
+import { checkOutVehicleDoor } from '../db/writePort/vehicleWrites';
+import { resolveDataBackend } from '../dataBackend';
 import { writeMaintainedGarageDelta, writeMaintainedGarageDailyDelta } from '../workerMaintenance';
 import { getCairoDateKey } from '../projections';
 import { addMoneyRounded } from '../money';
 import { applyCheckoutReportDelta } from '../reportAggregate';
 import { buildActivityLogEntry } from '../activityLogWriter';
 
-// Owner decision 2026-12-05 ("go do all what is parked"): the checkout
-// request may carry a manual price override — a DISCOUNT-ONLY amount the
-// garage account substitutes for the computed cost (the everyday case:
-// the worker gives a customer a break). Rules enforced here, not in the UI:
-//   - must be a finite number, 0 <= override <= computed cost;
-//   - subscribers are untouchable (their computed cost is 0, so any
-//     override fails the <= bound automatically);
-//   - the grace window still wins: computed cost 0 admits only override 0;
-//   - every override writes an activity_logs entry (30-day TTL) naming the
-//     actor, the computed cost, and the charged cost — the visit doc itself
-//     is deleted by D5, so this log entry is the only durable audit trail.
-export function resolveManualPriceOverride(rawOverride: unknown, computedCost: number): number | null {
-  if (rawOverride === undefined || rawOverride === null) return null;
-  const override = Number(rawOverride);
-  if (!Number.isFinite(override) || override < 0 || override > computedCost) {
-    const err: any = new Error('PRICE_OVERRIDE_INVALID');
-    err.statusCode = 400;
-    throw err;
-  }
-  return Math.round(override * 100) / 100;
-}
+// Owner decision 2026-12-05: resolveManualPriceOverride moved to
+// server/domain/vehicleCheckOut.ts so the Firestore and D1 paths share one
+// implementation — re-exported here for the existing import sites.
+export { resolveManualPriceOverride } from '../domain/vehicleCheckOut';
 
 export function registerVehicleCheckOut(app: WorkerApp): void {
 // Route 2: POST /api/vehicles/check-out
@@ -67,6 +52,25 @@ app.post('/api/vehicles/check-out', requireWorkerAuth, async (c) => {
     }
     const idempotencyKey = validateIdempotencyKey(body.idempotencyKey || c.req.header('x-idempotency-key') || c.req.header('idempotency-key'));
     const requestFingerprint = createRequestFingerprint({ garageId, vehicleId });
+
+    if (resolveDataBackend(c.env) === 'd1') {
+      if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
+      const outcome = await checkOutVehicleDoor(c.env.DB, {
+        garageId,
+        vehicleId,
+        priceOverride: body.priceOverride,
+        actorUid: user?.uid || 'system',
+        actorRole: user?.role || 'system',
+        idempotencyKey,
+        requestFingerprint
+      });
+      if (outcome.status === 'duplicate') {
+        return c.json({ success: true, data: outcome.cachedResult || { cost: 0 } });
+      }
+      if (outcome.status === 'reuse-error') throw new Error('IDEMPOTENCY_KEY_REUSE');
+      if (outcome.status === 'rejected') throw new Error(outcome.error);
+      return c.json({ success: true, data: outcome.resultData });
+    }
 
     let checkoutResult: any = { cost: 0 };
 
