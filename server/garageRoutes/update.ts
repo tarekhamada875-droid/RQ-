@@ -17,6 +17,8 @@ import { validateId } from '../validation';
 import { canMutateGarageOwnedData } from '../domain/authorization';
 import { normalizePhone } from '../pinCrypto';
 import { findGarageIdentityConflict, normalizeArabicNameKey } from '../garageIdentity';
+import { resolveDataBackend } from '../dataBackend';
+import { updateGarageDoor } from '../db/writePort/garageUpdateWrites';
 
 export function registerGarageUpdate(app: WorkerApp): void {
 // Handler 2: Update Garage (POST /api/garages/update)
@@ -64,6 +66,53 @@ app.post('/api/garages/update', requireWorkerAuth, withErrorHandler(withAdmin(as
       updates.phone = normalizePhone(updates.phone);
     }
 
+    // Phase 3 completion: D1 door — same contract, backend resolved per request.
+    const d1 = resolveDataBackend(c.env) === 'd1' ? (c.env as any).DB : null;
+    const now = new Date();
+    // Detect a rate-change request: admin is updating hourlyRate and/or
+    // overnightRate to a different value than what's stored.
+    const isRateChangeRequest =
+      ('hourlyRate' in updates && updates.hourlyRate !== undefined) ||
+      ('overnightRate' in updates && updates.overnightRate !== undefined);
+
+    if (d1) {
+      const summaryAffectingFields = new Set(['isLocked', 'status', 'isTrial']);
+      const outcome = await updateGarageDoor(d1, {
+        garageId: id,
+        updates,
+        isRateChangeRequest,
+        actorUid: user?.uid || null,
+        markSummaryStale: Object.keys(updates).some((key) => summaryAffectingFields.has(key))
+      });
+      switch (outcome.status) {
+        case 'not-found':
+          throw new Error(`Document not found: garages/${id}`);
+        case 'deletion-in-progress':
+          throw new Error('GARAGE_DELETION_IN_PROGRESS');
+        case 'cooldown-active': {
+          const err = new Error('RATE_CHANGE_COOLDOWN_ACTIVE');
+          (err as any).statusCode = 409;
+          (err as any).daysRemaining = outcome.daysRemaining;
+          (err as any).nextAllowedDate = outcome.nextAllowedDate;
+          throw err;
+        }
+        case 'name-taken': {
+          const err = new Error('GARAGE_NAME_TAKEN');
+          (err as any).statusCode = 400;
+          throw err;
+        }
+        case 'phone-taken': {
+          const err = new Error('GARAGE_PHONE_TAKEN');
+          (err as any).statusCode = 400;
+          throw err;
+        }
+        case 'trial-grant-error':
+          throw new Error(outcome.error);
+        case 'updated':
+          return c.json({ success: true });
+      }
+    }
+
     // NOTE (audit N3, 2026-11-06): `lastRateChangeDate` is intentionally NOT
     // in allowedKeys. The server sets it authoritatively below when rates
     // change, ignoring any client-supplied value. The previous version
@@ -91,12 +140,6 @@ app.post('/api/garages/update', requireWorkerAuth, withErrorHandler(withAdmin(as
     //
     // Audit ref: Phase 0 / N8 (consolidated audit, 2026-11-06).
     const RATE_CHANGE_COOLDOWN_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
-    const now = new Date();
-    // Detect a rate-change request: admin is updating hourlyRate and/or
-    // overnightRate to a different value than what's stored.
-    const isRateChangeRequest =
-      ('hourlyRate' in updates && updates.hourlyRate !== undefined) ||
-      ('overnightRate' in updates && updates.overnightRate !== undefined);
     await adminDb.runTransaction(async (t: any) => {
       const garageRef = adminDb.collection('garages').doc(id);
       const garageSnap = await t.get(garageRef);
