@@ -17,8 +17,10 @@ import { PinRateLimiterNamespace } from './workerPinRateLimiter';
 import type { D1TestDatabase } from './db/testD1';
 
 // Extracted modules (split from this file in the round-18 refactor).
-import { requireWorkerAuth } from './sessionInfrastructure';
+import { requireWorkerAuth, SESSION_IDLE_EXPIRY_MS } from './sessionInfrastructure';
 import { registerSessionRoutes } from './workerSessionRoutes';
+import { resolveDataBackend } from './dataBackend';
+import { sweepExpiredSessionsD1 } from './db/writePort/sessionWrites';
 import { registerFoundationRoutes } from './workerFoundationRoutes';
 
 export { PinRateLimiterDurableObject } from './workerPinRateLimiter';
@@ -312,7 +314,7 @@ export { workerApp };
 // moving part. The cron itself stays — growthCleanup depends on it. (The
 // second cleanup, the Firebase anonymous-account sweep, was deleted in
 // Phase 1 PR 3 of the migration: no Firebase Auth, nothing to sweep.)
-export async function scheduled(_event: unknown, env: { CLEANUP_DELETE_BUDGET_PER_RUN?: string }, ctx: { waitUntil: (p: Promise<unknown>) => void }, now: Date = new Date()) {
+export async function scheduled(_event: unknown, env: { CLEANUP_DELETE_BUDGET_PER_RUN?: string; DATA_BACKEND?: string; DB?: unknown }, ctx: { waitUntil: (p: Promise<unknown>) => void }, now: Date = new Date()) {
   // Growth cleanup (audit 2026-11-21): idempotency_records and deactivated
   // session_index docs were written forever. The helper self-gates to a
   // once-a-day Cairo window and bounds its page count; failures must never
@@ -321,6 +323,18 @@ export async function scheduled(_event: unknown, env: { CLEANUP_DELETE_BUDGET_PE
   // default lives in growthCleanup.ts; CLEANUP_DELETE_BUDGET_PER_RUN raises
   // it after flipping to Blaze (capacity math in docs/OPERATIONS.md).
   if (isGrowthCleanupWindow(now)) {
+    // D1 backend: the session expiry sweep replaces the fs growth-cleanup
+    // session drain — expired device rows flip inactive, then the nightly
+    // index retention delete runs. Both statements are idempotent.
+    const d1 = resolveDataBackend(env) === 'd1' ? env.DB : null;
+    if (d1) {
+      try {
+        ctx.waitUntil(sweepExpiredSessionsD1(d1 as any, SESSION_IDLE_EXPIRY_MS).catch(() => undefined));
+      } catch {
+        // Cleanup is best-effort; never surface cron failures.
+      }
+      return;
+    }
     try {
       const budgetRaw = Number.parseInt(env?.CLEANUP_DELETE_BUDGET_PER_RUN || '', 10);
       const opts = Number.isFinite(budgetRaw) && budgetRaw > 0 ? { deleteBudget: budgetRaw } : undefined;

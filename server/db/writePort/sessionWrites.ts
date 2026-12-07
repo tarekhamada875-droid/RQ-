@@ -15,6 +15,8 @@
  */
 import { runStmt, type D1Db } from '../repos/rows';
 import {
+  deactivateExpiredSessions,
+  deleteExpiredSessionIndex,
   getSession,
   getSessionIndex,
   listSessionsForUid,
@@ -201,6 +203,26 @@ export async function invalidateAllSessionsD1(db: D1Db, now = Date.now()): Promi
   );
   await runStmt(db, 'UPDATE session_index SET isActive = 0, updatedAt = ? WHERE isActive = 1', now);
   return invalidated;
+}
+
+/**
+ * Nightly cron sweep (D1 backend): flip sessions idle past the window to
+ * inactive, deactivate their index rows, then drain the deactivated index
+ * rows past retention.
+ */
+export async function sweepExpiredSessionsD1(
+  db: D1Db,
+  idleExpiryMs: number,
+  now = Date.now()
+): Promise<{ deactivated: number; deactivatedIndex: number; deletedIndex: number }> {
+  const deactivated = await deactivateExpiredSessions(db, idleExpiryMs, now);
+  const deactivatedIndex = await runStmt(
+    db,
+    'UPDATE session_index SET isActive = 0, updatedAt = ? WHERE isActive = 1 AND lastActive IS NOT NULL AND lastActive <= ?',
+    now, now - idleExpiryMs
+  );
+  const deletedIndex = await deleteExpiredSessionIndex(db, now);
+  return { deactivated, deactivatedIndex, deletedIndex };
 }
 
 /**
