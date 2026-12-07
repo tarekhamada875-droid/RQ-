@@ -226,3 +226,13 @@ retires the deployed copy (CLI prompts / requires `--force` for deletions). Ever
 
 Everything else on the server query surface is auto-indexed (single-field equality/range/orderBy,
 `__name__` pagination, the D4 collection-group sweeps) — inventory re-verified 2026-11-30.
+
+## Firebase-to-D1 cutover runbook (Phase 5 of the Firebase-to-Cloudflare migration, 2026-12-07)
+
+The one-shot data migration is driven by the `migration-cutover.yml` workflow (dispatch-only, main branch only). One dispatch performs: ensure the production D1 database (`rq`, location hint `weur` next to the Frankfurt-placed Worker) → apply `server/db/migrations` → export Firestore (read-only; nothing in Firestore is ever modified or deleted) → import into D1 (ids, timestamps, and PIN hashes preserved byte-for-byte; `INSERT OR REPLACE` batches, idempotent re-runs) → reconcile (per-collection counts, `SUM(credits)` per garage, carsInside vs inside-vehicle counts, idempotency-key counts; the job fails on any mismatch).
+
+Setup (one-time): add the repository secret `FIREBASE_SERVICE_ACCOUNT_JSON` (Settings → Secrets and variables → Actions → New repository secret; paste the full service-account JSON — the same document configured as the Worker secret). Everything else is automated via wrangler with the existing `CLOUDFLARE_API_TOKEN`/`CLOUDFLARE_ACCOUNT_ID` secrets.
+
+Evidence handling: this repository is public, so Actions logs and artifacts are world-readable. The full reconcile comparison table (per-garage money totals) is written to a runner-local file (`MIGRATION_RECONCILE_OUTPUT`) and deleted with the dump after the run; only the pass/fail line and counts appear in logs.
+
+Ordering discipline: the flip (`DATA_BACKEND = d1` plus the real database id in `wrangler.deploy.toml`) is a separate merged PR deployed by the Production Gate — never this workflow. The workflow's checkbox ("Firestore is still the source of truth") must not be checked after the flip: Firestore freezes at flip time, and re-importing would overwrite live D1 rows with stale data. Rollback after a flip is reverting the var to `firestore` and redeploying; Firestore is untouched by the migration.

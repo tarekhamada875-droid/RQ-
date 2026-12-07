@@ -16,6 +16,7 @@
  *   MIGRATION_D1_LOCAL=1 FIREBASE_SERVICE_ACCOUNT_JSON=... npx tsx scripts/reconcile.ts
  */
 import { spawnSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
 import { initializeFirebaseAdmin, adminDb } from '../server/firebaseWorkerAdmin';
 import {
   compareStats,
@@ -67,7 +68,14 @@ async function main(): Promise<void> {
   const d1Stats = await computeD1Stats(d1Query);
 
   const rows = compareStats(fsStats, d1Stats);
-  console.log(renderReconcileTable(rows));
+  const table = renderReconcileTable(rows);
+  const outputPath = process.env.MIGRATION_RECONCILE_OUTPUT;
+  if (outputPath) {
+    writeFileSync(outputPath, `${table}\n`);
+    console.log(`[reconcile] full comparison table written to ${outputPath} (not printed: CI logs on a public repo are world-readable).`);
+  } else {
+    console.log(table);
+  }
 
   if (reconcileHasMismatch(rows)) {
     console.error('[reconcile] MISMATCH — do not flip DATA_BACKEND until this exits 0.');
