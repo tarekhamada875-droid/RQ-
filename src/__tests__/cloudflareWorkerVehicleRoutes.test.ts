@@ -115,14 +115,15 @@ async function seedVehicle(fields: Record<string, unknown>) {
   if (d1State.db) {
     const entryTime = typeof fields.entryTime === 'string' ? Date.parse(fields.entryTime) : (fields.entryTime as number) ?? null;
     await d1State.db.prepare(
-      `INSERT INTO vehicles (garageId, id, plateNumber, plateNumberRaw, status, entryTime, enteredByUid, enteredByEntityId, enteredByRole)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO vehicles (garageId, id, plateNumber, plateNumberRaw, status, type, entryTime, enteredByUid, enteredByEntityId, enteredByRole)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).bind(
       testGarageId,
       plateRaw,
       fields.plateNumber ?? null,
       fields.plateNumberRaw ?? null,
       fields.status ?? null,
+      fields.type ?? null,
       Number.isFinite(entryTime) ? entryTime : null,
       fields.enteredByUid ?? null,
       fields.enteredByEntityId ?? null,
@@ -145,6 +146,20 @@ async function countActivityLogs(): Promise<number> {
     return Number(row?.n ?? 0);
   }
   return [...mockDb.records.keys()].filter((path) => path.startsWith('activity_logs/')).length;
+}
+
+/** Finds the most recent activity log of a type, with its payload flattened. */
+async function findActivityLog(actionType: string): Promise<any> {
+  if (d1State.db) {
+    const row = await d1State.db.prepare(
+      'SELECT * FROM activity_logs WHERE actionType = ? ORDER BY timestamp DESC LIMIT 1'
+    ).bind(actionType).first() as any;
+    if (!row) return null;
+    const payload = row.payloadJson ? JSON.parse(row.payloadJson) : {};
+    const { payloadJson, ...rest } = row;
+    return { ...rest, ...payload };
+  }
+  return [...mockDb.records.values()].find((r: any) => r.actionType === actionType) || null;
 }
 
 async function hasLedgerRegularEntryDebit(): Promise<boolean> {
@@ -897,13 +912,14 @@ describe('CF5 — Cloudflare Worker Vehicle Operational Routes', () => {
         body: JSON.stringify({ garageId: testGarageId, plateNumber: plateRaw, plateRaw, type })
       }), workerEnv);
       expect(res.status).toBe(200);
-      return mockDb.records.get(`garages/${testGarageId}/vehicles/${plateRaw}`);
+      return vehicleField(plateRaw, 'entryTime');
     }
 
-    it('lets the entrant switch the type while preserving the entry time and counters', async () => {
-      const vehicle = await checkInside('TYP1001', 'hourly', 'typecheckin-1');
-      const entryTimeBefore = vehicle?.entryTime;
-      const carsInsideBefore = mockDb.records.get(`garages/${testGarageId}`)?.carsInside;
+    for (const backend of VEHICLE_BACKENDS) {
+    it(`lets the entrant switch the type while preserving the entry time and counters [${backend}]`, async () => {
+      await useBackend(backend);
+      const entryTimeBefore = await checkInside('TYP1001', 'hourly', 'typecheckin-1');
+      const carsInsideBefore = await garageField('carsInside');
 
       const res = await api.fetch(new Request('http://localhost/api/vehicles/change-type', {
         method: 'POST',
@@ -913,19 +929,20 @@ describe('CF5 — Cloudflare Worker Vehicle Operational Routes', () => {
       expect(res.status).toBe(200);
       expect(await res.json()).toMatchObject({ success: true });
 
-      const after = mockDb.records.get(`garages/${testGarageId}/vehicles/TYP1001`);
-      expect(after?.type).toBe('overnight');
+      expect(await vehicleField('TYP1001', 'type')).toBe('overnight');
       // THE money rule: the original entry time is untouched.
-      expect(after?.entryTime).toEqual(entryTimeBefore);
+      expect(await vehicleField('TYP1001', 'entryTime')).toEqual(entryTimeBefore);
       // Counters do not move — the type only defines the tariff.
-      expect(mockDb.records.get(`garages/${testGarageId}`)?.carsInside).toBe(carsInsideBefore);
+      expect(await garageField('carsInside')).toBe(carsInsideBefore);
       // Audit trail exists with old and new type.
-      const logEntry = [...mockDb.records.values()].find((r: any) => r.actionType === 'entry_type_change');
+      const logEntry = await findActivityLog('entry_type_change');
       expect(logEntry).toMatchObject({ previousType: 'hourly', newType: 'overnight' });
     });
 
-    it('is a no-op success when the requested type equals the current type', async () => {
+    it(`is a no-op success when the requested type equals the current type [${backend}]`, async () => {
+      await useBackend(backend);
       await checkInside('TYP2002', 'hourly', 'typecheckin-2');
+      const logsBefore = await countActivityLogs();
       const writesBefore = mockDb.documentWriteCount;
       const res = await api.fetch(new Request('http://localhost/api/vehicles/change-type', {
         method: 'POST',
@@ -933,10 +950,12 @@ describe('CF5 — Cloudflare Worker Vehicle Operational Routes', () => {
         body: JSON.stringify({ garageId: testGarageId, vehicleId: 'TYP2002', type: 'hourly' })
       }), workerEnv);
       expect(res.status).toBe(200);
-      expect(mockDb.documentWriteCount).toBe(writesBefore);
+      if (backend === 'firestore') expect(mockDb.documentWriteCount).toBe(writesBefore);
+      expect(await countActivityLogs()).toBe(logsBefore);
     });
 
-    it('rejects an unsupported type with 400 before any write', async () => {
+    it(`rejects an unsupported type with 400 before any write [${backend}]`, async () => {
+      await useBackend(backend);
       await checkInside('TYP3003', 'hourly', 'typecheckin-3');
       const writesBefore = mockDb.documentWriteCount;
       const res = await api.fetch(new Request('http://localhost/api/vehicles/change-type', {
@@ -946,13 +965,13 @@ describe('CF5 — Cloudflare Worker Vehicle Operational Routes', () => {
       }), workerEnv);
       expect(res.status).toBe(400);
       expect(await res.json()).toMatchObject({ success: false, error: 'INVALID_VEHICLE_TYPE' });
-      expect(mockDb.documentWriteCount).toBe(writesBefore);
-      expect(mockDb.records.get(`garages/${testGarageId}/vehicles/TYP3003`)?.type).toBe('hourly');
+      if (backend === 'firestore') expect(mockDb.documentWriteCount).toBe(writesBefore);
+      expect(await vehicleField('TYP3003', 'type')).toBe('hourly');
     });
 
-    it('denies legacy, peer, and admin callers — only the entrant account may correct the type', async () => {
-      const legacyPath = `garages/${testGarageId}/vehicles/LEGTYPE1`;
-      mockDb.seed(legacyPath, {
+    it(`denies legacy, peer, and admin callers — only the entrant account may correct the type [${backend}]`, async () => {
+      await useBackend(backend);
+      await seedVehicle({
         plateNumber: 'LEG TYPE 1',
         plateNumberRaw: 'LEGTYPE1',
         status: 'inside',
@@ -968,7 +987,7 @@ describe('CF5 — Cloudflare Worker Vehicle Operational Routes', () => {
         body: JSON.stringify({ garageId: testGarageId, vehicleId: 'LEGTYPE1', type: 'overnight' })
       }), workerEnv);
       expect(legacyRes.status).toBe(403);
-      expect(mockDb.records.get(legacyPath)?.type).toBe('hourly');
+      expect(await vehicleField('LEGTYPE1', 'type')).toBe('hourly');
 
       // Peer garage token — the entrant is someone else, 403.
       const peerRes = await api.fetch(new Request('http://localhost/api/vehicles/change-type', {
@@ -987,9 +1006,9 @@ describe('CF5 — Cloudflare Worker Vehicle Operational Routes', () => {
       expect(adminRes.status).toBe(403);
     });
 
-    it('refuses a vehicle that already left with 409 and changes nothing', async () => {
-      const outsidePath = `garages/${testGarageId}/vehicles/OUTTYPE1`;
-      mockDb.seed(outsidePath, {
+    it(`refuses a vehicle that already left with 409 and changes nothing [${backend}]`, async () => {
+      await useBackend(backend);
+      await seedVehicle({
         plateNumber: 'OUT TYPE 1',
         plateNumberRaw: 'OUTTYPE1',
         status: 'outside',
@@ -1004,10 +1023,11 @@ describe('CF5 — Cloudflare Worker Vehicle Operational Routes', () => {
         body: JSON.stringify({ garageId: testGarageId, vehicleId: 'OUTTYPE1', type: 'overnight' })
       }), workerEnv);
       expect(res.status).toBe(409);
-      expect(mockDb.records.get(outsidePath)?.type).toBe('hourly');
+      expect(await vehicleField('OUTTYPE1', 'type')).toBe('hourly');
     });
 
-    it('replays the committed result for a repeated idempotency key', async () => {
+    it(`replays the committed result for a repeated idempotency key [${backend}]`, async () => {
+      await useBackend(backend);
       await checkInside('TYP4004', 'hourly', 'typecheckin-4');
       const headers = { ...typeHeaders, 'x-idempotency-key': 'typechange-replay' };
       const body = JSON.stringify({ garageId: testGarageId, vehicleId: 'TYP4004', type: 'overnight' });
@@ -1015,8 +1035,9 @@ describe('CF5 — Cloudflare Worker Vehicle Operational Routes', () => {
       expect(first.status).toBe(200);
       const replay = await api.fetch(new Request('http://localhost/api/vehicles/change-type', { method: 'POST', headers, body }), workerEnv);
       expect(replay.status).toBe(200);
-      expect(mockDb.records.get(`garages/${testGarageId}/vehicles/TYP4004`)?.type).toBe('overnight');
+      expect(await vehicleField('TYP4004', 'type')).toBe('overnight');
     });
+    }
   });
 
 });

@@ -641,3 +641,145 @@ export async function deleteVehicleDoor(
   }
   return { status: 'deleted' };
 }
+
+export interface ChangeVehicleTypeDoorArgs {
+  garageId: string;
+  vehicleId: string;
+  type: string;
+  actorUid: string;
+  actorRole: string;
+  actorEntityId: string | null;
+  staffName?: string | null;
+  idempotencyKey?: string | null;
+  requestFingerprint?: string | null;
+  now?: number;
+}
+
+export type ChangeVehicleTypeOutcome =
+  | { status: 'duplicate' }
+  | { status: 'reuse-error' }
+  | { status: 'rejected'; error: string }
+  | { status: 'changed' };
+
+/**
+ * POST /api/vehicles/change-type under D1. The type only defines the tariff
+ * applied at checkout, so NO counters move; the original entryTime is
+ * deliberately preserved. Same entrant-only authority model as delete
+ * (no role bypass, legacy records fail closed) and the same idempotency
+ * contract.
+ */
+export async function changeVehicleTypeDoor(
+  db: D1Db,
+  args: ChangeVehicleTypeDoorArgs
+): Promise<ChangeVehicleTypeOutcome> {
+  const now = args.now ?? Date.now();
+  let claimId: string | null = null;
+  if (args.idempotencyKey) {
+    const claim = await claimIdempotencyRecord(db, {
+      idempotencyKey: args.idempotencyKey,
+      endpoint: '/api/vehicles/change-type',
+      actorUid: args.actorUid || null,
+      requestFingerprint: args.requestFingerprint ?? null
+    }, now);
+    if (claim.status === 'duplicate') return { status: 'duplicate' };
+    if (claim.status === 'reuse-error') return { status: 'reuse-error' };
+    claimId = claim.id;
+  }
+
+  const canonicalVehicleId = normalizePlateRaw(args.vehicleId) || args.vehicleId;
+  const garageDoc = await getGarageDoc(db, args.garageId);
+  let vehicleDoc = await getVehicleDoc(db, args.garageId, args.vehicleId);
+  if (!vehicleDoc && canonicalVehicleId !== args.vehicleId) {
+    const altDoc = await getVehicleDoc(db, args.garageId, canonicalVehicleId);
+    if (altDoc) vehicleDoc = altDoc;
+  }
+
+  if (!garageDoc) return { status: 'rejected', error: 'GARAGE_NOT_FOUND' };
+  if (!vehicleDoc) return { status: 'rejected', error: 'VEHICLE_NOT_FOUND' };
+  if (!canMutateGarageOwnedData({ isDeleting: garageDoc.isDeleting })) {
+    return { status: 'rejected', error: 'GARAGE_DELETION_IN_PROGRESS' };
+  }
+
+  const garageData: Row = garageDoc;
+  const vehicleData: Row = vehicleDoc;
+  if (!args.actorEntityId || vehicleData.enteredByEntityId !== args.actorEntityId || vehicleData.enteredByRole !== args.actorRole) {
+    return {
+      status: 'rejected',
+      error: 'CORRECTION_FORBIDDEN: Only the account that entered the vehicle can correct it'
+    };
+  }
+
+  if (vehicleData.status !== 'inside') {
+    return { status: 'rejected', error: 'VEHICLE_ALREADY_OUTSIDE' };
+  }
+
+  const previousType = vehicleData.type === 'overnight' ? 'overnight' : 'hourly';
+
+  // Idempotent no-op: same type requested twice \u2014 nothing to write.
+  if (previousType !== args.type) {
+    const operationVersion = nextOperationVersion(vehicleData.operationVersion);
+    await upsertVehicle(db, args.garageId, String(vehicleData.id), {
+      type: args.type,
+      operationVersion
+    });
+
+    const resolvedStaffName = args.staffName || (args.actorRole === 'admin' ? '\u0645\u062f\u064a\u0631 \u0627\u0644\u0646\u0638\u0627\u0645' : (garageData.name || '\u0645\u062f\u064a\u0631 \u0627\u0644\u062c\u0631\u0627\u062c'));
+
+    const activityEntry = buildActivityLogEntry({
+      garageId: args.garageId,
+      garageName: garageData.name || '',
+      staffId: args.actorUid || null,
+      staffName: resolvedStaffName,
+      actionType: 'entry_type_change',
+      plateNumber: vehicleData.plateNumber || args.vehicleId,
+      previousType,
+      newType: args.type,
+      timestamp: new Date(now),
+      amount: 0
+    });
+    await insertActivityLog(db, {
+      id: `log_${crypto.randomUUID().replace(/-/g, '').slice(0, 20)}`,
+      garageId: args.garageId,
+      actionType: 'entry_type_change',
+      actorUid: args.actorUid || null,
+      actorRole: args.actorRole || null,
+      timestamp: now,
+      expireAt: activityEntry.expireAt instanceof Date ? activityEntry.expireAt.getTime() : Number(activityEntry.expireAt),
+      payload: {
+        garageName: activityEntry.garageName,
+        staffId: activityEntry.staffId,
+        staffName: activityEntry.staffName,
+        plateNumber: activityEntry.plateNumber,
+        previousType: activityEntry.previousType,
+        newType: activityEntry.newType,
+        amount: activityEntry.amount
+      }
+    });
+
+    await insertDomainEventD1(db, {
+      garageId: args.garageId,
+      aggregateType: 'vehicle',
+      aggregateId: args.vehicleId,
+      eventType: 'vehicle_type_changed',
+      actorUid: args.actorUid || 'system',
+      actorRole: args.actorRole || 'system',
+      idempotencyKey: args.idempotencyKey || undefined,
+      payload: {
+        plateNumber: vehicleData.plateNumber || args.vehicleId,
+        plateNumberRaw: vehicleData.plateNumberRaw || args.vehicleId,
+        previousType,
+        newType: args.type,
+        entryTime: vehicleData.entryTime instanceof Date ? vehicleData.entryTime.toISOString() : (vehicleData.entryTime || null),
+        staffId: args.actorUid || null,
+        staffName: resolvedStaffName,
+        operationId: createOperationId(args.garageId, args.idempotencyKey || undefined),
+        operationVersion
+      }
+    });
+  }
+
+  if (claimId) {
+    await saveIdempotencyResult(db, claimId, { success: true });
+  }
+  return { status: 'changed' };
+}
