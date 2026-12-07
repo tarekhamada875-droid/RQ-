@@ -21,6 +21,7 @@ import { requireWorkerAuth, SESSION_IDLE_EXPIRY_MS } from './sessionInfrastructu
 import { registerSessionRoutes } from './workerSessionRoutes';
 import { resolveDataBackend } from './dataBackend';
 import { sweepExpiredSessionsD1 } from './db/writePort/sessionWrites';
+import { runNightlyTtlCleanupD1 } from './db/writePort/ttlCleanupWrites';
 import { registerFoundationRoutes } from './workerFoundationRoutes';
 
 export { PinRateLimiterDurableObject } from './workerPinRateLimiter';
@@ -329,7 +330,10 @@ export async function scheduled(_event: unknown, env: { CLEANUP_DELETE_BUDGET_PE
     const d1 = resolveDataBackend(env) === 'd1' ? env.DB : null;
     if (d1) {
       try {
-        ctx.waitUntil(sweepExpiredSessionsD1(d1 as any, SESSION_IDLE_EXPIRY_MS).catch(() => undefined));
+        ctx.waitUntil(Promise.all([
+          sweepExpiredSessionsD1(d1 as any, SESSION_IDLE_EXPIRY_MS),
+          runNightlyTtlCleanupD1(d1 as any)
+        ]).catch(() => undefined));
       } catch {
         // Cleanup is best-effort; never surface cron failures.
       }
