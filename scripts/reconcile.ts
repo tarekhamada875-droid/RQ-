@@ -25,6 +25,7 @@ import {
   describeReconcileMismatches,
   renderReconcileTable,
   reconcileHasMismatch,
+  withFirestoreRetries,
   type FsCollectionSource
 } from './lib/d1Migration';
 
@@ -64,7 +65,7 @@ async function main(): Promise<void> {
   } as any);
 
   console.log('[reconcile] reading production Firestore…');
-  const fsStats = await computeFirestoreStats(adminDb as FsCollectionSource);
+  const fsStats = await computeFirestoreStats(withFirestoreRetries(adminDb as FsCollectionSource));
   console.log('[reconcile] reading D1…');
   const d1Stats = await computeD1Stats(d1Query);
 
