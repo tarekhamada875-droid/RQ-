@@ -267,7 +267,7 @@ export async function approveCreditRequestDoor(db: D1Db, args: ApproveCreditRequ
     nowMs,
     isFirstPaidGrant ? nowMs : null,
     isFirstQualifyingGrant ? nowMs : null,
-    isCommissionDue ? nowMs : (garageDoc.lastCommissionGrantAt as number ?? null),
+    isCommissionDue ? nowMs : (garageDoc.lastCommissionGrantAt instanceof Date ? garageDoc.lastCommissionGrantAt.getTime() : (garageDoc.lastCommissionGrantAt as number ?? null)),
     nowMs,
     garageId
   );
