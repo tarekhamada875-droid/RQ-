@@ -39,21 +39,36 @@ function newEntityId(): string {
  * delta with SQL arithmetic (totalDelegates lives in extraJson — SQLite's
  * json_set keeps it an atomic counter just like a dedicated column).
  */
+const ADMIN_SUMMARY_COLUMNS = new Set(['totalGarages', 'totalRevenue', 'totalAdminRevenue', 'stale']);
+
 export async function incrementAdminSummaryDelta(db: D1Db, delta: Record<string, number>): Promise<void> {
   const now = Date.now();
-  const existing = await firstRow(db, "SELECT extraJson FROM admin_summary WHERE id = 'global'");
+  const columnDelta = Object.entries(delta).filter(([field]) => ADMIN_SUMMARY_COLUMNS.has(field));
+  const extraDelta = Object.entries(delta).filter(([field]) => !ADMIN_SUMMARY_COLUMNS.has(field));
+  const existing = await firstRow(db, "SELECT id FROM admin_summary WHERE id = 'global'");
   if (!existing) {
-    const extra: Row = {};
-    for (const [field, value] of Object.entries(delta)) extra[field] = Number(value || 0);
+    const columns = ['schemaVersion', 'summaryScope', 'stale', 'updatedAt'];
+    const values: unknown[] = [MAINTAINED_SUMMARY_VERSION, 'admin', 0, now];
+    for (const [field, value] of columnDelta) {
+      columns.push(field);
+      values.push(Number(value || 0));
+    }
+    if (extraDelta.length > 0) {
+      columns.push('extraJson');
+      values.push(JSON.stringify(Object.fromEntries(extraDelta.map(([field, value]) => [field, Number(value || 0)]))));
+    }
     await db.prepare(
-      `INSERT INTO admin_summary (id, schemaVersion, summaryScope, stale, extraJson, updatedAt)
-       VALUES ('global', ?, 'admin', 0, ?, ?)`
-    ).bind(MAINTAINED_SUMMARY_VERSION, JSON.stringify(extra), now).run();
+      `INSERT INTO admin_summary (id, ${columns.join(', ')}) VALUES ('global', ${columns.map(() => '?').join(', ')})`
+    ).bind(...values).run();
     return;
   }
   const assignments: string[] = [];
   const params: unknown[] = [];
-  for (const [field, value] of Object.entries(delta)) {
+  for (const [field, value] of columnDelta) {
+    assignments.push(`${field} = COALESCE(${field}, 0) + ?`);
+    params.push(Number(value || 0));
+  }
+  for (const [field, value] of extraDelta) {
     assignments.push(
       `extraJson = json_set(COALESCE(extraJson, '{}'), '$.${field}', COALESCE(json_extract(extraJson, '$.${field}'), 0) + ?)`
     );

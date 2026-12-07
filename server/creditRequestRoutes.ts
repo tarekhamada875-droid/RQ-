@@ -1,5 +1,11 @@
 import type { WorkerApp, WorkerUser } from './cloudflareWorker';
 import { adminDb } from './firebaseAdmin';
+import { resolveDataBackend } from './dataBackend';
+import {
+  listDelegateCreditRequestsD1, queryAdminCreditRequestsD1, createCreditRequestDoor,
+  approveCreditRequestDoor, rejectCreditRequestDoor,
+} from './db/writePort/creditRequestWrites';
+import { getGarageDoc } from './db/repos/garages';
 import { requireWorkerAuth } from './sessionInfrastructure';
 import { validateId, validateNumber } from './validation';
 import { grantPaidCredits, materializeCreditLedgerEntry, awardReferralCredits } from './domain/prepaidCreditLedger';
@@ -113,6 +119,27 @@ export function registerCreditRequestRoutes(app: WorkerApp): void {
 
     const delegateId = user.entityId || user.uid;
 
+    if (resolveDataBackend(c.env) === 'd1') {
+      if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
+      const garageDoc = await getGarageDoc(c.env.DB, validatedGarageId);
+      if (!garageDoc) return c.json({ success: false, error: 'GARAGE_NOT_FOUND' }, 404);
+      if (garageDoc.createdByDelegateId !== delegateId) {
+        return c.json({ success: false, error: 'FORBIDDEN: You can only request credits for garages you created' }, 403);
+      }
+      if (garageDoc.billingModel !== 'prepaid_credits') {
+        return c.json({ success: false, error: 'GARAGE_NOT_PREPAID' }, 400);
+      }
+      const outcome = await createCreditRequestDoor(c.env.DB, {
+        garageId: validatedGarageId,
+        amount,
+        delegateId,
+        delegateName: user.displayName || '',
+        garageName: garageDoc.name ? String(garageDoc.name) : ''
+      });
+      if (outcome.status === 'pending-exists') return c.json({ success: false, error: 'PENDING_REQUEST_EXISTS' }, 409);
+      return c.json({ success: true, id: outcome.id });
+    }
+
     // Verify the garage exists and was created by this delegate.
     const garageSnap = await adminDb.doc(`garages/${validatedGarageId}`).get();
     if (!garageSnap.exists) {
@@ -183,6 +210,11 @@ export function registerCreditRequestRoutes(app: WorkerApp): void {
       return c.json({ success: false, error: 'FORBIDDEN: Delegate role required' }, 403);
     }
     const delegateId = user.entityId || user.uid;
+    if (resolveDataBackend(c.env) === 'd1') {
+      if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
+      const requests = await listDelegateCreditRequestsD1(c.env.DB, delegateId);
+      return c.json({ success: true, requests });
+    }
     // Return recent requests (pending + recently reviewed). The delegate UI
     // uses this to show pending/rejected badges on their garage cards.
     const snap = await adminDb
@@ -226,6 +258,12 @@ export function registerCreditRequestRoutes(app: WorkerApp): void {
     const limitParam = parseInt(c.req.query('limit') || '50', 10);
     const pageSize = Number.isSafeInteger(limitParam) && limitParam > 0 && limitParam <= 100 ? limitParam : 50;
 
+    if (resolveDataBackend(c.env) === 'd1') {
+      if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
+      const d1 = await queryAdminCreditRequestsD1(c.env.DB, status as 'pending' | 'approved' | 'rejected', pageSize);
+      return c.json({ success: true, requests: d1.requests, hasMore: d1.hasMore });
+    }
+
     const { requests, hasMore } = await queryAdminCreditRequests(status as 'pending' | 'approved' | 'rejected', pageSize);
 
     return c.json({ success: true, requests, hasMore });
@@ -237,6 +275,16 @@ export function registerCreditRequestRoutes(app: WorkerApp): void {
     const requestId = validateId(c.req.param('id'), 'id', true);
     const callerUid = user.uid;
     const now = new Date();
+
+    if (resolveDataBackend(c.env) === 'd1') {
+      if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
+      const granted = await approveCreditRequestDoor(c.env.DB, {
+        requestId,
+        callerUid,
+        callerDisplayName: user.displayName || ''
+      });
+      return c.json({ success: true, ...granted });
+    }
 
     let grantedResult: any = null;
 
@@ -498,6 +546,15 @@ export function registerCreditRequestRoutes(app: WorkerApp): void {
     const requestId = validateId(c.req.param('id'), 'id', true);
     const callerUid = user.uid;
     const now = new Date();
+
+    if (resolveDataBackend(c.env) === 'd1') {
+      if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
+      const preCheck = await c.env.DB.prepare('SELECT status FROM credit_requests WHERE id = ?').bind(requestId).first();
+      if (!preCheck) return c.json({ success: false, error: 'CREDIT_REQUEST_NOT_FOUND' }, 404);
+      if (preCheck.status !== 'pending') return c.json({ success: false, error: 'CREDIT_REQUEST_ALREADY_PROCESSED' }, 409);
+      await rejectCreditRequestDoor(c.env.DB, { requestId, callerUid });
+      return c.json({ success: true });
+    }
 
     const requestRef = adminDb.doc(`credit_requests/${requestId}`);
     const requestSnap = await requestRef.get();
