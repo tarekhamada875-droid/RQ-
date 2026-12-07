@@ -9,12 +9,22 @@ name: Firebase-to-D1 cutover migration
 # workflow. Re-runs are idempotent (INSERT OR REPLACE), but must NOT be
 # dispatched after the flip: Firestore freezes at flip time and re-importing
 # would overwrite live D1 rows with stale data.
+#
+# Fresh-start mode (fresh_start checkbox, agreed with the owner pre-launch):
+# wipes every D1 table, then exports/imports ONLY private_pins, system_config
+# and admin_settings (the admin PIN + panel settings lockboxes) and verifies
+# their counts instead of running the full reconcile. Firestore is untouched.
 
 on:
   workflow_dispatch:
     inputs:
       confirm_firestore_source_of_truth:
         description: 'Firestore is still the source of truth (check only BEFORE the DATA_BACKEND flip)'
+        type: boolean
+        required: true
+        default: false
+      fresh_start:
+        description: 'Start EMPTY: wipe all D1 tables and carry over ONLY private_pins + system_config + admin_settings (admin PIN + panel settings)'
         type: boolean
         required: true
         default: false
@@ -78,12 +88,34 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npx wrangler d1 migrations apply rq --remote
 
+      - name: Wipe every D1 table (fresh start)
+        if: inputs.fresh_start == true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const tables = new Set();
+            for (const file of fs.readdirSync("server/db/migrations").filter((f) => f.endsWith(".sql")).sort()) {
+              const sql = fs.readFileSync("server/db/migrations/" + file, "utf8");
+              for (const match of sql.matchAll(/CREATE TABLE (?:IF NOT EXISTS )+([a-z_]+)/g)) tables.add(match[1]);
+            }
+            fs.writeFileSync("/tmp/truncate.sql", [...tables].map((t) => `DELETE FROM ${t};`).join("\n") + "\n");
+            console.log(`[fresh-start] wiping ${tables.size} tables in the rq database`);
+          '
+          npx wrangler d1 execute rq --remote --file /tmp/truncate.sql --yes
+
       - name: Export Firestore to NDJSON (read-only; nothing in Firestore is modified or deleted)
         env:
           FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
           FIREBASE_PROJECT_ID: gen-lang-client-0091669619
           FIREBASE_DATABASE_ID: ai-studio-b470b79a-6ebe-4e99-9d28-d7bc08d72759
-        run: npx tsx scripts/export-firestore.ts
+        run: |
+          if [ "${{ inputs.fresh_start }}" = "true" ]; then
+            export MIGRATION_COLLECTIONS='private_pins,system_config,admin_settings'
+          fi
+          npx tsx scripts/export-firestore.ts
 
       - name: Import the dump into remote D1
         env:
@@ -91,7 +123,15 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npx tsx scripts/import-to-d1.ts
 
+      - name: Verify the carried-over counts (fresh start)
+        if: inputs.fresh_start == true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx tsx scripts/verify-fresh-start.ts
+
       - name: Reconcile Firestore vs D1 (fails the job on any mismatch)
+        if: inputs.fresh_start != true
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
