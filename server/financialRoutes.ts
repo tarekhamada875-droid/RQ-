@@ -10,6 +10,7 @@ import { withAdmin, withErrorHandler } from './routes/combinators';
 import { sanitizeDelegateDoc } from './workerReadHelpers';
 import { resolveDataBackend } from './dataBackend';
 import { delegateGaragePageDoor, readDashboardDelegate, type DelegateDashboardSection } from './db/readPort/delegateReads';
+import { settleDelegateAccountDoor } from './db/writePort/settlementWrites';
 
 export function registerFinancialRoutes(app: WorkerApp): void {
 // 9. Financial Transactions, Recharge Requests, Delegate Commissions & Reporting (CF7)
@@ -150,6 +151,22 @@ const handleSettleDelegateAccount = withAdmin(async (c: any) => {
     const idempotencyKey = validateIdempotencyKey(body.idempotencyKey || c.req.header('x-idempotency-key') || c.req.header('idempotency-key'));
     if (!idempotencyKey) return c.json({ success: false, error: 'IDEMPOTENCY_KEY_REQUIRED' }, 400);
     const requestFingerprint = createRequestFingerprint({ id });
+
+    const d1 = resolveDataBackend(c.env) === 'd1' ? c.env.DB : null;
+    if (d1) {
+      const outcome = await settleDelegateAccountDoor(d1, {
+        delegateId: id,
+        actorUid: user?.uid ?? null,
+        idempotencyKey,
+        requestFingerprint
+      });
+      if (outcome.status === 'duplicate') return c.json((outcome.cachedResult as any) || { success: true });
+      if (outcome.status === 'reuse-error') return c.json({ success: false, error: 'IDEMPOTENCY_KEY_REUSE' }, 500);
+      if (outcome.status === 'not-found') return c.json({ success: false, error: 'DELEGATE_NOT_FOUND' }, 500);
+      if (outcome.status === 'no-unsettled-commission') return c.json({ success: false, error: 'NO_UNSETTLED_COMMISSION' }, 409);
+      return c.json(outcome.resultData);
+    }
+
     const delRef = adminDb.collection('delegates').doc(id);
     const now = new Date();
     let previousTotal = 0;
