@@ -9,6 +9,8 @@ import { adminDb } from '../firebaseAdmin';
 import { requireWorkerAuth } from '../sessionInfrastructure';
 import { ValidationError, validateNewPin } from '../validation';
 import { checkPinAvailabilityAcrossAll, saveEntityPin } from '../pinRepository';
+import { checkPinAvailabilityAcrossAllD1, saveEntityPinD1 } from '../db/writePort/pinRepo';
+import { resolveDataBackend } from '../dataBackend';
 import { checkWorkerPinRateLimit } from '../workerPinRateLimiter';
 import { canUpdateEntityPin } from '../domain/authorization';
 import type { WorkerApp } from '../cloudflareWorker';
@@ -58,6 +60,24 @@ export function registerPeoplePinRoutes(app: WorkerApp): void {
       let targetGarageId: unknown = entityType === 'garages' ? entityId : undefined;
       if (!canUpdateEntityPin(user, entityType, targetGarageId)) {
         return c.json({ success: false, error: 'FORBIDDEN: Insufficient permissions' }, 403);
+      }
+
+      const d1 = resolveDataBackend(c.env) === 'd1' ? c.env.DB : null;
+      if (d1) {
+        const pinCheckD1 = await checkPinAvailabilityAcrossAllD1(d1, normNewPin, entityId);
+        if (pinCheckD1.taken) {
+          return c.json({
+            success: false,
+            error: 'PIN_ALREADY_TAKEN',
+            takenBy: { name: user?.role === 'admin' ? (pinCheckD1.name || '') : '', role: pinCheckD1.role }
+          }, 400);
+        }
+        await saveEntityPinD1(d1, entityType, entityId, normNewPin);
+        // The fs path also clears the legacy pin fields on the entity doc
+        // (C2 rule: no session sweep). The D1 entities carry no pin columns —
+        // only the updatedAt bump applies.
+        await d1.prepare(`UPDATE ${entityType} SET updatedAt = ? WHERE id = ?`).bind(Date.now(), entityId).run();
+        return c.json({ success: true });
       }
 
       const pinCheck = await checkPinAvailabilityAcrossAll(normNewPin, entityId);

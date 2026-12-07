@@ -9,6 +9,8 @@ import { requireWorkerAuth } from '../sessionInfrastructure';
 import { canRunGarageMaintenance, canMutateGarageOwnedData } from '../domain/authorization';
 import { withErrorHandler } from '../routes/combinators';
 import { MAINTAINED_SUMMARY_VERSION } from '../workerMaintenance';
+import { resolveDataBackend } from '../dataBackend';
+import { getGarageDoc, updateGarageFields } from '../db/repos/garages';
 
 export function registerRecalculateRoutes(app: WorkerApp): void {
   app.post('/api/garages/recalculate-cars-inside', requireWorkerAuth, withErrorHandler(async (c) => {
@@ -19,6 +21,35 @@ export function registerRecalculateRoutes(app: WorkerApp): void {
 
     if (!canRunGarageMaintenance(user, 'recalculate-cars-inside')) {
       return c.json({ success: false, error: 'FORBIDDEN: Admin role required' }, 403);
+    }
+
+    const d1 = resolveDataBackend(c.env) === 'd1' ? c.env.DB : null;
+    if (d1) {
+      const garage = await getGarageDoc(d1, garageId);
+      if (!garage) return c.json({ success: false, error: 'GARAGE_NOT_FOUND' }, 404);
+      if (!canMutateGarageOwnedData({ isDeleting: garage.isDeleting })) {
+        return c.json({ success: false, error: 'GARAGE_DELETION_IN_PROGRESS' }, 409);
+      }
+      const countRow = await d1
+        .prepare("SELECT COUNT(*) AS n FROM vehicles WHERE garageId = ? AND status = 'inside'")
+        .bind(garageId)
+        .first();
+      const actualCount = Number((countRow as any)?.n ?? 0);
+      await updateGarageFields(d1, garageId, { carsInside: actualCount });
+      // Both counter copies heal (garage doc + maintained summary), mirroring
+      // the fs set(..., { merge: true }) on garages/{id}/maintained_summary/current.
+      await d1
+        .prepare(
+          `INSERT INTO maintained_summary (garageId, docId, schemaVersion, garageIdValue, carsInside, updatedAt)
+           VALUES (?, ?, ?, ?, ?, ?)
+           ON CONFLICT (garageId, docId) DO UPDATE SET
+             schemaVersion = excluded.schemaVersion,
+             carsInside = excluded.carsInside,
+             updatedAt = excluded.updatedAt`
+        )
+        .bind(garageId, 'current', MAINTAINED_SUMMARY_VERSION, garageId, actualCount, Date.now())
+        .run();
+      return c.json({ success: true, count: actualCount });
     }
 
     // A4 (2026-11-30): the recalc writes the garage doc and recreates

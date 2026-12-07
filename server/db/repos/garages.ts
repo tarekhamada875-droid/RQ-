@@ -376,6 +376,39 @@ export async function listGaragesPage(
   };
 }
 
+/**
+ * The delegate-dashboard garage page (financialRoutes Handler 7): garages
+ * filtered by createdByDelegateId or referrerId, ordered by
+ * (createdAt DESC, id DESC) — the same cursor contract as the Firestore
+ * `orderBy('createdAt','desc').orderBy('__name__','desc')` page.
+ */
+export async function listGaragesByDelegateFieldPage(
+  db: D1Db,
+  field: 'createdByDelegateId' | 'referrerId',
+  delegateId: string,
+  pageSize: number,
+  cursor: { createdAt: number; id: string } | null
+): Promise<GaragesPage> {
+  const params: unknown[] = [delegateId];
+  let where = `WHERE ${field} = ?`;
+  if (cursor) {
+    where += ' AND ((createdAt < ?) OR (createdAt = ? AND id < ?))';
+    params.push(cursor.createdAt, cursor.createdAt, cursor.id);
+  }
+  params.push(pageSize + 1);
+  const result = await db
+    .prepare(`SELECT * FROM garages ${where} ORDER BY createdAt DESC, id DESC LIMIT ?`)
+    .bind(...params)
+    .all();
+  const rows = result.results || [];
+  const hasMore = rows.length > pageSize;
+  const pageRows = hasMore ? rows.slice(0, pageSize) : rows;
+  return {
+    docs: pageRows.map((row) => ({ id: String(row.id), ...rowToDoc(row, GARAGE_DOC_SPEC) })),
+    hasMore
+  };
+}
+
 /** Search-mode prefix range scan (nameKey or phone) — capped by the caller. */
 export async function searchGaragesByPrefix(
   db: D1Db,

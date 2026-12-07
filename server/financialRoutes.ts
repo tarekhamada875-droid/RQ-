@@ -8,6 +8,9 @@ import { recordDomainEventInTransaction } from './events';
 import { parseFirestorePageRequest } from './firestorePagination';
 import { withAdmin, withErrorHandler } from './routes/combinators';
 import { sanitizeDelegateDoc } from './workerReadHelpers';
+import { resolveDataBackend } from './dataBackend';
+import { delegateGaragePageDoor, readDashboardDelegate, type DelegateDashboardSection } from './db/readPort/delegateReads';
+import { settleDelegateAccountDoor } from './db/writePort/settlementWrites';
 
 export function registerFinancialRoutes(app: WorkerApp): void {
 // 9. Financial Transactions, Recharge Requests, Delegate Commissions & Reporting (CF7)
@@ -18,6 +21,7 @@ export function registerFinancialRoutes(app: WorkerApp): void {
 // ?includeDelegate=false to skip the delegate doc read on the Worker, saving
 // 1 read per poll. The response then returns `delegate: null` and the client
 // uses its cached snapshot for the delegate field.
+const wantsDelegateDoc = (c: any): boolean => c.req.query('includeDelegate') !== 'false';
 const handleDelegateDashboard = withErrorHandler(async (c: any) => {
   const user = c.get('user');
   if (user?.role !== 'delegate' || !user.entityId || !adminDb) {
@@ -25,6 +29,53 @@ const handleDelegateDashboard = withErrorHandler(async (c: any) => {
   }
 
   const delegateId = user.entityId;
+  const d1 = resolveDataBackend(c.env) === 'd1' ? c.env.DB : null;
+  if (d1) {
+    const section = c.req.query('section');
+    const allowedSections = ['createdGarages', 'referredGarages'];
+    const readPage = async (name: DelegateDashboardSection, cursorValue?: string) => {
+      const pageRequest = parseFirestorePageRequest(c.req.query('limit'), cursorValue, `delegate-dashboard:${delegateId}:${name}`);
+      return delegateGaragePageDoor(d1, delegateId, name, pageRequest);
+    };
+    try {
+      const delegate = wantsDelegateDoc(c) ? await readDashboardDelegate(d1, delegateId) : null;
+      if (wantsDelegateDoc(c) && !delegate) return c.json({ success: false, error: 'DELEGATE_NOT_FOUND' }, 404);
+      if (section && section !== 'all') {
+        if (!allowedSections.includes(section)) return c.json({ success: false, error: 'INVALID_PAGE_SECTION' }, 400);
+        const page = await readPage(section as DelegateDashboardSection, c.req.query('cursor'));
+        return c.json({
+          success: true,
+          delegate,
+          garages: page.garages,
+          hasMore: page.hasMore,
+          nextCursor: page.nextCursor,
+          pagination: { [section]: { hasMore: page.hasMore, nextCursor: page.nextCursor } }
+        });
+      }
+      const [createdPage, referredPage] = await Promise.all([
+        readPage('createdGarages', c.req.query('createdGaragesCursor')),
+        readPage('referredGarages', c.req.query('referredGaragesCursor'))
+      ]);
+      const garagesById = new Map<string, any>();
+      for (const doc of [...createdPage.garages, ...referredPage.garages]) {
+        garagesById.set(String(doc.id), doc);
+      }
+      return c.json({
+        success: true,
+        delegate,
+        garages: Array.from(garagesById.values()),
+        pagination: {
+          createdGarages: { hasMore: createdPage.hasMore, nextCursor: createdPage.nextCursor },
+          referredGarages: { hasMore: referredPage.hasMore, nextCursor: referredPage.nextCursor }
+        }
+      });
+    } catch (error: any) {
+      if (error?.message === 'INVALID_PAGE_SIZE' || error?.message === 'INVALID_PAGE_CURSOR') {
+        return c.json({ success: false, error: error.message }, 400);
+      }
+      throw error;
+    }
+  }
   const includeDelegate = c.req.query('includeDelegate') !== 'false';
   const delegateRef = adminDb.collection('delegates').doc(delegateId);
   // Skip the delegate doc read when the client reports it has a fresh snapshot
@@ -100,6 +151,22 @@ const handleSettleDelegateAccount = withAdmin(async (c: any) => {
     const idempotencyKey = validateIdempotencyKey(body.idempotencyKey || c.req.header('x-idempotency-key') || c.req.header('idempotency-key'));
     if (!idempotencyKey) return c.json({ success: false, error: 'IDEMPOTENCY_KEY_REQUIRED' }, 400);
     const requestFingerprint = createRequestFingerprint({ id });
+
+    const d1 = resolveDataBackend(c.env) === 'd1' ? c.env.DB : null;
+    if (d1) {
+      const outcome = await settleDelegateAccountDoor(d1, {
+        delegateId: id,
+        actorUid: user?.uid ?? null,
+        idempotencyKey,
+        requestFingerprint
+      });
+      if (outcome.status === 'duplicate') return c.json((outcome.cachedResult as any) || { success: true });
+      if (outcome.status === 'reuse-error') return c.json({ success: false, error: 'IDEMPOTENCY_KEY_REUSE' }, 500);
+      if (outcome.status === 'not-found') return c.json({ success: false, error: 'DELEGATE_NOT_FOUND' }, 500);
+      if (outcome.status === 'no-unsettled-commission') return c.json({ success: false, error: 'NO_UNSETTLED_COMMISSION' }, 409);
+      return c.json(outcome.resultData);
+    }
+
     const delRef = adminDb.collection('delegates').doc(id);
     const now = new Date();
     let previousTotal = 0;

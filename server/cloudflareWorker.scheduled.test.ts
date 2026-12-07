@@ -24,6 +24,8 @@ import { scheduled } from './cloudflareWorker';
 import { createTestD1 } from './db/testD1';
 import { getSession, getSessionIndex, upsertSession, upsertSessionIndex } from './db/repos/sessions';
 import { hashSessionId } from './auth/sessionMarkers';
+import { insertActivityLog } from './db/repos/activityLogs';
+import { idempotencyRecordId } from './db/repos/idempotency';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -74,6 +76,38 @@ describe('nightly maintenance cron', () => {
     expect((await getSession(db, 'delegate', 'live-uid', 'live-sess'))!.isActive).toBe(true);
     expect((await getSessionIndex(db, hashSessionId('stale-uid:stale-sess')))).toBeNull();
     expect((await getSessionIndex(db, hashSessionId('live-uid:live-sess')))! .isActive).toBe(true);
+  });
+
+  it('drains expired idempotency records and activity logs under DATA_BACKEND=d1', async () => {
+    const db = createTestD1();
+    const now = Date.now();
+    const expiredId = idempotencyRecordId('expired-key', '/api/x');
+    const liveId = idempotencyRecordId('live-key', '/api/x');
+    await db.prepare(
+      'INSERT INTO idempotency_records (id, endpoint, createdAt, expiresAt) VALUES (?, ?, ?, ?)'
+    ).bind(expiredId, '/api/x', now - 2 * 24 * 60 * 60 * 1000, now - 1000).run();
+    await db.prepare(
+      'INSERT INTO idempotency_records (id, endpoint, createdAt, expiresAt) VALUES (?, ?, ?, ?)'
+    ).bind(liveId, '/api/x', now, now + 24 * 60 * 60 * 1000).run();
+    await insertActivityLog(db, {
+      id: 'log_expired', garageId: 'g-1', actionType: 'checkin', actorUid: null, actorRole: null,
+      timestamp: now - 40 * 24 * 60 * 60 * 1000, expireAt: now - 1000, payload: {}, createdAt: now - 40 * 24 * 60 * 60 * 1000
+    });
+    await insertActivityLog(db, {
+      id: 'log_live', garageId: 'g-1', actionType: 'checkin', actorUid: null, actorRole: null,
+      timestamp: now, expireAt: now + 24 * 60 * 60 * 1000, payload: {}, createdAt: now
+    });
+
+    const waitUntil = vi.fn((promise: Promise<unknown>) => promise);
+    const inWindow = new Date(Date.UTC(2026, 0, 15, 2, 2));
+    await scheduled({}, { DATA_BACKEND: 'd1', DB: db }, { waitUntil }, inWindow);
+
+    expect(waitUntil).toHaveBeenCalledTimes(1);
+    await (waitUntil.mock.calls[0]?.[0] as Promise<unknown>);
+    const idemLeft = await db.prepare('SELECT id FROM idempotency_records').all();
+    expect(idemLeft.results?.map((r: any) => r.id)).toEqual([liveId]);
+    const logsLeft = await db.prepare('SELECT id FROM activity_logs').all();
+    expect(logsLeft.results?.map((r: any) => r.id)).toEqual(['log_live']);
   });
 
   it('leaves D1 sessions untouched outside the cleanup window', async () => {
