@@ -20,6 +20,7 @@ import {
   TOP_LEVEL_COLLECTIONS,
   dumpNameForGarageSubcollection,
   listSessionEntries,
+  withFirestoreRetries,
   type DumpEntry,
   type Row
 } from './lib/d1Migration';
@@ -53,38 +54,6 @@ function writeNdjson(fileName: string, entries: DumpEntry[]): number {
   return entries.length;
 }
 
-async function dumpTopLevelCollection(name: string): Promise<number> {
-  const snapshot = await adminDb.collection(name).get();
-  const entries: DumpEntry[] = snapshot.docs.map((doc: any) => ({
-    id: doc.id,
-    path: doc.ref?.name ?? doc.ref?.path ?? name,
-    data: (doc.data() || {}) as Row
-  }));
-  return writeNdjson(`${name}.ndjson`, entries);
-}
-
-async function dumpGarageSubcollections(): Promise<Record<string, number>> {
-  const garages = await adminDb.collection('garages').get();
-  const counts: Record<string, number> = {};
-  for (const name of GARAGE_SUBCOLLECTIONS) {
-    const fileName = `${dumpNameForGarageSubcollection(name)}.ndjson`;
-    writeFileSync(join(DUMP_DIR, fileName), '');
-    let total = 0;
-    for (const garage of garages.docs) {
-      const snapshot = await adminDb.collection(`garages/${garage.id}/${name}`).get();
-      const entries: DumpEntry[] = snapshot.docs.map((doc: any) => ({
-        id: doc.id,
-        parent: garage.id,
-        path: doc.ref?.name ?? doc.ref?.path ?? `garages/${garage.id}/${name}`,
-        data: (doc.data() || {}) as Row
-      }));
-      total += writeNdjson(fileName, entries);
-    }
-    counts[dumpNameForGarageSubcollection(name)] = total;
-  }
-  return counts;
-}
-
 async function main(): Promise<void> {
   initializeFirebaseAdmin({
     FIREBASE_PROJECT_ID: process.env.FIREBASE_PROJECT_ID,
@@ -100,9 +69,16 @@ async function main(): Promise<void> {
   const filter = requestedTopLevelCollections();
   if (filter) manifest.filteredTo = filter;
 
+  const store = withFirestoreRetries(adminDb);
   const topLevel = filter ? TOP_LEVEL_COLLECTIONS.filter((name) => filter.includes(name)) : [...TOP_LEVEL_COLLECTIONS];
   for (const name of topLevel) {
-    counts[name] = await dumpTopLevelCollection(name);
+    const snapshot = await store.collection(name).get();
+    const entries: DumpEntry[] = snapshot.docs.map((doc: any) => ({
+      id: doc.id,
+      path: doc.ref?.name ?? doc.ref?.path ?? name,
+      data: (doc.data() || {}) as Row
+    }));
+    counts[name] = writeNdjson(`${name}.ndjson`, entries);
     console.log(`[export] ${name}: ${counts[name]}`);
   }
 
@@ -113,13 +89,30 @@ async function main(): Promise<void> {
     return;
   }
 
-  const garageSubCounts = await dumpGarageSubcollections();
+  const garages = await store.collection('garages').get();
+  const garageSubCounts: Record<string, number> = {};
+  for (const name of GARAGE_SUBCOLLECTIONS) {
+    const fileName = `${dumpNameForGarageSubcollection(name)}.ndjson`;
+    writeFileSync(join(DUMP_DIR, fileName), '');
+    let total = 0;
+    for (const garage of garages.docs) {
+      const snapshot = await store.collection(`garages/${garage.id}/${name}`).get();
+      const entries: DumpEntry[] = snapshot.docs.map((doc: any) => ({
+        id: doc.id,
+        parent: garage.id,
+        path: doc.ref?.name ?? doc.ref?.path ?? `garages/${garage.id}/${name}`,
+        data: (doc.data() || {}) as Row
+      }));
+      total += writeNdjson(fileName, entries);
+    }
+    garageSubCounts[dumpNameForGarageSubcollection(name)] = total;
+  }
   Object.assign(counts, garageSubCounts);
   for (const [name, count] of Object.entries(garageSubCounts)) {
     console.log(`[export] ${name}: ${count}`);
   }
 
-  const sessionEntries = await listSessionEntries(adminDb);
+  const sessionEntries = await listSessionEntries(store);
   counts['sessions'] = writeNdjson('sessions.ndjson', sessionEntries);
   console.log(`[export] sessions: ${counts['sessions']}`);
 

@@ -25,6 +25,7 @@ import {
   reconcileHasMismatch,
   rowInsertStatement,
   roleForSessionCollection,
+  withFirestoreRetries,
   type DumpEntry,
   type MappingGap,
   type Row
@@ -419,5 +420,49 @@ describe('Phase 4 PR 9 — migration mapping core', () => {
       expect(map, dumpName).toBeTruthy();
       expect(map.skipImport ?? false).toBe(false);
     }
+  });
+
+  it('withFirestoreRetries retries a 429 burst and then succeeds', async () => {
+    let attempts = 0;
+    const flaky = {
+      collection: (_path: string) => ({
+        get: async () => {
+          attempts += 1;
+          if (attempts < 3) throw new Error('FIRESTORE_QUERY_FAILED:429');
+          return { docs: [] };
+        }
+      })
+    };
+    const result = await withFirestoreRetries(flaky, [1, 1, 1]).collection('garages').get();
+    expect(result.docs).toEqual([]);
+    expect(attempts).toBe(3);
+  });
+
+  it('withFirestoreRetries fails fast on a permanent error', async () => {
+    let attempts = 0;
+    const broken = {
+      collection: (_path: string) => ({
+        get: async () => {
+          attempts += 1;
+          throw new Error('FIRESTORE_QUERY_FAILED:400');
+        }
+      })
+    };
+    await expect(withFirestoreRetries(broken, [1, 1, 1]).collection('garages').get()).rejects.toThrow('FIRESTORE_QUERY_FAILED:400');
+    expect(attempts).toBe(1);
+  });
+
+  it('withFirestoreRetries exhausts the ladder on a sustained 429 and throws the last error', async () => {
+    let attempts = 0;
+    const stuck = {
+      collection: (_path: string) => ({
+        get: async () => {
+          attempts += 1;
+          throw new Error('FIRESTORE_QUERY_FAILED:429');
+        }
+      })
+    };
+    await expect(withFirestoreRetries(stuck, [1, 1]).collection('garages').get()).rejects.toThrow('FIRESTORE_QUERY_FAILED:429');
+    expect(attempts).toBe(3);
   });
 });

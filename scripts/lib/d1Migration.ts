@@ -598,6 +598,55 @@ export interface FsCollectionSource {
   collectionGroup?(name: string): { get(): Promise<FsQueryResult> };
 }
 
+const RETRYABLE_FIRESTORE_ERROR = /FIRESTORE_(QUERY|GET|WRITE)_FAILED:(429|5\d\d)/;
+const FIRESTORE_RETRY_DELAYS_MS = [2000, 4000, 8000, 16000, 30000, 30000];
+
+/**
+ * Retry a Firestore read with exponential backoff (migration-cutover run
+ * 2026-12-07 died on a FIRESTORE_QUERY_FAILED:429 one second into the
+ * fresh-start export). Retries ONLY rate-limit (429) and transient server
+ * (5xx) failures; everything else fails fast. Script-local: the Worker's
+ * REST translator keeps its fail-fast contract.
+ */
+async function retryFirestoreRead<T>(op: () => Promise<T>, label: string, delays: number[]): Promise<T> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt <= delays.length; attempt += 1) {
+    try {
+      return await op();
+    } catch (error) {
+      lastError = error;
+      const message = error instanceof Error ? error.message : String(error);
+      if (attempt === delays.length || !RETRYABLE_FIRESTORE_ERROR.test(message)) throw error;
+      const delay = delays[attempt];
+      console.warn(`[firestore-retry] ${label}: ${message} — retry ${attempt + 1}/${delays.length} in ${delay}ms`);
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    }
+  }
+  throw lastError;
+}
+
+/**
+ * Wraps a Firestore source so every read survives 429/5xx bursts. Pass-through
+ * for test doubles: collectionGroup stays optional-preserving.
+ * `retryDelaysMs` is a test seam — production uses the backoff ladder.
+ */
+export function withFirestoreRetries(db: FsCollectionSource, retryDelaysMs: number[] = FIRESTORE_RETRY_DELAYS_MS): FsCollectionSource {
+  return {
+    collection(path: string) {
+      const source = db.collection(path);
+      return { get: () => retryFirestoreRead(() => source.get(), `collection(${path})`, retryDelaysMs) };
+    },
+    ...(db.collectionGroup
+      ? {
+          collectionGroup(name: string) {
+            const source = db.collectionGroup!(name);
+            return { get: () => retryFirestoreRead(() => source.get(), `collectionGroup(${name})`, retryDelaysMs) };
+          }
+        }
+      : {})
+  };
+}
+
 /** Snapshot ref → path relative to the Firestore documents root. */
 export function relativeDocPath(doc: FsDocLike): string {
   if (doc.ref?.path) return doc.ref.path;
