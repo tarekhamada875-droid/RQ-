@@ -143,3 +143,45 @@ export async function resolveGarageNames(db: D1Db, garageIds: string[]): Promise
   }
   return nameById;
 }
+
+export interface LedgerByGaragePage {
+  docs: Array<Row & { id: string }>;
+  hasMore: boolean;
+}
+
+/**
+ * The per-garage credit-ledger page, ordered (occurredAt DESC, id DESC) —
+ * the same cursor contract as the Firestore (garageId [, kind], occurredAt,
+ * __name__) query. D1 filters `kind` in SQL directly; the Firestore route's
+ * missing-composite-index fallback has no D1 equivalent (no index waits).
+ */
+export async function listLedgerByGaragePage(
+  db: D1Db,
+  garageId: string,
+  kind: string | null,
+  pageSize: number,
+  cursor: { occurredAt: string; id: string } | null
+): Promise<LedgerByGaragePage> {
+  const params: unknown[] = [garageId];
+  let where = 'WHERE garageId = ?';
+  if (kind) {
+    where += ' AND kind = ?';
+    params.push(kind);
+  }
+  if (cursor) {
+    where += ' AND ((occurredAt < ?) OR (occurredAt = ? AND id < ?))';
+    params.push(cursor.occurredAt, cursor.occurredAt, cursor.id);
+  }
+  params.push(pageSize + 1);
+  const result = await db
+    .prepare(`SELECT * FROM credit_ledger ${where} ORDER BY occurredAt DESC, id DESC LIMIT ?`)
+    .bind(...params)
+    .all();
+  const rows = result.results || [];
+  const hasMore = rows.length > pageSize;
+  const pageRows = hasMore ? rows.slice(0, pageSize) : rows;
+  return {
+    docs: pageRows.map((row) => ({ id: String(row.id), ...rowToDoc(row, CREDIT_LEDGER_DOC_SPEC) })),
+    hasMore
+  };
+}

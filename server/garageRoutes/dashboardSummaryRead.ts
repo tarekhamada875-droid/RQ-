@@ -18,6 +18,8 @@ import { canManageGarageScopedData as decideGarageScope } from '../domain/author
 import { isUsableMaintainedSummary, readMaintainedCount } from '../workerMaintenance';
 import { getCairoDateKey } from '../projections';
 import { validateId } from '../validation';
+import { resolveDataBackend } from '../dataBackend';
+import { dashboardSummaryDoor } from '../db/readPort/garageReads';
 
 export function registerGarageDashboardSummaryRead(app: WorkerApp): void {
 app.get('/api/garages/:id/dashboard-summary', requireWorkerAuth, withErrorHandler(async (c) => {
@@ -26,6 +28,16 @@ app.get('/api/garages/:id/dashboard-summary', requireWorkerAuth, withErrorHandle
   const user = c.get('user');
   if (!decideGarageScope(user, garageId)) return c.json({ success: false, error: 'FORBIDDEN: Garage summary scope required' }, 403);
   const today = getCairoDateKey(new Date());
+
+  if (resolveDataBackend(c.env) === 'd1') {
+    if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
+    const result = await dashboardSummaryDoor(c.env.DB, garageId, today);
+    if (!result.ok) return c.json({ success: false, error: result.error }, result.status as any);
+    c.header('Server-Timing', `dashboard-summary;dur=${Date.now() - startedAt}`);
+    c.header('X-Summary-Source', 'maintained_daily_summary');
+    return c.json({ success: true, data: result.payload });
+  }
+
   const maintainedDailyRef = adminDb.doc(`garages/${garageId}/maintained_summary/daily_${today}`);
   const [garageSnap, dailyStatsSnap, maintainedDailySnap, maintainedCurrentSnap] = await Promise.all([
     adminDb.doc(`garages/${garageId}`).get(),
