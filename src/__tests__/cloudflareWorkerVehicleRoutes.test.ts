@@ -108,6 +108,29 @@ async function vehicleField(plateRaw: string, column: string): Promise<unknown> 
   return mockDb.records.get(`garages/${testGarageId}/vehicles/${plateRaw}`)?.[column];
 }
 
+/** Seeds a vehicle doc into the active store (Firestore always, D1 when armed). */
+async function seedVehicle(fields: Record<string, unknown>) {
+  const plateRaw = String(fields.plateNumberRaw);
+  mockDb.seed(`garages/${testGarageId}/vehicles/${plateRaw}`, fields);
+  if (d1State.db) {
+    const entryTime = typeof fields.entryTime === 'string' ? Date.parse(fields.entryTime) : (fields.entryTime as number) ?? null;
+    await d1State.db.prepare(
+      `INSERT INTO vehicles (garageId, id, plateNumber, plateNumberRaw, status, entryTime, enteredByUid, enteredByEntityId, enteredByRole)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).bind(
+      testGarageId,
+      plateRaw,
+      fields.plateNumber ?? null,
+      fields.plateNumberRaw ?? null,
+      fields.status ?? null,
+      Number.isFinite(entryTime) ? entryTime : null,
+      fields.enteredByUid ?? null,
+      fields.enteredByEntityId ?? null,
+      fields.enteredByRole ?? null
+    ).run();
+  }
+}
+
 async function countSubscribers(): Promise<number> {
   if (d1State.db) {
     const row = await d1State.db.prepare('SELECT COUNT(*) AS n FROM subscribers WHERE garageId = ?').bind(testGarageId).first();
@@ -318,8 +341,10 @@ describe('CF5 — Cloudflare Worker Vehicle Operational Routes', () => {
   });
   }
 
-  it('permanently consumes the credit on vehicle deletion \u2014 never restored', async () => {
-    mockDb.seed(`garages/${testGarageId}`, { billingModel: 'prepaid_credits', credits: 1 });
+  for (const backend of VEHICLE_BACKENDS) {
+  it(`permanently consumes the credit on vehicle deletion \u2014 never restored [${backend}]`, async () => {
+    await useBackend(backend);
+    await seedGarage({ billingModel: 'prepaid_credits', credits: 1 });
     const checkIn = await api.fetch(new Request('http://localhost/api/vehicles/check-in', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer valid-admin-token', 'x-idempotency-key': 'prepaid-entry-restore-1' },
@@ -334,10 +359,11 @@ describe('CF5 — Cloudflare Worker Vehicle Operational Routes', () => {
     expect(deletion.status).toBe(200);
     // Owner rule (2026-12-04): the credit consumed at check-in is never
     // returned — deletion is a records correction, not a refund.
-    expect(mockDb.records.get(`garages/${testGarageId}`)?.credits).toBe(0);
+    expect(await garageField('credits')).toBe(0);
   });
 
-  it('allows the same garage entity to correct its entry after re-login with a new Firebase UID', async () => {
+  it(`allows the same garage entity to correct its entry after re-login with a new Firebase UID [${backend}]`, async () => {
+    await useBackend(backend);
     const entry = {
       role: 'garage',
       initialToken: `Bearer valid-garage-token-${testGarageId}`,
@@ -355,12 +381,9 @@ describe('CF5 — Cloudflare Worker Vehicle Operational Routes', () => {
     }), workerEnv);
     expect(checkIn.status).toBe(200);
 
-    const storedVehicle = mockDb.records.get(`garages/${testGarageId}/vehicles/${entry.plateRaw}`);
-    expect(storedVehicle).toMatchObject({
-      enteredByUid: entry.originalUid,
-      enteredByEntityId: entry.entrantEntityId,
-      enteredByRole: entry.role
-    });
+    expect(await vehicleField(entry.plateRaw, 'enteredByUid')).toBe(entry.originalUid);
+    expect(await vehicleField(entry.plateRaw, 'enteredByEntityId')).toBe(entry.entrantEntityId);
+    expect(await vehicleField(entry.plateRaw, 'enteredByRole')).toBe(entry.role);
 
     const correction = await api.fetch(new Request('http://localhost/api/vehicles/delete', {
       method: 'POST',
@@ -370,9 +393,9 @@ describe('CF5 — Cloudflare Worker Vehicle Operational Routes', () => {
     expect(correction.status).toBe(200);
   });
 
-  it('denies peer, unidentified-legacy, and admin corrections — only the entrant account may delete', async () => {
-    const legacyPath = `garages/${testGarageId}/vehicles/LEGACY123`;
-    mockDb.seed(legacyPath, {
+  it(`denies peer, unidentified-legacy, and admin corrections — only the entrant account may delete [${backend}]`, async () => {
+    await useBackend(backend);
+    await seedVehicle({
       plateNumber: 'LEGACY 123',
       plateNumberRaw: 'LEGACY123',
       status: 'outside',
@@ -385,10 +408,9 @@ describe('CF5 — Cloudflare Worker Vehicle Operational Routes', () => {
       body: JSON.stringify({ garageId: testGarageId, vehicleId: 'LEGACY123', refundAmount: 0 })
     }), workerEnv);
     expect(legacyDenied.status).toBe(403);
-    expect(mockDb.records.get(legacyPath)?.status).toBe('outside');
+    expect(await vehicleField('LEGACY123', 'status')).toBe('outside');
 
-    const peerPath = `garages/${testGarageId}/vehicles/PEER1234`;
-    mockDb.seed(peerPath, {
+    await seedVehicle({
       plateNumber: 'PEER 1234',
       plateNumberRaw: 'PEER1234',
       status: 'outside',
@@ -402,7 +424,7 @@ describe('CF5 — Cloudflare Worker Vehicle Operational Routes', () => {
       body: JSON.stringify({ garageId: testGarageId, vehicleId: 'PEER1234', refundAmount: 0 })
     }), workerEnv);
     expect(peerDenied.status).toBe(403);
-    expect(mockDb.records.get(peerPath)?.status).toBe('outside');
+    expect(await vehicleField('PEER1234', 'status')).toBe('outside');
 
     // Owner rule (2026-12-04): no role bypasses the entrant rule — admin
     // correction access is gone.
@@ -414,12 +436,13 @@ describe('CF5 — Cloudflare Worker Vehicle Operational Routes', () => {
     expect(adminCorrection.status).toBe(403);
   });
 
-  it('allows the entrant to delete at any age \u2014 the 5-minute window is gone (owner rule 2026-12-05)', async () => {
+  it(`allows the entrant to delete at any age \u2014 the 5-minute window is gone (owner rule 2026-12-05) [${backend}]`, async () => {
+    await useBackend(backend);
     const garageToken = `Bearer valid-garage-token-${testGarageId}`;
     const now = Date.now();
     // No daily cap: 5 deletes in a row all succeed (old limit was 3).
     for (let index = 1; index <= 5; index += 1) {
-      mockDb.seed(`garages/${testGarageId}/vehicles/fresh-error-${index}`, {
+      await seedVehicle({
         plateNumber: `fresh-error-${index}`,
         plateNumberRaw: `fresh-error-${index}`,
         status: 'outside',
@@ -435,13 +458,14 @@ describe('CF5 — Cloudflare Worker Vehicle Operational Routes', () => {
       }), workerEnv);
       expect(response.status).toBe(200);
     }
-    expect(mockDb.records.get(`garages/${testGarageId}`)?.dailyDeletionCount).toBeUndefined();
+    if (backend === 'firestore') {
+      expect(mockDb.records.get(`garages/${testGarageId}`)?.dailyDeletionCount).toBeUndefined();
+    }
 
     // Hours-old and days-old entries delete just the same \u2014 the visit
     // and its receipt are erased as if the car never existed.
     for (const [plate, ageMs] of [['OLD6H', 6 * 60_000], ['OLD1D', 26 * 60 * 60_000]] as const) {
-      const path = `garages/${testGarageId}/vehicles/${plate}`;
-      mockDb.seed(path, {
+      await seedVehicle({
         plateNumber: plate,
         plateNumberRaw: plate,
         status: 'outside',
@@ -456,13 +480,12 @@ describe('CF5 — Cloudflare Worker Vehicle Operational Routes', () => {
         body: JSON.stringify({ garageId: testGarageId, vehicleId: plate, refundAmount: 0 }),
       }), workerEnv);
       expect(response.status).toBe(200);
-      expect(mockDb.records.get(path)).toBeUndefined();
+      expect(await vehicleExists(plate)).toBe(false);
     }
 
     // A record with no parseable entryTime is deletable too \u2014 the
     // window (and its fail-closed expired rule) no longer exists.
-    const noTimePath = `garages/${testGarageId}/vehicles/NOTIME123`;
-    mockDb.seed(noTimePath, {
+    await seedVehicle({
       plateNumber: 'NOTIME 123',
       plateNumberRaw: 'NOTIME123',
       status: 'outside',
@@ -476,8 +499,9 @@ describe('CF5 — Cloudflare Worker Vehicle Operational Routes', () => {
       body: JSON.stringify({ garageId: testGarageId, vehicleId: 'NOTIME123', refundAmount: 0 }),
     }), workerEnv);
     expect(noTimeDelete.status).toBe(200);
-    expect(mockDb.records.get(noTimePath)).toBeUndefined();
+    expect(await vehicleExists('NOTIME123')).toBe(false);
   });
+  }
 
   for (const backend of VEHICLE_BACKENDS) {
   it(`resolves deterministic subscribers and keeps monthly subscribers out of the paid flow [${backend}]`, async () => {

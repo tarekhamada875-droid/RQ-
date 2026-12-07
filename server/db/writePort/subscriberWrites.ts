@@ -65,14 +65,16 @@ export async function bumpMaintainedGarageDailyDelta(
   const docId = `daily_${dateId}`;
   const deltaColumns = Object.keys(delta);
   const numeric = deltaColumns.map((column) => Number(delta[column] || 0));
+  const deltaInsert = deltaColumns.length > 0 ? `, ${deltaColumns.join(', ')}` : '';
+  const deltaValues = deltaColumns.length > 0 ? `, ${deltaColumns.map(() => '?').join(', ')}` : '';
   const updateSets = [
     ...deltaColumns.map((column) => `${column} = COALESCE(${column}, 0) + excluded.${column}`),
     'updatedAt = excluded.updatedAt'
   ].join(', ');
   await runStmt(
     db,
-    `INSERT INTO maintained_summary (garageId, docId, schemaVersion, garageIdValue, dateId, ${deltaColumns.join(', ')}, updatedAt)
-     VALUES (?, ?, ?, ?, ?, ${deltaColumns.map(() => '?').join(', ')}, ?)
+    `INSERT INTO maintained_summary (garageId, docId, schemaVersion, garageIdValue, dateId${deltaInsert}, updatedAt)
+     VALUES (?, ?, ?, ?, ?${deltaValues}, ?)
      ON CONFLICT (garageId, docId) DO UPDATE SET ${updateSets}`,
     garageId,
     docId,

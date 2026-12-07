@@ -22,6 +22,8 @@ import { writeMaintainedGarageDelta, writeMaintainedGarageDailyDelta } from '../
 import { getCairoDateKey } from '../projections';
 import { canMutateGarageOwnedData } from '../domain/authorization';
 import { buildActivityLogEntry } from '../activityLogWriter';
+import { resolveDataBackend } from '../dataBackend';
+import { deleteVehicleDoor } from '../db/writePort/vehicleWrites';
 
 export function registerVehicleDelete(app: WorkerApp): void {
 // Vehicle correction is deletion-only; refunds are no longer supported.
@@ -71,6 +73,24 @@ const handleVehicleDeleteOrRefund = async (c: any) => {
       operation: 'delete',
       refundAmount: 0
     });
+
+    if (resolveDataBackend(c.env) === 'd1') {
+      if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
+      const outcome = await deleteVehicleDoor(c.env.DB, {
+        garageId,
+        vehicleId,
+        actorUid: user?.uid || 'system',
+        actorRole: callerRole || 'system',
+        actorEntityId: user?.entityId || null,
+        staffName: user?.displayName || null,
+        idempotencyKey,
+        requestFingerprint
+      });
+      if (outcome.status === 'duplicate') return c.json({ success: true });
+      if (outcome.status === 'reuse-error') throw new Error('IDEMPOTENCY_KEY_REUSE');
+      if (outcome.status === 'rejected') throw new Error(outcome.error);
+      return c.json({ success: true });
+    }
 
     await adminDb.runTransaction(async (t: any) => {
       // PR E (wiring audit): the idempotency probe joins the parallel read

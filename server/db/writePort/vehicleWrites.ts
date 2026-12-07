@@ -22,7 +22,9 @@ import { decideVehicleCheckOut, resolveManualPriceOverride } from '../../domain/
 import { garageDocumentToCheckOutState, vehicleDocumentToCheckOutState } from '../../adapters/vehicleCheckOutAdapter';
 import { calculateVehicleCost } from '../../domain/vehicleCost';
 import { debitRegularEntry, materializeCreditLedgerEntry } from '../../domain/prepaidCreditLedger';
-import { nextOperationVersion } from '../../deltaProjection';
+import { createOperationId, nextOperationVersion } from '../../deltaProjection';
+import { canMutateGarageOwnedData } from '../../domain/authorization';
+import { insertDomainEventD1 } from '../repos/events';
 import { emptyDailyReportAggregate, applyCheckoutReportDelta } from '../../reportAggregate';
 import { normalizePlateRaw } from '../../validation';
 import { getCairoDateKey } from '../../projections';
@@ -48,6 +50,11 @@ async function bumpMaintainedGarageDelta(
 ): Promise<void> {
   const metadataColumns = ['name', 'balanceExpiry', 'isTrial', 'dailyCapacity', 'hourlyRate'];
   const deltaColumns = Object.keys(delta);
+  const deltaInsert = deltaColumns.length > 0 ? `, ${deltaColumns.join(', ')}` : '';
+  const deltaValues = deltaColumns.length > 0 ? `, ${deltaColumns.map(() => '?').join(', ')}` : '';
+  const deltaUpdate = deltaColumns.length > 0
+    ? `, ${deltaColumns.map((column) => `${column} = COALESCE(${column}, 0) + excluded.${column}`).join(', ')}`
+    : '';
   const params: unknown[] = [
     garageId, 'current', MAINTAINED_SUMMARY_VERSION, garageId,
     ...metadataColumns.map((column) => encodeMaintainedValue(metadata[column])),
@@ -57,13 +64,12 @@ async function bumpMaintainedGarageDelta(
   await runStmt(
     db,
     `INSERT INTO maintained_summary
-       (garageId, docId, schemaVersion, garageIdValue, ${metadataColumns.join(', ')}, ${deltaColumns.join(', ')}, updatedAt)
-     VALUES (?, ?, ?, ?, ${metadataColumns.map(() => '?').join(', ')}, ${deltaColumns.map(() => '?').join(', ')}, ?)
+       (garageId, docId, schemaVersion, garageIdValue, ${metadataColumns.join(', ')}${deltaInsert}, updatedAt)
+     VALUES (?, ?, ?, ?, ${metadataColumns.map(() => '?').join(', ')}${deltaValues}, ?)
      ON CONFLICT (garageId, docId) DO UPDATE SET
        schemaVersion = excluded.schemaVersion,
        garageIdValue = COALESCE(excluded.garageIdValue, garageIdValue),
-       ${metadataColumns.map((column) => `${column} = COALESCE(excluded.${column}, ${column})`).join(', ')},
-       ${deltaColumns.map((column) => `${column} = COALESCE(${column}, 0) + excluded.${column}`).join(', ')},
+       ${metadataColumns.map((column) => `${column} = COALESCE(excluded.${column}, ${column})`).join(', ')}${deltaUpdate},
        updatedAt = excluded.updatedAt`,
     ...params
   );
@@ -461,4 +467,177 @@ export async function checkOutVehicleDoor(
     await saveIdempotencyResult(db, claimId, resultData);
   }
   return { status: 'checked-out', resultData };
+}
+
+export interface DeleteVehicleDoorArgs {
+  garageId: string;
+  vehicleId: string;
+  actorUid: string;
+  actorRole: string;
+  actorEntityId: string | null;
+  staffName?: string | null;
+  idempotencyKey?: string | null;
+  requestFingerprint?: string | null;
+  now?: number;
+}
+
+export type DeleteVehicleOutcome =
+  | { status: 'duplicate' }
+  | { status: 'reuse-error' }
+  | { status: 'rejected'; error: string }
+  | { status: 'deleted' };
+
+/**
+ * POST /api/vehicles/delete under D1. Owner rules encoded here: deletion at
+ * ANY age, ONLY by the entrant account (no role bypass), no daily cap, the
+ * check-in credit is NEVER returned, refunds are disabled upstream. Same
+ * counter corrections, maintained-summary bumps, audit log, and
+ * vehicle_deleted domain event as the Firestore transaction.
+ */
+export async function deleteVehicleDoor(
+  db: D1Db,
+  args: DeleteVehicleDoorArgs
+): Promise<DeleteVehicleOutcome> {
+  const now = args.now ?? Date.now();
+  let claimId: string | null = null;
+  if (args.idempotencyKey) {
+    const claim = await claimIdempotencyRecord(db, {
+      idempotencyKey: args.idempotencyKey,
+      endpoint: '/api/vehicles/delete-refund',
+      actorUid: args.actorUid || null,
+      requestFingerprint: args.requestFingerprint ?? null
+    }, now);
+    if (claim.status === 'duplicate') return { status: 'duplicate' };
+    if (claim.status === 'reuse-error') return { status: 'reuse-error' };
+    claimId = claim.id;
+  }
+
+  const canonicalVehicleId = normalizePlateRaw(args.vehicleId) || args.vehicleId;
+  const garageDoc = await getGarageDoc(db, args.garageId);
+  let vehicleDoc = await getVehicleDoc(db, args.garageId, args.vehicleId);
+  if (!vehicleDoc && canonicalVehicleId !== args.vehicleId) {
+    const altDoc = await getVehicleDoc(db, args.garageId, canonicalVehicleId);
+    if (altDoc) vehicleDoc = altDoc;
+  }
+  const today = getCairoDateKey(new Date(now));
+
+  if (!garageDoc) return { status: 'rejected', error: 'GARAGE_NOT_FOUND' };
+  if (!vehicleDoc) return { status: 'rejected', error: 'VEHICLE_NOT_FOUND' };
+  if (!canMutateGarageOwnedData({ isDeleting: garageDoc.isDeleting })) {
+    return { status: 'rejected', error: 'GARAGE_DELETION_IN_PROGRESS' };
+  }
+
+  const garageData: Row = garageDoc;
+  const vehicleData: Row = vehicleDoc;
+  const resolvedStaffName = args.staffName || (args.actorRole === 'admin' ? '\u0645\u062f\u064a\u0631 \u0627\u0644\u0646\u0638\u0627\u0645' : (args.actorRole === 'garage' ? (garageData.name || '\u0645\u062f\u064a\u0631 \u0627\u0644\u062c\u0631\u0627\u062c') : '\u0645\u0633\u062a\u062e\u062f\u0645'));
+  if (!args.actorEntityId || vehicleData.enteredByEntityId !== args.actorEntityId || vehicleData.enteredByRole !== args.actorRole) {
+    return {
+      status: 'rejected',
+      error: 'CORRECTION_FORBIDDEN: Only the account that entered the vehicle can correct or delete it'
+    };
+  }
+
+  let enteredToday = false;
+  if (vehicleData.status === 'inside' && vehicleData.entryTime) {
+    const entryMs = vehicleData.entryTime instanceof Date ? vehicleData.entryTime.getTime() : Number(vehicleData.entryTime);
+    if (Number.isFinite(entryMs)) {
+      enteredToday = getCairoDateKey(new Date(entryMs)) === today;
+    }
+  }
+
+  await deleteVehicle(db, args.garageId, String(vehicleData.id));
+
+  await runStmt(
+    db,
+    `UPDATE garages SET
+       carsInside = CASE WHEN ? = 1 THEN MAX(0, COALESCE(carsInside, 0) - 1) ELSE carsInside END,
+       todayCount = CASE WHEN ? = 1 THEN MAX(0, COALESCE(todayCount, 0) - 1) ELSE todayCount END,
+       updatedAt = ?
+     WHERE id = ?`,
+    vehicleData.status === 'inside' ? 1 : 0,
+    enteredToday ? 1 : 0,
+    now,
+    args.garageId
+  );
+
+  const statsRow = await firstRow(
+    db, 'SELECT count FROM daily_stats WHERE garageId = ? AND dateId = ?', args.garageId, today
+  );
+  if (statsRow && enteredToday && Number(statsRow.count ?? 0) > 0) {
+    await runStmt(
+      db,
+      'UPDATE daily_stats SET count = COALESCE(count, 0) - 1 WHERE garageId = ? AND dateId = ?',
+      args.garageId, today
+    );
+  }
+
+  const maintainedGarageDelta: Record<string, number> = {};
+  if (vehicleData.status === 'inside') maintainedGarageDelta.carsInside = -1;
+  await bumpMaintainedGarageDelta(db, args.garageId, maintainedGarageDelta, {
+    name: garageData.name || '',
+    balanceExpiry: garageData.balanceExpiry || null,
+    isTrial: Boolean(garageData.isTrial),
+    dailyCapacity: Number(garageData.dailyCapacity || 0),
+    hourlyRate: Number(garageData.hourlyRate || 0)
+  }, now);
+  const maintainedDailyDelta: Record<string, number> = {};
+  if (enteredToday) maintainedDailyDelta.todayEntries = -1;
+  await bumpMaintainedGarageDailyDelta(db, args.garageId, today, maintainedDailyDelta, now);
+
+  const activityEntry = buildActivityLogEntry({
+    garageId: args.garageId,
+    garageName: garageData.name || '',
+    staffId: args.actorUid || vehicleData.staffId || null,
+    staffName: resolvedStaffName,
+    actionType: 'delete_refund',
+    plateNumber: `\u0645\u0633\u062d \u0644\u0648\u062d\u0629: ${vehicleData.plateNumber || args.vehicleId}`,
+    timestamp: new Date(now),
+    amount: 0
+  });
+  await insertActivityLog(db, {
+    id: `log_${crypto.randomUUID().replace(/-/g, '').slice(0, 20)}`,
+    garageId: args.garageId,
+    actionType: 'delete_refund',
+    actorUid: args.actorUid || null,
+    actorRole: args.actorRole || null,
+    timestamp: now,
+    expireAt: activityEntry.expireAt instanceof Date ? activityEntry.expireAt.getTime() : Number(activityEntry.expireAt),
+    payload: {
+      garageName: activityEntry.garageName,
+      staffId: activityEntry.staffId,
+      staffName: activityEntry.staffName,
+      plateNumber: activityEntry.plateNumber,
+      amount: activityEntry.amount
+    }
+  });
+
+  await insertDomainEventD1(db, {
+    garageId: args.garageId,
+    aggregateType: 'vehicle',
+    aggregateId: args.vehicleId,
+    eventType: 'vehicle_deleted',
+    actorUid: args.actorUid || 'system',
+    actorRole: args.actorRole || 'system',
+    idempotencyKey: args.idempotencyKey || undefined,
+    payload: {
+      plateNumber: vehicleData.plateNumber || args.vehicleId,
+      plateNumberRaw: vehicleData.plateNumberRaw || args.vehicleId,
+      refundAmount: 0,
+      accountingDate: today,
+      accountingPolicy: 'refund_on_refund_date',
+      originalCheckoutAt: vehicleData.exitTime instanceof Date ? vehicleData.exitTime.toISOString() : (vehicleData.exitTime || null),
+      previousStatus: vehicleData.status,
+      previousCost: Number(vehicleData.totalCost || 0),
+      enteredToday,
+      staffId: args.actorUid || null,
+      staffName: resolvedStaffName,
+      operationId: createOperationId(args.garageId, args.idempotencyKey || undefined),
+      operationVersion: nextOperationVersion(vehicleData.operationVersion)
+    }
+  });
+
+  if (claimId) {
+    await saveIdempotencyResult(db, claimId, { success: true });
+  }
+  return { status: 'deleted' };
 }
