@@ -106,7 +106,7 @@ async function main(): Promise<void> {
     const batch = batches[index];
     const file = join(IMPORT_DIR, `${String(index + 1).padStart(4, '0')}_${batch.table}.sql`);
     writeFileSync(file, renderBatchSql(batch));
-    console.log(`[import] ${file} (${batch.statements.length - 2} rows)`);
+    console.log(`[import] ${file} (${batch.statements.length} rows)`);
     executeBatch(file);
   }
 
