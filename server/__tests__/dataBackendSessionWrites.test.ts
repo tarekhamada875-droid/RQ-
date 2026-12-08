@@ -180,6 +180,32 @@ describe('Phase 3 PR 7 — dual-backend session lifecycle parity', () => {
     expect(settingsRow?.pin ?? null).toBeNull();
   });
 
+  it('answers PIN availability from D1 (not Firestore) when DATA_BACKEND=d1', async () => {
+    // 2026-12-08 prod incident regression: the check-pin-availability route
+    // read Firestore unconditionally, so on D1 every admin garage creation
+    // died with SERVER_ERROR before the create request fired. The parity
+    // test above could not catch it because both backends were seeded with
+    // the SAME pins \u2014 here the backends deliberately disagree, so only the
+    // active backend's answer can pass.
+    await seedFirestorePins();
+    mockDb.seed('delegates/del-fs-only', { id: 'del-fs-only', name: 'مندوب فايرستور', phone: '+201000000009', status: 'active' });
+    await saveEntityPin('delegates', 'del-fs-only', '77777');
+
+    const db = createTestD1();
+    await seedD1Pins(db);
+    await db.prepare('INSERT INTO delegates (id, name, phone, status, updatedAt) VALUES (?, ?, ?, ?, ?)')
+      .bind('del-d1-only', 'مندوب ديوان', '+201000000010', 'active', Date.now()).run();
+    await saveEntityPinD1(db, 'delegates', 'del-d1-only', '88888');
+    d1State.db = db;
+
+    // Taken ONLY in Firestore \u2014 D1 mode must not see it.
+    expect(await fetchJson('POST', '/api/auth/check-pin-availability', 'valid-admin-token', { pin: '77777' })).toEqual({ taken: false });
+    // Taken ONLY in D1 \u2014 D1 mode must see it.
+    expect(await fetchJson('POST', '/api/auth/check-pin-availability', 'valid-admin-token', { pin: '88888' })).toEqual({ taken: true });
+    // Shared seed still resolves identically on the active backend.
+    expect(await fetchJson('POST', '/api/auth/check-pin-availability', 'valid-admin-token', { pin: DELEGATE_PIN })).toEqual({ taken: true });
+  });
+
   it('claims the admin session (with and without PIN) and lists admin devices identically', async () => {
     await seedFirestorePins();
     const fsClaim = await fetchJson('POST', '/api/auth/claim-admin-session', 'valid-admin-token', {

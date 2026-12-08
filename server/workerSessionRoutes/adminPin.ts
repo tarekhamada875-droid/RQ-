@@ -56,7 +56,17 @@ export function registerAdminPinRoutes(workerApp: WorkerApp): void {
       // Audit N2: pass normalizedPin so the per-target-PIN bucket is checked.
       const limit = await checkWorkerPinRateLimit(c.env?.PIN_RATE_LIMITER, c.get('user')?.uid || '', clientIp, normalizedPin);
       if (limit.allowed === false) return c.json({ taken: false, error: 'RATE_LIMIT_EXCEEDED', resetAt: limit.resetAt }, 429);
-      const result = await checkPinAvailabilityAcrossAll(normalizedPin, typeof body.excludeId === 'string' ? body.excludeId : undefined);
+      // D1 era (2026-12-08 prod incident): this probe used to read Firestore
+      // unconditionally. On DATA_BACKEND=d1 every admin garage creation died
+      // here with SERVER_ERROR before the create request ever fired (the
+      // frozen Firestore read throws, the route's catch maps it to 500).
+      // Same dispatch rule as update-pin below: answer from the active
+      // backend, identical { taken } response shape on both.
+      const d1Availability = resolveDataBackend(c.env) === 'd1' ? c.env.DB : null;
+      const excludeId = typeof body.excludeId === 'string' ? body.excludeId : undefined;
+      const result = d1Availability
+        ? await checkPinAvailabilityAcrossAllD1(d1Availability, normalizedPin, excludeId)
+        : await checkPinAvailabilityAcrossAll(normalizedPin, excludeId);
       return c.json({ taken: Boolean(result.taken) });
     } catch (error: any) {
       console.error('[Worker Auth] Error checking PIN availability:', error?.message || 'unknown');
