@@ -1,7 +1,9 @@
 /**
- * Phase 3 completion — dual-backend parity for POST /api/garages/create
- * (garageRoutes/create.ts Handler 1): admin-created approved garage with
- * trial credits, identity-conflict rejection, and idempotent replay.
+ * Phase 3 completion — garage create (D1-only after Firebase erasure).
+ *
+ * Firebase erasure PR 2 batch 4 (2026-12-08): the fs leg was deleted;
+ * the D1 leg is the only leg. The pinned values from the deleted fs leg
+ * are preserved as literal assertions.
  */
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import { MockFirestore, mockAdminAuth, installDefaultWorkerTestSessionHeaders } from '../workerTestFirestore';
@@ -43,17 +45,6 @@ const CREATE_BODY = {
   idempotencyKey: '66666666-6666-4666-8666-666666666666'
 };
 
-function seedExistingGarage(name: string, phone: string) {
-  mockDb.seed('garages/g-existing', {
-    name,
-    nameKey: normalizeArabicNameKey(name),
-    phone,
-    status: 'active',
-    createdAt: new Date('2026-11-01T08:00:00.000Z'),
-    updatedAt: new Date('2026-11-01T08:00:00.000Z')
-  });
-}
-
 async function seedD1Existing(db: NonNullable<D1BackendTestState['db']>, name: string, phone: string) {
   await db.prepare(
     'INSERT INTO garages (id, name, nameKey, phone, status, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?)'
@@ -61,37 +52,20 @@ async function seedD1Existing(db: NonNullable<D1BackendTestState['db']>, name: s
     new Date('2026-11-01T08:00:00.000Z').getTime(), new Date('2026-11-01T08:00:00.000Z').getTime()).run();
 }
 
-describe('Phase 3 completion — dual-backend garage create parity', () => {
+describe('Phase 3 completion — garage create (D1-only)', () => {
   beforeEach(() => {
     mockDb.clear();
     d1State.db = null;
   });
 
-  it('creates an approved trial garage identically', async () => {
-    const fsRes = await (await adminPost('/api/garages/create', CREATE_BODY)).json();
-    expect(fsRes.success).toBe(true);
-    expect(typeof fsRes.id).toBe('string');
-    const fsGarage = mockDb.getDocument(`garages/${fsRes.id}`);
-    expect(fsGarage).toMatchObject({
-      name: 'جراج التسوية',
-      nameKey: normalizeArabicNameKey('جراج التسوية'),
-      phone: '01000000001',
-      hourlyRate: 10,
-      billingModel: 'prepaid_credits',
-      status: 'approved',
-      credits: 50,
-      isTrial: true,
-      carsInside: 0
-    });
-    expect(fsGarage.pin ?? fsGarage.ownerPin ?? fsGarage.adminPin ?? null).toBeFalsy();
-
+  it('creates an approved trial garage', async () => {
     const db = createTestD1();
     d1State.db = db;
-    const d1Res = await (await adminPost('/api/garages/create', CREATE_BODY)).json();
-    expect(d1Res.success).toBe(true);
-    expect(typeof d1Res.id).toBe('string');
-    const d1Garage = await db.prepare('SELECT * FROM garages WHERE id = ?').bind(d1Res.id).first() as any;
-    expect(d1Garage).toMatchObject({
+    const res = await (await adminPost('/api/garages/create', CREATE_BODY)).json();
+    expect(res.success).toBe(true);
+    expect(typeof res.id).toBe('string');
+    const garage = await db.prepare('SELECT * FROM garages WHERE id = ?').bind(res.id).first() as any;
+    expect(garage).toMatchObject({
       name: 'جراج التسوية',
       nameKey: normalizeArabicNameKey('جراج التسوية'),
       phone: '01000000001',
@@ -101,58 +75,45 @@ describe('Phase 3 completion — dual-backend garage create parity', () => {
       credits: 50,
       carsInside: 0
     });
-    expect(d1Garage.isTrial).toBe(1);
-    const d1Ledger = await db.prepare('SELECT kind, amount, balanceAfter, source FROM credit_ledger WHERE garageId = ?')
-      .bind(d1Res.id).all();
-    expect(d1Ledger.results?.length).toBe(1);
-    expect(d1Ledger.results?.[0]).toMatchObject({ kind: 'trial_grant', amount: 50, balanceAfter: 50, source: 'garage_creation_trial' });
-    const d1Summary = await db.prepare('SELECT carsInside, schemaVersion, name FROM maintained_summary WHERE garageId = ? AND docId = ?')
-      .bind(d1Res.id, 'current').first() as any;
-    expect(d1Summary).toMatchObject({ carsInside: 0, schemaVersion: 1, name: 'جراج التسوية' });
-    const d1Activity = await db.prepare('SELECT actionType FROM activity_logs WHERE garageId = ?').bind(d1Res.id).all();
-    expect(d1Activity.results?.length).toBe(1);
-    expect(d1Activity.results?.[0]).toMatchObject({ actionType: 'create' });
-    const d1Private = await db.prepare('SELECT entityType FROM private_pins WHERE id = ?').bind(d1Res.id).first() as any;
-    expect(d1Private?.entityType).toBe('garages');
+    expect(garage.isTrial).toBe(1);
+    const ledger = await db.prepare('SELECT kind, amount, balanceAfter, source FROM credit_ledger WHERE garageId = ?')
+      .bind(res.id).all();
+    expect(ledger.results?.length).toBe(1);
+    expect(ledger.results?.[0]).toMatchObject({ kind: 'trial_grant', amount: 50, balanceAfter: 50, source: 'garage_creation_trial' });
+    const summary = await db.prepare('SELECT carsInside, schemaVersion, name FROM maintained_summary WHERE garageId = ? AND docId = ?')
+      .bind(res.id, 'current').first() as any;
+    expect(summary).toMatchObject({ carsInside: 0, schemaVersion: 1, name: 'جراج التسوية' });
+    const activity = await db.prepare('SELECT actionType FROM activity_logs WHERE garageId = ?').bind(res.id).all();
+    expect(activity.results?.length).toBe(1);
+    expect(activity.results?.[0]).toMatchObject({ actionType: 'create' });
+    const privatePin = await db.prepare('SELECT entityType FROM private_pins WHERE id = ?').bind(res.id).first() as any;
+    expect(privatePin?.entityType).toBe('garages');
   });
 
-  it('rejects a duplicate garage name identically', async () => {
-    seedExistingGarage('جراج التسوية', '01999999999');
-    const fsRes = await (await adminPost('/api/garages/create', CREATE_BODY)).json();
-    expect(fsRes).toEqual({ success: false, error: 'GARAGE_NAME_TAKEN' });
-
+  it('rejects a duplicate garage name', async () => {
     const db = createTestD1();
     await seedD1Existing(db, 'جراج التسوية', '01999999999');
     d1State.db = db;
-    const d1Res = await (await adminPost('/api/garages/create', CREATE_BODY)).json();
-    expect(d1Res).toEqual(fsRes);
+    const res = await (await adminPost('/api/garages/create', CREATE_BODY)).json();
+    expect(res).toEqual({ success: false, error: 'GARAGE_NAME_TAKEN' });
   });
 
-  it('rejects a duplicate phone identically', async () => {
-    seedExistingGarage('جراج آخر', '01000000001');
-    const fsRes = await (await adminPost('/api/garages/create', CREATE_BODY)).json();
-    expect(fsRes).toEqual({ success: false, error: 'GARAGE_PHONE_TAKEN' });
-
+  it('rejects a duplicate phone', async () => {
     const db = createTestD1();
     await seedD1Existing(db, 'جراج آخر', '01000000001');
     d1State.db = db;
-    const d1Res = await (await adminPost('/api/garages/create', CREATE_BODY)).json();
-    expect(d1Res).toEqual(fsRes);
+    const res = await (await adminPost('/api/garages/create', CREATE_BODY)).json();
+    expect(res).toEqual({ success: false, error: 'GARAGE_PHONE_TAKEN' });
   });
 
-  it('replays the cached result for a repeated idempotency key identically', async () => {
-    const fsFirst = await (await adminPost('/api/garages/create', CREATE_BODY)).json();
-    const fsReplay = await (await adminPost('/api/garages/create', CREATE_BODY)).json();
-    expect(fsReplay).toEqual(fsFirst);
-    expect(fsReplay.id).toBe(fsFirst.id);
-
+  it('replays the cached result for a repeated idempotency key', async () => {
     const db = createTestD1();
     d1State.db = db;
-    const d1First = await (await adminPost('/api/garages/create', CREATE_BODY)).json();
-    const d1Replay = await (await adminPost('/api/garages/create', CREATE_BODY)).json();
-    expect(d1Replay).toEqual(d1First);
-    expect(d1Replay.id).toBe(d1First.id);
-    const d1Count = await db.prepare('SELECT COUNT(*) AS n FROM garages').first() as any;
-    expect(Number(d1Count.n)).toBe(1);
+    const first = await (await adminPost('/api/garages/create', CREATE_BODY)).json();
+    const replay = await (await adminPost('/api/garages/create', CREATE_BODY)).json();
+    expect(replay).toEqual(first);
+    expect(replay.id).toBe(first.id);
+    const count = await db.prepare('SELECT COUNT(*) AS n FROM garages').first() as any;
+    expect(Number(count.n)).toBe(1);
   });
 });
