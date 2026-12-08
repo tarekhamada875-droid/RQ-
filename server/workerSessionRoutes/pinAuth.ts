@@ -1,26 +1,19 @@
 /**
  * PIN login route — POST /api/auth/verify-pin.
  *
- * The authentication hot path: per-target-PIN rate limiting, parallel
- * collection lookups with precomputed scrypt hashes, and the two-write
- * session claim (device doc is the authentication record). Split from
- * workerSessionRoutes.ts (F1, pure move).
+ * Firebase erasure PR 2 batch 9 (2026-12-08): the Firestore fallback
+ * branch was deleted. D1 is the only backend.
  */
 import type { WorkerApp } from '../cloudflareWorker';
-import { adminDb } from '../firebaseAdmin';
-import { resolveDataBackend } from '../dataBackend';
 import { claimWorkerSessionD1 } from '../db/writePort/sessionWrites';
 import { getAdminPinD1, queryAccountWherePinD1 } from '../db/writePort/pinRepo';
 import { computeLookupHash } from '../pinCrypto';
 import { SESSION_TOKEN_TTL_MS, getSessionTokenSecret, mintSessionToken } from '../sessionTokens';
 import {
   requireWorkerAuth,
-  writeSessionIndex,
   workerSessionDefinition,
   cleanPin,
   verifyPinMatch,
-  queryAccountWherePin,
-  getAdminPin,
   isValidSessionId,
   isNewPinFormat,
   checkWorkerPinRateLimit,
@@ -28,13 +21,9 @@ import {
 } from '../sessionInfrastructure';
 
 export function registerPinAuthRoutes(workerApp: WorkerApp): void {
-  // Authentication routes are Fetch-native and owned by the Cloudflare Worker.
-  // Keep the server-owned PIN lookup, validation, and atomic session claim here.
   workerApp.post('/api/auth/verify-pin', async (c) => {
     const routeStartedAt = Date.now();
     const authStartedAt = Date.now();
-    // PIN login is establishing the role session, so resolving a prior role session
-    // here would add serial Firestore reads without contributing to authentication.
     const authResult = await requireWorkerAuth(c, async () => undefined, { skipRoleResolution: true });
     if (authResult instanceof Response) return authResult;
     const authMs = Date.now() - authStartedAt;
@@ -64,9 +53,6 @@ export function registerPinAuthRoutes(workerApp: WorkerApp): void {
       const rateLimitStartedAt = Date.now();
       let pinLimit: Awaited<ReturnType<typeof checkWorkerPinRateLimit>>;
       try {
-        // Audit N2 (Phase 1, 2026-11-06): pass normalizedPin so the per-target-PIN
-        // bucket is also checked. This caps the rate at which any specific PIN
-        // value can be probed regardless of botnet size.
         pinLimit = await checkWorkerPinRateLimit(c.env?.PIN_RATE_LIMITER, effectiveUid, clientIp, normalizedPin);
       } catch (error: any) {
         console.error('[Worker Auth] PIN rate limiter unavailable:', error?.message || 'unknown');
@@ -77,29 +63,18 @@ export function registerPinAuthRoutes(workerApp: WorkerApp): void {
         return c.json({ success: false, error: 'RATE_LIMIT_EXCEEDED', resetAt: pinLimit.resetAt }, 429);
       }
 
-      // The legacy phone-plus-PIN login path has been removed. All roles
-      // (admin, delegate, garage) log in with PIN-only — the phone field is
-      // never sent by the UI and the phone-based delegate lookup was dead
-      // code. Audit ref: operator decision 2026-11-07.
-
       const collectionsToCheck: Array<{ name: string; role: 'delegate' | 'garage' }> = [
         { name: 'garages', role: 'garage' },
         { name: 'delegates', role: 'delegate' }
       ];
       const pinLookupStartedAt = Date.now();
-      // PERF (owner debug audit 2026-11-17, finding F3): compute the scrypt
-      // lookup hashes once for the whole request and pass them to every
-      // collection query — they used to be recomputed per collection (~4 extra
-      // scryptSync runs of ~100ms CPU each inside the isolate).
       const precomputedHash = computeLookupHash(normalizedPin);
-      const useD1 = resolveDataBackend(c.env) === 'd1';
-      const d1 = useD1 ? c.env.DB : null;
-      if (useD1 && !d1) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
+      // Firebase erasure PR 2 batch 9 (2026-12-08): D1 is the only backend.
+      const d1 = c.env.DB;
+      if (!d1) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
       const [adminPinStored, ...collectionResults] = await Promise.all([
-        d1 ? getAdminPinD1(d1) : getAdminPin(),
-        ...collectionsToCheck.map((collection) => d1
-          ? queryAccountWherePinD1(d1, collection.name, normalizedPin, precomputedHash)
-          : queryAccountWherePin(collection.name, normalizedPin, precomputedHash))
+        getAdminPinD1(d1),
+        ...collectionsToCheck.map((collection) => queryAccountWherePinD1(d1, collection.name, normalizedPin, precomputedHash))
       ]);
       const pinLookupMs = Date.now() - pinLookupStartedAt;
 
@@ -131,26 +106,11 @@ export function registerPinAuthRoutes(workerApp: WorkerApp): void {
         return c.json({ success: false, error: 'بيانات الدخول غير صحيحة' });
       }
       const sessionDef = workerSessionDefinition(match.role);
-      const secColl = sessionDef?.sessions || '';
-      const entityDocId = match.role === 'admin' ? 'auth_pin' : match.id;
+      const entityDocId = match.role === 'admin' ? 'admin' : match.id;
 
       const sessionClaimStartedAt = Date.now();
-      // C2 (owner decision 2026-11-29: one PIN may be live on several devices):
-      // login claims nothing and evicts nobody. The device doc is the
-      // authentication record; session_index stays the uid→entity map the
-      // Worker's cache-miss auth path reads. Root session docs are retired
-      // (#937) — their only reader was the firestore.rules freshness gate,
-      // which denies all client access since #934, so login writes two docs.
-      // Two phones logging in with the same PIN never contend, and the entity
-      // doc is never written at login.
       const displayName = match.account?.name || (match.role === 'admin' ? 'مدير النظام' : (match.role === 'garage' ? 'مدير الجراج' : match.role));
       const now = new Date();
-      // Phase 1 (PR 1, 2026-12-06): mint the Worker-issued session token for
-      // this login. The device doc remains the authorization record; the
-      // token is a credential whose expiry is recorded here for diagnostics.
-      // Mint failure is non-fatal while the browser still authenticates with
-      // Firebase tokens (PR 2 flips it) — the login succeeds without a token
-      // and the omission is logged loudly, never silently swallowed.
       let sessionToken: string | undefined;
       let sessionTokenExpiresAt: number | undefined;
       const tokenSecret = getSessionTokenSecret(c.env);
@@ -168,26 +128,19 @@ export function registerPinAuthRoutes(workerApp: WorkerApp): void {
           console.error('[Worker Auth] session token mint failed:', tokenError?.message || 'unknown');
         }
       }
-      const sessionData = { uid: effectiveUid, role: match.role, entityId: entityDocId, garageId: match.role === 'garage' ? entityDocId : '', displayName, sessionId, isActive: true, lastActive: now, createdAt: now, ...(sessionTokenExpiresAt ? { sessionTokenExpiresAt: new Date(sessionTokenExpiresAt) } : {}) };
-      if (d1) {
-        await claimWorkerSessionD1(d1, {
-          uid: effectiveUid,
-          role: match.role,
-          entityId: entityDocId,
-          garageId: match.role === 'garage' ? entityDocId : '',
-          displayName,
-          sessionId,
-          isActive: true,
-          lastActive: now.getTime(),
-          createdAt: now.getTime(),
-          ...(sessionTokenExpiresAt ? { sessionTokenExpiresAt } : {})
-        });
-      } else {
-        await Promise.all([
-          adminDb.doc(`${secColl}/${effectiveUid}/sessions/${sessionId}`).set(sessionData, { merge: true }),
-          Promise.resolve(writeSessionIndex(null, sessionData)),
-        ]);
-      }
+      // Firebase erasure PR 2 batch 9 (2026-12-08): D1-only session claim.
+      await claimWorkerSessionD1(d1, {
+        uid: effectiveUid,
+        role: match.role,
+        entityId: entityDocId,
+        garageId: match.role === 'garage' ? entityDocId : '',
+        displayName,
+        sessionId,
+        isActive: true,
+        lastActive: now.getTime(),
+        createdAt: now.getTime(),
+        ...(sessionTokenExpiresAt ? { sessionTokenExpiresAt } : {})
+      });
       const sessionClaimMs = Date.now() - sessionClaimStartedAt;
 
       const rawCorrelationId = String(c.get('correlationId') || '');
