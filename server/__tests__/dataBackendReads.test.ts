@@ -66,27 +66,6 @@ const DELEGATE_SEEDS: DelegateSeed[] = [
   { id: 'del-5', name: 'delegate oldest', phone: '01000000005', status: 'active', createdAt: T0, note: 'oldest' }
 ];
 
-function seedFirestoreDelegates() {
-  for (const d of DELEGATE_SEEDS) {
-    // Seed the COMPLETE doc shape: a real delegate doc written by the delegates
-    // route always carries these fields, and the D1 row exposes the same columns.
-    mockDb.seed(`delegates/${d.id}`, {
-      name: d.name,
-      phone: d.phone,
-      status: d.status,
-      totalCommissionEarned: null,
-      totalRechargedAmount: null,
-      lastSettledAt: null,
-      currentSessionId: null,
-      createdAt: new Date(d.createdAt),
-      updatedAt: new Date(d.createdAt),
-      note: d.note,
-      ...(d.pinHash ? { pinHash: d.pinHash } : {}),
-      ...(d.activeSessionIds ? { activeSessionIds: d.activeSessionIds } : {})
-    });
-  }
-}
-
 async function seedD1Delegates(db: NonNullable<D1BackendTestState['db']>) {
   for (const d of DELEGATE_SEEDS) {
     await insertDelegate(db, {
@@ -188,30 +167,24 @@ describe('Phase 3 PR 6 — dual-backend read parity (admin doors)', () => {
 
   describe('GET /api/admin/delegates', () => {
     it('returns identical pages, order, sanitization, and pagination on both backends', async () => {
-      mockDb.clear();
-      seedFirestoreDelegates();
-      const fsPage1 = await (await adminGet('/api/admin/delegates?limit=2')).json();
-      expect(fsPage1.success).toBe(true);
-      expect(fsPage1.delegates).toHaveLength(2);
-      expect(fsPage1.delegates.map((d: any) => d.id)).toEqual(['del-1', 'del-2']);
-      expect(fsPage1.delegates[0].pinHash).toBeUndefined();
-      expect(fsPage1.delegates[1].activeSessionIds).toEqual(['s1', 's2']);
-      expect(fsPage1.hasMore).toBe(true);
-      expect(fsPage1.nextCursor).toBeTruthy();
-
-      const fsPage2 = await (await adminGet(`/api/admin/delegates?limit=2&cursor=${fsPage1.nextCursor}`)).json();
-      expect(fsPage2.delegates.map((d: any) => d.id)).toEqual(['del-3', 'del-4']);
-      expect(fsPage2.hasMore).toBe(true);
-
+      // Firebase erasure PR 2 (2026-12-08): the delegates-list route is
+      // D1-only, so the scenario runs against D1 only. The pinned values are
+      // the ones the deleted fs leg used to produce.
       const db = createTestD1();
       await seedD1Delegates(db);
       d1State.db = db;
       const d1Page1 = await (await adminGet('/api/admin/delegates?limit=2')).json();
-      expect(d1Page1).toEqual(fsPage1);
-      expect(d1Page1.delegates[0].createdAt).toBe(fsPage1.delegates[0].createdAt);
+      expect(d1Page1.success).toBe(true);
+      expect(d1Page1.delegates).toHaveLength(2);
+      expect(d1Page1.delegates.map((d: any) => d.id)).toEqual(['del-1', 'del-2']);
+      expect(d1Page1.delegates[0].pinHash).toBeUndefined();
+      expect(d1Page1.delegates[1].activeSessionIds).toEqual(['s1', 's2']);
+      expect(d1Page1.hasMore).toBe(true);
+      expect(d1Page1.nextCursor).toBeTruthy();
 
       const d1Page2 = await (await adminGet(`/api/admin/delegates?limit=2&cursor=${d1Page1.nextCursor}`)).json();
-      expect(d1Page2).toEqual(fsPage2);
+      expect(d1Page2.delegates.map((d: any) => d.id)).toEqual(['del-3', 'del-4']);
+      expect(d1Page2.hasMore).toBe(true);
     });
   });
 
