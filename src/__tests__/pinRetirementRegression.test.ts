@@ -1,5 +1,7 @@
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import { MockFirestore, mockAdminAuth, installDefaultWorkerTestSessionHeaders } from '../../server/workerTestFirestore';
+import { installD1BackendEnv, type D1BackendTestState } from '../../server/workerTestD1';
+import { createTestD1 } from '../../server/db/testD1';
 
 const mockDb = new MockFirestore();
 
@@ -13,7 +15,9 @@ vi.mock('../../server/firebaseAdmin', () => ({
 }));
 
 import { api } from '../../server/api';
-installDefaultWorkerTestSessionHeaders(api, mockDb);
+const d1State: D1BackendTestState = { db: null };
+installDefaultWorkerTestSessionHeaders(api as any, mockDb, d1State);
+installD1BackendEnv(api as any, d1State);
 
 const adminHeaders = { Authorization: 'Bearer valid-admin-token' };
 
@@ -21,28 +25,33 @@ const adminHeaders = { Authorization: 'Bearer valid-admin-token' };
  * Regression test for the "PIN used once, never again" feature.
  *
  * Verifies three core behaviors:
- *   1. A PIN in the retired_pins collection blocks new garage creation
+ *   1. A PIN in the retired_pins table blocks new garage creation
  *      (returns PIN_ALREADY_TAKEN via the pre-check).
  *   2. Saving a PIN that's already in retired_pins throws PIN_PREVIOUSLY_USED
  *      (defense-in-depth inside the transaction).
  *   3. Deleting an entity writes its PIN to retired_pins.
  *
  * The 5-minute typo grace on PIN CHANGE is intentionally not tested here
- * because the mock store doesn't simulate Firestore Timestamp semantics,
- * and 5-minute waits are not viable in unit tests. That grace is exercised
- * manually during integration testing.
+ * because the test clock can't fast-forward, and 5-minute waits are not
+ * viable in unit tests. That grace is exercised manually during
+ * integration testing.
  */
 
 describe('PIN retirement — "used once, never again"', () => {
   beforeEach(() => {
     mockDb.clear();
+    d1State.db = createTestD1();
   });
 
+  const retiredPinCount = async () => {
+    const result = await d1State.db!.prepare('SELECT id FROM retired_pins').all();
+    return (result.results || []).length;
+  };
+
   it('blocks creating a garage with a PIN that is in retired_pins', async () => {
-    // Manually seed a retired_pins entry for some PIN value.
     // We don't know the actual lookupHash (it's scrypt-derived), so the
-    // test seeds the retired_pins collection by *performing a deletion*
-    // and then attempting to reuse the same PIN.
+    // test seeds the retired_pins table by *performing a deletion* and
+    // then attempting to reuse the same PIN.
     //
     // Step 1: create a garage with PIN 54321
     const createRes = await api.fetch(new Request('http://localhost/api/garages/create', {
@@ -63,7 +72,6 @@ describe('PIN retirement — "used once, never again"', () => {
     expect(garageId).toBeTruthy();
 
     // Step 2: delete the garage — this should retire PIN 54321
-    // Trigger deletion
     const startRes = await api.fetch(new Request('http://localhost/api/garages/delete', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...adminHeaders },
@@ -87,11 +95,10 @@ describe('PIN retirement — "used once, never again"', () => {
       if (stepBody.status !== 'running') throw new Error(`Unexpected step status: ${stepBody.status}`);
     }
 
-    // Verify the retired_pins collection now has at least one entry
-    // (the PIN 54321's lookupHash, which we can't compute in-test, but
-    // the existence of ANY retired_pins doc proves the retirement fired).
-    const retiredDocs = [...mockDb.records.entries()].filter(([path]) => path.startsWith('retired_pins/'));
-    expect(retiredDocs.length).toBeGreaterThanOrEqual(1);
+    // Verify the retired_pins table now has at least one entry (the PIN
+    // 54321's lookupHash, which we can't compute in-test, but the
+    // existence of ANY retired_pins row proves the retirement fired).
+    expect(await retiredPinCount()).toBeGreaterThanOrEqual(1);
 
     // Step 3: try to create a NEW garage with the same PIN — should fail
     const recreateRes = await api.fetch(new Request('http://localhost/api/garages/create', {
@@ -166,8 +173,7 @@ describe('PIN retirement — "used once, never again"', () => {
     }
 
     // Verify retirement fired
-    const retiredDocs = [...mockDb.records.entries()].filter(([path]) => path.startsWith('retired_pins/'));
-    expect(retiredDocs.length).toBeGreaterThanOrEqual(1);
+    expect(await retiredPinCount()).toBeGreaterThanOrEqual(1);
 
     // Now try to update garage 2's PIN to 11111 — should fail
     const updatePinRes = await api.fetch(new Request('http://localhost/api/people/update-pin', {
