@@ -20,6 +20,7 @@ import type { D1TestDatabase } from './db/testD1';
 import { requireWorkerAuth, SESSION_IDLE_EXPIRY_MS } from './sessionInfrastructure';
 import { registerSessionRoutes } from './workerSessionRoutes';
 import { resolveDataBackend } from './dataBackend';
+import { consumeFinancialRateLimit } from './db/repos/rateLimits';
 import { sweepExpiredSessionsD1 } from './db/writePort/sessionWrites';
 import { runNightlyTtlCleanupD1 } from './db/writePort/ttlCleanupWrites';
 import { registerFoundationRoutes } from './workerFoundationRoutes';
@@ -108,7 +109,17 @@ export async function enforceWorkerFinancialRateLimit(c: any, next: () => Promis
   const key = environment === 'production' ? actorKey : `${environment}:${actorKey}`;
   const collection = environment === 'production' ? 'rate_limits' : `rate_limits_${environment}_v2`;
   try {
-    const allowed = await consumeWorkerFinancialRateLimit(key, Date.now(), collection);
+    // D1 era (2026-12-08 prod incident): the limiter used to run as a
+    // Firestore transaction on every financial request - the last Firebase
+    // read on these routes. Frozen Firestore turned that into 503
+    // RATE_LIMITER_UNAVAILABLE for all of them (garage creation was the
+    // owner-visible one). The D1 door is one atomic upsert with the same
+    // window/cap semantics; the fs transaction stays for the firestore
+    // backend until the rollback path is retired.
+    const d1 = resolveDataBackend(c.env) === 'd1' ? c.env.DB : null;
+    const allowed = d1
+      ? await consumeFinancialRateLimit(d1, key, Date.now())
+      : await consumeWorkerFinancialRateLimit(key, Date.now(), collection);
     if (!allowed) {
       const correlationId = c.get('correlationId');
       return c.json({
