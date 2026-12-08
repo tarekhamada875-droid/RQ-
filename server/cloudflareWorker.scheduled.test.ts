@@ -1,24 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-// The growth cleanup (audit 2026-11-21) piggybacks on the scheduled handler.
-// Its Firebase calls are inert here — the clock is pinned to a time INSIDE the
-// cleanup's once-a-day Cairo window (04:00-04:04) so the assertion stays
-// deterministic; in-window behavior is covered by growthCleanup.test.ts.
-vi.mock('./firebaseAdmin', () => ({
-  adminDb: {
-    collection: vi.fn(() => {
-      const query: any = { where: vi.fn(() => query), limit: vi.fn(() => query), get: vi.fn(async () => ({ empty: true, docs: [] })) };
-      return query;
-    }),
-    collectionGroup: vi.fn(() => {
-      const query: any = { where: vi.fn(() => query), limit: vi.fn(() => query), get: vi.fn(async () => ({ empty: true, docs: [] })) };
-      return query;
-    }),
-    batch: vi.fn(() => ({ delete: vi.fn(), commit: vi.fn(async () => undefined) })),
-    doc: vi.fn((path: string) => ({ path }))
-  },
-  FieldValue: { increment: (v: number) => ({ __op: 'increment', value: v }), delete: () => ({ __op: 'delete' }) }
-}));
+// Firebase erasure PR 1 (2026-12-08): the vi.mock('./firebaseAdmin', ...) that
+// lived here was deleted — cloudflareWorker.ts no longer imports from
+// ./firebaseAdmin (the per-request initializeFirebaseAdmin call and the
+// Firestore-based rate limiter are both gone). The growthCleanup module still
+// imports adminDb, but cloudflareWorker.ts now imports only the pure
+// isGrowthCleanupWindow function from it — no Firestore path is exercised.
 
 import { scheduled } from './cloudflareWorker';
 import { createTestD1 } from './db/testD1';
@@ -32,20 +19,22 @@ afterEach(() => {
 });
 
 describe('nightly maintenance cron', () => {
-  it('runs the growth cleanup when the pinned time is inside the daily window', async () => {
-    const waitUntil = vi.fn(async (promise: Promise<unknown>) => { await promise; });
-    // Pinned to Cairo 04:02 (UTC 02:02 in winter) — inside 04:00-04:04.
+  it('is a no-op in-window when no D1 backend is bound (Firebase erasure)', async () => {
+    // Before the Firebase erasure, the cron fell back to the Firestore growth
+    // cleanup when DATA_BACKEND was not 'd1'. That fallback is deleted — the
+    // project is committed to D1. With no D1 binding, the cron does nothing.
+    const waitUntil = vi.fn();
     const inWindow = new Date(Date.UTC(2026, 0, 15, 2, 2));
 
     await scheduled({}, {}, { waitUntil }, inWindow);
 
-    expect(waitUntil).toHaveBeenCalledTimes(1);
+    expect(waitUntil).not.toHaveBeenCalled();
   });
 
   it('does nothing when the pinned time is outside the cleanup window', async () => {
     const waitUntil = vi.fn();
     // Pinned to Cairo 13:30 — far outside the 04:00-04:04 cleanup window.
-    await scheduled({}, {}, { waitUntil }, new Date(Date.UTC(2026, 0, 15, 11, 30)));
+    await scheduled({}, { DATA_BACKEND: 'd1', DB: createTestD1() }, { waitUntil }, new Date(Date.UTC(2026, 0, 15, 11, 30)));
 
     expect(waitUntil).not.toHaveBeenCalled();
   });
@@ -55,7 +44,7 @@ describe('nightly maintenance cron', () => {
     const inWindow = new Date(Date.UTC(2026, 0, 15, 2, 2));
 
     // Resolving the waitUntil promise must not throw even if cleanup rejects.
-    await expect(scheduled({}, {}, { waitUntil }, inWindow)).resolves.toBeUndefined();
+    await expect(scheduled({}, { DATA_BACKEND: 'd1', DB: createTestD1() }, { waitUntil }, inWindow)).resolves.toBeUndefined();
   });
 
   it('sweeps expired D1 sessions and drains their index rows under DATA_BACKEND=d1', async () => {
