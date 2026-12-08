@@ -22,10 +22,9 @@
  */
 
 import type { WorkerApp } from './cloudflareWorker';
-import { adminDb } from './firebaseAdmin';
 import { requireWorkerAuth } from './sessionInfrastructure';
 import { withAdmin, withErrorHandler } from './routes/combinators';
-import { queryAdminCreditRequests } from './creditRequestRoutes';
+import { queryAdminCreditRequestsD1 } from './db/writePort/creditRequestWrites';
 
 // Caps are generous by design: a pending queue this deep means something is
 // operationally wrong, and the hasMore flags say so loudly instead of
@@ -35,17 +34,24 @@ const PENDING_CREDIT_REQUESTS_CAP = 50;
 
 export function registerAdminPendingQueues(app: WorkerApp): void {
   app.get('/api/admin/pending-queues', requireWorkerAuth, withErrorHandler(withAdmin(async (c: any) => {
-    const garagesSnap = await adminDb
-      .collection('garages')
-      .where('status', '==', 'pending')
-      .orderBy('createdAt', 'desc')
-      .limit(PENDING_GARAGES_CAP + 1)
-      .get();
-    const garagesHasMore = garagesSnap.docs.length > PENDING_GARAGES_CAP;
-    const garageDocs = garagesHasMore ? garagesSnap.docs.slice(0, PENDING_GARAGES_CAP) : garagesSnap.docs;
-    const pendingGarages = garageDocs.map((docSnap: any) => ({ id: docSnap.id, ...(docSnap.data() || {}) }));
+    // Firebase erasure PR 2 batch 8 (2026-12-08): the Firestore fallback
+    // was deleted. D1 is the only backend.
+    if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
+    const garagesResult = await c.env.DB.prepare(
+      'SELECT id, name, status, createdAt FROM garages WHERE status = ? ORDER BY createdAt DESC LIMIT ?'
+    ).bind('pending', PENDING_GARAGES_CAP + 1).all();
+    const garageRows = (garagesResult.results || []) as Array<Record<string, unknown>>;
+    const garagesHasMore = garageRows.length > PENDING_GARAGES_CAP;
+    const pageRows = garagesHasMore ? garageRows.slice(0, PENDING_GARAGES_CAP) : garageRows;
+    const pendingGarages = pageRows.map((row) => ({
+      id: String(row.id),
+      name: row.name ? String(row.name) : '',
+      status: row.status ? String(row.status) : 'pending',
+      createdAt: row.createdAt === null || row.createdAt === undefined ? null : Number(row.createdAt),
+    }));
 
-    const { requests: creditRequests, hasMore: creditRequestsHasMore } = await queryAdminCreditRequests(
+    const { requests: creditRequests, hasMore: creditRequestsHasMore } = await queryAdminCreditRequestsD1(
+      c.env.DB,
       'pending',
       PENDING_CREDIT_REQUESTS_CAP,
     );

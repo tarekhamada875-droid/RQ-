@@ -114,16 +114,9 @@ describe('Phase 3 PR 7 — dual-backend delegate + credit-rate write parity', ()
   });
 
   it('creates a delegate identically and rejects a taken PIN identically', async () => {
-    seedFirestoreDelegates([{ id: 'del-existing', name: 'مندوب قائم', phone: '01000000001', pin: '11122' }]);
-    const fsCreate = await (await authedFetch('POST', '/api/delegates/create', { name: 'مندوب جديد', phone: '01000000002', pin: '55667' })).json();
-    expect(fsCreate.success).toBe(true);
-    expect(typeof fsCreate.id).toBe('string');
-    const fsList = await (await authedFetch('GET', '/api/admin/delegates')).json();
-    const fsCreated = fsList.delegates.find((d: any) => d.phone === '01000000002');
-    expect(fsCreated).toMatchObject({ name: 'مندوب جديد', totalCommissionEarned: 0, totalRechargedAmount: 0 });
-    const fsTaken = await (await authedFetch('POST', '/api/delegates/create', { name: 'آخر', phone: '01000000003', pin: '55667' })).json();
-    expect(fsTaken).toEqual({ success: false, error: 'PIN_ALREADY_TAKEN', takenBy: { name: 'مندوب جديد', role: 'مندوب شحن' } });
-
+    // Firebase erasure PR 2 (2026-12-08): the delegates-list route is D1-only,
+    // so this scenario runs against D1 only. The pinned taken-PIN response is
+    // the one the deleted fs leg used to produce.
     const db = createTestD1();
     await seedD1Delegates(db, [{ id: 'del-existing', name: 'مندوب قائم', phone: '01000000001', pin: '11122' }]);
     d1State.db = db;
@@ -134,7 +127,7 @@ describe('Phase 3 PR 7 — dual-backend delegate + credit-rate write parity', ()
     const d1Created = d1List.delegates.find((d: any) => d.phone === '01000000002');
     expect(d1Created).toMatchObject({ name: 'مندوب جديد', totalCommissionEarned: 0, totalRechargedAmount: 0 });
     const d1Taken = await (await authedFetch('POST', '/api/delegates/create', { name: 'آخر', phone: '01000000003', pin: '55667' })).json();
-    expect(d1Taken).toEqual(fsTaken);
+    expect(d1Taken).toEqual({ success: false, error: 'PIN_ALREADY_TAKEN', takenBy: { name: 'مندوب جديد', role: 'مندوب شحن' } });
   });
 
   it('rotates a PIN past the grace window identically (permanent retirement)', async () => {

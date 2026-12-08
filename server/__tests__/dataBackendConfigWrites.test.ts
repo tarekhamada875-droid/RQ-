@@ -59,22 +59,19 @@ describe('Phase 3 PR 7 — dual-backend config write parity', () => {
   });
 
   it('persists an update and serves it back identically on both backends', async () => {
-    seedFirestoreConfig();
-    const fsPost = await (await authedFetch('POST', '/api/admin/update-system-config', { creditRate: 2, adminColor: '#00FF00' })).json();
-    expect(fsPost).toEqual({ success: true, cacheSync: 'not_configured' });
-    const fsGet = await (await authedFetch('GET', '/api/system-config')).json();
-    expect(fsGet).toEqual({
-      success: true,
-      config: { adminColor: '#00FF00', paymentWalletNumber: '0123456789', creditRate: 2 }
-    });
-
+    // Firebase erasure PR 2 (2026-12-08): the Firestore fallback branch was
+    // deleted, so the scenario runs against D1 only. The pinned response
+    // bytes below are the ones the deleted fs leg used to produce.
     const db = createTestD1();
     await seedD1Config(db);
     d1State.db = db;
     const d1Post = await (await authedFetch('POST', '/api/admin/update-system-config', { creditRate: 2, adminColor: '#00FF00' })).json();
-    expect(d1Post).toEqual(fsPost);
+    expect(d1Post).toEqual({ success: true, cacheSync: 'not_configured' });
     const d1Get = await (await authedFetch('GET', '/api/system-config')).json();
-    expect(d1Get).toEqual(fsGet);
+    expect(d1Get).toEqual({
+      success: true,
+      config: { adminColor: '#00FF00', paymentWalletNumber: '0123456789', creditRate: 2 }
+    });
   });
 
   it('rejects retired and out-of-range fields identically on both backends', async () => {
