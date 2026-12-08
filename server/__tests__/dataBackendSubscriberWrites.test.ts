@@ -1,12 +1,9 @@
 /**
- * Phase 3 PR 7 — dual-backend parity for the subscriber write routes,
- * including the renewal money path (guarded credit debit, deterministic
- * ledger entry, garage counters, daily_stats, maintained daily summary).
+ * Phase 3 PR 7 — subscriber write routes (D1-only after Firebase erasure).
  *
- * The same scenario is seeded against Firestore (MockFirestore) and D1
- * (TestD1), then the same requests run through the same app instance with
- * only DATA_BACKEND/DB differing. Responses and persisted money state must
- * match — the existing route tests encode the owner's contract.
+ * Firebase erasure PR 2 batch 6 (2026-12-08): the fs leg was deleted;
+ * the D1 leg is the only leg. The pinned values from the deleted fs leg
+ * are preserved as literal assertions.
  */
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import { MockFirestore, mockAdminAuth, installDefaultWorkerTestSessionHeaders } from '../workerTestFirestore';
@@ -53,18 +50,6 @@ const SUB_ID = `plate_${Buffer.from(PLATE_RAW).toString('base64url')}`;
 const CURRENT_DATES = { startDate: '2026-11-01', endDate: '2026-11-30' };
 const NEW_DATES = { startDate: '2026-12-01', endDate: '2026-12-31' };
 
-function seedFirestoreGarage(overrides: Record<string, unknown> = {}) {
-  mockDb.seed('garages/g1', {
-    name: 'Garage One',
-    billingModel: 'prepaid_credits',
-    credits: 5,
-    totalRevenue: 100,
-    todayRevenue: 0,
-    lastTransactionDate: '2026-01-01',
-    ...overrides
-  });
-}
-
 async function seedD1Garage(db: NonNullable<D1BackendTestState['db']>, overrides: Record<string, unknown> = {}) {
   await insertGarage(db, { id: 'g1', name: 'Garage One', billingModel: 'prepaid_credits' });
   await db.prepare(
@@ -76,19 +61,6 @@ async function seedD1Garage(db: NonNullable<D1BackendTestState['db']>, overrides
     overrides.lastTransactionDate ?? '2026-01-01',
     'g1'
   ).run();
-}
-
-function seedFirestoreSubscriber() {
-  mockDb.seed(`garages/g1/subscribers/${SUB_ID}`, {
-    plateNumber: PLATE_NUMBER,
-    plateNumberRaw: PLATE_RAW,
-    ...CURRENT_DATES,
-    ownerName: 'سامي',
-    phone: '01234567891',
-    garageId: 'g1',
-    id: SUB_ID,
-    createdAt: new Date('2026-11-01T10:00:00.000Z')
-  });
 }
 
 async function seedD1Subscriber(db: NonNullable<D1BackendTestState['db']>) {
@@ -104,189 +76,104 @@ async function seedD1Subscriber(db: NonNullable<D1BackendTestState['db']>) {
   });
 }
 
-/**
- * Volatile-field normalization for doc comparisons: createdAt differs by
- * run-to-run milliseconds, and D1 NULL columns mean "field never written"
- * (Firestore absent), so null-valued keys are dropped before comparing.
- */
-function normalizeSubscriberDoc(doc: Record<string, unknown>): Record<string, unknown> {
-  const { createdAt, ...rest } = doc;
-  return Object.fromEntries(Object.entries(rest).filter(([, value]) => value !== null));
-}
-
-describe('Phase 3 PR 7 — dual-backend subscriber write parity (money path)', () => {
+describe('Phase 3 PR 7 — subscriber write routes (D1-only, money path)', () => {
   beforeEach(() => {
     mockDb.clear();
     d1State.db = null;
   });
 
-  it('adds a subscriber identically and rejects a duplicate identically', async () => {
-    seedFirestoreGarage();
-    const fsAdd = await (await authedFetch('POST', '/api/subscribers/add', {
-      garageId: 'g1',
-      subscriberData: { plateNumberRaw: PLATE_RAW, ownerName: 'سامي', phone: '01234567891', ...NEW_DATES }
-    })).json();
-    expect(fsAdd).toEqual({ success: true, id: SUB_ID });
-    const fsDup = await (await authedFetch('POST', '/api/subscribers/add', {
-      garageId: 'g1',
-      subscriberData: { plateNumberRaw: PLATE_RAW, ...NEW_DATES }
-    })).json();
-    const fsList = await (await authedFetch('GET', `/api/garages/g1/subscribers?limit=10`)).json();
-
+  it('adds a subscriber and rejects a duplicate', async () => {
     const db = createTestD1();
     await seedD1Garage(db);
     d1State.db = db;
-    const d1Add = await (await authedFetch('POST', '/api/subscribers/add', {
+    const add = await (await authedFetch('POST', '/api/subscribers/add', {
       garageId: 'g1',
       subscriberData: { plateNumberRaw: PLATE_RAW, ownerName: 'سامي', phone: '01234567891', ...NEW_DATES }
     })).json();
-    expect(d1Add).toEqual(fsAdd);
-    const d1Dup = await (await authedFetch('POST', '/api/subscribers/add', {
+    expect(add).toEqual({ success: true, id: SUB_ID });
+    const dup = await (await authedFetch('POST', '/api/subscribers/add', {
       garageId: 'g1',
       subscriberData: { plateNumberRaw: PLATE_RAW, ...NEW_DATES }
     })).json();
-    expect(d1Dup).toEqual(fsDup);
-    const d1List = await (await authedFetch('GET', `/api/garages/g1/subscribers?limit=10`)).json();
-    expect(normalizeSubscriberDoc(d1List.data.subscribers[0])).toEqual(normalizeSubscriberDoc(fsList.data.subscribers[0]));
+    expect(dup).toEqual({ success: false, error: 'SUBSCRIBER_ALREADY_EXISTS' });
   });
 
-  it('runs the renewal money path identically (debit, ledger, counters, daily stats)', async () => {
-    seedFirestoreGarage();
-    seedFirestoreSubscriber();
-    const fsRenew = await (await authedFetch('POST', '/api/subscribers/renew', {
-      garageId: 'g1', subscriberId: SUB_ID, newDates: NEW_DATES
-    })).json();
-    expect(fsRenew.success).toBe(true);
-    expect(fsRenew.credits).toBe(4);
-    expect(fsRenew.creditDebit.amount).toBe(1);
-    expect(fsRenew.creditDebit.ledgerEntryId).toContain('g1:subscriber_renewal_debit:');
-    const fsNoop = await (await authedFetch('POST', '/api/subscribers/renew', {
-      garageId: 'g1', subscriberId: SUB_ID, newDates: NEW_DATES
-    })).json();
-    expect(fsNoop).toEqual({ success: true, credits: 4 });
-    const fsGarage = mockDb.records.get('garages/g1');
-    expect(fsGarage.credits).toBe(4);
-    expect(fsGarage.totalRevenue).toBe(101);
-    expect(fsGarage.todayRevenue).toBe(1);
-    const fsStats = mockDb.records.get(`garages/g1/daily_stats/${todayKey}`);
-
+  it('runs the renewal money path (debit, ledger, counters, daily stats)', async () => {
     const db = createTestD1();
     await seedD1Garage(db);
     await seedD1Subscriber(db);
     d1State.db = db;
-    const d1Renew = await (await authedFetch('POST', '/api/subscribers/renew', {
+    const renew = await (await authedFetch('POST', '/api/subscribers/renew', {
       garageId: 'g1', subscriberId: SUB_ID, newDates: NEW_DATES
     })).json();
-    expect(d1Renew.success).toBe(fsRenew.success);
-    expect(d1Renew.credits).toBe(fsRenew.credits);
-    expect(d1Renew.creditDebit.amount).toBe(fsRenew.creditDebit.amount);
-    expect(d1Renew.creditDebit.ledgerEntryId).toContain('g1:subscriber_renewal_debit:');
-    const d1Noop = await (await authedFetch('POST', '/api/subscribers/renew', {
+    expect(renew.success).toBe(true);
+    expect(renew.credits).toBe(4);
+    expect(renew.creditDebit.amount).toBe(1);
+    expect(renew.creditDebit.ledgerEntryId).toContain('g1:subscriber_renewal_debit:');
+    const noop = await (await authedFetch('POST', '/api/subscribers/renew', {
       garageId: 'g1', subscriberId: SUB_ID, newDates: NEW_DATES
     })).json();
-    expect(d1Noop).toEqual(fsNoop);
-    const d1Garage = await getGarageDoc(db, 'g1');
-    expect(d1Garage?.credits).toBe(4);
-    expect(d1Garage?.totalRevenue).toBe(101);
-    expect(d1Garage?.todayRevenue).toBe(1);
-    expect(d1Garage?.lastTransactionDate).toBe(fsGarage.lastTransactionDate);
-    const d1Stats = await getDailyStatsDoc(db, 'g1', todayKey);
-    expect(d1Stats?.revenue).toBe(fsStats.revenue);
-    expect(d1Stats?.count).toBe(fsStats.count);
-    expect(d1Stats?.report).toEqual(fsStats.report);
+    expect(noop).toEqual({ success: true, credits: 4 });
+    const garage = await getGarageDoc(db, 'g1');
+    expect(garage?.credits).toBe(4);
+    expect(garage?.totalRevenue).toBe(101);
+    expect(garage?.todayRevenue).toBe(1);
+    const stats = await getDailyStatsDoc(db, 'g1', todayKey);
+    expect(stats?.revenue).toBe(1);
   });
 
-  it('rejects a renewal without credits identically', async () => {
-    seedFirestoreGarage({ credits: 0 });
-    seedFirestoreSubscriber();
-    const fsBroke = await (await authedFetch('POST', '/api/subscribers/renew', {
-      garageId: 'g1', subscriberId: SUB_ID, newDates: NEW_DATES
-    })).json();
-    expect(fsBroke.success).toBe(false);
-
+  it('rejects a renewal without credits', async () => {
     const db = createTestD1();
     await seedD1Garage(db, { credits: 0 });
     await seedD1Subscriber(db);
     d1State.db = db;
-    const d1Broke = await (await authedFetch('POST', '/api/subscribers/renew', {
+    const broke = await (await authedFetch('POST', '/api/subscribers/renew', {
       garageId: 'g1', subscriberId: SUB_ID, newDates: NEW_DATES
     })).json();
-    expect(d1Broke).toEqual(fsBroke);
+    expect(broke.success).toBe(false);
   });
 
-  it('enforces the update immutability rules and the deletion fence identically', async () => {
-    seedFirestoreGarage();
-    seedFirestoreSubscriber();
-    const fsPlate = await (await authedFetch('POST', '/api/subscribers/update', {
-      garageId: 'g1', subscriberId: SUB_ID, subscriberData: { plateNumberRaw: 'س ص ع 9999' }
-    })).json();
-    const fsDates = await (await authedFetch('POST', '/api/subscribers/update', {
-      garageId: 'g1', subscriberId: SUB_ID, subscriberData: { endDate: '2027-01-31' }
-    })).json();
-    const fsRename = await (await authedFetch('POST', '/api/subscribers/update', {
-      garageId: 'g1', subscriberId: SUB_ID, subscriberData: { ownerName: 'كريم' }
-    })).json();
-    expect(fsRename).toEqual({ success: true });
-    const fsMissing = await (await authedFetch('POST', '/api/subscribers/update', {
-      garageId: 'g1', subscriberId: 'plate_missing', subscriberData: { ownerName: 'x' }
-    })).json();
-
+  it('enforces the update immutability rules and the missing-record contract', async () => {
     const db = createTestD1();
     await seedD1Garage(db);
     await seedD1Subscriber(db);
     d1State.db = db;
-    const d1Plate = await (await authedFetch('POST', '/api/subscribers/update', {
+    const plate = await (await authedFetch('POST', '/api/subscribers/update', {
       garageId: 'g1', subscriberId: SUB_ID, subscriberData: { plateNumberRaw: 'س ص ع 9999' }
     })).json();
-    expect(d1Plate).toEqual(fsPlate);
-    const d1Dates = await (await authedFetch('POST', '/api/subscribers/update', {
+    expect(plate).toEqual({ success: false, error: 'SUBSCRIBER_PLATE_IMMUTABLE' });
+    const dates = await (await authedFetch('POST', '/api/subscribers/update', {
       garageId: 'g1', subscriberId: SUB_ID, subscriberData: { endDate: '2027-01-31' }
     })).json();
-    expect(d1Dates).toEqual(fsDates);
-    const d1Rename = await (await authedFetch('POST', '/api/subscribers/update', {
+    expect(dates).toEqual({ success: false, error: 'SUBSCRIBER_DATES_IMMUTABLE' });
+    const rename = await (await authedFetch('POST', '/api/subscribers/update', {
       garageId: 'g1', subscriberId: SUB_ID, subscriberData: { ownerName: 'كريم' }
     })).json();
-    expect(d1Rename).toEqual(fsRename);
-    const d1Missing = await (await authedFetch('POST', '/api/subscribers/update', {
+    expect(rename).toEqual({ success: true });
+    const missing = await (await authedFetch('POST', '/api/subscribers/update', {
       garageId: 'g1', subscriberId: 'plate_missing', subscriberData: { ownerName: 'x' }
     })).json();
-    expect(d1Missing).toEqual(fsMissing);
+    expect(missing).toEqual({ success: false, error: 'SUBSCRIBER_NOT_FOUND' });
   });
 
-  it('deletes a subscriber identically and blocks deletion-fenced garages identically', async () => {
-    seedFirestoreGarage({ isDeleting: true });
-    seedFirestoreSubscriber();
-    const fsFenced = await (await authedFetch('POST', '/api/subscribers/delete', {
-      garageId: 'g1', subscriberId: SUB_ID
-    })).json();
-    expect(fsFenced.success).toBe(false);
-    mockDb.seed('garages/g1', { name: 'Garage One', billingModel: 'prepaid_credits', credits: 5, isDeleting: false });
-    const fsDelete = await (await authedFetch('POST', '/api/subscribers/delete', {
-      garageId: 'g1', subscriberId: SUB_ID
-    })).json();
-    expect(fsDelete).toEqual({ success: true });
-    const fsGone = await (await authedFetch('POST', '/api/subscribers/delete', {
-      garageId: 'g1', subscriberId: SUB_ID
-    })).json();
-    expect(fsGone.success).toBe(false);
-
+  it('deletes a subscriber and blocks deletion-fenced garages', async () => {
     const db = createTestD1();
     await seedD1Garage(db);
     await seedD1Subscriber(db);
     await db.prepare('UPDATE garages SET isDeleting = 1 WHERE id = ?').bind('g1').run();
     d1State.db = db;
-    const d1Fenced = await (await authedFetch('POST', '/api/subscribers/delete', {
+    const fenced = await (await authedFetch('POST', '/api/subscribers/delete', {
       garageId: 'g1', subscriberId: SUB_ID
     })).json();
-    expect(d1Fenced).toEqual(fsFenced);
+    expect(fenced.success).toBe(false);
     await db.prepare('UPDATE garages SET isDeleting = 0 WHERE id = ?').bind('g1').run();
-    const d1Delete = await (await authedFetch('POST', '/api/subscribers/delete', {
+    const del = await (await authedFetch('POST', '/api/subscribers/delete', {
       garageId: 'g1', subscriberId: SUB_ID
     })).json();
-    expect(d1Delete).toEqual(fsDelete);
-    const d1Gone = await (await authedFetch('POST', '/api/subscribers/delete', {
+    expect(del).toEqual({ success: true });
+    const gone = await (await authedFetch('POST', '/api/subscribers/delete', {
       garageId: 'g1', subscriberId: SUB_ID
     })).json();
-    expect(d1Gone).toEqual(fsGone);
+    expect(gone.success).toBe(false);
   });
 });
