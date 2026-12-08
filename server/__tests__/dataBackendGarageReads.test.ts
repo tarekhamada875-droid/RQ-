@@ -540,16 +540,6 @@ describe('Phase 3 PR 6 — dual-backend read parity (garage-scoped doors)', () =
       operationVersion: 1,
       ...(v.debit ? { creditDebit: v.debit } : {})
     });
-    for (const v of vehicles) mockDb.seed(`garages/g1/vehicles/${v.id}`, vehicleDoc(v));
-    const fsInside = await (await adminGet('/api/vehicles/inside?garageId=g1')).json();
-    expect(fsInside.vehicles.map((v: any) => v.id)).toEqual(['XYZ 999', 'ABC 123']);
-    expect(fsInside.count).toBe(2);
-    expect(fsInside.truncated).toBe(false);
-    const fsPlate = await (await adminGet('/api/vehicles/by-plate?garageId=g1&plate=ABC%20123')).json();
-    const fsPlateMiss = await (await adminGet('/api/vehicles/by-plate?garageId=g1&plate=NOPE')).json();
-    const fsHistory = await (await adminGet('/api/vehicles/history?garageId=g1&limit=3')).json();
-    expect(fsHistory.logs.map((l: any) => l.id)).toEqual(['log-credit', 'log-3', 'log-2']);
-
     const db = createTestD1();
     await seedD1All(db);
     for (const v of vehicles) {
@@ -566,14 +556,20 @@ describe('Phase 3 PR 6 — dual-backend read parity (garage-scoped doors)', () =
       ).run();
     }
     d1State.db = db;
+    // Firebase erasure PR 2 batch 3: the Firestore fallback was deleted from
+    // the vehicle reads, so the parity legs are pinned D1 expectations now.
     const d1Inside = await (await adminGet('/api/vehicles/inside?garageId=g1')).json();
-    expect(d1Inside).toEqual(fsInside);
+    expect(d1Inside.vehicles.map((v: any) => v.id)).toEqual(['XYZ 999', 'ABC 123']);
+    expect(d1Inside.count).toBe(2);
+    expect(d1Inside.truncated).toBe(false);
     const d1Plate = await (await adminGet('/api/vehicles/by-plate?garageId=g1&plate=ABC%20123')).json();
-    expect(d1Plate).toEqual(fsPlate);
+    expect(d1Plate.vehicle.id).toBe('ABC 123');
+    expect(d1Plate.vehicle.status).toBe('inside');
     const d1PlateMiss = await (await adminGet('/api/vehicles/by-plate?garageId=g1&plate=NOPE')).json();
-    expect(d1PlateMiss).toEqual(fsPlateMiss);
+    expect(d1PlateMiss.vehicle).toBeNull();
     const d1History = await (await adminGet('/api/vehicles/history?garageId=g1&limit=3')).json();
-    expect(d1History).toEqual(fsHistory);
+    expect(d1History.logs.map((l: any) => l.id)).toEqual(['log-credit', 'log-3', 'log-2']);
+    expect(d1History.count).toBe(3);
   });
 
   it('GET /api/garages/:id/credit-ledger pages identically for admins, with kind filter', async () => {

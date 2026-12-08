@@ -36,18 +36,6 @@ const adminPost = (path: string, body: unknown, headers: Record<string, string> 
 
 const T0 = new Date('2026-12-01T10:00:00.000Z').getTime();
 
-function seedFirestoreDelegate(id: string, totalRechargedAmount: number) {
-  mockDb.seed(`delegates/${id}`, {
-    name: 'مندوب تسوية',
-    phone: '01000000001',
-    status: null,
-    totalCommissionEarned: 0,
-    totalRechargedAmount,
-    createdAt: new Date(T0),
-    updatedAt: new Date(T0)
-  });
-}
-
 async function seedD1Delegate(db: NonNullable<D1BackendTestState['db']>, id: string, totalRechargedAmount: number) {
   await insertDelegate(db, {
     id,
@@ -68,14 +56,8 @@ describe('Phase 3 completion — dual-backend settle-account parity', () => {
   });
 
   it('settles a delegate commission identically', async () => {
-    seedFirestoreDelegate('del-a', 300);
-    const fsRes = await (await adminPost('/api/delegates/settle-account', { id: 'del-a', idempotencyKey: '11111111-1111-4111-8111-111111111111' })).json();
-    expect(fsRes.success).toBe(true);
-    expect(fsRes.previousRechargedAmount).toBe(300);
-    expect(typeof fsRes.settlementId).toBe('string');
-    expect(mockDb.getDocument('delegates/del-a').totalRechargedAmount).toBe(0);
-    expect(mockDb.getDocument('delegates/del-a').lastSettledAt).toBeTruthy();
-
+    // Firebase erasure PR 2 (2026-12-08): settle-account is D1-only; the fs
+    // leg's pinned expectations are asserted directly below.
     const db = createTestD1();
     await seedD1Delegate(db, 'del-a', 300);
     d1State.db = db;
@@ -92,44 +74,32 @@ describe('Phase 3 completion — dual-backend settle-account parity', () => {
   });
 
   it('replays the cached result for a repeated idempotency key identically', async () => {
-    seedFirestoreDelegate('del-a', 300);
     const key = '33333333-3333-4333-8333-333333333333';
-    await adminPost('/api/delegates/settle-account', { id: 'del-a', idempotencyKey: key });
-    const fsReplay = await (await adminPost('/api/delegates/settle-account', { id: 'del-a', idempotencyKey: key })).json();
-    expect(fsReplay.success).toBe(true);
-
     const db = createTestD1();
     await seedD1Delegate(db, 'del-a', 300);
     d1State.db = db;
-    await adminPost('/api/delegates/settle-account', { id: 'del-a', idempotencyKey: key });
+    const firstRes = await (await adminPost('/api/delegates/settle-account', { id: 'del-a', idempotencyKey: key })).json();
+    expect(firstRes.success).toBe(true);
     const d1Replay = await (await adminPost('/api/delegates/settle-account', { id: 'del-a', idempotencyKey: key })).json();
     expect(d1Replay.success).toBe(true);
-    expect(d1Replay.settlementId).toBe(d1Replay.settlementId);
+    expect(d1Replay.settlementId).toBe(firstRes.settlementId);
   });
 
   it('answers 409 for zero unsettled commission identically', async () => {
-    seedFirestoreDelegate('del-zero', 0);
-    const fsRes = await (await adminPost('/api/delegates/settle-account', { id: 'del-zero', idempotencyKey: '44444444-4444-4444-8444-444444444444' })).json();
-
     const db = createTestD1();
     await seedD1Delegate(db, 'del-zero', 0);
     d1State.db = db;
     const d1Res = await (await adminPost('/api/delegates/settle-account', { id: 'del-zero', idempotencyKey: '55555555-5555-4555-8555-555555555555' })).json();
 
-    expect(fsRes).toEqual({ success: false, error: 'NO_UNSETTLED_COMMISSION' });
-    expect(d1Res).toEqual(fsRes);
+    expect(d1Res).toEqual({ success: false, error: 'NO_UNSETTLED_COMMISSION' });
   });
 
   it('requires an idempotency key identically', async () => {
-    seedFirestoreDelegate('del-a', 300);
-    const fsRes = await (await adminPost('/api/delegates/settle-account', { id: 'del-a' })).json();
-
     const db = createTestD1();
     await seedD1Delegate(db, 'del-a', 300);
     d1State.db = db;
     const d1Res = await (await adminPost('/api/delegates/settle-account', { id: 'del-a' })).json();
 
-    expect(fsRes).toEqual({ success: false, error: 'IDEMPOTENCY_KEY_REQUIRED' });
-    expect(d1Res).toEqual(fsRes);
+    expect(d1Res).toEqual({ success: false, error: 'IDEMPOTENCY_KEY_REQUIRED' });
   });
 });
