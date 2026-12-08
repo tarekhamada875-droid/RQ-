@@ -1,54 +1,42 @@
 /**
  * GET /api/admin/pending-queues — server-authoritative pending queue for the
- * admin Requests view + tab badge (Phase 1 fix, owner connected-audit
- * finding #1 + #2, 2026-12-05).
+ * admin Requests view + tab badge.
  *
- * WHY THIS EXISTS: the admin dashboard derived its pending-garage queue from
- * the paginated UI list (first 50 garages by __name__, load-more on demand).
- * Once the collection passed 50 docs, pending garages outside the loaded
- * pages silently vanished from the Requests queue AND the badge — the admin's
- * control room derived truth from a paginated UI list. This endpoint queries
- * the collections DIRECTLY by status, so the queue is complete regardless of
- * what the UI list has loaded.
- *
- * Returns BOTH pending queues in one call (one poll refreshes the badge):
- *   - pendingGarages: every garage doc with status == 'pending', newest
- *     first (requires the garages(status, createdAt) composite index), capped
- *     at 200 with an explicit garagesHasMore flag.
- *   - creditRequests: pending credit requests via the shared
- *     queryAdminCreditRequests helper (same shape as
- *     /api/admin/credit-requests, credits preview included), capped at 50
- *     with an explicit creditRequestsHasMore flag.
+ * Firebase erasure PR 2 batch 10 (2026-12-08): the Firestore-only
+ * implementation was replaced with D1 queries. The old code had NO D1
+ * path — the endpoint was broken on production (DATA_BACKEND=d1). Also
+ * fixed the broken import of queryAdminCreditRequests (deleted in batch 8)
+ * by using queryAdminCreditRequestsD1 directly.
  */
 
 import type { WorkerApp } from './cloudflareWorker';
-import { adminDb } from './firebaseAdmin';
 import { requireWorkerAuth } from './sessionInfrastructure';
 import { withAdmin, withErrorHandler } from './routes/combinators';
-import { queryAdminCreditRequests } from './creditRequestRoutes';
+import { queryAdminCreditRequestsD1 } from './db/writePort/creditRequestWrites';
+import { listAllRows } from './db/repos/rows';
 
-// Caps are generous by design: a pending queue this deep means something is
-// operationally wrong, and the hasMore flags say so loudly instead of
-// silently truncating (the exact failure mode this endpoint replaces).
 const PENDING_GARAGES_CAP = 200;
 const PENDING_CREDIT_REQUESTS_CAP = 50;
 
 export function registerAdminPendingQueues(app: WorkerApp): void {
   app.get('/api/admin/pending-queues', requireWorkerAuth, withErrorHandler(withAdmin(async (c: any) => {
-    const garagesSnap = await adminDb
-      .collection('garages')
-      .where('status', '==', 'pending')
-      .orderBy('createdAt', 'desc')
-      .limit(PENDING_GARAGES_CAP + 1)
-      .get();
-    const garagesHasMore = garagesSnap.docs.length > PENDING_GARAGES_CAP;
-    const garageDocs = garagesHasMore ? garagesSnap.docs.slice(0, PENDING_GARAGES_CAP) : garagesSnap.docs;
-    const pendingGarages = garageDocs.map((docSnap: any) => ({ id: docSnap.id, ...(docSnap.data() || {}) }));
+    // Firebase erasure PR 2 batch 10 (2026-12-08): D1 is the only backend.
+    if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
+    const d1 = c.env.DB;
 
-    const { requests: creditRequests, hasMore: creditRequestsHasMore } = await queryAdminCreditRequests(
-      'pending',
-      PENDING_CREDIT_REQUESTS_CAP,
-    );
+    // Pending garages: query the garages table directly by status.
+    const garageRows = await listAllRows(d1, 'SELECT * FROM garages WHERE status = ? ORDER BY createdAt DESC LIMIT ?', 'pending', PENDING_GARAGES_CAP + 1);
+    const garagesHasMore = garageRows.length > PENDING_GARAGES_CAP;
+    const garagePage = garagesHasMore ? garageRows.slice(0, PENDING_GARAGES_CAP) : garageRows;
+    // Normalize epoch-ms createdAt to ISO for the client.
+    const pendingGarages = garagePage.map((row: any) => ({
+      ...row,
+      createdAt: row.createdAt ? new Date(row.createdAt).toISOString() : null,
+      updatedAt: row.updatedAt ? new Date(row.updatedAt).toISOString() : null
+    }));
+
+    // Pending credit requests via the D1 door.
+    const { requests: creditRequests, hasMore: creditRequestsHasMore } = await queryAdminCreditRequestsD1(d1, 'pending', PENDING_CREDIT_REQUESTS_CAP);
 
     return c.json({
       success: true,
