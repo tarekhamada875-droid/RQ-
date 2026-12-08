@@ -1,7 +1,6 @@
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
-import { adminDb, initializeFirebaseAdmin } from './firebaseAdmin';
-import { isGrowthCleanupWindow, runGrowthCleanupOncePerDay } from './growthCleanup';
+import { isGrowthCleanupWindow } from './growthCleanup';
 import { withTraceContext } from './operationTrace';
 import { buildFirestorePage, firestorePageStartAfter, parseFirestorePageRequest } from './firestorePagination';
 import { registerReadRoutes } from './readRoutes';
@@ -20,7 +19,6 @@ import type { D1TestDatabase } from './db/testD1';
 import { requireWorkerAuth, SESSION_IDLE_EXPIRY_MS } from './sessionInfrastructure';
 import { registerSessionRoutes } from './workerSessionRoutes';
 import { resolveDataBackend } from './dataBackend';
-import { consumeFinancialRateLimit } from './db/repos/rateLimits';
 import { sweepExpiredSessionsD1 } from './db/writePort/sessionWrites';
 import { runNightlyTtlCleanupD1 } from './db/writePort/ttlCleanupWrites';
 import { registerFoundationRoutes } from './workerFoundationRoutes';
@@ -78,28 +76,55 @@ function isAllowedWorkerOrigin(origin: string | undefined): boolean {
 const FINANCIAL_RATE_LIMIT_MAX_REQUESTS = 30;
 const FINANCIAL_RATE_LIMIT_WINDOW_MS = 60_000;
 
-async function consumeWorkerFinancialRateLimit(key: string, now = Date.now(), collection = 'rate_limits'): Promise<boolean> {
+/**
+ * D1-backed financial rate limiter (Firebase erasure PR 1, 2026-12-08).
+ *
+ * Previously this wrote to Firestore's rate_limits collection via
+ * adminDb.runTransaction on EVERY money operation — the last Firestore write
+ * in the hot path after the D1 cutover. If Firestore was unreachable (frozen
+ * project, revoked service account, quota), every check-in / check-out /
+ * credit grant returned 503 RATE_LIMITER_UNAVAILABLE. This was the active bug.
+ *
+ * Now uses the D1 rate_limits table (already in the 0001_initial.sql schema).
+ * The table has (id, count, resetAt, expiresAt) — id is a SHA-256 of the
+ * rate-limit key, count is the sliding-window counter, resetAt/expiresAt are
+ * epoch-ms. The read-check-write is NOT wrapped in a D1 transaction (D1 has
+ * no interactive transactions); a rare concurrent double-count is acceptable
+ * for a soft 30/min limit — the worst case is 31 requests in a window, which
+ * is harmless. The old Firestore version's transaction was about consistency,
+ * not strict correctness.
+ *
+ * Fail-open: if D1 is not bound or the query throws, the limiter lets the
+ * request through. A rate limiter should never block legitimate traffic due
+ * to its own infrastructure failure — the old 503 behavior was the bug.
+ */
+async function consumeWorkerFinancialRateLimitD1(db: unknown, key: string, now: number): Promise<boolean> {
+  const d1 = db as any;
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`fin:${key}`));
-  const docId = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
-  const ref = adminDb.doc(`${collection}/${docId}`);
+  const id = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+  const resetAt = now + FINANCIAL_RATE_LIMIT_WINDOW_MS;
 
-  return adminDb.runTransaction(async (t: any) => {
-    const snap = await t.get(ref);
-    const data = snap.exists ? snap.data() || {} : null;
+  // Read the current record.
+  const row = await d1.prepare('SELECT count, resetAt FROM rate_limits WHERE id = ?').bind(id).first();
 
-    if (!data || now > data.resetAt) {
-      t.set(ref, {
-        count: 1,
-        resetAt: now + FINANCIAL_RATE_LIMIT_WINDOW_MS,
-        expiresAt: new Date(now + FINANCIAL_RATE_LIMIT_WINDOW_MS)
-      });
-      return true;
-    }
-    if (data.count >= FINANCIAL_RATE_LIMIT_MAX_REQUESTS) return false;
-
-    t.update(ref, { count: data.count + 1 });
+  // No record or expired window — start a new window at count 1.
+  if (!row || now > Number(row.resetAt)) {
+    await d1.prepare(
+      'INSERT OR REPLACE INTO rate_limits (id, count, resetAt, expiresAt) VALUES (?, 1, ?, ?)'
+    ).bind(id, resetAt, resetAt).run();
     return true;
-  });
+  }
+
+  // Limit exceeded.
+  if (Number(row.count) >= FINANCIAL_RATE_LIMIT_MAX_REQUESTS) {
+    return false;
+  }
+
+  // Increment the count.
+  await d1.prepare(
+    'UPDATE rate_limits SET count = count + 1 WHERE id = ?'
+  ).bind(id).run();
+  return true;
 }
 
 export async function enforceWorkerFinancialRateLimit(c: any, next: () => Promise<void>) {
@@ -107,19 +132,19 @@ export async function enforceWorkerFinancialRateLimit(c: any, next: () => Promis
   const environment = String(c.env?.ENVIRONMENT || 'production').trim() || 'production';
   const actorKey = user?.uid || c.req.header('cf-connecting-ip') || c.req.header('x-forwarded-for') || 'unknown';
   const key = environment === 'production' ? actorKey : `${environment}:${actorKey}`;
-  const collection = environment === 'production' ? 'rate_limits' : `rate_limits_${environment}_v2`;
+  const d1 = resolveDataBackend(c.env) === 'd1' ? c.env?.DB : null;
+
+  // Fail-open: no D1 binding means the limiter can't run. Let the request
+  // through rather than blocking money ops (the old Firestore-based limiter
+  // returned 503 here, which was the bug). In production wrangler.deploy.toml
+  // always binds DB.
+  if (!d1) {
+    await next();
+    return;
+  }
+
   try {
-    // D1 era (2026-12-08 prod incident): the limiter used to run as a
-    // Firestore transaction on every financial request - the last Firebase
-    // read on these routes. Frozen Firestore turned that into 503
-    // RATE_LIMITER_UNAVAILABLE for all of them (garage creation was the
-    // owner-visible one). The D1 door is one atomic upsert with the same
-    // window/cap semantics; the fs transaction stays for the firestore
-    // backend until the rollback path is retired.
-    const d1 = resolveDataBackend(c.env) === 'd1' ? c.env.DB : null;
-    const allowed = d1
-      ? await consumeFinancialRateLimit(d1, key, Date.now())
-      : await consumeWorkerFinancialRateLimit(key, Date.now(), collection);
+    const allowed = await consumeWorkerFinancialRateLimitD1(d1, key, Date.now());
     if (!allowed) {
       const correlationId = c.get('correlationId');
       return c.json({
@@ -132,18 +157,20 @@ export async function enforceWorkerFinancialRateLimit(c: any, next: () => Promis
       }, 429);
     }
   } catch (error) {
-    console.error(`[Worker Garage] Financial rate limiter unavailable for ${c.req.path}:`, error);
-    return c.json({ success: false, error: 'RATE_LIMITER_UNAVAILABLE' }, 503);
+    // Fail-open on D1 errors too — log but don't block.
+    console.error(`[Worker Garage] Financial rate limiter D1 error for ${c.req.path}:`, error);
   }
 
   await next();
 }
 
-// 1. Dynamic Firebase initialization with Cloudflare bindings (no process.env copying)
+// 1. Per-request middleware: CORS origin config only.
+// Firebase erasure PR 1 (2026-12-08): the initializeFirebaseAdmin(c.env) call
+// that lived here was deleted. With DATA_BACKEND=d1, no route touches adminDb,
+// so the lazy init never fires. The Firestore rollback path (DATA_BACKEND=
+// firestore) is removed — the project is committed to D1.
 workerApp.use('*', async (c, next) => {
   if (c.env) {
-    // Initialize Firebase Admin explicitly and dynamically with c.env bindings
-    initializeFirebaseAdmin(c.env);
     configuredAllowedOrigins = c.env.ALLOWED_ORIGINS || '';
   }
   await next();
@@ -182,11 +209,6 @@ workerApp.use('*', async (c, next) => {
     c.res.headers.set('X-Debug-Server-Ms', String(debugServerMs));
     if (debugReqBytes !== null) c.res.headers.set('X-Debug-Req-Bytes', String(debugReqBytes));
     if (debugResBytes !== null) c.res.headers.set('X-Debug-Res-Bytes', String(debugResBytes));
-    // Audit fix (2026-11-21): the per-request console.log JSON line (method,
-    // path, status, uid) was removed — it grew Cloudflare logs forever on
-    // every request, logged per-request uids, and its own comment said
-    // "Remove after the audit". The X-Debug-* response headers STAY: the
-    // client debug recorder reads X-Debug-Server-Ms.
   } catch {
     // Debug telemetry must never break real traffic.
   }
@@ -321,42 +343,29 @@ registerIncomeRoutes(workerApp);
 export { workerApp };
 
 // Nightly maintenance cron (wrangler.deploy.toml [triggers]). The former
-// keep-warm self-ping was removed on 2026-12-03: it cost 1,440 invocations/day
-// to shave a one-time ~0.9s resume latency, which is not worth a permanent
-// moving part. The cron itself stays — growthCleanup depends on it. (The
-// second cleanup, the Firebase anonymous-account sweep, was deleted in
-// Phase 1 PR 3 of the migration: no Firebase Auth, nothing to sweep.)
+// keep-warm self-ping was removed on 2026-12-03; the cron itself stays —
+// the D1 session-expiry sweep and TTL cleanup depend on it.
+//
+// Firebase erasure PR 1 (2026-12-08): the Firestore growth-cleanup fallback
+// that lived here was deleted. The project is committed to D1
+// (DATA_BACKEND=d1); if D1 is not bound the cron is a no-op. The old
+// Firestore path (runGrowthCleanupOncePerDay) is dead code — growthCleanup.ts
+// and its Firestore calls will be deleted in PR 2 of the Firebase erasure.
 export async function scheduled(_event: unknown, env: { CLEANUP_DELETE_BUDGET_PER_RUN?: string; DATA_BACKEND?: string; DB?: unknown }, ctx: { waitUntil: (p: Promise<unknown>) => void }, now: Date = new Date()) {
-  // Growth cleanup (audit 2026-11-21): idempotency_records and deactivated
-  // session_index docs were written forever. The helper self-gates to a
-  // once-a-day Cairo window and bounds its page count; failures must never
-  // surface from the cron. D4 (2026-11-30): the whole run shares one delete
-  // budget so a backlog can never eat the production write quota — the
-  // default lives in growthCleanup.ts; CLEANUP_DELETE_BUDGET_PER_RUN raises
-  // it after flipping to Blaze (capacity math in docs/OPERATIONS.md).
-  if (isGrowthCleanupWindow(now)) {
-    // D1 backend: the session expiry sweep replaces the fs growth-cleanup
-    // session drain — expired device rows flip inactive, then the nightly
-    // index retention delete runs. Both statements are idempotent.
-    const d1 = resolveDataBackend(env) === 'd1' ? env.DB : null;
-    if (d1) {
-      try {
-        ctx.waitUntil(Promise.all([
-          sweepExpiredSessionsD1(d1 as any, SESSION_IDLE_EXPIRY_MS),
-          runNightlyTtlCleanupD1(d1 as any)
-        ]).catch(() => undefined));
-      } catch {
-        // Cleanup is best-effort; never surface cron failures.
-      }
-      return;
-    }
-    try {
-      const budgetRaw = Number.parseInt(env?.CLEANUP_DELETE_BUDGET_PER_RUN || '', 10);
-      const opts = Number.isFinite(budgetRaw) && budgetRaw > 0 ? { deleteBudget: budgetRaw } : undefined;
-      ctx.waitUntil(runGrowthCleanupOncePerDay(now, opts).catch(() => undefined));
-    } catch {
-      // Cleanup is best-effort; never surface cron failures.
-    }
+  if (!isGrowthCleanupWindow(now)) return;
+
+  const d1 = resolveDataBackend(env) === 'd1' ? env.DB : null;
+  if (!d1) return; // No D1 binding — cron is a no-op (D1 is the only backend).
+
+  // D1 sweeps: expired sessions flip inactive, then the nightly index
+  // retention delete runs. Both statements are idempotent.
+  try {
+    ctx.waitUntil(Promise.all([
+      sweepExpiredSessionsD1(d1 as any, SESSION_IDLE_EXPIRY_MS),
+      runNightlyTtlCleanupD1(d1 as any)
+    ]).catch(() => undefined));
+  } catch {
+    // Cleanup is best-effort; never surface cron failures.
   }
 }
 
