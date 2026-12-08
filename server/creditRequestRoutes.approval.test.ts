@@ -167,10 +167,11 @@ describe('pending credit-request list credits preview', () => {
   it('attaches a per-request credits preview using each garage\'s price', async () => {
     const { list, adminContext, db: database } = await createHarness({ garageOverride: 2, globalRate: 1.33 });
     // garage-2 has no row at all → its request falls back to the global rate.
+    // Seeded strictly earlier so the createdAt DESC queue is deterministic.
     await database.prepare(
       `INSERT INTO credit_requests (id, garageId, garageName, delegateId, delegateName, amount, status, createdAt)
        VALUES ('req-2', 'garage-2', 'جراج آخر', 'delegate-1', 'المندوب الأول', 100, 'pending', ?)`
-    ).bind(Date.now()).run();
+    ).bind(Date.now() - 60_000).run();
 
     const response = await list(adminContext({
       query: (name: string) => (name === 'status' ? 'pending' : ''),
