@@ -41,7 +41,7 @@ describe('AdminAddGarageModal accessible names', () => {
 
     // Trial credits are now automatic — no toggle, just an info banner
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
-    expect(screen.getByText('يُمنح 100 رصيد تجربة مجاني تلقائيًا عند الإنشاء')).toBeInTheDocument();
+    expect(screen.getByText('يُمنح 50 رصيد تجربة مجاني تلقائيًا عند الإنشاء')).toBeInTheDocument();
 
     // Hidden field always sends isTrial=true
     const hiddenInput = container.querySelector('input[type="hidden"][name="isTrial"]') as HTMLInputElement;
