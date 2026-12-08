@@ -19,6 +19,7 @@ import type { D1TestDatabase } from './db/testD1';
 import { requireWorkerAuth, SESSION_IDLE_EXPIRY_MS } from './sessionInfrastructure';
 import { registerSessionRoutes } from './workerSessionRoutes';
 import { resolveDataBackend } from './dataBackend';
+import { consumeFinancialRateLimit } from './db/repos/rateLimits';
 import { sweepExpiredSessionsD1 } from './db/writePort/sessionWrites';
 import { runNightlyTtlCleanupD1 } from './db/writePort/ttlCleanupWrites';
 import { registerFoundationRoutes } from './workerFoundationRoutes';
@@ -73,9 +74,6 @@ function isAllowedWorkerOrigin(origin: string | undefined): boolean {
   return new Set(['https://rq-acg.pages.dev']).has(normalized);
 }
 
-const FINANCIAL_RATE_LIMIT_MAX_REQUESTS = 30;
-const FINANCIAL_RATE_LIMIT_WINDOW_MS = 60_000;
-
 /**
  * D1-backed financial rate limiter (Firebase erasure PR 1, 2026-12-08).
  *
@@ -85,48 +83,17 @@ const FINANCIAL_RATE_LIMIT_WINDOW_MS = 60_000;
  * project, revoked service account, quota), every check-in / check-out /
  * credit grant returned 503 RATE_LIMITER_UNAVAILABLE. This was the active bug.
  *
- * Now uses the D1 rate_limits table (already in the 0001_initial.sql schema).
- * The table has (id, count, resetAt, expiresAt) — id is a SHA-256 of the
- * rate-limit key, count is the sliding-window counter, resetAt/expiresAt are
- * epoch-ms. The read-check-write is NOT wrapped in a D1 transaction (D1 has
- * no interactive transactions); a rare concurrent double-count is acceptable
- * for a soft 30/min limit — the worst case is 31 requests in a window, which
- * is harmless. The old Firestore version's transaction was about consistency,
- * not strict correctness.
+ * The consume decision lives in server/db/repos/rateLimits.ts as ONE atomic
+ * upsert (INSERT ... ON CONFLICT ... RETURNING count) — same window/cap
+ * contract as the fs transaction, single D1 round trip, no read-check-write
+ * race. (Consolidated 2026-12-08: two D1 limiter implementations briefly
+ * coexisted after parallel incident fixes #1028/#1029; this keeps the
+ * repo-layer one.)
  *
  * Fail-open: if D1 is not bound or the query throws, the limiter lets the
  * request through. A rate limiter should never block legitimate traffic due
  * to its own infrastructure failure — the old 503 behavior was the bug.
  */
-async function consumeWorkerFinancialRateLimitD1(db: unknown, key: string, now: number): Promise<boolean> {
-  const d1 = db as any;
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`fin:${key}`));
-  const id = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
-  const resetAt = now + FINANCIAL_RATE_LIMIT_WINDOW_MS;
-
-  // Read the current record.
-  const row = await d1.prepare('SELECT count, resetAt FROM rate_limits WHERE id = ?').bind(id).first();
-
-  // No record or expired window — start a new window at count 1.
-  if (!row || now > Number(row.resetAt)) {
-    await d1.prepare(
-      'INSERT OR REPLACE INTO rate_limits (id, count, resetAt, expiresAt) VALUES (?, 1, ?, ?)'
-    ).bind(id, resetAt, resetAt).run();
-    return true;
-  }
-
-  // Limit exceeded.
-  if (Number(row.count) >= FINANCIAL_RATE_LIMIT_MAX_REQUESTS) {
-    return false;
-  }
-
-  // Increment the count.
-  await d1.prepare(
-    'UPDATE rate_limits SET count = count + 1 WHERE id = ?'
-  ).bind(id).run();
-  return true;
-}
-
 export async function enforceWorkerFinancialRateLimit(c: any, next: () => Promise<void>) {
   const user = c.get('user');
   const environment = String(c.env?.ENVIRONMENT || 'production').trim() || 'production';
@@ -144,7 +111,7 @@ export async function enforceWorkerFinancialRateLimit(c: any, next: () => Promis
   }
 
   try {
-    const allowed = await consumeWorkerFinancialRateLimitD1(d1, key, Date.now());
+    const allowed = await consumeFinancialRateLimit(d1, key, Date.now());
     if (!allowed) {
       const correlationId = c.get('correlationId');
       return c.json({
