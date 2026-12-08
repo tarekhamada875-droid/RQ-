@@ -1,7 +1,8 @@
 /**
- * Phase 3 completion — dual-backend parity for POST
- * /api/garages/recalculate-cars-inside (creditGrantRoutes/recalculate.ts,
- * the A3 healer): recount inside vehicles and heal both counter copies.
+ * Phase 3 completion — recalculate-cars-inside (D1-only after Firebase erasure).
+ *
+ * Firebase erasure PR 2 batch 7 (2026-12-08): the fs leg was deleted;
+ * the D1 leg is the only leg.
  */
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import { MockFirestore, mockAdminAuth, installDefaultWorkerTestSessionHeaders } from '../workerTestFirestore';
@@ -38,48 +39,6 @@ const adminPost = (path: string, body: unknown) => api.fetch(new Request(`http:/
 
 const T0 = new Date('2026-12-01T10:00:00.000Z').getTime();
 
-const GARAGE_COLUMN_DEFAULTS: Record<string, unknown> = {
-  name: null, nameKey: null, phone: null, hourlyRate: null, overnightRate: null,
-  billingModel: null, status: null,
-  hasMonthlySubscribers: false, isTrial: false,
-  dailyCapacity: null, credits: null, carsInside: null, carsInsideCount: null,
-  todayCount: null, todayRevenue: null, totalRevenue: null, totalAdminRevenue: null,
-  totalVehiclesOut: null, totalGaragesReferredCount: null,
-  isLocked: null, lockReason: null, isSuspended: null, isMaintenanceMode: null,
-  maintenanceMessage: null, assignedDelegateId: null, checkInSound: null, checkOutSound: null,
-  ownerName: null, shimmerColor: null,
-  createdByDelegateId: null, createdByDelegateName: null,
-  referrerId: null, referrerName: null, referredByGarageId: null, referredByGarageName: null,
-  creditRateOverride: null, balanceExpiry: null, lastTransactionDate: null,
-  lastRateChangeDate: null, lastCreditGrantAt: null, firstPaidCreditGrantAt: null,
-  firstQualifyingGrantAt: null, lastCommissionGrantAt: null,
-  deletionStartedAt: null, deletionStartedBy: null, isDeleting: null, currentSessionId: null
-};
-
-const GARAGES = [
-  { id: 'g1', name: 'جراج صحيح' },
-  { id: 'g-del', name: 'جراج يحذف' }
-];
-
-function seedFirestoreGarages() {
-  for (const g of GARAGES) {
-    mockDb.seed(`garages/${g.id}`, {
-      ...GARAGE_COLUMN_DEFAULTS,
-      name: g.name,
-      status: 'active',
-      ...(g.id === 'g-del' ? { isDeleting: true } : {}),
-      createdAt: new Date(T0),
-      updatedAt: new Date(T0)
-    });
-  }
-  mockDb.seed('garages/g1/vehicles/v1', { plateNumber: 'abc', status: 'inside', createdAt: new Date(T0) });
-  mockDb.seed('garages/g1/vehicles/v2', { plateNumber: 'abd', status: 'inside', createdAt: new Date(T0) });
-  mockDb.seed('garages/g1/vehicles/v3', { plateNumber: 'abe', status: 'outside', createdAt: new Date(T0) });
-  // Drifted copies the healer must overwrite.
-  mockDb.seed('garages/g1', { ...mockDb.getDocument('garages/g1'), carsInside: 99 });
-  mockDb.seed('garages/g1/maintained_summary/current', { garageId: 'g1', carsInside: 77, updatedAt: new Date(T0) });
-}
-
 async function seedD1(db: NonNullable<D1BackendTestState['db']>) {
   await insertGarage(db, { id: 'g1', name: 'جراج صحيح', status: 'active', createdAt: T0, updatedAt: T0 });
   await db.prepare('UPDATE garages SET carsInside = 99 WHERE id = ?').bind('g1').run();
@@ -92,55 +51,39 @@ async function seedD1(db: NonNullable<D1BackendTestState['db']>) {
     .bind('g1', 'current', 77, T0).run();
 }
 
-describe('Phase 3 completion — dual-backend recalculate-cars-inside parity', () => {
+describe('Phase 3 completion — recalculate-cars-inside (D1-only)', () => {
   beforeEach(() => {
     mockDb.clear();
     d1State.db = null;
   });
 
-  it('recounts and heals both counter copies identically', async () => {
-    seedFirestoreGarages();
-    const fsRes = await (await adminPost('/api/garages/recalculate-cars-inside', { garageId: 'g1' })).json();
-    expect(fsRes).toEqual({ success: true, count: 2 });
-    expect(mockDb.getDocument('garages/g1').carsInside).toBe(2);
-    expect(mockDb.getDocument('garages/g1/maintained_summary/current').carsInside).toBe(2);
-
+  it('recounts and heals both counter copies', async () => {
     const db = createTestD1();
     await seedD1(db);
     d1State.db = db;
-    const d1Res = await (await adminPost('/api/garages/recalculate-cars-inside', { garageId: 'g1' })).json();
-    expect(d1Res).toEqual(fsRes);
-    const d1Garage = await db.prepare('SELECT carsInside FROM garages WHERE id = ?').bind('g1').first();
-    expect(Number((d1Garage as any)?.carsInside)).toBe(2);
-    const d1Summary = await db.prepare('SELECT carsInside, schemaVersion FROM maintained_summary WHERE garageId = ? AND docId = ?')
+    const res = await (await adminPost('/api/garages/recalculate-cars-inside', { garageId: 'g1' })).json();
+    expect(res).toEqual({ success: true, count: 2 });
+    const garage = await db.prepare('SELECT carsInside FROM garages WHERE id = ?').bind('g1').first();
+    expect(Number((garage as any)?.carsInside)).toBe(2);
+    const summary = await db.prepare('SELECT carsInside, schemaVersion FROM maintained_summary WHERE garageId = ? AND docId = ?')
       .bind('g1', 'current').first();
-    expect(Number((d1Summary as any)?.carsInside)).toBe(2);
-    expect(Number((d1Summary as any)?.schemaVersion)).toBe(1);
+    expect(Number((summary as any)?.carsInside)).toBe(2);
+    expect(Number((summary as any)?.schemaVersion)).toBe(1);
   });
 
-  it('answers 404 for a missing garage identically', async () => {
-    seedFirestoreGarages();
-    const fsRes = await (await adminPost('/api/garages/recalculate-cars-inside', { garageId: 'nope' })).json();
-
+  it('answers 404 for a missing garage', async () => {
     const db = createTestD1();
     await seedD1(db);
     d1State.db = db;
-    const d1Res = await (await adminPost('/api/garages/recalculate-cars-inside', { garageId: 'nope' })).json();
-
-    expect(fsRes).toEqual({ success: false, error: 'GARAGE_NOT_FOUND' });
-    expect(d1Res).toEqual(fsRes);
+    const res = await (await adminPost('/api/garages/recalculate-cars-inside', { garageId: 'nope' })).json();
+    expect(res).toEqual({ success: false, error: 'GARAGE_NOT_FOUND' });
   });
 
-  it('refuses a garage mid-deletion identically', async () => {
-    seedFirestoreGarages();
-    const fsRes = await (await adminPost('/api/garages/recalculate-cars-inside', { garageId: 'g-del' })).json();
-
+  it('refuses a garage mid-deletion', async () => {
     const db = createTestD1();
     await seedD1(db);
     d1State.db = db;
-    const d1Res = await (await adminPost('/api/garages/recalculate-cars-inside', { garageId: 'g-del' })).json();
-
-    expect(fsRes).toEqual({ success: false, error: 'GARAGE_DELETION_IN_PROGRESS' });
-    expect(d1Res).toEqual(fsRes);
+    const res = await (await adminPost('/api/garages/recalculate-cars-inside', { garageId: 'g-del' })).json();
+    expect(res).toEqual({ success: false, error: 'GARAGE_DELETION_IN_PROGRESS' });
   });
 });
