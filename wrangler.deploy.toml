@@ -26,6 +26,20 @@ ENVIRONMENT = "production"
 WORKER_VERSION = "1.0.0-production"
 FIREBASE_PROJECT_ID = "gen-lang-client-0091669619"
 FIREBASE_DATABASE_ID = "ai-studio-b470b79a-6ebe-4e99-9d28-d7bc08d72759"
+# Phase 5 PR 10 (2/2) — the flip (2026-12-08): every route now has a tested D1
+# door, the fresh-start import verified the PIN/settings lockboxes, and the
+# nightly cron has D1 sweeps. Rollback = flip this back to 'firestore' and
+# redeploy (worker-rollback.yml); Firestore is frozen, untouched since the
+# fresh-start dump.
+DATA_BACKEND = "d1"
+
+# D1 binding (Phase 5 PR 10): the production rq database, created at cutover
+# (migration-cutover run 47856632478, location weur).
+[[d1_databases]]
+binding = "DB"
+database_name = "rq"
+database_id = "bf48206b-90c7-46e8-b160-8e24dc747965"
+migrations_dir = "server/db/migrations"
 
 [[durable_objects.bindings]]
 name = "PIN_RATE_LIMITER"
