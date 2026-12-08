@@ -99,7 +99,11 @@ jobs:
             const tables = new Set();
             for (const file of fs.readdirSync("server/db/migrations").filter((f) => f.endsWith(".sql")).sort()) {
               const sql = fs.readFileSync("server/db/migrations/" + file, "utf8");
-              for (const match of sql.matchAll(/CREATE TABLE (?:IF NOT EXISTS )+([a-z_]+)/g)) tables.add(match[1]);
+              for (const match of sql.matchAll(/CREATE TABLE (?:IF NOT EXISTS )?([a-z_]+)/g)) tables.add(match[1]);
+            }
+            if (tables.size === 0) {
+              console.error("::error::Fresh-start wipe matched 0 tables — refusing to continue (a no-op wipe must never look like a wipe).");
+              process.exit(1);
             }
             fs.writeFileSync("/tmp/truncate.sql", [...tables].map((t) => `DELETE FROM ${t};`).join("\n") + "\n");
             console.log(`[fresh-start] wiping ${tables.size} tables in the rq database`);
