@@ -7,7 +7,7 @@
 
 import type { WorkerApp } from '../cloudflareWorker';
 import { requireWorkerAuth } from '../sessionInfrastructure';
-import { validateIdempotencyKey, normalizePlateRaw } from '../validation';
+import { validateIdempotencyKey } from '../validation';
 import { mapDomainErrorToStatus } from '../routes/helpers';
 import { createRequestFingerprint } from '../idempotency';
 import { authorizeVehicleGarageScope } from '../domain/authorization';

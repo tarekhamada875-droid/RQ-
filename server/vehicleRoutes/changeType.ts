@@ -17,7 +17,6 @@ import { mapDomainErrorToStatus } from '../routes/helpers';
 import { createRequestFingerprint } from '../idempotency';
 import { changeVehicleTypeDoor } from '../db/writePort/vehicleWrites';
 
-const VEHICLE_TYPE_CHANGE_IDEMPOTENCY_SCOPE = '/api/vehicles/change-type';
 const SUPPORTED_VEHICLE_TYPES = new Set(['hourly', 'overnight']);
 
 export function registerVehicleChangeType(app: WorkerApp): void {

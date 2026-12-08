@@ -19,8 +19,6 @@ import { parseMoneyAmount } from '../money';
 import { deleteVehicleDoor } from '../db/writePort/vehicleWrites';
 
 export function registerVehicleDelete(app: WorkerApp): void {
-// Vehicle correction is deletion-only; refunds are no longer supported.
-const VEHICLE_DELETE_REFUND_IDEMPOTENCY_SCOPE = '/api/vehicles/delete-refund';
 
 // Route 3 & 4: POST /api/vehicles/delete & POST /api/vehicles/refund
 const handleVehicleDeleteOrRefund = async (c: any) => {
@@ -44,8 +42,6 @@ const handleVehicleDeleteOrRefund = async (c: any) => {
     } else {
       return c.json({ success: false, error: 'FORBIDDEN: Role not authorized for vehicle operations' }, 403);
     }
-
-    const staffId = user?.uid;
 
     if (!garageId || !vehicleId) {
       return c.json({ success: false, error: 'MISSING_PARAMETERS' }, 400);

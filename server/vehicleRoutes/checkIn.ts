@@ -70,7 +70,6 @@ app.post('/api/vehicles/check-in', requireWorkerAuth, async (c) => {
       return c.json({ success: false, error: 'FORBIDDEN: Role not authorized for vehicle operations' }, 403);
     }
     const garageId = scope.garageId as string;
-    const staffId = user?.uid;
 
     if (!garageId || !plateNumber || !plateRaw) {
       return c.json({ success: false, error: 'MISSING_PARAMETERS' }, 400);
