@@ -74,10 +74,12 @@ describe('money contract drift guard (owner-confirmed 1 / 10 / 50, 2026-11-21)',
 
   it('the server debit/grant paths use the same confirmed numbers', () => {
     // Renewal debit: exactly 1 credit (same as a regular check-in).
-    const subscriberRoutes = read('server/subscriberRoutes.ts');
-    const renewalIdx = subscriberRoutes.indexOf('debitSubscriberRenewal({');
+    // Firebase erasure PR 2 batch 6: the renewal path moved from
+    // subscriberRoutes.ts into the D1 write port.
+    const subscriberWrites = read('server/db/writePort/subscriberWrites.ts');
+    const renewalIdx = subscriberWrites.indexOf('debitSubscriberRenewal({');
     expect(renewalIdx).toBeGreaterThan(-1);
-    expect(subscriberRoutes.slice(renewalIdx, renewalIdx + 400)).toMatch(/amount: 1,/);
+    expect(subscriberWrites.slice(renewalIdx, renewalIdx + 400)).toMatch(/amount: 1,/);
 
     // Referral reward: 10 credits.
     const ledger = read('server/domain/prepaidCreditLedger.ts');
