@@ -43,9 +43,17 @@ migrations_dir = "server/db/migrations"
 name = "PIN_RATE_LIMITER"
 class_name = "PinRateLimiterDurableObject"
 
+[[durable_objects.bindings]]
+name = "GARAGE_LIVE_ROOMS"
+class_name = "GarageLiveRoomDurableObject"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["PinRateLimiterDurableObject"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["GarageLiveRoomDurableObject"]
 
 # Nightly maintenance cron: drives the growth cleanup (idempotency_records,
 # deactivated session_index) and the anonymous-auth cleanup through the

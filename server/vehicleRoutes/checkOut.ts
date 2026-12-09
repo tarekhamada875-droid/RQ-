@@ -12,6 +12,7 @@ import { mapDomainErrorToStatus } from '../routes/helpers';
 import { createRequestFingerprint } from '../idempotencyKeys';
 import { authorizeVehicleGarageScope } from '../domain/authorization';
 import { checkOutVehicleDoor } from '../db/writePort/vehicleWrites';
+import { buildCheckOutLiveEvent, scheduleGarageLiveNotify } from '../workerLiveRoom';
 
 // Owner decision 2026-12-05: resolveManualPriceOverride moved to
 // server/domain/vehicleCheckOut.ts so the D1 path uses one implementation —
@@ -60,6 +61,7 @@ app.post('/api/vehicles/check-out', requireWorkerAuth, async (c) => {
     }
     if (outcome.status === 'reuse-error') throw new Error('IDEMPOTENCY_KEY_REUSE');
     if (outcome.status === 'rejected') throw new Error(outcome.error);
+    scheduleGarageLiveNotify(c, garageId, buildCheckOutLiveEvent(garageId, outcome.resultData));
     return c.json({ success: true, data: outcome.resultData });
   } catch (err: any) {
     console.error('[Worker] Check-out error:', err);

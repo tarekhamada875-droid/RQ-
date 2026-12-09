@@ -13,6 +13,7 @@ import { registerAdminPendingQueues } from './adminPendingQueues';
 import { registerIncomeRoutes } from './incomeRoutes';
 
 import { PinRateLimiterNamespace } from './workerPinRateLimiter';
+import { GarageLiveRoomNamespace } from './workerLiveRoom';
 import type { D1TestDatabase } from './db/testD1';
 
 // Extracted modules (split from this file in the round-18 refactor).
@@ -23,8 +24,10 @@ import { consumeFinancialRateLimit } from './db/repos/rateLimits';
 import { sweepExpiredSessionsD1 } from './db/writePort/sessionWrites';
 import { runNightlyTtlCleanupD1 } from './db/writePort/ttlCleanupWrites';
 import { registerFoundationRoutes } from './workerFoundationRoutes';
+import { registerLiveRoutes } from './workerLiveRoutes';
 
 export { PinRateLimiterDurableObject } from './workerPinRateLimiter';
+export { GarageLiveRoomDurableObject } from './workerLiveRoom';
 
 export interface WorkerUser {
   uid: string;
@@ -52,6 +55,7 @@ const workerApp = new Hono<{
     WORKER_VERSION?: string;
     WORKER_COMMIT_SHA?: string;
     PIN_RATE_LIMITER?: PinRateLimiterNamespace;
+    GARAGE_LIVE_ROOMS?: GarageLiveRoomNamespace;
     DB?: D1TestDatabase;
   };
   Variables: {
@@ -275,6 +279,10 @@ registerFoundationRoutes(workerApp);
 
 // 5b. Session, PIN-auth, and session-management routes (/api/auth/*).
 registerSessionRoutes(workerApp);
+
+// 5c. Live-room routes (Tier 2, owner-approved 2026-12): ticket + WebSocket
+// upgrade for the per-garage GarageLiveRoomDurableObject fan-out.
+registerLiveRoutes(workerApp);
 
 // 6. Public and read-heavy routes are registered from a focused module.
 registerReadRoutes(workerApp);

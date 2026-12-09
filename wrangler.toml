@@ -12,6 +12,10 @@ WORKER_VERSION = "1.0.1-d1-cutover"
 name = "PIN_RATE_LIMITER"
 class_name = "PinRateLimiterDurableObject"
 
+[[durable_objects.bindings]]
+name = "GARAGE_LIVE_ROOMS"
+class_name = "GarageLiveRoomDurableObject"
+
 # D1 binding (Phase 2 PR 4 of the Firebase-to-Cloudflare migration). Used for
 # local dev and `npx wrangler d1 migrations apply rq --local`. The database_id
 # is intentionally a placeholder: the real D1 database is created at cutover
@@ -26,6 +30,10 @@ migrations_dir = "server/db/migrations"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["PinRateLimiterDurableObject"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["GarageLiveRoomDurableObject"]
 
 # Documented Cloudflare Worker Secrets (configured via Cloudflare secret put, never in Git):
 # - BACKEND_OPERATOR_TOKEN

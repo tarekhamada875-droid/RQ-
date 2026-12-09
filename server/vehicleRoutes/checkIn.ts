@@ -15,6 +15,7 @@ import { createOperationId } from '../deltaProjection';
 import { authorizeVehicleGarageScope } from '../domain/authorization';
 import { safeDateMillis } from '../workerReadHelpers';
 import { getCairoDateKey } from '../projections';
+import { buildCheckInLiveEvent, scheduleGarageLiveNotify } from '../workerLiveRoom';
 
 const SUPPORTED_VEHICLE_TYPES = new Set(['hourly', 'overnight']);
 
@@ -113,6 +114,7 @@ app.post('/api/vehicles/check-in', requireWorkerAuth, async (c) => {
     }
     const durationMs = Date.now() - requestStartedAt;
     c.header('Server-Timing', `check-in;dur=${durationMs}`);
+    scheduleGarageLiveNotify(c, garageId, buildCheckInLiveEvent(garageId, outcome.resultData));
     return c.json({ success: true, data: outcome.resultData });
   } catch (err: any) {
     console.error('[Worker] Check-in error:', err);
