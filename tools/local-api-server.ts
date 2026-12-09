@@ -2,18 +2,17 @@
  * Dev-only local API server (E2E browser smoke + local development).
  *
  * The production backend is the Cloudflare Worker (server/cloudflareWorker.ts),
- * built with tools/build-cloudflare.mjs and deployed from dist/worker.js. That
- * bundle uses the REST client (server/firebaseWorkerAdmin.ts), which talks to
- * googleapis.com only and can never reach the Firebase emulators. This harness
- * exists solely to run the same real Worker route graph under Node, where the
- * firebase-admin dev facade (server/firebaseAdmin.ts) honors
- * FIRESTORE_EMULATOR_HOST and FIREBASE_AUTH_EMULATOR_HOST.
+ * built with tools/build-cloudflare.mjs and deployed from dist/worker.js. This
+ * harness exists solely to run the same real Worker route graph under Node,
+ * backed by local D1 (createTestD1) instead of the bound D1 database.
+ *
+ * Firebase erasure step 4 (2026-12): every route is D1-backed (c.env.DB), so
+ * the harness no longer needs the Firebase emulators or any FIREBASE_* env —
+ * the fixture entities and PINs are seeded into local D1 below at startup.
  *
  * It lives in tools/, is started with `npm run dev:api`, and is never deployed.
  * It must not gain production duties, deployment paths, or a duplicate route
- * graph. Requires emulator env from the caller:
- * FIRESTORE_EMULATOR_HOST, FIREBASE_AUTH_EMULATOR_HOST, FIREBASE_PROJECT_ID,
- * FIREBASE_DATABASE_ID (see tools/ui-fixture-browser-smoke.mjs).
+ * graph.
  */
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { api } from '../server/api';
@@ -54,8 +53,6 @@ const localEnv: Record<string, unknown> = {
   // production value is a Cloudflare secret provisioned by the deploy job;
   // this stand-in only ever signs tokens for the local emulator harness.
   SESSION_TOKEN_SECRET: process.env.SESSION_TOKEN_SECRET || 'local-dev-only-session-token-secret-0123456789abcdef',
-  FIREBASE_PROJECT_ID: process.env.FIREBASE_PROJECT_ID,
-  FIREBASE_DATABASE_ID: process.env.FIREBASE_DATABASE_ID,
   ALLOWED_ORIGINS: process.env.ALLOWED_ORIGINS ?? '',
   // Local stand-in for the PIN_RATE_LIMITER Durable Object binding: always allow.
   PIN_RATE_LIMITER: {

@@ -97,10 +97,6 @@ export function runCiChecks(options: CiCheckOptions = {}): CiCheckResult {
       run: () => runCommand('npm run test')
     },
     {
-      name: 'Firestore security rules emulator tests',
-      run: () => runCommand('npm run test:rules')
-    },
-    {
       name: 'Cloudflare Pages and Worker production build',
       run: () => runCommand('npm run build')
     },

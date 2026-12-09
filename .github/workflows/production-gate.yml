@@ -122,13 +122,6 @@ jobs:
           node-version: 22
           cache: npm
 
-      - name: Setup Java for Firestore emulator
-        if: steps.scope.outputs.docs_only != 'true'
-        uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: "21"
-
       - name: Install dependencies
         if: steps.scope.outputs.docs_only != 'true'
         run: npm ci --ignore-scripts --no-audit --no-fund
@@ -140,10 +133,6 @@ jobs:
       - name: Full test suite
         if: steps.scope.outputs.docs_only != 'true'
         run: npm run test
-
-      - name: Firestore security rules emulator tests
-        if: steps.scope.outputs.docs_only != 'true'
-        run: npm run test:rules
 
       - name: Production build
         if: steps.scope.outputs.docs_only != 'true'
@@ -238,13 +227,6 @@ jobs:
         with:
           node-version: 22
           cache: npm
-
-      - name: Setup Java for Firebase emulators
-        if: steps.scope.outputs.docs_only != 'true'
-        uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: "21"
 
       - name: Install dependencies
         if: steps.scope.outputs.docs_only != 'true'
