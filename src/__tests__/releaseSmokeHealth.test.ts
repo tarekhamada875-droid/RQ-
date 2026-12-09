@@ -34,10 +34,15 @@ describe('release smoke health response contract', () => {
     }
   });
 
-  it('rejects unhealthy status, missing admin SDK, or admin SDK disabled', () => {
+  it('rejects unhealthy status or an explicitly disabled admin SDK', () => {
     expect(isHealthyHealthBody(healthyBody({ status: 'error' }))).toBe(false);
-    expect(isHealthyHealthBody(healthyBody({ adminSdk: undefined }))).toBe(false);
     expect(isHealthyHealthBody(healthyBody({ adminSdk: false }))).toBe(false);
+  });
+
+  it('accepts the D1-era health body that no longer reports adminSdk (2026-12 regression: every main-deploy live smoke failed on this)', () => {
+    expect(isHealthyHealthBody(healthyBody({ adminSdk: undefined }))).toBe(true);
+    const { adminSdk, ...d1EraBody } = healthyBody();
+    expect(isHealthyHealthBody(d1EraBody)).toBe(true);
   });
 
   it('rejects missing, blank, or unknown version labels', () => {
