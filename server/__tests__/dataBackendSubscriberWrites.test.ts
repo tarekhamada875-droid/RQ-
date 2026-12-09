@@ -131,8 +131,10 @@ describe('Phase 3 PR 7 — dual-backend subscriber write parity (money path)', (
       garageId: 'g1',
       subscriberData: { plateNumberRaw: PLATE_RAW, ...NEW_DATES }
     })).json();
-    const fsList = await (await authedFetch('GET', `/api/garages/g1/subscribers?limit=10`)).json();
+    expect(fsDup.success).toBe(false);
 
+    // Firebase erasure PR 2 batch 5: the subscribers-list door is D1-only,
+    // so the list leg is a pinned D1 expectation instead of an FS comparison.
     const db = createTestD1();
     await seedD1Garage(db);
     d1State.db = db;
@@ -147,7 +149,14 @@ describe('Phase 3 PR 7 — dual-backend subscriber write parity (money path)', (
     })).json();
     expect(d1Dup).toEqual(fsDup);
     const d1List = await (await authedFetch('GET', `/api/garages/g1/subscribers?limit=10`)).json();
-    expect(normalizeSubscriberDoc(d1List.data.subscribers[0])).toEqual(normalizeSubscriberDoc(fsList.data.subscribers[0]));
+    expect(d1List.success).toBe(true);
+    expect(d1List.data.subscribers).toHaveLength(1);
+    expect(normalizeSubscriberDoc(d1List.data.subscribers[0])).toMatchObject({
+      id: SUB_ID,
+      garageId: 'g1',
+      plateNumberRaw: PLATE_RAW,
+      ...NEW_DATES
+    });
   });
 
   it('runs the renewal money path identically (debit, ledger, counters, daily stats)', async () => {
