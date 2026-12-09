@@ -97,6 +97,32 @@ function seedLiveDeviceWithoutEntityMarker(): void {
   });
 }
 
+// Batch 9: validate-or-refresh-session is D1-only. This test arms D1 with
+// the same live-device state (sessions + session_index + entity row) so the
+// D1 route can serve the request.
+async function armD1ForValidateOrRefresh(): Promise<void> {
+  const db = createTestD1();
+  const now = Date.now();
+  await insertGarage(db, { id: GARAGE_ID, name: 'Garage Alpha', status: 'active', createdAt: now, updatedAt: now });
+  await upsertSession(db, {
+    role: 'garage', uid: GARAGE_UID, sessionId: SESSION_A, entityId: GARAGE_ID, garageId: GARAGE_ID,
+    isActive: true, lastActive: now, createdAt: now, updatedAt: now
+  });
+  await upsertSessionIndex(db, {
+    id: hashSessionId(`${GARAGE_UID}:${SESSION_A}`),
+    uid: GARAGE_UID,
+    sessionHash: hashSessionId(SESSION_A),
+    role: 'garage',
+    entityCollection: 'garages',
+    entityId: GARAGE_ID,
+    garageId: GARAGE_ID,
+    isActive: true,
+    lastActive: now,
+    updatedAt: now
+  });
+  d1State.db = db;
+}
+
 async function garageRequest(path: string, init: RequestInit = {}): Promise<Response> {
   return api.fetch(new Request(`http://localhost${path}`, {
     ...init,
@@ -112,6 +138,7 @@ async function garageRequest(path: string, init: RequestInit = {}): Promise<Resp
 describe('device-doc session authority (2026-11-13 incident)', () => {
   beforeEach(() => {
     mockDb.clear();
+    d1State.db = null;
     __resetAllAuthCachesForTests();
   });
 
@@ -123,6 +150,7 @@ describe('device-doc session authority (2026-11-13 incident)', () => {
 
   it('does not deactivate a live device doc during validate-or-refresh when the entity marker is missing', async () => {
     seedLiveDeviceWithoutEntityMarker();
+    await armD1ForValidateOrRefresh();
     const response = await garageRequest('/api/auth/validate-or-refresh-session', {
       method: 'POST',
       body: JSON.stringify({ uid: GARAGE_UID, sessionId: SESSION_A, role: 'garage', entityId: GARAGE_ID })
@@ -130,7 +158,9 @@ describe('device-doc session authority (2026-11-13 incident)', () => {
     expect(response.status).toBe(200);
     const body = await response.json() as any;
     expect(body.valid).toBe(true);
-    expect(mockDb.records.get(`garage_sessions/${GARAGE_UID}/sessions/${SESSION_A}`)?.isActive).toBe(true);
+    const deviceRow = await d1State.db!.prepare('SELECT isActive FROM sessions WHERE uid = ? AND sessionId = ?')
+      .bind(GARAGE_UID, SESSION_A).first() as any;
+    expect(Number(deviceRow?.isActive)).toBe(1);
   });
 
   it('still rejects a genuinely revoked (deactivated) device doc', async () => {

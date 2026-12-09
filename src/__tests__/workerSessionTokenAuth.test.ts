@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PinRateLimiterDurableObject, type PinRateLimiterNamespace } from '../../server/workerPinRateLimiter';
-import { hashPinWithUniqueSalt } from '../../server/pinCrypto';
 import { MockFirestore, installDefaultWorkerTestSessionHeaders, mockAdminAuth } from '../../server/workerTestFirestore';
+import { installD1BackendEnv, type D1BackendTestState } from '../../server/workerTestD1';
+import { createTestD1 } from '../../server/db/testD1';
+import { saveEntityPinD1 } from '../../server/db/writePort/pinRepo';
+import { hashSessionId } from '../../server/auth/sessionMarkers';
 import { SESSION_TOKEN_TTL_MS, mintSessionToken } from '../../server/sessionTokens';
 
 const mockDb = new MockFirestore();
@@ -20,7 +23,9 @@ vi.mock('../../server/firebaseAdmin', () => ({
 
 import { api } from '../../server/api';
 
-installDefaultWorkerTestSessionHeaders(api as any, mockDb);
+const d1State: D1BackendTestState = { db: null };
+installDefaultWorkerTestSessionHeaders(api as any, mockDb, d1State);
+installD1BackendEnv(api as any, d1State);
 
 class MemoryStorage {
   private readonly values = new Map<string, unknown>();
@@ -45,6 +50,16 @@ class MemoryNamespace implements PinRateLimiterNamespace {
 }
 
 const limiter = new MemoryNamespace();
+const ADMIN_PIN = '12345678';
+
+// Batch 9: the PIN + session routes are D1-only, so every test arms D1 and
+// seeds the admin pin there.
+async function armD1() {
+  const db = createTestD1();
+  await saveEntityPinD1(db, 'admin_settings', 'auth_pin', ADMIN_PIN);
+  d1State.db = db;
+  return db;
+}
 
 function loginRequest(sessionId: string, env: Record<string, unknown>) {
   return api.fetch(new Request('http://localhost/api/auth/verify-pin', {
@@ -65,16 +80,16 @@ function requestWithToken(token: string, path = '/api/system-config', extraHeade
 }
 
 describe('Worker-issued session tokens (Phase 1 PR 1)', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     mockDb.clear();
     limiter.clear();
-    mockDb.seed('private_pins/auth_pin', { pin: hashPinWithUniqueSalt('12345678') });
-    mockDb.seed('admin_settings/auth_pin', { isActive: true });
-    mockDb.seed('system_config/global', { creditRate: 1 });
+    d1State.db = null;
     delete process.env.SESSION_TOKEN_SECRET;
+    await armD1();
   });
 
-  it('mints a session token on successful PIN login and records its expiry on the device doc', async () => {
+  it('mints a session token on successful PIN login and records its expiry on the device row', async () => {
+    const db = d1State.db!;
     const response = await loginRequest('device-mint-1', { SESSION_TOKEN_SECRET: TOKEN_SECRET });
     expect(response.status).toBe(200);
     const body = await response.json();
@@ -83,10 +98,9 @@ describe('Worker-issued session tokens (Phase 1 PR 1)', () => {
     expect(body.sessionToken.split('.')).toHaveLength(2);
     expect(body.sessionTokenExpiresAt).toBeGreaterThan(Date.now());
 
-    const deviceDoc = mockDb.records.get('admin_sessions/admin-uid/sessions/device-mint-1');
-    expect(deviceDoc?.isActive).toBe(true);
-    expect(deviceDoc?.sessionTokenExpiresAt).toBeInstanceOf(Date);
-    expect(deviceDoc!.sessionTokenExpiresAt.getTime()).toBeCloseTo(body.sessionTokenExpiresAt, -3);
+    const deviceRow = await db.prepare("SELECT isActive, sessionTokenExpiresAt FROM sessions WHERE uid = 'admin-uid' AND sessionId = 'device-mint-1'").first() as any;
+    expect(Number(deviceRow?.isActive)).toBe(1);
+    expect(Math.abs(Number(deviceRow?.sessionTokenExpiresAt) - body.sessionTokenExpiresAt)).toBeLessThan(1000);
   });
 
   it('accepts a minted token as the sole credential — device-doc session resolution runs', async () => {
@@ -98,10 +112,11 @@ describe('Worker-issued session tokens (Phase 1 PR 1)', () => {
     const config = await response.json();
     expect(config.success).not.toBe(false);
 
-    // The resolved user came from the session index/device doc written at
-    // login — the token alone never grants anything the session docs do
-    // not confirm.
-    expect(mockDb.getDocument('admin_sessions/admin-uid/sessions/device-valid-1')?.isActive).toBe(true);
+    // The resolved user came from the D1 session row written at login —
+    // the token alone never grants anything the session row does not
+    // confirm.
+    const deviceRow = await d1State.db!.prepare("SELECT isActive FROM sessions WHERE uid = 'admin-uid' AND sessionId = 'device-valid-1'").first() as any;
+    expect(Number(deviceRow?.isActive)).toBe(1);
   });
 
   it('rejects a tampered token with INVALID_TOKEN and never falls through to Firebase', async () => {
@@ -127,13 +142,14 @@ describe('Worker-issued session tokens (Phase 1 PR 1)', () => {
     expect((await response.json()).error).toBe('INVALID_TOKEN');
   });
 
-  it('rejects a token whose session doc has been revoked', async () => {
+  it('rejects a token whose session row has been revoked', async () => {
+    const db = d1State.db!;
     const login = await loginRequest('device-revoked-1', { SESSION_TOKEN_SECRET: TOKEN_SECRET });
     const { sessionToken } = await login.json();
 
-    const devicePath = 'admin_sessions/admin-uid/sessions/device-revoked-1';
-    const doc = mockDb.records.get(devicePath);
-    mockDb.seed(devicePath, { ...doc, isActive: false });
+    await db.prepare("UPDATE sessions SET isActive = 0 WHERE uid = 'admin-uid' AND sessionId = 'device-revoked-1'").run();
+    await db.prepare('UPDATE session_index SET isActive = 0 WHERE uid = ? AND sessionHash = ?')
+      .bind('admin-uid', hashSessionId('device-revoked-1')).run();
 
     const response = await requestWithToken(sessionToken);
     expect(response.status).toBe(401);
@@ -141,12 +157,14 @@ describe('Worker-issued session tokens (Phase 1 PR 1)', () => {
   });
 
   it('rejects a token whose idle window has lapsed (24h session rule still applies)', async () => {
+    const db = d1State.db!;
     const login = await loginRequest('device-stale-1', { SESSION_TOKEN_SECRET: TOKEN_SECRET });
     const { sessionToken } = await login.json();
 
-    const devicePath = 'admin_sessions/admin-uid/sessions/device-stale-1';
-    const doc = mockDb.records.get(devicePath);
-    mockDb.seed(devicePath, { ...doc, lastActive: new Date(Date.now() - 25 * 60 * 60 * 1000) });
+    const staleMs = Date.now() - 25 * 60 * 60 * 1000;
+    await db.prepare("UPDATE sessions SET lastActive = ? WHERE uid = 'admin-uid' AND sessionId = 'device-stale-1'").bind(staleMs).run();
+    await db.prepare('UPDATE session_index SET lastActive = ? WHERE uid = ? AND sessionHash = ?')
+      .bind(staleMs, 'admin-uid', hashSessionId('device-stale-1')).run();
 
     const response = await requestWithToken(sessionToken);
     expect(response.status).toBe(401);
@@ -161,11 +179,12 @@ describe('Worker-issued session tokens (Phase 1 PR 1)', () => {
         'content-type': 'application/json',
         'cf-connecting-ip': '198.51.100.20'
       },
-      body: JSON.stringify({ pin: '12345678', sessionId: 'device-nosecret-1' })
+      body: JSON.stringify({ pin: ADMIN_PIN, sessionId: 'device-nosecret-1' })
     }), { PIN_RATE_LIMITER: limiter });
     expect(response.status).toBe(503);
     expect(await response.json()).toMatchObject({ success: false, error: 'SESSION_TOKEN_SECRET_MISSING' });
-    expect(mockDb.records.get('admin_sessions/admin-uid/sessions/device-nosecret-1')?.sessionTokenExpiresAt).toBeUndefined();
+    const deviceRow = await d1State.db!.prepare("SELECT sessionTokenExpiresAt FROM sessions WHERE uid = 'admin-uid' AND sessionId = 'device-nosecret-1'").first() as any;
+    expect(deviceRow?.sessionTokenExpiresAt ?? null).toBeNull();
 
     const orphanToken = await mintSessionToken(
       { uid: 'admin-uid', role: 'admin', garageId: null, deviceId: 'device-nosecret-1' },
