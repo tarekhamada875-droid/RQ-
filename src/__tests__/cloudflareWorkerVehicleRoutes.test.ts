@@ -671,6 +671,9 @@ describe('CF5 — Cloudflare Worker Vehicle Operational Routes', () => {
   }
 
   it('rejects cross-garage vehicle mutations before writing state', async () => {
+    // Auth is D1-only since batch 11 — arm D1 instead of relying on the
+    // 5-minute auth session cache being warm from earlier tests.
+    d1State.db = createTestD1();
     const before = [...mockDb.records.entries()];
     const response = await api.fetch(new Request('http://localhost/api/vehicles/check-in', {
       method: 'POST',

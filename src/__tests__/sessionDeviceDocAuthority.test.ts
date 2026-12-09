@@ -135,15 +135,45 @@ async function garageRequest(path: string, init: RequestInit = {}): Promise<Resp
   }), {});
 }
 
+// Batch 11: the auth middleware is D1-only — arm a fresh D1 per test with the
+// garage entity row; individual tests seed their own session rows.
+async function armD1(): Promise<void> {
+  const db = createTestD1();
+  await insertGarage(db, { id: GARAGE_ID, name: 'Garage Alpha', createdAt: Date.now(), updatedAt: Date.now() });
+  d1State.db = db;
+}
+
+async function seedD1Session(opts: { sessionId: string; isActive?: boolean; lastActive?: number }): Promise<void> {
+  const db = d1State.db!;
+  const now = opts.lastActive ?? Date.now();
+  await upsertSession(db, {
+    role: 'garage', uid: GARAGE_UID, sessionId: opts.sessionId, entityId: GARAGE_ID, garageId: GARAGE_ID,
+    isActive: opts.isActive ?? true, lastActive: now, createdAt: now, updatedAt: now
+  });
+  await upsertSessionIndex(db, {
+    id: hashSessionId(`${GARAGE_UID}:${opts.sessionId}`),
+    uid: GARAGE_UID,
+    sessionHash: hashSessionId(opts.sessionId),
+    role: 'garage',
+    entityCollection: 'garages',
+    entityId: GARAGE_ID,
+    garageId: GARAGE_ID,
+    isActive: opts.isActive ?? true,
+    lastActive: now,
+    updatedAt: now
+  });
+}
+
 describe('device-doc session authority (2026-11-13 incident)', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     mockDb.clear();
-    d1State.db = null;
+    await armD1();
     __resetAllAuthCachesForTests();
   });
 
   it('authenticates a live device whose entity marker was lost by another writer', async () => {
     seedLiveDeviceWithoutEntityMarker();
+    await seedD1Session({ sessionId: SESSION_A });
     const response = await garageRequest('/api/system-config');
     expect(response.status).toBe(200);
   });
@@ -189,17 +219,8 @@ describe('device-doc session authority (2026-11-13 incident)', () => {
 
   it('still reports expiry (not revocation) for an idle-expired device doc', async () => {
     seedLiveDeviceWithoutEntityMarker();
-    const stale = new Date(Date.now() - 25 * 60 * 60 * 1000);
-    mockDb.seed(`garage_sessions/${GARAGE_UID}/sessions/${SESSION_A}`, {
-      uid: GARAGE_UID,
-      role: 'garage',
-      entityId: GARAGE_ID,
-      garageId: GARAGE_ID,
-      sessionId: SESSION_A,
-      isActive: true,
-      createdAt: stale,
-      lastActive: stale
-    });
+    const stale = Date.now() - 25 * 60 * 60 * 1000;
+    await seedD1Session({ sessionId: SESSION_A, lastActive: stale });
     const response = await garageRequest('/api/system-config');
     expect(response.status).toBe(401);
     expect(await response.json()).toMatchObject({ success: false, error: 'SESSION_EXPIRED' });

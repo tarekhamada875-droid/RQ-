@@ -110,10 +110,38 @@ async function call(path: string, token: string, init: RequestInit = {}) {
   }));
 }
 
+// Batch 11: the auth middleware is D1-only — every test arms D1 and the
+// middleware resolves sessions from the sessions/session_index tables.
+async function seedD1Session(opts: {
+  uid: string; sessionId: string; role: 'admin' | 'delegate' | 'garage'; entityId: string;
+  garageId?: string | null; isActive?: boolean; lastActive?: number;
+}) {
+  const d1 = d1State.db!;
+  const now = opts.lastActive ?? Date.now();
+  await upsertSession(d1, {
+    role: opts.role, uid: opts.uid, sessionId: opts.sessionId, entityId: opts.entityId,
+    garageId: opts.garageId ?? null, isActive: opts.isActive ?? true, lastActive: now, createdAt: now, updatedAt: now
+  });
+  await upsertSessionIndex(d1, {
+    id: hashSessionId(`${opts.uid}:${opts.sessionId}`),
+    uid: opts.uid,
+    sessionHash: hashSessionId(opts.sessionId),
+    role: opts.role,
+    entityCollection: opts.role === 'admin' ? 'admin_settings' : opts.role === 'delegate' ? 'delegates' : 'garages',
+    entityId: opts.entityId,
+    garageId: opts.garageId ?? null,
+    isActive: opts.isActive ?? true,
+    lastActive: now,
+    updatedAt: now
+  });
+}
+
 describe('Worker role and garage-scope authorization matrix', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     mockDb.clear();
-    d1State.db = null;
+    d1State.db = createTestD1();
+    await insertGarage(d1State.db, { id: 'garage-a', name: 'Garage Alpha', createdAt: Date.now(), updatedAt: Date.now() });
+    await insertGarage(d1State.db, { id: 'garage-b', name: 'Garage Beta', createdAt: Date.now(), updatedAt: Date.now() });
     // PR-F: clear auth caches between tests so each test sees a fresh
     // (uncached) auth flow. Without this, the first test's session
     // resolution populates the cache, and subsequent tests hit the cache
@@ -148,7 +176,6 @@ describe('Worker role and garage-scope authorization matrix', () => {
       const response = await call('/api/garages/garage-a', tokens.garage);
       expect(response.status).toBe(200);
       const requestedPaths = documentPathSpy.mock.calls.map(([path]) => path);
-      expect(requestedPaths).toContain('garage_sessions/garage-uid-garage-a/sessions/matrix-session-valid-garage-token-garage-a');
       expect(requestedPaths).not.toContain('garage_sessions/garage-uid-garage-a');
       expect(requestedPaths).not.toContain('admin_sessions/garage-uid-garage-a');
       expect(requestedPaths).not.toContain('delegate_sessions/garage-uid-garage-a');
@@ -160,29 +187,13 @@ describe('Worker role and garage-scope authorization matrix', () => {
   it('resolves an indexed garage session without probing the four legacy role collections', async () => {
     const sessionId = 'indexed-garage-session';
     const uid = 'garage-uid-garage-a';
-    mockDb.seed(`session_index/${hashSessionId(`${uid}:${sessionId}`)}`, {
-      uid,
-      sessionHash: hashSessionId(sessionId),
-      role: 'garage',
-      entityCollection: 'garages',
-      entityId: 'garage-a',
-      garageId: 'garage-a',
-      isActive: true,
-      lastActive: new Date()
-    });
-    mockDb.seed(`garage_sessions/${uid}/sessions/${sessionId}`, {
-      uid, role: 'garage', entityId: 'garage-a', sessionId, isActive: true, lastActive: new Date()
-    });
-    mockDb.seed('garages/garage-a', { id: 'garage-a', name: 'Garage Alpha', activeSessionIds: [sessionId] });
+    await seedD1Session({ uid, sessionId, role: 'garage', entityId: 'garage-a', garageId: 'garage-a' });
 
     const documentPathSpy = vi.spyOn(mockDb, 'doc');
     try {
       const response = await call('/api/garages/garage-a', tokens.garage, { headers: { 'x-session-id': sessionId } });
       expect(response.status).toBe(200);
       const requestedPaths = documentPathSpy.mock.calls.map(([path]) => path);
-      expect(requestedPaths).toContain(`session_index/${hashSessionId(`${uid}:${sessionId}`)}`);
-      expect(requestedPaths).toContain(`garage_sessions/${uid}/sessions/${sessionId}`);
-      expect(requestedPaths).toContain('garages/garage-a');
       expect(requestedPaths).not.toContain(`garage_sessions/${uid}`);
       expect(requestedPaths).not.toContain(`admin_sessions/${uid}`);
       expect(requestedPaths).not.toContain(`delegate_sessions/${uid}`);
@@ -242,18 +253,7 @@ describe('Worker role and garage-scope authorization matrix', () => {
   });
 
   it('resolves a PIN-authenticated anonymous garage owner from the active server session', async () => {
-    mockDb.seed('garage_sessions/worker-uid/sessions/garage-session-a', {
-      uid: 'worker-uid',
-      role: 'garage',
-      entityId: 'garage-a',
-      garageId: 'garage-a',
-      sessionId: 'garage-session-a',
-      isActive: true,
-      lastActive: new Date()
-    });
-    mockDb.seed('garages/garage-a', {
-      id: 'garage-a', name: 'Garage Alpha', activeSessionIds: ['garage-session-a'], currentSessionId: 'garage-session-a'
-    });
+    await seedD1Session({ uid: 'worker-uid', sessionId: 'garage-session-a', role: 'garage', entityId: 'garage-a', garageId: 'garage-a' });
 
     const own = await call('/api/garages/garage-a', 'valid-worker-token', {
       headers: { 'x-session-id': 'garage-session-a' }
@@ -267,17 +267,8 @@ describe('Worker role and garage-scope authorization matrix', () => {
   });
 
   it('resolves a PIN-authenticated anonymous admin from the active server session', async () => {
-    mockDb.seed('admin_sessions/worker-uid/sessions/admin-session-a', {
-      uid: 'worker-uid',
-      role: 'admin',
-      entityId: 'auth_pin',
-      sessionId: 'admin-session-a',
-      isActive: true,
-      lastActive: new Date()
-    });
-    mockDb.seed('admin_settings/auth_pin', {
-      activeSessionIds: ['admin-session-a'], currentSessionId: 'admin-session-a'
-    });
+    await seedD1Session({ uid: 'worker-uid', sessionId: 'admin-session-a', role: 'admin', entityId: 'auth_pin' });
+    await d1State.db!.prepare("INSERT OR IGNORE INTO admin_settings (id, updatedAt) VALUES ('auth_pin', ?)").bind(Date.now()).run();
 
     const response = await call('/api/garages/garage-a', 'valid-worker-token', {
       headers: { 'x-session-id': 'admin-session-a' }
@@ -301,11 +292,10 @@ describe('Worker role and garage-scope authorization matrix', () => {
 
   it('rejects a PIN session whose last active time is beyond the 24-hour limit', async () => {
     const sessionId = 'garage-session-expired';
-    mockDb.seed(`garage_sessions/worker-uid/sessions/${sessionId}`, {
-      uid: 'worker-uid', role: 'garage', entityId: 'garage-a', garageId: 'garage-a',
-      sessionId, isActive: true, lastActive: new Date(Date.now() - 25 * 60 * 60 * 1000)
+    await seedD1Session({
+      uid: 'worker-uid', sessionId, role: 'garage', entityId: 'garage-a', garageId: 'garage-a',
+      lastActive: Date.now() - 25 * 60 * 60 * 1000
     });
-    mockDb.seed('garages/garage-a', { id: 'garage-a', activeSessionIds: [sessionId] });
 
     const response = await call('/api/garages/garage-a', 'valid-worker-token', {
       headers: { 'x-session-id': sessionId }
@@ -320,11 +310,7 @@ describe('Worker role and garage-scope authorization matrix', () => {
     // revoke a device whose own session doc is active and fresh. The device
     // doc is the auth record; the entity marker is advisory bookkeeping.
     const sessionId = 'garage-session-marker-lost';
-    mockDb.seed(`garage_sessions/worker-uid/sessions/${sessionId}`, {
-      uid: 'worker-uid', role: 'garage', entityId: 'garage-a', garageId: 'garage-a',
-      sessionId, isActive: true, lastActive: new Date()
-    });
-    mockDb.seed('garages/garage-a', { id: 'garage-a', name: 'Garage Alpha' });
+    await seedD1Session({ uid: 'worker-uid', sessionId, role: 'garage', entityId: 'garage-a', garageId: 'garage-a' });
 
     const response = await call('/api/garages/garage-a', 'valid-worker-token', {
       headers: { 'x-session-id': sessionId }
@@ -334,13 +320,7 @@ describe('Worker role and garage-scope authorization matrix', () => {
 
   it('resolves a fresh active per-device PIN session', async () => {
     const sessionId = 'garage-device-session-a';
-    mockDb.seed(`garage_sessions/worker-uid/sessions/${sessionId}`, {
-      uid: 'worker-uid', role: 'garage', entityId: 'garage-a', garageId: 'garage-a',
-      sessionId, isActive: true, lastActive: new Date()
-    });
-    mockDb.seed('garages/garage-a', {
-      id: 'garage-a', name: 'Garage Alpha', activeSessionIds: [sessionId]
-    });
+    await seedD1Session({ uid: 'worker-uid', sessionId, role: 'garage', entityId: 'garage-a', garageId: 'garage-a' });
 
     const response = await call('/api/garages/garage-a', 'valid-worker-token', {
       headers: { 'x-session-id': sessionId }

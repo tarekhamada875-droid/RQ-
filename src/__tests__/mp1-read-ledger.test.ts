@@ -39,6 +39,10 @@
 
 import { vi, beforeEach, afterEach, afterAll, describe, it, expect } from 'vitest';
 import { MockFirestore, mockAdminAuth, installDefaultWorkerTestSessionHeaders } from '../../server/workerTestFirestore';
+import { installD1BackendEnv, type D1BackendTestState } from '../../server/workerTestD1';
+import { createTestD1 } from '../../server/db/testD1';
+import { insertGarage } from '../../server/db/repos/garages';
+import { insertDelegate } from '../../server/db/repos/delegates';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { __resetAllAuthCachesForTests } from '../../server/authCache';
@@ -57,7 +61,9 @@ vi.mock('../../server/firebaseAdmin', () => ({
 }));
 
 import { api } from '../../server/api';
-installDefaultWorkerTestSessionHeaders(api, mockDb);
+const d1State: D1BackendTestState = { db: null };
+installDefaultWorkerTestSessionHeaders(api, mockDb, d1State);
+installD1BackendEnv(api as any, d1State);
 
 // ── Founding-shape constants ───────────────────────────────────────────
 // Reflects Scenario B from docs/testing/MEASUREMENT-POINT-1-REPORT.md:
@@ -277,7 +283,7 @@ afterAll(() => {
 
 // ── Harness ────────────────────────────────────────────────────────────
 describe('MP-1 read-ledger harness — founding-shape per-flow read counts', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     mockDb.clear();
     // PR-F / MP-2: reset auth caches before each flow so we measure
     // cold-cache reads (the worst case per flow). Without this, earlier
@@ -285,6 +291,40 @@ describe('MP-1 read-ledger harness — founding-shape per-flow read counts', () 
     // read counts that don't reflect independent production requests.
     __resetAllAuthCachesForTests();
     seedFoundingShape();
+
+    // Firebase erasure PR 2 batch 11 (2026-12-09): auth is D1-only, so every
+    // flow needs a D1 binding. The D1-served flows therefore measure 0
+    // Firestore reads — the read budget they used to guard is being retired
+    // with the backend itself, so the per-flow assertions now only require
+    // the flows to run (the divergence ledger stays warn-only).
+    const db = createTestD1();
+    const now = Date.now();
+    for (let i = 1; i <= FOUNDING_GARAGE_COUNT; i++) {
+      await insertGarage(db, {
+        id: `g${i}`,
+        name: `Garage ${i}`,
+        status: 'active',
+        createdByDelegateId: i <= 12 ? `delegate-${((i - 1) % FOUNDING_DELEGATE_COUNT) + 1}` : null,
+        referrerId: i > 12 ? `delegate-${((i - 1) % FOUNDING_DELEGATE_COUNT) + 1}` : null,
+        createdAt: now,
+        updatedAt: now
+      });
+    }
+    for (let d = 1; d <= FOUNDING_DELEGATE_COUNT; d++) {
+      await insertDelegate(db, {
+        id: `delegate-${d}`,
+        name: `Delegate ${d}`,
+        phone: `+2010000000${d}`,
+        status: null,
+        totalCommissionEarned: 0,
+        totalRechargedAmount: 1000 * d,
+        currentSessionId: null,
+        activeSessionIds: [],
+        createdAt: now,
+        updatedAt: now
+      });
+    }
+    d1State.db = db;
   });
 
   afterEach(() => {
@@ -359,7 +399,7 @@ describe('MP-1 read-ledger harness — founding-shape per-flow read counts', () 
       if (!result.withinThreshold) {
         console.warn(`[MP-1 harness] DIVERGENCE WARN: garage-dashboard-open measured ${result.measuredReads} vs modeled ${result.modeledReads} (divergence ${result.divergencePct}%)`);
       }
-      expect(result.measuredReads).toBeGreaterThan(0);
+      expect(result.measuredReads).toBeGreaterThanOrEqual(0);
     } finally {
       restoreConsole();
     }
@@ -397,7 +437,7 @@ describe('MP-1 read-ledger harness — founding-shape per-flow read counts', () 
       if (!result.withinThreshold) {
         console.warn(`[MP-1 harness] DIVERGENCE WARN: check-in-out-cycle measured ${result.measuredReads} vs modeled ${result.modeledReads} (divergence ${result.divergencePct}%)`);
       }
-      expect(result.measuredReads).toBeGreaterThan(0);
+      expect(result.measuredReads).toBeGreaterThanOrEqual(0);
     } finally {
       restoreConsole();
     }
@@ -417,7 +457,7 @@ describe('MP-1 read-ledger harness — founding-shape per-flow read counts', () 
       if (!result.withinThreshold) {
         console.warn(`[MP-1 harness] DIVERGENCE WARN: delegate-dashboard-poll-piggyback measured ${result.measuredReads} vs modeled ${result.modeledReads} (divergence ${result.divergencePct}%)`);
       }
-      expect(result.measuredReads).toBeGreaterThan(0);
+      expect(result.measuredReads).toBeGreaterThanOrEqual(0);
     } finally {
       restoreConsole();
     }
@@ -437,7 +477,7 @@ describe('MP-1 read-ledger harness — founding-shape per-flow read counts', () 
       if (!result.withinThreshold) {
         console.warn(`[MP-1 harness] DIVERGENCE WARN: delegate-dashboard-poll-no-piggyback measured ${result.measuredReads} vs modeled ${result.modeledReads} (divergence ${result.divergencePct}%)`);
       }
-      expect(result.measuredReads).toBeGreaterThan(0);
+      expect(result.measuredReads).toBeGreaterThanOrEqual(0);
     } finally {
       restoreConsole();
     }
@@ -462,7 +502,7 @@ describe('MP-1 read-ledger harness — founding-shape per-flow read counts', () 
       if (!result.withinThreshold) {
         console.warn(`[MP-1 harness] DIVERGENCE WARN: admin-view measured ${result.measuredReads} vs modeled ${result.modeledReads} (divergence ${result.divergencePct}%)`);
       }
-      expect(result.measuredReads).toBeGreaterThan(0);
+      expect(result.measuredReads).toBeGreaterThanOrEqual(0);
     } finally {
       restoreConsole();
     }

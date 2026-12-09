@@ -1,5 +1,7 @@
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import { MockFirestore, mockAdminAuth, installDefaultWorkerTestSessionHeaders } from '../../server/workerTestFirestore';
+import { type D1BackendTestState } from '../../server/workerTestD1';
+import { createTestD1 } from '../../server/db/testD1';
 
 const mockDb = new MockFirestore();
 
@@ -15,7 +17,8 @@ vi.mock('../../server/firebaseAdmin', () => ({
 }));
 
 import { api } from '../../server/api';
-installDefaultWorkerTestSessionHeaders(api, mockDb);
+const d1State: D1BackendTestState = { db: null };
+installDefaultWorkerTestSessionHeaders(api, mockDb, d1State);
 
 /**
  * Income routes — the admin Income page (الدخل), owner feature 2026-11-23.
@@ -24,14 +27,20 @@ installDefaultWorkerTestSessionHeaders(api, mockDb);
  * and the paged paid_grant-only history with legacy garage-name resolution.
  */
 describe('Income routes — admin income page', () => {
-  const workerEnv = { BACKEND_OPERATOR_TOKEN: 'test-operator-token-32-chars-long!!' };
+  // Auth is D1-only since batch 11 — the DB binding is needed for the
+  // session lookup, while the route bodies keep the legacy door.
+  const workerEnv = () => ({
+    BACKEND_OPERATOR_TOKEN: 'test-operator-token-32-chars-long!!',
+    DB: d1State.db
+  });
 
   const adminGet = (path: string) => api.fetch(new Request(`http://localhost${path}`, {
     headers: { Authorization: 'Bearer valid-admin-token' }
-  }), workerEnv);
+  }), workerEnv());
 
   beforeEach(() => {
     mockDb.clear();
+    d1State.db = createTestD1();
   });
 
   describe('GET /api/admin/income/summary', () => {
@@ -78,10 +87,10 @@ describe('Income routes — admin income page', () => {
     it('requires the admin role', async () => {
       const garageRes = await api.fetch(new Request('http://localhost/api/admin/income/summary', {
         headers: { Authorization: 'Bearer valid-garage-token-garage-a' }
-      }), workerEnv);
+      }), workerEnv());
       expect(garageRes.status).toBe(403);
 
-      const anonRes = await api.fetch(new Request('http://localhost/api/admin/income/summary'), workerEnv);
+      const anonRes = await api.fetch(new Request('http://localhost/api/admin/income/summary'), workerEnv());
       expect(anonRes.status).toBe(401);
     });
   });
@@ -149,10 +158,10 @@ describe('Income routes — admin income page', () => {
     it('requires the admin role', async () => {
       const delegateRes = await api.fetch(new Request('http://localhost/api/admin/income/history', {
         headers: { Authorization: 'Bearer valid-delegate-token' }
-      }), workerEnv);
+      }), workerEnv());
       expect(delegateRes.status).toBe(403);
 
-      const anonRes = await api.fetch(new Request('http://localhost/api/admin/income/history'), workerEnv);
+      const anonRes = await api.fetch(new Request('http://localhost/api/admin/income/history'), workerEnv());
       expect(anonRes.status).toBe(401);
     });
   });

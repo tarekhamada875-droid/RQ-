@@ -25,16 +25,25 @@ vi.mock('../../server/firebaseAdmin', () => ({
 
 import { api } from '../api';
 const d1State: D1BackendTestState = { db: null };
-installDefaultWorkerTestSessionHeaders(api as any, mockDb, d1State);
+const authState: D1BackendTestState = { db: null };
+installDefaultWorkerTestSessionHeaders(api as any, mockDb, {
+  get db() { return d1State.db ?? authState.db; }
+});
 installD1BackendEnv(api as any, d1State);
 
-const workerEnv = { BACKEND_OPERATOR_TOKEN: 'test-operator-token-32-chars-long!!' };
+// Auth is D1-only since batch 11, so the Firestore leg still needs a DB
+// binding for the session lookup — without DATA_BACKEND, so the route body
+// keeps the legacy door.
+const workerEnv = () => ({
+  BACKEND_OPERATOR_TOKEN: 'test-operator-token-32-chars-long!!',
+  DB: authState.db
+});
 
 const adminPost = (path: string, body: unknown, headers: Record<string, string> = {}) => api.fetch(new Request(`http://localhost${path}`, {
   method: 'POST',
   headers: { Authorization: 'Bearer valid-admin-token', 'content-type': 'application/json', ...headers },
   body: JSON.stringify(body)
-}), workerEnv);
+}), workerEnv());
 
 const UPDATE_BODY = { id: 'g-upd', name: 'جراج معدّل', shimmerColor: '#123456' };
 
@@ -79,6 +88,7 @@ describe('Phase 3 completion — dual-backend garage update parity', () => {
   beforeEach(() => {
     mockDb.clear();
     d1State.db = null;
+    authState.db = createTestD1();
   });
 
   it('applies a simple field edit identically', async () => {
