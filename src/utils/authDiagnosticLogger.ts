@@ -1,10 +1,12 @@
 /**
  * Auth & Session Diagnostic Logger
- * Traces authentication state changes, Firebase applet configuration initialization,
- * and component lifecycle/renderView state timing.
+ * Traces authentication state changes and component lifecycle/renderView
+ * state timing.
+ *
+ * Firebase erasure step 5 (2026-12): the firebase-applet-config.json import
+ * and the dead verifyFirebaseAppletConfig helper are gone — the browser has
+ * no Firebase configuration at all now; all data flows through the Worker API.
  */
-
-import firebaseConfig from '../../firebase-applet-config.json';
 
 export const logDiagnostic = (tag: string, details?: Record<string, unknown>) => {
   if (!import.meta.env?.DEV) {
@@ -17,24 +19,4 @@ export const logDiagnostic = (tag: string, details?: Record<string, unknown>) =>
   } else {
     console.log(logPrefix);
   }
-};
-
-export const verifyFirebaseAppletConfig = (configOverride: Record<string, unknown> = firebaseConfig as Record<string, unknown>) => {
-  const config = configOverride;
-  const isValid = Boolean(
-    config &&
-    config.apiKey &&
-    config.authDomain &&
-    config.projectId
-  );
-
-  logDiagnostic('FIREBASE_CONFIG_CHECK', {
-    hasApiKey: Boolean(config?.apiKey),
-    authDomain: config?.authDomain || null,
-    projectId: config?.projectId || null,
-    firestoreDatabaseId: config?.firestoreDatabaseId || '(default)',
-    isValidConfig: isValid,
-  });
-
-  return isValid;
 };

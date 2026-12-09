@@ -63,13 +63,9 @@ describe('money contract drift guard (owner-confirmed 1 / 10 / 50, 2026-11-21)',
     expect(plan).not.toMatch(/Referral award: 20 credits/);
     expect(plan).not.toMatch(/100 EGP once per garage/);
 
-    // The security rules header repeats the money summary too — it drifted
-    // once already.
-    const rules = read('firestore.rules');
-    expect(rules).toMatch(/subscriber renewal debits 1 credit/);
-    expect(rules).toMatch(/Referral reward: 10 credits/);
-    expect(rules).not.toMatch(/renewal debits 2/);
-    expect(rules).not.toMatch(/Referral reward: 20 credits/);
+    // Firebase erasure step 5 (2026-12): firestore.rules (whose header also
+    // repeated the money summary) is deleted — the money contract now lives
+    // only in the docs and the D1 write ports pinned below.
   });
 
   it('the server debit/grant paths use the same confirmed numbers', () => {
