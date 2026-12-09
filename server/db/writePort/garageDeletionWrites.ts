@@ -194,9 +194,9 @@ export interface GarageDeletionActor {
 const SWEEP_TARGETS: ReadonlyArray<{ table: string; where: string; keyColumns?: ReadonlyArray<string> }> = [
   { table: 'vehicles', where: 'garageId = ?' },
   { table: 'subscribers', where: 'garageId = ?' },
-  { table: 'daily_stats', where: 'garageId = ?' },
+  { table: 'daily_stats', where: 'garageId = ?', keyColumns: ['garageId', 'dateId'] },
   { table: 'events', where: 'garageId = ?' },
-  { table: 'maintained_summary', where: 'garageId = ?' },
+  { table: 'maintained_summary', where: 'garageId = ?', keyColumns: ['garageId', 'docId'] },
   { table: 'activity_logs', where: 'garageId = ?' },
   { table: 'credit_ledger', where: 'garageId = ?' },
   { table: 'recharge_requests', where: 'garageId = ?' },

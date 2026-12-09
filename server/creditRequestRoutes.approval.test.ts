@@ -1,4 +1,8 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createTestD1, type TestD1 } from './db/testD1';
+import { insertGarage } from './db/repos/garages';
+import { insertDelegate } from './db/repos/delegates';
+import { upsertSystemConfigFields } from './db/repos/systemConfig';
 
 // Per-garage pricing (owner decision 2026-11-18): approving a delegate credit
 // request must convert the collected EGP with THIS garage's price — the same
@@ -6,55 +10,69 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 // global system_config rate falls back, corrupt rates fail closed). The old
 // approval behavior granted request.amount credits 1:1 and recorded revenue
 // that contradicted pinned prices.
+// Firebase erasure PR 2 batch 8: D1 is the only backend, so these tests
+// drive the real D1 approval door and assert on the D1 state it writes.
 
-vi.mock('./firebaseAdmin', () => ({
-  adminDb: {
-    doc: vi.fn(),
-    collection: vi.fn(),
-    runTransaction: vi.fn(),
-    getAll: vi.fn(),
-  },
-  FieldValue: { increment: (v: number) => ({ __op: 'increment', value: v }), delete: () => ({ __op: 'delete' }) },
-}));
 vi.mock('./sessionInfrastructure', () => ({
   requireWorkerAuth: vi.fn((_c, next) => next()),
   sessionIndexPath: () => '',
 }));
-vi.mock('./events', () => ({
-  recordDomainEventInTransaction: vi.fn((_t: any, _db: any, event: any) => event),
-}));
-vi.mock('./domain/prepaidCreditLedger', () => ({
-  grantPaidCredits: vi.fn(({ balance, amount, garageId, actorUid, actorRole, reason, occurredAt, idempotencyKey }: any) => ({
-    ok: true,
-    value: {
-      balance: { ...balance, paid: (balance?.paid ?? 0) + amount },
-      entry: {
-        garageId, kind: 'paid_grant', bucket: 'paid', amount,
-        balanceBefore: balance?.paid ?? 0,
-        balanceAfter: (balance?.paid ?? 0) + amount,
-        actorUid, actorRole, reason, occurredAt, idempotencyKey
-      }
-    }
-  })),
-  materializeCreditLedgerEntry: vi.fn((entry: any) => ({ ok: true, value: { ...entry, entryId: 'credit-ledger-1' } })),
-  grantTrialCredits: vi.fn(),
-  awardReferralCredits: vi.fn(),
-  applyCorrection: vi.fn(),
-}));
 
 import { registerCreditRequestRoutes } from './creditRequestRoutes';
-import { adminDb } from './firebaseAdmin';
-import { recordDomainEventInTransaction } from './events';
-import { grantPaidCredits, materializeCreditLedgerEntry, awardReferralCredits } from './domain/prepaidCreditLedger';
 
-afterEach(() => vi.clearAllMocks());
+let db: TestD1;
 
-const grantPaidCreditsMock = vi.mocked(grantPaidCredits);
-const materializeCreditLedgerEntryMock = vi.mocked(materializeCreditLedgerEntry);
-const awardReferralCreditsMock = vi.mocked(awardReferralCredits);
-const recordDomainEventMock = vi.mocked(recordDomainEventInTransaction);
+beforeEach(async () => {
+  db = createTestD1();
+});
 
-function createHarness(options: { globalConfig?: { creditRate?: number } | null; garageOverride?: number; referrerGarage?: Record<string, any> | null } = {}) {
+interface HarnessOptions {
+  garageOverride?: number;
+  globalRate?: number;
+  referrerGarage?: boolean;
+  requestAmount?: number;
+}
+
+async function createHarness(options: HarnessOptions = {}) {
+  await insertGarage(db, { id: 'garage-1', name: 'جراج الاختبار', billingModel: 'prepaid_credits' });
+  const garageUpdates: string[] = [];
+  const garageBinds: unknown[] = [];
+  garageUpdates.push('credits = ?', 'totalAdminRevenue = ?', 'createdByDelegateId = ?');
+  garageBinds.push(0, 0, 'delegate-1');
+  if (options.garageOverride !== undefined) {
+    garageUpdates.push('creditRateOverride = ?');
+    garageBinds.push(options.garageOverride);
+  }
+  if (options.referrerGarage) {
+    garageUpdates.push('referredByGarageId = ?');
+    garageBinds.push('ref-garage');
+  }
+  await db.prepare(`UPDATE garages SET ${garageUpdates.join(', ')} WHERE id = ?`).bind(...garageBinds, 'garage-1').run();
+
+  await insertDelegate(db, {
+    id: 'delegate-1',
+    name: 'المندوب الأول',
+    phone: '01000000001',
+    status: null,
+    totalCommissionEarned: 0,
+    totalRechargedAmount: 0,
+    createdAt: new Date('2026-11-01T10:00:00.000Z').getTime()
+  });
+
+  if (options.referrerGarage) {
+    await insertGarage(db, { id: 'ref-garage', name: 'الجراج المُحيل', billingModel: 'prepaid_credits' });
+    await db.prepare('UPDATE garages SET credits = ? WHERE id = ?').bind(5, 'ref-garage').run();
+  }
+
+  if (options.globalRate !== undefined && options.globalRate !== null) {
+    await upsertSystemConfigFields(db, { creditRate: options.globalRate });
+  }
+
+  await db.prepare(
+    `INSERT INTO credit_requests (id, garageId, garageName, delegateId, delegateName, amount, status, createdAt)
+     VALUES ('req-1', 'garage-1', 'جراج الاختبار', 'delegate-1', 'المندوب الأول', ?, 'pending', ?)`
+  ).bind(options.requestAmount ?? 100, Date.now()).run();
+
   const routes = new Map<string, (context: any) => Promise<any>>();
   const app: any = new Proxy({}, {
     get: (_target, method: string | symbol) => (path: string, ...handlers: unknown[]) => {
@@ -63,95 +81,13 @@ function createHarness(options: { globalConfig?: { creditRate?: number } | null;
       return app;
     }
   });
-
-  const garage: Record<string, any> = {
-    id: 'garage-1',
-    name: 'جراج الاختبار',
-    billingModel: 'prepaid_credits',
-    createdByDelegateId: 'delegate-1',
-    credits: 0,
-    totalAdminRevenue: 0,
-    ...(options.garageOverride !== undefined ? { creditRateOverride: options.garageOverride } : {}),
-  };
-  const requestDoc: Record<string, any> = {
-    garageId: 'garage-1',
-    garageName: 'جراج الاختبار',
-    delegateId: 'delegate-1',
-    delegateName: 'المندوب الأول',
-    amount: 100,
-    status: 'pending',
-  };
-  const delegate: Record<string, any> = { id: 'delegate-1', totalCommissionEarned: 0, totalRechargedAmount: 0 };
-  const writes: Array<{ operation: string; path: string; data: any }> = [];
-
-  const transaction = {
-    get: vi.fn(async (ref: any) => {
-      if (ref.path === 'credit_requests/req-1') return { exists: true, data: () => ({ ...requestDoc }) };
-      if (ref.path === 'garages/garage-1') return { exists: true, data: () => ({ ...garage }) };
-      if (options.referrerGarage && ref.path === `garages/${options.referrerGarage.id}`) return { exists: true, data: () => ({ ...options.referrerGarage }) };
-      if (ref.path === 'delegates/delegate-1') return { exists: true, data: () => ({ ...delegate }) };
-      if (ref.path === 'system_config/global') {
-        return options.globalConfig === null
-          ? { exists: false, data: () => undefined }
-          : { exists: true, data: () => ({ ...(options.globalConfig || {}) }) };
-      }
-      return { exists: false, data: () => undefined };
-    }),
-    set: vi.fn((ref: any, data: any) => { writes.push({ operation: 'set', path: ref.path, data }); }),
-    update: vi.fn((ref: any, data: any) => { writes.push({ operation: 'update', path: ref.path, data }); }),
-    delete: vi.fn(),
-  };
-
-  const pendingDocs = [
-    { id: 'req-1', garageId: 'garage-1', garageName: 'جراج الاختبار', delegateId: 'delegate-1', delegateName: 'المندوب الأول', amount: 100, status: 'pending' },
-    { id: 'req-2', garageId: 'garage-2', garageName: 'جراج آخر', delegateId: 'delegate-1', delegateName: 'المندوب الأول', amount: 100, status: 'pending' },
-  ];
-
-  const snapshotFor = (path: string) => {
-    if (path === 'system_config/global') {
-      return options.globalConfig === null
-        ? { exists: false, data: () => undefined }
-        : { exists: true, data: () => ({ ...(options.globalConfig || {}) }) };
-    }
-    if (path === 'garages/garage-1') return { exists: true, data: () => ({ ...garage }) };
-    return { exists: false, data: () => undefined };
-  };
-
-  const db = {
-    doc: (path: string) => ({ path, get: async () => snapshotFor(path) }),
-    collection: (name: string) => ({
-      doc: (id?: string) => ({ path: id ? `${name}/${id}` : `${name}/generated` }),
-      where: vi.fn().mockReturnThis(),
-      orderBy: vi.fn().mockReturnThis(),
-      limit: vi.fn().mockReturnThis(),
-      get: vi.fn(async () => ({ docs: pendingDocs.map(d => ({ id: d.id, data: () => ({ ...d }) })) })),
-    }),
-    runTransaction: vi.fn(async (cb: (t: any) => unknown) => cb(transaction)),
-    getAll: vi.fn(async (...refs: any[]) => refs.map((r: any) => (
-      r.path === 'garages/garage-1' ? { exists: true, data: () => ({ ...garage }) } : { exists: false, data: () => undefined }
-    ))),
-  };
-
-  (adminDb.doc as any).mockImplementation((path: string) => db.doc(path));
-  (adminDb.collection as any).mockImplementation((name: string) => db.collection(name));
-  (adminDb.runTransaction as any).mockImplementation((cb: any) => db.runTransaction(cb));
-  (adminDb.getAll as any).mockImplementation((...refs: any[]) => db.getAll(...refs));
-
   registerCreditRequestRoutes(app);
 
-  return {
-    approve: routes.get('POST /api/admin/credit-requests/:id/approve')!,
-    list: routes.get('GET /api/admin/credit-requests')!,
-    garage,
-    requestDoc,
-    delegate,
-    writes,
-    transaction,
-  };
-}
+  const approve = routes.get('POST /api/admin/credit-requests/:id/approve')!;
+  const list = routes.get('GET /api/admin/credit-requests')!;
 
-function adminContext(overrides: Partial<{ requestId: string; query: (name: string) => string }> = {}) {
-  return {
+  const adminContext = (overrides: Partial<{ requestId: string; query: (name: string) => string }> = {}) => ({
+    env: { DB: db },
     get: (key: string) => key === 'user' ? { role: 'admin', uid: 'admin-1', displayName: 'Admin' } : undefined,
     req: {
       param: () => overrides.requestId || 'req-1',
@@ -160,73 +96,84 @@ function adminContext(overrides: Partial<{ requestId: string; query: (name: stri
       header: () => undefined,
     },
     json: (responseBody: unknown, status = 200) => ({ body: responseBody, status }),
-  };
+  });
+
+  return { approve, list, adminContext, db };
 }
+
+const garageRow = async (database: TestD1, id: string) =>
+  (await database.prepare('SELECT * FROM garages WHERE id = ?').bind(id).first()) as Record<string, any>;
 
 describe('per-garage price applied to credit-request approval (owner decision 2026-11-18)', () => {
   it('converts the collected EGP with the garage creditRateOverride — override wins', async () => {
-    const harness = createHarness({ garageOverride: 2, globalConfig: { creditRate: 1 } }); // override beats global 1.0
-    const response = await harness.approve(adminContext());
+    const { approve, adminContext, db: database } = await createHarness({ garageOverride: 2, globalRate: 1 });
+    const response = await approve(adminContext());
 
     expect(response.status).toBe(200);
     expect(response.body).toMatchObject({ success: true, creditsGranted: 200, paymentAmountEgp: 100 });
-    expect(grantPaidCreditsMock.mock.calls[0][0]).toMatchObject({ garageId: 'garage-1', amount: 200 });
 
     // Ledger records the real conversion: credits granted + EGP collected.
-    const ledgerWrite = harness.writes.find((w) => w.path === 'credit_ledger/credit-ledger-1');
-    expect(ledgerWrite).toBeDefined();
-    expect(ledgerWrite!.data.paymentAmountEgp).toBe(100);
-    expect(ledgerWrite!.data.amount).toBe(200);
+    const ledgerRow = (await database.prepare('SELECT * FROM credit_ledger WHERE garageId = ?').bind('garage-1').first()) as Record<string, any>;
+    expect(ledgerRow).toBeTruthy();
+    expect(Number(ledgerRow.amount)).toBe(200);
+    expect(Number(ledgerRow.paymentAmountEgp)).toBe(100);
 
     // Revenue records the EGP collected, not the derived credits.
-    const garageWrite = harness.writes.find((w) => w.path === 'garages/garage-1' && w.operation === 'set');
-    expect(garageWrite!.data.totalAdminRevenue).toBe(100);
+    const garage = await garageRow(database, 'garage-1');
+    expect(Number(garage.totalAdminRevenue)).toBe(100);
+    expect(Number(garage.credits)).toBe(200);
   });
 
   it('falls back to the global system_config rate when the garage has no override', async () => {
-    const harness = createHarness({ globalConfig: { creditRate: 1.33 } });
-    const response = await harness.approve(adminContext());
+    const { approve, adminContext } = await createHarness({ globalRate: 1.33 });
+    const response = await approve(adminContext());
 
     expect(response.status).toBe(200);
     expect(response.body.creditsGranted).toBe(133); // round(100 × 1.33)
-    expect(grantPaidCreditsMock.mock.calls[0][0]).toMatchObject({ amount: 133 });
   });
 
   it('fails closed on a corrupt override instead of granting with a broken rate', async () => {
-    const harness = createHarness({ garageOverride: 0 });
-    const response = await harness.approve(adminContext());
+    const { approve, adminContext, db: database } = await createHarness({ garageOverride: 0 });
+    const response = await approve(adminContext());
 
-    expect(response.body).toMatchObject({ success: false });
-    expect(String(response.body.error)).toContain('INVALID_CREDIT_RATE_CONFIG');
-    expect(harness.writes).toHaveLength(0);
-    expect(grantPaidCreditsMock).not.toHaveBeenCalled();
+    expect(response.status).toBe(500);
+    expect(response.body).toMatchObject({ success: false, error: 'INVALID_CREDIT_RATE_CONFIG' });
+    const garage = await garageRow(database, 'garage-1');
+    expect(Number(garage.credits)).toBe(0);
+    expect(Number(garage.totalAdminRevenue)).toBe(0);
+    const ledgerRows = await database.prepare('SELECT id FROM credit_ledger WHERE garageId = ?').bind('garage-1').all();
+    expect(ledgerRows.results || []).toHaveLength(0);
   });
 
   it('still fires the delegate commission on the EGP collected (≥500), even when credits derived are higher', async () => {
-    const harness = createHarness({ garageOverride: 2, globalConfig: { creditRate: 1 } });
-    harness.requestDoc.amount = 500;
-    const response = await harness.approve(adminContext());
+    const { approve, adminContext, db: database } = await createHarness({ garageOverride: 2, globalRate: 1, requestAmount: 500 });
+    const response = await approve(adminContext());
 
     expect(response.status).toBe(200);
     expect(response.body.creditsGranted).toBe(1000); // 500 EGP × 2 credits/EGP
+    expect(response.body).toMatchObject({ commissionGranted: true, commissionAmount: 100 });
 
-    const commissionEvents = recordDomainEventMock.mock.calls
-      .map((call) => call[2])
-      .filter((event) => event.eventType === 'commission_earned');
-    expect(commissionEvents).toHaveLength(1);
-    const delegateUpdate = harness.writes.find((w) => w.path === 'delegates/delegate-1' && w.operation === 'update');
-    expect(delegateUpdate).toBeDefined();
-    expect(delegateUpdate!.data.totalCommissionEarned).toBe(100);
+    const delegate = (await database.prepare('SELECT * FROM delegates WHERE id = ?').bind('delegate-1').first()) as Record<string, any>;
+    expect(Number(delegate.totalCommissionEarned)).toBe(100);
+    expect(Number(delegate.totalRechargedAmount)).toBe(100);
+    const commissionEvents = await database.prepare(
+      "SELECT id FROM events WHERE eventType = 'commission_earned' AND aggregateId = ?"
+    ).bind('delegate-1').all();
+    expect((commissionEvents.results || []).length).toBeGreaterThanOrEqual(1);
   });
 });
 
 describe('pending credit-request list credits preview', () => {
   it('attaches a per-request credits preview using each garage\'s price', async () => {
-    const harness = createHarness({
-      garageOverride: 2,
-      globalConfig: { creditRate: 1.33 },
-    });
-    const response = await harness.list(adminContext({
+    const { list, adminContext, db: database } = await createHarness({ garageOverride: 2, globalRate: 1.33 });
+    // garage-2 has no row at all → its request falls back to the global rate.
+    // Seeded strictly earlier so the createdAt DESC queue is deterministic.
+    await database.prepare(
+      `INSERT INTO credit_requests (id, garageId, garageName, delegateId, delegateName, amount, status, createdAt)
+       VALUES ('req-2', 'garage-2', 'جراج آخر', 'delegate-1', 'المندوب الأول', 100, 'pending', ?)`
+    ).bind(Date.now() - 60_000).run();
+
+    const response = await list(adminContext({
       query: (name: string) => (name === 'status' ? 'pending' : ''),
     }));
 
@@ -241,75 +188,60 @@ describe('pending credit-request list credits preview', () => {
 
 describe('referral reward fires on the approval path too (same trigger as direct grants)', () => {
   it('pays the referrer 10 credits + writes the marker on the first ≥500 EGP approval', async () => {
-    const harness = createHarness({
+    const { approve, adminContext, db: database } = await createHarness({
       garageOverride: 2,
-      globalConfig: { creditRate: 1 },
-      referrerGarage: { id: 'ref-garage', name: 'الجراج المُحيل', billingModel: 'prepaid_credits', credits: 5 },
+      globalRate: 1,
+      referrerGarage: true,
+      requestAmount: 500,
     });
-    harness.garage.referredByGarageId = 'ref-garage';
-    harness.requestDoc.amount = 500;
-
-    // Distinct ledger IDs for the grant entry and the referral entry.
-    materializeCreditLedgerEntryMock
-      .mockImplementationOnce((entry: any) => ({ ok: true, value: { ...entry, entryId: 'credit-ledger-1' } }))
-      .mockImplementationOnce((entry: any) => ({ ok: true, value: { ...entry, entryId: 'referral-ledger-1' } }));
-    awardReferralCreditsMock.mockImplementationOnce((command: any) => ({
-      ok: true,
-      value: {
-        balance: (command.balance ?? 0) + 10,
-        entry: { ...command, kind: 'referral_award', amount: 10, balanceBefore: command.balance ?? 0, balanceAfter: (command.balance ?? 0) + 10 },
-      },
-    }));
-
-    const response = await harness.approve(adminContext());
+    const response = await approve(adminContext());
 
     expect(response.status).toBe(200);
     expect(response.body.referralAward).toMatchObject({ garageId: 'ref-garage', amount: 10 });
 
-    // The award itself: deterministic one-time idempotency key, same trigger as grants.
-    expect(awardReferralCreditsMock).toHaveBeenCalledTimes(1);
-    expect(awardReferralCreditsMock.mock.calls[0][0]).toMatchObject({
-      garageId: 'ref-garage',
-      referrerGarageId: 'ref-garage',
-      referredGarageId: 'garage-1',
-      paidGrantConfirmed: true,
-      firstPaidGrant: true,
-      idempotencyKey: 'first_paid_grant:garage-1',
-    });
-
     // Referrer balance updated + referral ledger entry + referrer activity log.
-    const referrerWrite = harness.writes.find((w) => w.path === 'garages/ref-garage');
-    expect(referrerWrite).toBeDefined();
-    expect(referrerWrite!.data.credits).toBe(15);
-    const referralLedgerWrite = harness.writes.find((w) => w.path === 'credit_ledger/referral-ledger-1');
-    expect(referralLedgerWrite).toBeDefined();
-    expect(referralLedgerWrite!.data.source).toBe('first_paid_grant_referral');
-    expect(referralLedgerWrite!.data.referredGarageId).toBe('garage-1');
-    const referralActivity = harness.writes.find((w) => w.data?.actionType === 'credit_referral_award');
-    expect(referralActivity).toBeDefined();
+    const referrer = await garageRow(database, 'ref-garage');
+    expect(Number(referrer.credits)).toBe(15);
+    const referralLedger = (await database.prepare(
+      "SELECT * FROM credit_ledger WHERE garageId = ? AND source = 'first_paid_grant_referral'"
+    ).bind('ref-garage').first()) as Record<string, any>;
+    expect(referralLedger).toBeTruthy();
+    expect(Number(referralLedger.amount)).toBe(10);
+    expect(referralLedger.referredGarageId).toBe('garage-1');
+    const referralActivity = await database.prepare(
+      "SELECT id FROM activity_logs WHERE garageId = ? AND actionType = 'credit_referral_award'"
+    ).bind('ref-garage').all();
+    expect((referralActivity.results || []).length).toBe(1);
 
     // The one-time marker records the award (idempotency across both paths).
-    const markerWrite = harness.writes.find((w) => w.path === 'credit_referral_awards/garage-1');
-    expect(markerWrite).toBeDefined();
-    expect(markerWrite!.data).toMatchObject({ status: 'awarded', referrerGarageId: 'ref-garage', amount: 10 });
+    const marker = (await database.prepare('SELECT * FROM credit_referral_awards WHERE id = ?').bind('garage-1').first()) as Record<string, any>;
+    expect(marker).toBeTruthy();
+    expect(marker).toMatchObject({ status: 'awarded', referrerGarageId: 'ref-garage' });
+    expect(Number(marker.amount)).toBe(10);
 
     // Same history stamps as the direct-grant path.
-    const garageWrite = harness.writes.find((w) => w.path === 'garages/garage-1' && w.operation === 'set');
-    expect(garageWrite).toBeDefined();
-    expect(garageWrite!.data.firstPaidCreditGrantAt).toBeDefined();
-    expect(garageWrite!.data.firstQualifyingGrantAt).toBeDefined();
+    const garage = await garageRow(database, 'garage-1');
+    expect(garage.firstPaidCreditGrantAt).toBeTruthy();
+    expect(garage.firstQualifyingGrantAt).toBeTruthy();
     // Revenue is cent-rounded, records the EGP collected (not derived credits).
-    expect(garageWrite!.data.totalAdminRevenue).toBe(500);
+    expect(Number(garage.totalAdminRevenue)).toBe(500);
   });
 
   it('does not reward or mark when the approval is below the qualifying threshold', async () => {
-    const harness = createHarness({ garageOverride: 2, globalConfig: { creditRate: 1 } });
-    harness.garage.referredByGarageId = 'ref-garage';
-    const response = await harness.approve(adminContext());
+    const { approve, adminContext, db: database } = await createHarness({
+      garageOverride: 2,
+      globalRate: 1,
+      referrerGarage: true,
+    });
+    const response = await approve(adminContext());
 
     expect(response.status).toBe(200);
     expect(response.body.referralAward).toBeNull();
-    expect(awardReferralCreditsMock).not.toHaveBeenCalled();
-    expect(harness.writes.find((w) => w.path.startsWith('credit_referral_awards/'))).toBeUndefined();
+    const markers = await database.prepare('SELECT id FROM credit_referral_awards').all();
+    expect(markers.results || []).toHaveLength(0);
+    const referralActivity = await database.prepare(
+      "SELECT id FROM activity_logs WHERE actionType = 'credit_referral_award'"
+    ).all();
+    expect(referralActivity.results || []).toHaveLength(0);
   });
 });

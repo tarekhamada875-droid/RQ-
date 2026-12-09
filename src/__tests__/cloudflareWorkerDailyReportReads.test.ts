@@ -1,8 +1,13 @@
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import { MockFirestore, mockAdminAuth, installDefaultWorkerTestSessionHeaders } from '../../server/workerTestFirestore';
+import { installD1BackendEnv, type D1BackendTestState } from '../../server/workerTestD1';
+import { createTestD1 } from '../../server/db/testD1';
+import { insertGarage } from '../../server/db/repos/garages';
+import { insertActivityLog } from '../../server/db/repos/activityLogs';
 import { getCairoDayBounds } from '../../server/projections';
 
 const mockDb = new MockFirestore();
+const d1State: D1BackendTestState = { db: null };
 
 vi.mock('../../server/firebaseAdmin', () => ({
   get adminDb() {
@@ -16,33 +21,36 @@ vi.mock('../../server/firebaseAdmin', () => ({
 }));
 
 import { api } from '../../server/api';
-installDefaultWorkerTestSessionHeaders(api, mockDb);
+installDefaultWorkerTestSessionHeaders(api, mockDb, d1State);
+installD1BackendEnv(api, d1State);
 
 describe('BFF daily report reads — Worker-served day counts and day logs', () => {
   const operatorToken = 'test-operator-token-32-chars-long!!';
   const workerEnv = { BACKEND_OPERATOR_TOKEN: operatorToken };
   const garageId = 'worker-test-garage-daily-report';
 
-  const seedLogsForDay = (dateId: string, count: number, ownerGarageId = garageId, idPrefix = dateId): void => {
+  const seedLogsForDay = async (dateId: string, count: number, ownerGarageId = garageId, idPrefix = dateId): Promise<void> => {
     const { start } = getCairoDayBounds(dateId);
     for (let index = 0; index < count; index += 1) {
-      mockDb.seed(`activity_logs/${idPrefix}-log-${String(index).padStart(4, '0')}`, {
+      await insertActivityLog(d1State.db!, {
+        id: `${idPrefix}-log-${String(index).padStart(4, '0')}`,
         garageId: ownerGarageId,
         actionType: 'check_in',
-        plateNumber: `plate-${index}`,
-        timestamp: new Date(start.getTime() + (count - index) * 1000),
+        actorUid: null,
+        actorRole: null,
+        timestamp: start.getTime() + (count - index) * 1000,
+        expireAt: null,
+        createdAt: start.getTime() + (count - index) * 1000,
+        payload: { plateNumber: `plate-${index}` }
       });
     }
   };
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    d1State.db = createTestD1();
     mockDb.clear();
-    mockDb.seed(`garages/${garageId}`, {
-      name: 'Worker Test Garage',
-      hourlyRate: 10,
-      carsInside: 0,
-      todayRevenue: 0,
-      totalRevenue: 0
+    await insertGarage(d1State.db!, {
+      id: garageId, name: 'Worker Test Garage', hourlyRate: 10, createdAt: Date.now(), updatedAt: Date.now()
     });
   });
 
@@ -64,10 +72,10 @@ describe('BFF daily report reads — Worker-served day counts and day logs', () 
   });
 
   it('GET /api/garages/:id/reports/day-counts counts each requested day in one round-trip', async () => {
-    seedLogsForDay('2026-11-03', 3);
-    seedLogsForDay('2026-11-10', 45);
-    seedLogsForDay('2026-11-07', 0);
-    seedLogsForDay('2026-11-10', 2, 'another-garage', 'other-2026-11-10');
+    await seedLogsForDay('2026-11-03', 3);
+    await seedLogsForDay('2026-11-10', 45);
+    await seedLogsForDay('2026-11-07', 0);
+    await seedLogsForDay('2026-11-10', 2, 'another-garage', 'other-2026-11-10');
 
     const days = encodeURIComponent('2026-11-03,2026-11-07,2026-11-10');
     const res = await api.fetch(new Request(`http://localhost/api/garages/${garageId}/reports/day-counts?days=${days}`, {
@@ -84,9 +92,9 @@ describe('BFF daily report reads — Worker-served day counts and day logs', () 
   });
 
   it('GET /api/garages/:id/reports/day-logs (latest) returns the newest 200 of that garage and day only', async () => {
-    seedLogsForDay('2026-11-10', 45);
-    seedLogsForDay('2026-11-09', 10);
-    seedLogsForDay('2026-11-10', 5, 'another-garage', 'other-2026-11-10');
+    await seedLogsForDay('2026-11-10', 45);
+    await seedLogsForDay('2026-11-09', 10);
+    await seedLogsForDay('2026-11-10', 5, 'another-garage', 'other-2026-11-10');
 
     const res = await api.fetch(new Request(`http://localhost/api/garages/${garageId}/reports/day-logs?dateId=2026-11-10&mode=latest`, {
       headers: { 'Authorization': 'Bearer valid-admin-token' }
@@ -97,14 +105,13 @@ describe('BFF daily report reads — Worker-served day counts and day logs', () 
     expect(body.data.logs).toHaveLength(45);
     expect(body.data.hasMore).toBe(false);
     expect(body.data.logs.every((log: any) => log.garageId === garageId)).toBe(true);
-    // Newest first: seeded newest is `log-0000`.
     expect(body.data.logs[0].id).toBe('2026-11-10-log-0000');
     expect(body.data.logs[44].id).toBe('2026-11-10-log-0044');
   });
 
   it('GET /api/garages/:id/reports/day-logs (all) pages through the whole day without repeating or skipping rows', async () => {
-    seedLogsForDay('2026-11-14', 130);
-    seedLogsForDay('2026-11-13', 5);
+    await seedLogsForDay('2026-11-14', 130);
+    await seedLogsForDay('2026-11-13', 5);
 
     const page1Res = await api.fetch(new Request(`http://localhost/api/garages/${garageId}/reports/day-logs?dateId=2026-11-14&mode=all&limit=100`, {
       headers: { 'Authorization': 'Bearer valid-admin-token' }
