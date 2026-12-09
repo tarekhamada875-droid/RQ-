@@ -4,6 +4,8 @@ import { __resetAllAuthCachesForTests } from '../../server/authCache';
 import { installD1BackendEnv, type D1BackendTestState } from '../../server/workerTestD1';
 import { createTestD1 } from '../../server/db/testD1';
 import { insertDelegate } from '../../server/db/repos/delegates';
+import { insertGarage } from '../../server/db/repos/garages';
+import { insertSubscriber } from '../../server/db/repos/subscribers';
 
 const mockDb = new MockFirestore();
 const d1State: D1BackendTestState = { db: null };
@@ -45,13 +47,31 @@ describe('CF4 — Cloudflare Worker Read-Heavy Business Routes', () => {
   // Ported from the removed /api/check-subscriber route tests (2026-11-21):
   // lookupSubscriber's precedence contract now lives on the live
   // /api/subscribers/add route, which uses it to reject duplicate plates.
+  // Firebase erasure PR 2 batch 6: the add route is D1-only.
+  async function seedD1Garage(db: NonNullable<D1BackendTestState['db']>) {
+    await insertGarage(db, { id: 'test-garage', name: 'Summary Test Garage', status: 'approved', dailyCapacity: 40 });
+  }
+
+  async function seedD1Subscriber(db: NonNullable<D1BackendTestState['db']>, id: string, plateNumber: string, plateNumberRaw: string) {
+    await insertSubscriber(db, {
+      garageId: 'test-garage',
+      id,
+      plateNumber,
+      plateNumberRaw,
+      startDate: '2026-10-01',
+      endDate: '2026-10-31',
+      createdAt: new Date('2026-10-01T10:00:00.000Z').getTime(),
+      extra: { phone: '01000000001' }
+    });
+  }
+
   it('subscriber add rejects a duplicate plate found via the canonical document id', async () => {
     const plateRaw = 'ABC123';
     const canonicalId = `plate_${Buffer.from(plateRaw).toString('base64url')}`;
-    mockDb.seed(`garages/test-garage/subscribers/${canonicalId}`, {
-      plateNumber: 'ABC 123', plateNumberRaw: plateRaw, phone: '01000000001',
-      startDate: '2026-10-01', endDate: '2026-10-31'
-    });
+    const db = createTestD1();
+    await seedD1Garage(db);
+    await seedD1Subscriber(db, canonicalId, 'ABC 123', plateRaw);
+    d1State.db = db;
 
     const res = await api.fetch(new Request('http://localhost/api/subscribers/add', {
       method: 'POST',
@@ -68,10 +88,10 @@ describe('CF4 — Cloudflare Worker Read-Heavy Business Routes', () => {
 
   it('subscriber add still finds a duplicate via the legacy plateNumberRaw fallback', async () => {
     // Same plate but stored under a non-canonical (legacy) document id.
-    mockDb.seed('garages/test-garage/subscribers/legacy-raw', {
-      plateNumber: 'ABC 123', plateNumberRaw: 'ABC123', phone: '01000000002',
-      startDate: '2026-10-01', endDate: '2026-10-31'
-    });
+    const db = createTestD1();
+    await seedD1Garage(db);
+    await seedD1Subscriber(db, 'legacy-raw', 'ABC 123', 'ABC123');
+    d1State.db = db;
 
     const res = await api.fetch(new Request('http://localhost/api/subscribers/add', {
       method: 'POST',
@@ -88,10 +108,10 @@ describe('CF4 — Cloudflare Worker Read-Heavy Business Routes', () => {
 
   it('subscriber add still finds a duplicate via the formatted plateNumber fallback', async () => {
     // Legacy doc whose plateNumberRaw differs but formatted plate matches.
-    mockDb.seed('garages/test-garage/subscribers/legacy-formatted', {
-      plateNumber: 'ABC 123', plateNumberRaw: 'DIFFERENT', phone: '01000000003',
-      startDate: '2026-10-01', endDate: '2026-10-31'
-    });
+    const db = createTestD1();
+    await seedD1Garage(db);
+    await seedD1Subscriber(db, 'legacy-formatted', 'ABC 123', 'DIFFERENT');
+    d1State.db = db;
 
     const res = await api.fetch(new Request('http://localhost/api/subscribers/add', {
       method: 'POST',
@@ -109,6 +129,9 @@ describe('CF4 — Cloudflare Worker Read-Heavy Business Routes', () => {
   it('subscriber add creates the deterministic canonical document when no duplicate exists', async () => {
     const plateRaw = 'XYZ999';
     const canonicalId = `plate_${Buffer.from(plateRaw).toString('base64url')}`;
+    const db = createTestD1();
+    await seedD1Garage(db);
+    d1State.db = db;
 
     const res = await api.fetch(new Request('http://localhost/api/subscribers/add', {
       method: 'POST',
@@ -123,7 +146,7 @@ describe('CF4 — Cloudflare Worker Read-Heavy Business Routes', () => {
     expect(body.success).toBe(true);
     expect(body.id).toBe(canonicalId);
 
-    const stored = mockDb.records.get(`garages/test-garage/subscribers/${canonicalId}`);
+    const stored = await db.prepare('SELECT plateNumber, plateNumberRaw FROM subscribers WHERE id = ?').bind(canonicalId).first() as any;
     expect(stored).toMatchObject({ plateNumber: 'XYZ 999', plateNumberRaw: plateRaw });
   });
 
