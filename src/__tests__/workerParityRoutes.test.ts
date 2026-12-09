@@ -212,10 +212,14 @@ describe('Worker Route Parity Suite', () => {
 
   describe('6. Transactions: Self-Subscribe, Direct Recharge, Referral Reward', () => {
     it('updates garage referredByGarageId and persists in database', async () => {
-      mockDb.seed('garages/garage-target', {
-        name: 'Target Garage',
-        referredByGarageId: null
+      // Firebase erasure PR 2 batch 4 (2026-12-09): the route is D1-only.
+      const db = createTestD1();
+      const now = Date.now();
+      await insertGarage(db, {
+        id: 'garage-target', name: 'Target Garage', status: 'active',
+        createdByDelegateId: null, referrerId: null, createdAt: now, updatedAt: now
       });
+      d1State.db = db;
 
       const res = await call('/api/garages/update', tokens.admin, {
         method: 'POST',
@@ -229,9 +233,11 @@ describe('Worker Route Parity Suite', () => {
       const body = await res.json();
       expect(body.success).toBe(true);
 
-      const target = mockDb.records.get('garages/garage-target');
-      expect(target?.referredByGarageId).toBe('garage-referrer');
-      expect(target?.referredByGarageName).toBe('Referrer Garage');
+      const target = await db
+        .prepare('SELECT referredByGarageId, referredByGarageName FROM garages WHERE id = ?')
+        .bind('garage-target').first() as any;
+      expect(target.referredByGarageId).toBe('garage-referrer');
+      expect(target.referredByGarageName).toBe('Referrer Garage');
     });
 
     it('recalculates cars inside count accurately', async () => {

@@ -86,13 +86,17 @@ describe('money contract drift guard (owner-confirmed 1 / 10 / 50, 2026-11-21)',
     expect(ledger).toMatch(/REFERRAL_AWARD_AMOUNT = 10/);
 
     // Trial grant on creation: 50 credits for admin-created trial garages.
-    const create = read('server/garageRoutes/create.ts');
-    expect(create).toMatch(/isTrial \? 50 : 0/);
+    // Firebase erasure PR 2 batch 4: garage create moved from garageRoutes/create.ts
+    // into the D1 write port.
+    const garageCreateWrites = read('server/db/writePort/garageCreateWrites.ts');
+    expect(garageCreateWrites).toMatch(/isTrial \? 50 : 0/);
 
     // Trial grant on approval: 50 credits for delegate-created garages.
-    const update = read('server/garageRoutes/update.ts');
-    const grantIdx = update.indexOf('grantTrialCredits({');
+    // Firebase erasure PR 2 batch 4: garage update moved from garageRoutes/update.ts
+    // into the D1 write port.
+    const garageUpdateWrites = read('server/db/writePort/garageUpdateWrites.ts');
+    const grantIdx = garageUpdateWrites.indexOf('grantTrialCredits({');
     expect(grantIdx).toBeGreaterThan(-1);
-    expect(update.slice(grantIdx, grantIdx + 300)).toMatch(/amount: 50,/);
+    expect(garageUpdateWrites.slice(grantIdx, grantIdx + 300)).toMatch(/amount: 50,/);
   });
 });
