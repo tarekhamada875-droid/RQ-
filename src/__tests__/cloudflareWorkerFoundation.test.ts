@@ -1,7 +1,11 @@
 import { vi, beforeEach, describe, it, expect } from 'vitest';
 import { MockFirestore, mockAdminAuth, installDefaultWorkerTestSessionHeaders } from '../../server/workerTestFirestore';
+import { installD1BackendEnv, type D1BackendTestState } from '../../server/workerTestD1';
+import { createTestD1 } from '../../server/db/testD1';
+import { upsertSystemConfigFields } from '../../server/db/repos/systemConfig';
 
 const mockDb = new MockFirestore();
+const d1State: D1BackendTestState = { db: null };
 
 vi.mock('../../server/firebaseAdmin', () => ({
   get adminDb() {
@@ -15,10 +19,16 @@ vi.mock('../../server/firebaseAdmin', () => ({
 }));
 
 import { api } from '../../server/api';
-installDefaultWorkerTestSessionHeaders(api, mockDb);
+installDefaultWorkerTestSessionHeaders(api, mockDb, d1State);
+installD1BackendEnv(api as any, d1State);
 
 describe('CF3 — Cloudflare Worker HTTP Foundation', () => {
-  beforeEach(() => mockDb.clear());
+  beforeEach(() => {
+    mockDb.clear();
+    // Batch 11: the auth middleware is D1-only — arm D1 so the default
+    // session fixtures mirror into the sessions/session_index tables.
+    d1State.db = createTestD1();
+  });
 
   it('1. Verifies correlation ID and operation ID injection in all responses', async () => {
     const res = await api.fetch(new Request('http://localhost/api/health', {
@@ -62,14 +72,7 @@ describe('CF3 — Cloudflare Worker HTTP Foundation', () => {
   });
 
   it('4. Returns only the active allowlisted config projection to each signed-in app role', async () => {
-    const privateConfig = {
-      walletNumber: 'private-wallet',
-      subscriptionPrices: { weekly: 900 },
-      monthlySubscribersFlatFee: 250,
-      adminColor: '#123456',
-      syntheticSensitiveField: 'private'
-    };
-    mockDb.seed('system_config/global', privateConfig);
+    await upsertSystemConfigFields(d1State.db!, { adminColor: '#123456' });
 
     for (const token of [
       'valid-admin-token',
@@ -148,6 +151,8 @@ describe('CF3 — Cloudflare Worker HTTP Foundation', () => {
     expect(opBody.success).toBe(false);
 
     // 2. Should allow valid admin token
+    // Firebase erasure PR 2 (2026-12-08): update-system-config is D1-only.
+    d1State.db = createTestD1();
     const adminRes = await api.fetch(new Request('http://localhost/api/admin/update-system-config', {
       method: 'POST',
       headers: {

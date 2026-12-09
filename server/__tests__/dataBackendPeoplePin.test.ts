@@ -1,9 +1,8 @@
 /**
- * Phase 3 completion — dual-backend parity for POST /api/people/update-pin
- * (creditGrantRoutes/peoplePin.ts): garage owners rotating their own PIN.
+ * Phase 3 completion — people update-pin (D1-only after Firebase erasure).
  *
- * PIN hashes are random-salted, so the tests compare the deterministic
- * lookupHash/retirement/reservation state, not the hash bytes.
+ * Firebase erasure PR 2 batch 7 (2026-12-08): the fs leg was deleted;
+ * the D1 leg is the only leg.
  */
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import { MockFirestore, mockAdminAuth, installDefaultWorkerTestSessionHeaders } from '../workerTestFirestore';
@@ -11,7 +10,7 @@ import { installD1BackendEnv, type D1BackendTestState } from '../workerTestD1';
 import { createTestD1 } from '../db/testD1';
 import { insertGarage } from '../db/repos/garages';
 import { saveEntityPinD1 } from '../db/writePort/pinRepo';
-import { hashPinWithUniqueSalt, computeLookupHash } from '../pinCrypto';
+import { computeLookupHash } from '../pinCrypto';
 
 const mockDb = new MockFirestore();
 
@@ -41,57 +40,10 @@ const garageFetch = (gId: string, body: unknown) => api.fetch(new Request('http:
 
 const T0 = new Date('2026-12-01T10:00:00.000Z').getTime();
 
-const GARAGE_COLUMN_DEFAULTS: Record<string, unknown> = {
-  name: null, nameKey: null, phone: null, hourlyRate: null, overnightRate: null,
-  billingModel: null, status: null,
-  hasMonthlySubscribers: false, isTrial: false,
-  dailyCapacity: null, credits: null, carsInside: null, carsInsideCount: null,
-  todayCount: null, todayRevenue: null, totalRevenue: null, totalAdminRevenue: null,
-  totalVehiclesOut: null, totalGaragesReferredCount: null,
-  isLocked: null, lockReason: null, isSuspended: null, isMaintenanceMode: null,
-  maintenanceMessage: null, assignedDelegateId: null, checkInSound: null, checkOutSound: null,
-  ownerName: null, shimmerColor: null,
-  createdByDelegateId: null, createdByDelegateName: null,
-  referrerId: null, referrerName: null, referredByGarageId: null, referredByGarageName: null,
-  creditRateOverride: null, balanceExpiry: null, lastTransactionDate: null,
-  lastRateChangeDate: null, lastCreditGrantAt: null, firstPaidCreditGrantAt: null,
-  firstQualifyingGrantAt: null, lastCommissionGrantAt: null,
-  deletionStartedAt: null, deletionStartedBy: null, isDeleting: null, currentSessionId: null
-};
-
 const GARAGES = [
   { id: 'g1', name: 'جراج واحد' },
   { id: 'g2', name: 'جراج اتنين' }
 ];
-
-function seedFirestoreGarages() {
-  for (const g of GARAGES) {
-    mockDb.seed(`garages/${g.id}`, {
-      ...GARAGE_COLUMN_DEFAULTS,
-      name: g.name,
-      status: 'active',
-      createdAt: new Date(T0),
-      updatedAt: new Date(T0)
-    });
-  }
-}
-
-function seedFirestorePin(gId: string, pin: string) {
-  const lookupHash = computeLookupHash(pin);
-  mockDb.seed(`private_pins/${gId}`, {
-    pin: hashPinWithUniqueSalt(pin),
-    pinLookupHash: lookupHash,
-    entityType: 'garages',
-    entityId: gId,
-    updatedAt: new Date(T0)
-  });
-  mockDb.seed(`pin_reservations/${lookupHash}`, {
-    lookupHash,
-    entityType: 'garages',
-    entityId: gId,
-    updatedAt: new Date(T0)
-  });
-}
 
 async function seedD1(db: NonNullable<D1BackendTestState['db']>, pins: Record<string, string>) {
   for (const g of GARAGES) {
@@ -105,50 +57,35 @@ async function seedD1(db: NonNullable<D1BackendTestState['db']>, pins: Record<st
   }
 }
 
-describe('Phase 3 completion — dual-backend people update-pin parity', () => {
+describe('Phase 3 completion — people update-pin (D1-only)', () => {
   beforeEach(() => {
     mockDb.clear();
     d1State.db = null;
   });
 
-  it('rotates a garage PIN identically and retires the old one', async () => {
-    seedFirestoreGarages();
-    seedFirestorePin('g1', '11122');
-    const fsRes = await (await garageFetch('g1', { entityType: 'garages', entityId: 'g1', newPin: '55667' })).json();
-    const fsOldHash = computeLookupHash('11122');
-    const fsNewHash = computeLookupHash('55667');
-    expect(fsRes).toEqual({ success: true });
-    expect(mockDb.getDocument(`pin_reservations/${fsNewHash}`)).toMatchObject({ entityType: 'garages', entityId: 'g1' });
-    expect(mockDb.getDocument(`retired_pins/${fsOldHash}`)).toBeTruthy();
-    expect(mockDb.getDocument(`pin_reservations/${fsOldHash}`)).toBeUndefined();
-
+  it('rotates a garage PIN and retires the old one', async () => {
     const db = createTestD1();
     await seedD1(db, { g1: '11122' });
     d1State.db = db;
-    const d1Res = await (await garageFetch('g1', { entityType: 'garages', entityId: 'g1', newPin: '55667' })).json();
-    expect(d1Res).toEqual(fsRes);
-    const d1Private = await db.prepare('SELECT pinLookupHash FROM private_pins WHERE id = ?').bind('g1').first();
-    expect(String((d1Private as any)?.pinLookupHash)).toBe(fsNewHash);
-    const d1Reservation = await db.prepare('SELECT entityType, entityId FROM pin_reservations WHERE id = ?').bind(fsNewHash).first();
-    expect(d1Reservation).toMatchObject({ entityType: 'garages', entityId: 'g1' });
-    const d1Retired = await db.prepare('SELECT id FROM retired_pins WHERE id = ?').bind(fsOldHash).first();
-    expect(d1Retired).toBeTruthy();
-    const d1OldReservation = await db.prepare('SELECT id FROM pin_reservations WHERE id = ?').bind(fsOldHash).first();
-    expect(d1OldReservation).toBeNull();
+    const res = await (await garageFetch('g1', { entityType: 'garages', entityId: 'g1', newPin: '55667' })).json();
+    const oldHash = computeLookupHash('11122');
+    const newHash = computeLookupHash('55667');
+    expect(res).toEqual({ success: true });
+    const privateRow = await db.prepare('SELECT pinLookupHash FROM private_pins WHERE id = ?').bind('g1').first();
+    expect(String((privateRow as any)?.pinLookupHash)).toBe(newHash);
+    const reservation = await db.prepare('SELECT entityType, entityId FROM pin_reservations WHERE id = ?').bind(newHash).first();
+    expect(reservation).toMatchObject({ entityType: 'garages', entityId: 'g1' });
+    const retired = await db.prepare('SELECT id FROM retired_pins WHERE id = ?').bind(oldHash).first();
+    expect(retired).toBeTruthy();
+    const oldReservation = await db.prepare('SELECT id FROM pin_reservations WHERE id = ?').bind(oldHash).first();
+    expect(oldReservation).toBeNull();
   });
 
-  it('rejects a taken PIN identically without leaking the owner name to non-admins', async () => {
-    seedFirestoreGarages();
-    seedFirestorePin('g1', '11122');
-    seedFirestorePin('g2', '99999');
-    const fsRes = await (await garageFetch('g1', { entityType: 'garages', entityId: 'g1', newPin: '99999' })).json();
-
+  it('rejects a taken PIN without leaking the owner name to non-admins', async () => {
     const db = createTestD1();
     await seedD1(db, { g1: '11122', g2: '99999' });
     d1State.db = db;
-    const d1Res = await (await garageFetch('g1', { entityType: 'garages', entityId: 'g1', newPin: '99999' })).json();
-
-    expect(fsRes).toEqual({ success: false, error: 'PIN_ALREADY_TAKEN', takenBy: { name: '', role: 'صاحب جراج' } });
-    expect(d1Res).toEqual(fsRes);
+    const res = await (await garageFetch('g1', { entityType: 'garages', entityId: 'g1', newPin: '99999' })).json();
+    expect(res).toEqual({ success: false, error: 'PIN_ALREADY_TAKEN', takenBy: { name: '', role: 'صاحب جراج' } });
   });
 });

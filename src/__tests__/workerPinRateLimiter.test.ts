@@ -1,6 +1,10 @@
 import { describe, expect, it, beforeEach, vi } from 'vitest';
 import { PinRateLimiterDurableObject, SYSTEM_CONFIG_VERSION_BUCKET, type PinRateLimiterNamespace } from '../../server/workerPinRateLimiter';
 import { MockFirestore, mockAdminAuth, installDefaultWorkerTestSessionHeaders } from '../../server/workerTestFirestore';
+import { installD1BackendEnv, type D1BackendTestState } from '../../server/workerTestD1';
+import { hashSessionId } from '../../server/auth/sessionMarkers';
+import { createTestD1 } from '../../server/db/testD1';
+import { saveEntityPinD1 } from '../../server/db/writePort/pinRepo';
 
 const mockDb = new MockFirestore();
 
@@ -16,8 +20,9 @@ vi.mock('../../server/firebaseAdmin', () => ({
 }));
 
 import { api } from '../../server/api';
-installDefaultWorkerTestSessionHeaders(api, mockDb);
-import { computeLookupHash, hashPinWithUniqueSalt } from '../../server/pinCrypto';
+const d1State: D1BackendTestState = { db: null };
+installDefaultWorkerTestSessionHeaders(api, mockDb, d1State);
+installD1BackendEnv(api as any, d1State);
 
 class MemoryStorage {
   private readonly values = new Map<string, unknown>();
@@ -97,12 +102,22 @@ describe('Worker PIN rate limiter', () => {
 
   describe('authentication route integration', () => {
     const limiter = new MemoryNamespace();
+    const ADMIN_PIN = '12345678';
 
     beforeEach(() => {
       mockDb.clear();
       limiter.clear();
-      mockDb.seed('private_pins/auth_pin', { pin: hashPinWithUniqueSalt('12345678') });
+      d1State.db = null;
     });
+
+    // Batch 9: the PIN routes are D1-only, so every integration test arms
+    // D1 and seeds the admin pin there. The in-memory limiter stays.
+    async function armD1() {
+      const db = createTestD1();
+      await saveEntityPinD1(db, 'admin_settings', 'auth_pin', ADMIN_PIN);
+      d1State.db = db;
+      return db;
+    }
 
     async function verifyPin(
       pin: string,
@@ -148,6 +163,7 @@ describe('Worker PIN rate limiter', () => {
       // the account bucket before PIN lookup" and expected 10 successes
       // before denial. Now the IP bucket (5) is the binding constraint,
       // not the account bucket (10).
+      await armD1();
       for (let attempt = 1; attempt <= 5; attempt += 1) {
         const response = await verifyPin('87654321', `failed-${attempt}`);
         expect(response.status).toBe(200);
@@ -169,6 +185,7 @@ describe('Worker PIN rate limiter', () => {
       // To isolate the target-PIN bucket, each attempt uses a distinct
       // garage-token (so a distinct uid → fresh account bucket) and a
       // distinct IP (so a fresh IP bucket).
+      await armD1();
       const freshPin = '99999';
       for (let attempt = 1; attempt <= 15; attempt += 1) {
         const response = await verifyPin(
@@ -200,6 +217,7 @@ describe('Worker PIN rate limiter', () => {
     });
 
     it('resets account and IP buckets only after a successful session claim', async () => {
+      await armD1();
       for (let attempt = 1; attempt <= 3; attempt += 1) {
         await verifyPin('87654321', `before-success-${attempt}`);
       }
@@ -214,6 +232,7 @@ describe('Worker PIN rate limiter', () => {
     });
 
     it('verifies an anonymous identity and claims a PIN role without prior-role lookups', async () => {
+      const db = await armD1();
       const docSpy = vi.spyOn(mockDb, 'doc');
 
       try {
@@ -226,42 +245,39 @@ describe('Worker PIN rate limiter', () => {
         expect(requestedPaths).not.toContain('garages/worker-uid');
         expect(requestedPaths).not.toContain('delegate_sessions/worker-uid');
         expect(requestedPaths).not.toContain('garage_sessions/worker-uid');
-        // Root session docs are retired (#937): the login claim writes the
-        // device doc + index entry, and never touches the root doc.
-        expect(requestedPaths.filter((path) => path === 'admin_sessions/worker-uid/sessions/anonymous-login-session')).toHaveLength(1);
+        // Batch 9: the login claim writes the D1 device row + index entry,
+        // and never touches the (retired, #937) root session docs.
         expect(requestedPaths).not.toContain('admin_sessions/worker-uid');
+        expect(Number((await db.prepare("SELECT isActive FROM sessions WHERE uid = 'worker-uid' AND sessionId = 'anonymous-login-session'").first() as any)?.isActive)).toBe(1);
+        expect(Number((await db.prepare('SELECT isActive FROM session_index WHERE uid = ? AND id = ?')
+          .bind('worker-uid', hashSessionId('worker-uid:anonymous-login-session')).first() as any)?.isActive)).toBe(1);
       } finally {
         docSpy.mockRestore();
       }
     });
 
     it('rejects a valid Admin PIN in Delegate-scoped login before migration or session claim', async () => {
-      const response = await verifyPin('12345678', 'delegate-scope-admin-pin', undefined, undefined, 'valid-worker-token', 'delegate');
+      const db = await armD1();
+      const response = await verifyPin(ADMIN_PIN, 'delegate-scope-admin-pin', undefined, undefined, 'valid-worker-token', 'delegate');
 
       expect(response.status).toBe(200);
       expect(await response.json()).toEqual({ success: false, error: 'بيانات الدخول غير صحيحة' });
-      expect(mockDb.records.has('admin_sessions/worker-uid')).toBe(false);
-      expect(mockDb.records.has('delegate_sessions/worker-uid')).toBe(false);
-      expect(mockDb.records.get('private_pins/auth_pin')).toMatchObject({ pin: expect.stringMatching(/^\$scrypt\$/) });
+      expect(Number((await db.prepare("SELECT COUNT(*) AS n FROM sessions WHERE uid = 'worker-uid'").first() as any)?.n)).toBe(0);
     });
 
     it('claims a Delegate session for a valid PIN in Delegate-scoped login', async () => {
+      const db = await armD1();
       const delegatePin = '24681357';
-      mockDb.seed('private_pins/qa-delegate', {
-        entityType: 'delegates',
-        entityId: 'qa-delegate',
-        pin: hashPinWithUniqueSalt(delegatePin),
-        pinLookupHash: computeLookupHash(delegatePin)
-      });
-      mockDb.seed('delegates/qa-delegate', { name: 'QA Delegate' });
+      await db.prepare('INSERT INTO delegates (id, name, phone, status, updatedAt) VALUES (?, ?, ?, ?, ?)')
+        .bind('qa-delegate', 'QA Delegate', '+201000000002', 'active', Date.now()).run();
+      await saveEntityPinD1(db, 'delegates', 'qa-delegate', delegatePin);
 
       const response = await verifyPin(delegatePin, 'delegate-scoped-session', undefined, undefined, 'valid-worker-token', 'delegate');
 
       expect(response.status).toBe(200);
       expect(await response.json()).toMatchObject({ success: true, role: 'delegate', accountId: 'qa-delegate', sessionClaimed: true });
-      expect(mockDb.records.get('delegate_sessions/worker-uid/sessions/delegate-scoped-session')).toMatchObject({ role: 'delegate', entityId: 'qa-delegate', isActive: true });
-      expect(mockDb.records.has('delegate_sessions/worker-uid')).toBe(false);
-      expect(mockDb.records.has('admin_sessions/worker-uid')).toBe(false);
+      expect(await db.prepare("SELECT role, entityId, isActive FROM sessions WHERE uid = 'worker-uid' AND sessionId = 'delegate-scoped-session'").first())
+        .toMatchObject({ role: 'delegate', entityId: 'qa-delegate', isActive: 1 });
     });
 
     it('returns a successful claim without waiting for limiter reset and logs only safe timing fields', async () => {
@@ -283,7 +299,8 @@ describe('Worker PIN rate limiter', () => {
       const backgroundTasks: Promise<unknown>[] = [];
       const executionContext = { waitUntil: (promise: Promise<unknown>) => backgroundTasks.push(promise) };
       const infoSpy = vi.spyOn(console, 'info').mockImplementation(() => {});
-      const responsePromise = verifyPin('12345678', 'synthetic-delayed-reset-session', { PIN_RATE_LIMITER: delayedLimiter }, executionContext);
+      await armD1();
+      const responsePromise = verifyPin(ADMIN_PIN, 'synthetic-delayed-reset-session', { PIN_RATE_LIMITER: delayedLimiter }, executionContext);
 
       try {
         const outcome = await Promise.race([
@@ -302,7 +319,7 @@ describe('Worker PIN rate limiter', () => {
         const timing = JSON.stringify(timingCall?.[1] || {});
         expect(timing).toContain('"resetDeferred":true');
         expect(timing).toContain('"sessionClaimMs"');
-        expect(timing).not.toContain('12345678');
+        expect(timing).not.toContain(ADMIN_PIN);
         expect(timing).not.toContain('synthetic-delayed-reset-session');
         expect(timing).not.toContain('admin-uid');
       } finally {
@@ -314,18 +331,20 @@ describe('Worker PIN rate limiter', () => {
     });
 
     it('supports admin PIN verification and explicit admin session claim', async () => {
-      const verification = await postAuth('/api/auth/verify-admin-pin', { pin: '12345678' });
+      const db = await armD1();
+      const verification = await postAuth('/api/auth/verify-admin-pin', { pin: ADMIN_PIN });
       expect(verification.status).toBe(200);
       expect(await verification.json()).toEqual({ valid: true });
 
-      const claim = await postAuth('/api/auth/claim-admin-session', { uid: 'admin-uid', sessionId: 'claimed-session', pin: '12345678' });
+      const claim = await postAuth('/api/auth/claim-admin-session', { uid: 'admin-uid', sessionId: 'claimed-session', pin: ADMIN_PIN });
       expect(claim.status).toBe(200);
       expect(await claim.json()).toMatchObject({ success: true, sessionClaimed: true });
-      expect(mockDb.records.get('admin_sessions/admin-uid/sessions/claimed-session')?.isActive).toBe(true);
+      expect(Number((await db.prepare("SELECT isActive FROM sessions WHERE uid = 'admin-uid' AND sessionId = 'claimed-session'").first() as any)?.isActive)).toBe(1);
     });
 
     it('supports sanitized PIN availability and admin PIN rotation', async () => {
-      const availability = await postAuth('/api/auth/check-pin-availability', { pin: '12345678' });
+      await armD1();
+      const availability = await postAuth('/api/auth/check-pin-availability', { pin: ADMIN_PIN });
       expect(availability.status).toBe(200);
       expect(await availability.json()).toEqual({ taken: true });
 
@@ -333,7 +352,7 @@ describe('Worker PIN rate limiter', () => {
       expect(incorrect.status).toBe(400);
       expect(await incorrect.json()).toMatchObject({ success: false, error: 'CURRENT_PIN_INCORRECT' });
 
-      const rotated = await postAuth('/api/admin/update-pin', { currentPin: '12345678', newPin: '87654' });
+      const rotated = await postAuth('/api/admin/update-pin', { currentPin: ADMIN_PIN, newPin: '87654' });
       expect(rotated.status).toBe(200);
       expect(await rotated.json()).toEqual({ success: true });
     });
@@ -341,6 +360,7 @@ describe('Worker PIN rate limiter', () => {
     it('rate-limits repeated PIN availability checks before lookup (audit N2: 5/min/IP)', async () => {
       // Audit N2 (Phase 1, 2026-11-06): IP bucket tightened from 30 to 5.
       // Previously 10 calls succeeded before denial; now 5 succeed.
+      await armD1();
       const responses: Response[] = [];
       for (let index = 0; index < 5; index += 1) {
         responses.push(await postAuth('/api/auth/check-pin-availability', { pin: String(10_000_000 + index) }));

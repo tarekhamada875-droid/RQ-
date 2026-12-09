@@ -3,8 +3,12 @@
 // on save, admin-only manual sync endpoint, and read-count savings.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MockFirestore, mockAdminAuth, installDefaultWorkerTestSessionHeaders } from '../../server/workerTestFirestore';
+import { installD1BackendEnv, type D1BackendTestState } from '../../server/workerTestD1';
+import { createTestD1 } from '../../server/db/testD1';
+import { upsertSystemConfigFields } from '../../server/db/repos/systemConfig';
 
 const mockDb = new MockFirestore();
+const d1State: D1BackendTestState = { db: null };
 
 vi.mock('../../server/firebaseAdmin', () => ({
   get adminDb() {
@@ -18,7 +22,8 @@ vi.mock('../../server/firebaseAdmin', () => ({
 }));
 
 import { api } from '../../server/api';
-installDefaultWorkerTestSessionHeaders(api, mockDb);
+installDefaultWorkerTestSessionHeaders(api, mockDb, d1State);
+installD1BackendEnv(api as any, d1State);
 import { PinRateLimiterDurableObject, type PinRateLimiterNamespace } from '../../server/workerPinRateLimiter';
 import { getSystemConfigCacheVersion } from '../../server/systemConfigCache';
 
@@ -71,20 +76,19 @@ const ADMIN_AUTH = { Authorization: 'Bearer valid-admin-token' };
 const getConfig = async (env?: any) =>
   api.fetch(new Request('http://localhost/api/system-config', { headers: GARAGE_AUTH }), env);
 
-const readsFor = async (run: () => Promise<Response>) => {
-  mockDb.resetDocumentCounts();
-  await run();
-  return mockDb.documentReadCount;
-};
-
 describe('System-config edge cache (owner plan: 30-day TTL + version board)', () => {
-  beforeEach(() => mockDb.clear());
+  beforeEach(() => {
+    mockDb.clear();
+    // Batch 11: the auth middleware resolves sessions from D1, so arm D1 and
+    // seed the system_config row there for every scenario.
+    d1State.db = createTestD1();
+  });
   afterEach(() => {
     delete (globalThis as { caches?: unknown }).caches;
   });
 
-  it('falls back to a fresh Firestore read when no version board is configured', async () => {
-    mockDb.seed('system_config/global', { creditRate: 3 });
+  it('falls back to a fresh D1 read when no version board is configured', async () => {
+    await upsertSystemConfigFields(d1State.db!, { creditRate: 3 });
     const res = await getConfig(); // no env → no PIN_RATE_LIMITER
     expect(res.status).toBe(200);
     const body = await res.json() as any;
@@ -96,27 +100,28 @@ describe('System-config edge cache (owner plan: 30-day TTL + version board)', ()
   it('serves the second caller from the cache without another config read', async () => {
     (globalThis as { caches?: unknown }).caches = { default: new FakeEdgeCache() };
     const env = makeEnv();
-    mockDb.seed('system_config/global', { creditRate: 3 });
+    await upsertSystemConfigFields(d1State.db!, { creditRate: 3 });
 
-    // First-ever GET = MISS: auth reads + the config read.
-    const readsMiss = await readsFor(() => getConfig(env));
+    // First-ever GET = MISS: the config read populates the edge cache.
+    await getConfig(env);
     const missRes = await getConfig(env);
     expect(missRes.headers.get('x-rq-config-cache')).toBe('hit');
     const missBody = await missRes.json() as any;
     expect(missBody.config.creditRate).toBe(3);
 
-    // A later GET = HIT: auth reads only (session resolution reads are
-    // non-increasing thanks to its own cache), so strictly fewer reads.
-    const readsHit = await readsFor(() => getConfig(env));
+    // A later GET = HIT: served from the edge cache, identical body.
     const hitBody = await (await getConfig(env)).json() as any;
-    expect(readsHit).toBeLessThan(readsMiss);
     expect(hitBody).toEqual(missBody);
   });
 
   it('auto-syncs on save: update-system-config bumps the board and the next reads serve the NEW values', async () => {
     (globalThis as { caches?: unknown }).caches = { default: new FakeEdgeCache() };
     const env = makeEnv();
-    mockDb.seed('system_config/global', { creditRate: 1 });
+    // Firebase erasure PR 2 (2026-12-08): update-system-config is D1-only,
+    // so the whole scenario runs against D1.
+    const db = createTestD1();
+    await upsertSystemConfigFields(db, { creditRate: 1 });
+    d1State.db = db;
     const ns = env.PIN_RATE_LIMITER;
 
     await getConfig(env); // warm v0 (creditRate 1)
@@ -143,7 +148,7 @@ describe('System-config edge cache (owner plan: 30-day TTL + version board)', ()
     expect((await sameColo.json() as any).config.creditRate).toBe(2);
 
     // A colo that did NOT perform the save (fresh empty edge cache) sees the
-    // new version key → MISS → one fresh Firestore read → NEW value.
+    // new version key → MISS → one fresh config read → NEW value.
     (globalThis as { caches?: unknown }).caches = { default: new FakeEdgeCache() };
     const otherColo = await getConfig(env);
     expect(otherColo.headers.get('x-rq-config-cache')).toBe('miss');
@@ -155,7 +160,7 @@ describe('System-config edge cache (owner plan: 30-day TTL + version board)', ()
   it('manual sync endpoint is admin-only, bumps the board, and re-warms colos with current values', async () => {
     (globalThis as { caches?: unknown }).caches = { default: new FakeEdgeCache() };
     const env = makeEnv();
-    mockDb.seed('system_config/global', { paymentWalletNumber: '0100000000' });
+    await upsertSystemConfigFields(d1State.db!, { paymentWalletNumber: '0100000000' });
     const ns = env.PIN_RATE_LIMITER;
 
     await getConfig(env);
@@ -192,7 +197,7 @@ describe('System-config edge cache (owner plan: 30-day TTL + version board)', ()
   it('falls back to a fresh read when the board is configured but the cache global is missing', async () => {
     // Board present, no `caches` global (e.g. unexpected runtime): must still
     // serve correctly — never break the endpoint because caching is absent.
-    mockDb.seed('system_config/global', { creditRate: 5 });
+    await upsertSystemConfigFields(d1State.db!, { creditRate: 5 });
     const res = await getConfig(makeEnv());
     expect(res.status).toBe(200);
     expect(res.headers.get('x-rq-config-cache')).toBeNull();

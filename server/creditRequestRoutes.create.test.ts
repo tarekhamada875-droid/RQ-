@@ -1,38 +1,34 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createTestD1, type TestD1 } from './db/testD1';
+import { insertGarage } from './db/repos/garages';
 
 // Audit regression (2026-11-21): creating a credit request used a
 // check-then-set outside any transaction — two concurrent requests for the
 // same garage both passed the "no pending request" check, both committed, and
-// the admin could approve both — a double credit grant. The creation now
-// takes a per-garage lock document (credit_request_locks/{garageId}) inside a
-// transaction; a concurrent create collides on the commit and gets a clean
-// 409 instead of a second pending request.
+// the admin could approve both — a double credit grant. The creation takes a
+// per-garage lock row (credit_request_locks, PRIMARY KEY = garageId) and a
+// concurrent create collides on the insert and gets a clean 409 instead of a
+// second pending request. Firebase erasure PR 2 batch 8: D1 is the only
+// backend, so these tests drive the real D1 door.
 
-vi.mock('./firebaseAdmin', () => ({
-  adminDb: {
-    doc: vi.fn((path: string) => ({ path })),
-    collection: vi.fn(),
-    runTransaction: vi.fn(),
-  },
-  FieldValue: { increment: (v: number) => ({ __op: 'increment', value: v }), delete: () => ({ __op: 'delete' }) },
-}));
 vi.mock('./sessionInfrastructure', () => ({
   requireWorkerAuth: vi.fn((_c, next) => next()),
   sessionIndexPath: () => '',
 }));
-vi.mock('./events', () => ({
-  recordDomainEventInTransaction: vi.fn((_t: any, _db: any, event: any) => event),
-}));
 
 import { registerCreditRequestRoutes } from './creditRequestRoutes';
-import { adminDb } from './firebaseAdmin';
 
-afterEach(() => vi.clearAllMocks());
+let db: TestD1;
 
-const adminDbMock = vi.mocked(adminDb, true);
+beforeEach(async () => {
+  db = createTestD1();
+  await insertGarage(db, { id: 'garage-1', name: 'جراج الاختبار', billingModel: 'prepaid_credits' });
+  await db.prepare('UPDATE garages SET createdByDelegateId = ? WHERE id = ?').bind('delegate-1', 'garage-1').run();
+});
 
 function buildContext() {
   return {
+    env: { DB: db },
     get: (key: string) => (key === 'user' ? {
       role: 'delegate',
       uid: 'uid-1',
@@ -44,7 +40,7 @@ function buildContext() {
   };
 }
 
-function createHarness(options: { lockExists?: boolean; legacyPendingExists?: boolean } = {}) {
+function createHarness() {
   const routes = new Map<string, (context: any) => Promise<any>>();
   const app: any = new Proxy({}, {
     get: (_target, method: string | symbol) => (path: string, ...handlers: unknown[]) => {
@@ -55,85 +51,56 @@ function createHarness(options: { lockExists?: boolean; legacyPendingExists?: bo
   });
   registerCreditRequestRoutes(app);
   const createHandler = routes.get('POST /api/delegates/credit-requests')!;
-  const context = buildContext();
-
-  const writes: Array<{ operation: string; path: string; data: any }> = [];
-  const transaction = {
-    get: vi.fn(async (ref: any) => {
-      if (String(ref.path).startsWith('credit_request_locks/')) return { exists: options.lockExists === true, data: () => ({}) };
-      return { exists: false, data: () => undefined };
-    }),
-    set: vi.fn((ref: any, data: any) => { writes.push({ operation: 'set', path: String(ref.path), data }); }),
-    update: vi.fn((ref: any, data: any) => { writes.push({ operation: 'update', path: String(ref.path), data }); }),
-    delete: vi.fn((ref: any) => { writes.push({ operation: 'delete', path: String(ref.path), data: null }); })
-  };
-
-  adminDbMock.runTransaction.mockImplementation(async (callback: any) => callback(transaction));
-
-  // Garage lookup — created by this delegate, prepaid.
-  adminDbMock.doc.mockImplementation((path: string) => ({ path }));
-  const garageGet = vi.fn(async () => ({
-    exists: true,
-    data: () => ({ name: 'جراج الاختبار', billingModel: 'prepaid_credits', createdByDelegateId: 'delegate-1' })
-  }));
-  (adminDbMock.doc as any).mockImplementation((path: string) => {
-    if (path === 'garages/garage-1') return { path, get: garageGet };
-    return { path };
-  });
-
-  // Fast pre-check query (legacy pending requests).
-  const pendingGet = vi.fn(async () => ({ empty: options.legacyPendingExists !== true, size: options.legacyPendingExists ? 1 : 0, docs: [] }));
-  const query = {
-    where: vi.fn(() => query),
-    limit: vi.fn(() => query),
-    get: pendingGet
-  };
-  adminDbMock.collection.mockImplementation(() => ({
-    ...query,
-    doc: vi.fn(() => ({ path: 'credit_requests/new-request-1' }))
-  }));
-
-  return { createHandler, context, writes, transaction, garageGet, pendingGet };
+  expect(createHandler).toBeDefined();
+  return { createHandler, context: buildContext() };
 }
 
 describe('POST /api/delegates/credit-requests — one pending request per garage (audit 2026-11-21)', () => {
-  afterEach(() => vi.unstubAllGlobals());
-
-  it('creates the request and the lock document inside one transaction', async () => {
-    const { createHandler, context, writes } = createHarness();
+  it('creates the request and the lock row in one guarded write', async () => {
+    const { createHandler, context } = createHarness();
 
     const response = await createHandler(context);
 
     expect(response.status).toBe(200);
     expect(response.data.success).toBe(true);
-    const lockWrite = writes.find((write) => write.operation === 'set' && write.path.startsWith('credit_request_locks/'));
-    expect(lockWrite).toBeDefined();
-    expect(lockWrite?.data.garageId).toBe('garage-1');
-    const requestWrite = writes.find((write) => write.operation === 'set' && write.path.startsWith('credit_requests/'));
-    expect(requestWrite?.data.status).toBe('pending');
-    expect(requestWrite?.data.amount).toBe(100);
+    expect(typeof response.data.id).toBe('string');
+    const requestRow = await db.prepare('SELECT * FROM credit_requests WHERE garageId = ?').bind('garage-1').first() as any;
+    expect(requestRow).toBeTruthy();
+    expect(requestRow.status).toBe('pending');
+    expect(requestRow.amount).toBe(100);
+    expect(requestRow.delegateId).toBe('delegate-1');
+    const lockRow = await db.prepare('SELECT * FROM credit_request_locks WHERE id = ?').bind('garage-1').first() as any;
+    expect(lockRow).toBeTruthy();
+    expect(lockRow.requestId).toBe(requestRow.id);
   });
 
   it('returns 409 without writing when the per-garage lock is already held', async () => {
-    const { createHandler, context, writes, transaction } = createHarness({ lockExists: true });
+    const now = Date.now();
+    await db.prepare('INSERT INTO credit_request_locks (id, requestId, createdAt) VALUES (?, ?, ?)').bind('garage-1', 'other-request', now).run();
+    const { createHandler, context } = createHarness();
 
     const response = await createHandler(context);
 
     expect(response.status).toBe(409);
     expect(response.data).toEqual({ success: false, error: 'PENDING_REQUEST_EXISTS' });
-    expect(writes).toHaveLength(0);
-    expect(transaction.set).not.toHaveBeenCalled();
+    const requestRows = await db.prepare('SELECT id FROM credit_requests WHERE garageId = ?').bind('garage-1').all();
+    expect(requestRows.results || []).toHaveLength(0);
   });
 
-  it('returns 409 before any transaction when a legacy pending request exists', async () => {
-    const { createHandler, context, pendingGet } = createHarness({ legacyPendingExists: true });
+  it('returns 409 before touching the lock when a pending request already exists', async () => {
+    const now = Date.now();
+    await db.prepare(
+      `INSERT INTO credit_requests (id, garageId, garageName, delegateId, delegateName, amount, status, createdAt)
+       VALUES ('legacy-req', 'garage-1', 'جراج الاختبار', 'delegate-1', 'المندوب', 100, 'pending', ?)`
+    ).bind(now).run();
+    const { createHandler, context } = createHarness();
 
     const response = await createHandler(context);
 
     expect(response.status).toBe(409);
     expect(response.data.error).toBe('PENDING_REQUEST_EXISTS');
-    expect(pendingGet).toHaveBeenCalled();
-    // The transactional lock was never even consulted.
-    expect(adminDbMock.runTransaction).not.toHaveBeenCalled();
+    // The guard short-circuits before the lock path is consulted.
+    const lockRows = await db.prepare('SELECT id FROM credit_request_locks WHERE id = ?').bind('garage-1').all();
+    expect(lockRows.results || []).toHaveLength(0);
   });
 });

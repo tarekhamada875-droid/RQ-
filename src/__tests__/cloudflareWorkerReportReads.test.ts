@@ -1,7 +1,12 @@
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import { MockFirestore, mockAdminAuth, installDefaultWorkerTestSessionHeaders } from '../../server/workerTestFirestore';
+import { installD1BackendEnv, type D1BackendTestState } from '../../server/workerTestD1';
+import { createTestD1 } from '../../server/db/testD1';
+import { insertGarage } from '../../server/db/repos/garages';
+import { insertDailyStats } from '../../server/db/repos/dailyStats';
 
 const mockDb = new MockFirestore();
+const d1State: D1BackendTestState = { db: null };
 
 vi.mock('../../server/firebaseAdmin', () => ({
   get adminDb() {
@@ -16,21 +21,19 @@ vi.mock('../../server/firebaseAdmin', () => ({
 
 import { api } from '../../server/api';
 import { getCairoDateKey } from '../../server/projections';
-installDefaultWorkerTestSessionHeaders(api, mockDb);
+installDefaultWorkerTestSessionHeaders(api, mockDb, d1State);
+installD1BackendEnv(api, d1State);
 
 describe('BFF garage report reads — Worker-served daily_stats', () => {
   const operatorToken = 'test-operator-token-32-chars-long!!';
   const workerEnv = { BACKEND_OPERATOR_TOKEN: operatorToken };
   const garageId = 'worker-test-garage-reports';
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    d1State.db = createTestD1();
     mockDb.clear();
-    mockDb.seed(`garages/${garageId}`, {
-      name: 'Worker Test Garage',
-      hourlyRate: 10,
-      carsInside: 0,
-      todayRevenue: 0,
-      totalRevenue: 0
+    await insertGarage(d1State.db!, {
+      id: garageId, name: 'Worker Test Garage', hourlyRate: 10, createdAt: Date.now(), updatedAt: Date.now()
     });
   });
 
@@ -45,7 +48,14 @@ describe('BFF garage report reads — Worker-served daily_stats', () => {
     expect(absentRes.status).toBe(200);
     expect(((await absentRes.json()) as any).data.stats).toBeNull();
 
-    mockDb.seed(`garages/${garageId}/daily_stats/${today}`, { dateId: today, revenue: 120, count: 8 });
+    await insertDailyStats(d1State.db!, garageId, today, {
+      count: 8,
+      limit: 20,
+      revenue: 120,
+      reportAggregateVersion: 1,
+      report: { entriesByHour: { '10': 8 }, totalAmount: 120 },
+      createdAt: Date.now()
+    });
     const presentRes = await api.fetch(new Request(`http://localhost/api/garages/${garageId}/reports/today-stats`, {
       headers: { 'Authorization': 'Bearer valid-admin-token' }
     }), workerEnv);
@@ -65,12 +75,20 @@ describe('BFF garage report reads — Worker-served daily_stats', () => {
     };
 
     // Inside the window: three days with data.
-    mockDb.seed(`garages/${garageId}/daily_stats/${keyOf(0)}`, { dateId: keyOf(0), revenue: 100, count: 5 });
-    mockDb.seed(`garages/${garageId}/daily_stats/${keyOf(5)}`, { dateId: keyOf(5), revenue: 50, count: 2 });
+    await insertDailyStats(d1State.db!, garageId, keyOf(0), {
+      count: 5, limit: 20, revenue: 100, reportAggregateVersion: 1, createdAt: Date.now()
+    });
+    await insertDailyStats(d1State.db!, garageId, keyOf(5), {
+      count: 2, limit: 20, revenue: 50, reportAggregateVersion: 1, createdAt: Date.now()
+    });
     // Zero-revenue, zero-count day: counted in daysWithData only when it has data.
-    mockDb.seed(`garages/${garageId}/daily_stats/${keyOf(10)}`, { dateId: keyOf(10), revenue: 0, count: 0 });
+    await insertDailyStats(d1State.db!, garageId, keyOf(10), {
+      count: 0, limit: 20, revenue: 0, reportAggregateVersion: 1, createdAt: Date.now()
+    });
     // Outside the window: must be excluded.
-    mockDb.seed(`garages/${garageId}/daily_stats/${keyOf(45)}`, { dateId: keyOf(45), revenue: 999, count: 40 });
+    await insertDailyStats(d1State.db!, garageId, keyOf(45), {
+      count: 40, limit: 20, revenue: 999, reportAggregateVersion: 1, createdAt: Date.now()
+    });
 
     const response = await api.fetch(new Request(`http://localhost/api/garages/${garageId}/reports/monthly-revenue`, {
       headers: { 'Authorization': 'Bearer valid-admin-token' }

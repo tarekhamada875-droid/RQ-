@@ -17,12 +17,39 @@
  */
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { api } from '../server/api';
+import { createTestD1 } from '../server/db/testD1';
+import { saveEntityPinD1 } from '../server/db/writePort/pinRepo';
 
 const port = Number(process.env.PORT) || 8787;
 const MAX_REQUEST_BODY_BYTES = 1_048_576; // same 1 MiB limit the production Worker enforces
 
+// Firebase erasure PR 2 batch 9: verify-pin and the session lifecycle routes
+// are D1-only, so the harness needs a local D1. Session/data routes that still
+// branch on resolveDataBackend stay on the Firestore emulator (DATA_BACKEND is
+// deliberately NOT set here); only the unconditional D1 routes read this DB.
+const localD1 = createTestD1();
+
+async function seedLocalD1(): Promise<void> {
+  const now = Date.now();
+  await localD1.prepare(
+    "INSERT OR IGNORE INTO admin_settings (id, isActive, updatedAt) VALUES ('auth_pin', 1, ?)"
+  ).bind(now).run();
+  await localD1.prepare(
+    "INSERT OR IGNORE INTO garages (id, name, phone, hourlyRate, credits, billingModel, totalRevenue, status, updatedAt) VALUES ('ui-fixture-garage', 'UI Fixture Garage', '01000000000', 25, 500, 'prepaid_credits', 875, 'active', ?)"
+  ).bind(now).run();
+  await localD1.prepare(
+    "INSERT OR IGNORE INTO delegates (id, name, phone, status, updatedAt) VALUES ('ui-fixture-delegate', 'UI Fixture Delegate', '01000000001', 'active', ?)"
+  ).bind(now).run();
+  await saveEntityPinD1(localD1, 'admin_settings', 'auth_pin', '47159');
+  await saveEntityPinD1(localD1, 'garages', 'ui-fixture-garage', '52841');
+  await saveEntityPinD1(localD1, 'delegates', 'ui-fixture-delegate', '83614');
+}
+
+await seedLocalD1();
+
 const localEnv: Record<string, unknown> = {
   ENVIRONMENT: 'local',
+  DB: localD1,
   // Dev-only HMAC key for Worker-issued session tokens (Phase 1 PR 2). The
   // production value is a Cloudflare secret provisioned by the deploy job;
   // this stand-in only ever signs tokens for the local emulator harness.
