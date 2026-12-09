@@ -437,78 +437,72 @@ describe('Phase 3 PR 6 — dual-backend read parity (garage-scoped doors)', () =
     expect(d1Name).toEqual(fsName);
   });
 
-  it('GET /api/garages/:id/dashboard-summary matches, 404s identically when not ready', async () => {
-    seedFirestoreGarages();
-    const fs = await (await adminGet('/api/garages/g1/dashboard-summary')).json();
-    expect(fs.success).toBe(true);
-    const fsMiss = await (await adminGet('/api/garages/g3/dashboard-summary')).json();
-    expect(fsMiss.error).toBe('DASHBOARD_SUMMARY_NOT_READY');
-
+  it('GET /api/garages/:id/dashboard-summary serves the D1 maintained summary, 404s when not ready', async () => {
     const db = createTestD1();
     await seedD1All(db);
     d1State.db = db;
     const d1 = await (await adminGet('/api/garages/g1/dashboard-summary')).json();
-    expect(stripVolatile(d1)).toEqual(stripVolatile(fs));
+    expect(d1.success).toBe(true);
+    expect(stripVolatile(d1).data).toMatchObject({
+      garageId: 'g1',
+      summary: {
+        activeVehicleCount: 5,
+        entriesToday: 5,
+        exitsToday: 3,
+        grossRevenue: 150,
+        refundTotal: 0,
+        netRevenue: 150,
+        garageId: 'g1',
+        dateId: TODAY,
+        source: 'maintained_daily_summary',
+        report: { entriesByHour: { '10': 2, '11': 2 }, totalAmount: 120 }
+      }
+    });
     const d1Miss = await (await adminGet('/api/garages/g3/dashboard-summary')).json();
-    expect(d1Miss).toEqual(fsMiss);
+    expect(d1Miss).toEqual({ success: false, error: 'DASHBOARD_SUMMARY_NOT_READY' });
   });
 
-  it('report doors: today-stats, monthly-revenue, day-counts, day-logs all match', async () => {
-    seedFirestoreGarages();
-    seedFirestoreLogsAndLedger();
-    const fsToday = await (await adminGet('/api/garages/g1/reports/today-stats')).json();
-    const fsMonthly = await (await adminGet('/api/garages/g1/reports/monthly-revenue')).json();
-    const yesterday = getCairoDateKey(new Date(getCairoDayBounds(TODAY).start.getTime() - 86400000));
-    const fsCounts = await (await adminGet(`/api/garages/g1/reports/day-counts?days=${TODAY},${yesterday}`)).json();
-    const fsLatest = await (await adminGet('/api/garages/g1/reports/day-logs?dateId=' + TODAY)).json();
-    const fsAll1 = await (await adminGet(`/api/garages/g1/reports/day-logs?dateId=${TODAY}&mode=all&limit=2`)).json();
-    const fsAll2 = await (await adminGet(`/api/garages/g1/reports/day-logs?dateId=${TODAY}&mode=all&limit=2&cursor=${fsAll1.data.nextCursor}`)).json();
-
+  it('report doors: today-stats, monthly-revenue, day-counts, day-logs all served from D1', async () => {
     const db = createTestD1();
     await seedD1All(db);
     d1State.db = db;
     const d1Today = await (await adminGet('/api/garages/g1/reports/today-stats')).json();
-    expect(d1Today).toEqual(fsToday);
+    expect(d1Today.success).toBe(true);
+    expect(d1Today.data).toMatchObject({ garageId: 'g1', dateId: TODAY, stats: { dateId: TODAY, count: 4, limit: 20, revenue: 120 } });
     const d1Monthly = await (await adminGet('/api/garages/g1/reports/monthly-revenue')).json();
-    expect(d1Monthly).toEqual(fsMonthly);
+    expect(d1Monthly).toEqual({ success: true, data: { garageId: 'g1', totalRevenue: 120, daysWithData: 1 } });
+    const yesterday = getCairoDateKey(new Date(getCairoDayBounds(TODAY).start.getTime() - 86400000));
     const d1Counts = await (await adminGet(`/api/garages/g1/reports/day-counts?days=${TODAY},${yesterday}`)).json();
-    expect(d1Counts).toEqual(fsCounts);
+    expect(d1Counts).toEqual({ success: true, data: { garageId: 'g1', counts: { [TODAY]: 4, [yesterday]: 0 } } });
     const d1Latest = await (await adminGet('/api/garages/g1/reports/day-logs?dateId=' + TODAY)).json();
-    expect(d1Latest).toEqual(fsLatest);
+    expect(d1Latest.data.logs.map((l: any) => l.id)).toEqual(['log-credit', 'log-3', 'log-2', 'log-1']);
+    expect(d1Latest.data.hasMore).toBe(false);
     const d1All1 = await (await adminGet(`/api/garages/g1/reports/day-logs?dateId=${TODAY}&mode=all&limit=2`)).json();
-    expect({ ...d1All1, data: { ...d1All1.data, nextCursor: null } })
-      .toEqual({ ...fsAll1, data: { ...fsAll1.data, nextCursor: null } });
-    expectCursorParity(fsAll1.data.nextCursor, d1All1.data.nextCursor);
+    expect(d1All1.data.logs.map((l: any) => l.id)).toEqual(['log-credit', 'log-3']);
+    expect(d1All1.data.hasMore).toBe(true);
     const d1All2 = await (await adminGet(`/api/garages/g1/reports/day-logs?dateId=${TODAY}&mode=all&limit=2&cursor=${d1All1.data.nextCursor}`)).json();
-    expect(d1All2).toEqual(fsAll2);
+    expect(d1All2.data.logs.map((l: any) => l.id)).toEqual(['log-2', 'log-1']);
+    expect(d1All2.data.hasMore).toBe(false);
+    expect(d1All2.data.nextCursor).toBeNull();
   });
 
-  it('subscriber doors: pages, by-plate (hit and miss), credit-grant-logs/latest', async () => {
-    seedFirestoreGarages();
-    seedFirestoreLogsAndLedger();
-    const fsPage1 = await (await adminGet('/api/garages/g1/subscribers?limit=2')).json();
-    expect(fsPage1.data.subscribers.map((s: any) => s.id)).toEqual(['sub-3', 'sub-2']);
-    const fsPage2 = await (await adminGet(`/api/garages/g1/subscribers?limit=2&cursor=${fsPage1.data.nextCursor}`)).json();
-    expect(fsPage2.data.subscribers.map((s: any) => s.id)).toEqual(['sub-1']);
-    const fsHit = await (await adminGet('/api/garages/g1/subscribers/by-plate?plate=ABC%20123')).json();
-    const fsMissPlate = await (await adminGet('/api/garages/g1/subscribers/by-plate?plate=ZZZ')).json();
-    const fsGrant = await (await adminGet('/api/garages/g1/credit-grant-logs/latest')).json();
-
+  it('subscriber doors: pages, by-plate (hit and miss), credit-grant-logs/latest served from D1', async () => {
     const db = createTestD1();
     await seedD1All(db);
     d1State.db = db;
     const d1Page1 = await (await adminGet('/api/garages/g1/subscribers?limit=2')).json();
-    expect({ ...d1Page1, data: { ...d1Page1.data, nextCursor: null } })
-      .toEqual({ ...fsPage1, data: { ...fsPage1.data, nextCursor: null } });
-    expectCursorParity(fsPage1.data.nextCursor, d1Page1.data.nextCursor);
+    expect(d1Page1.data.subscribers.map((s: any) => s.id)).toEqual(['sub-3', 'sub-2']);
+    expect(d1Page1.data.hasMore).toBe(true);
     const d1Page2 = await (await adminGet(`/api/garages/g1/subscribers?limit=2&cursor=${d1Page1.data.nextCursor}`)).json();
-    expect(d1Page2).toEqual(fsPage2);
+    expect(d1Page2.data.subscribers.map((s: any) => s.id)).toEqual(['sub-1']);
+    expect(d1Page2.data.hasMore).toBe(false);
+    expect(d1Page2.data.nextCursor).toBeNull();
     const d1Hit = await (await adminGet('/api/garages/g1/subscribers/by-plate?plate=ABC%20123')).json();
-    expect(d1Hit).toEqual(fsHit);
+    expect(d1Hit.data.subscriber).toMatchObject({ id: 'sub-1', plateNumber: '123', plateNumberRaw: 'ABC 123', status: 'active' });
     const d1MissPlate = await (await adminGet('/api/garages/g1/subscribers/by-plate?plate=ZZZ')).json();
-    expect(d1MissPlate).toEqual(fsMissPlate);
+    expect(d1MissPlate).toEqual({ success: true, data: { garageId: 'g1', subscriber: null } });
     const d1Grant = await (await adminGet('/api/garages/g1/credit-grant-logs/latest')).json();
-    expect(d1Grant).toEqual(fsGrant);
+    expect(d1Grant.data.log).toMatchObject({ id: 'log-credit', actionType: 'credit_grant', details: { amount: 10, paymentAmountEgp: 100 } });
   });
 
   it('vehicle doors: inside, by-plate (hit and miss), day history', async () => {
@@ -540,16 +534,6 @@ describe('Phase 3 PR 6 — dual-backend read parity (garage-scoped doors)', () =
       operationVersion: 1,
       ...(v.debit ? { creditDebit: v.debit } : {})
     });
-    for (const v of vehicles) mockDb.seed(`garages/g1/vehicles/${v.id}`, vehicleDoc(v));
-    const fsInside = await (await adminGet('/api/vehicles/inside?garageId=g1')).json();
-    expect(fsInside.vehicles.map((v: any) => v.id)).toEqual(['XYZ 999', 'ABC 123']);
-    expect(fsInside.count).toBe(2);
-    expect(fsInside.truncated).toBe(false);
-    const fsPlate = await (await adminGet('/api/vehicles/by-plate?garageId=g1&plate=ABC%20123')).json();
-    const fsPlateMiss = await (await adminGet('/api/vehicles/by-plate?garageId=g1&plate=NOPE')).json();
-    const fsHistory = await (await adminGet('/api/vehicles/history?garageId=g1&limit=3')).json();
-    expect(fsHistory.logs.map((l: any) => l.id)).toEqual(['log-credit', 'log-3', 'log-2']);
-
     const db = createTestD1();
     await seedD1All(db);
     for (const v of vehicles) {
@@ -566,14 +550,20 @@ describe('Phase 3 PR 6 — dual-backend read parity (garage-scoped doors)', () =
       ).run();
     }
     d1State.db = db;
+    // Firebase erasure PR 2 batch 3: the Firestore fallback was deleted from
+    // the vehicle reads, so the parity legs are pinned D1 expectations now.
     const d1Inside = await (await adminGet('/api/vehicles/inside?garageId=g1')).json();
-    expect(d1Inside).toEqual(fsInside);
+    expect(d1Inside.vehicles.map((v: any) => v.id)).toEqual(['XYZ 999', 'ABC 123']);
+    expect(d1Inside.count).toBe(2);
+    expect(d1Inside.truncated).toBe(false);
     const d1Plate = await (await adminGet('/api/vehicles/by-plate?garageId=g1&plate=ABC%20123')).json();
-    expect(d1Plate).toEqual(fsPlate);
+    expect(d1Plate.vehicle.id).toBe('ABC 123');
+    expect(d1Plate.vehicle.status).toBe('inside');
     const d1PlateMiss = await (await adminGet('/api/vehicles/by-plate?garageId=g1&plate=NOPE')).json();
-    expect(d1PlateMiss).toEqual(fsPlateMiss);
+    expect(d1PlateMiss.vehicle).toBeNull();
     const d1History = await (await adminGet('/api/vehicles/history?garageId=g1&limit=3')).json();
-    expect(d1History).toEqual(fsHistory);
+    expect(d1History.logs.map((l: any) => l.id)).toEqual(['log-credit', 'log-3', 'log-2']);
+    expect(d1History.count).toBe(3);
   });
 
   it('GET /api/garages/:id/credit-ledger pages identically for admins, with kind filter', async () => {
