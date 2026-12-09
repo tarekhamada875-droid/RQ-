@@ -119,7 +119,10 @@ export const garageService = {
     };
 
     void loadOnce();
-    const GARAGE_REFRESH_MS = 90_000;
+    // Tier 2 (owner-approved 2026-12): the live WebSocket room is the fast
+    // path for dashboard numbers; the poll is demoted to a slow truth anchor
+    // that reconciles anything a missed event could have skipped.
+    const GARAGE_REFRESH_MS = 300_000;
     const GARAGE_MIN_GAP_MS = 60_000;
     const refreshIfVisible = () => {
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;

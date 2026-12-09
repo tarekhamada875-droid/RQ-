@@ -20,6 +20,11 @@ vi.mock('../hooks/vehicleOpsContext', () => ({
     isLoading: false,
   }),
 }));
+
+vi.mock('../hooks/garageDataContext', () => ({
+  GarageDataProvider: ({ children }: any) => children,
+  useGarageData: () => ({ garageLiveStatus: 'live' }),
+}));
 import { LandscapeMobileView } from '../components/layout/LandscapeMobileView';
 import { ErrorBoundary } from '../components/layout/ErrorBoundary';
 import { GarageSubscriptionCard } from '../components/garage/dashboard/GarageSubscriptionCard';

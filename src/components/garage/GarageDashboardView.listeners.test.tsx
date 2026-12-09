@@ -12,6 +12,11 @@ vi.mock('../../hooks/vehicleOpsContext', () => ({
   }),
 }));
 
+vi.mock('../../hooks/garageDataContext', () => ({
+  GarageDataProvider: ({ children }: any) => children,
+  useGarageData: () => ({ garageLiveStatus: 'live' }),
+}));
+
 const serviceMocks = vi.hoisted(() => ({
   subscribeToSubscribers: vi.fn(),
   getLatestCreditGrantLog: vi.fn(),
