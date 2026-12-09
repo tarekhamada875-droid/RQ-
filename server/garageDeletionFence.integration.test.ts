@@ -13,8 +13,8 @@
  * explicit x-session-id.
  */
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { MockFirestore, installDefaultWorkerTestSessionHeaders, mockAdminAuth } from './workerTestFirestore';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { MockFirestore, installDefaultWorkerTestSessionHeaders } from './workerTestFirestore';
 import { installD1BackendEnv, type D1BackendTestState } from './workerTestD1';
 import { createTestD1 } from './db/testD1';
 import { upsertSession, upsertSessionIndex } from './db/repos/sessions';
@@ -24,17 +24,6 @@ import { decideVehicleCheckOut } from './domain/vehicleCheckOut';
 
 const mockDb = new MockFirestore();
 const d1State: D1BackendTestState = { db: null };
-
-vi.mock('./firebaseAdmin', () => ({
-  get adminDb() {
-    return mockDb;
-  },
-  adminAuth: mockAdminAuth,
-  firebaseConfig: {},
-  initializeFirebaseAdmin: () => {},
-  isFirebaseAdminInitialized: () => true,
-  FieldValue: { increment: (v: number) => ({ __op: 'increment', value: v }) },
-}));
 
 import { api } from './api';
 

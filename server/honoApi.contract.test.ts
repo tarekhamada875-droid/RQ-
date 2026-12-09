@@ -1,12 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
-
-vi.mock('./firebaseAdmin', () => ({
-  adminDb: { doc: () => ({ set: async () => undefined }) },
-  adminAuth: { verifyIdToken: async () => ({ uid: 'hono-synthetic-user', role: 'admin' }) },
-  firebaseConfig: {},
-  isFirebaseAdminInitialized: () => true,
-  FieldValue: { increment: (v: number) => ({ __op: 'increment', value: v }) },
-}));
+import { describe, expect, it } from 'vitest';
 
 import api from './api';
 

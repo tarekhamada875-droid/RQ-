@@ -9,7 +9,7 @@ import { checkPinAvailabilityAcrossAllD1 } from './db/writePort/pinRepo';
 import { createDelegateDoor, updateDelegateDoor, deleteDelegateDoor } from './db/writePort/delegateWrites';
 import { requireWorkerAuth } from './sessionInfrastructure';
 import { ValidationError, validateId, validateIdempotencyKey, validateNewPin, validateString } from './validation';
-import { createRequestFingerprint } from './idempotency';
+import { createRequestFingerprint } from './idempotencyKeys';
 import { canManageDelegates } from './domain/authorization';
 import { normalizePhone } from './pinCrypto';
 import { withAdmin, withErrorHandler } from './routes/combinators';

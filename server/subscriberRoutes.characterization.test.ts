@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createRequestFingerprint } from './idempotency';
+import { createRequestFingerprint } from './idempotencyKeys';
 import { mapDomainErrorToStatus } from './routes/helpers';
 import {
   addRequestToCommand,

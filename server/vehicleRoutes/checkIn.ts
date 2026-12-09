@@ -10,7 +10,7 @@ import { checkInVehicleDoor } from '../db/writePort/vehicleWrites';
 import { requireWorkerAuth } from '../sessionInfrastructure';
 import { validateIdempotencyKey, validatePlate } from '../validation';
 import { mapDomainErrorToStatus } from '../routes/helpers';
-import { createRequestFingerprint } from '../idempotency';
+import { createRequestFingerprint } from '../idempotencyKeys';
 import { createOperationId } from '../deltaProjection';
 import { authorizeVehicleGarageScope } from '../domain/authorization';
 import { safeDateMillis } from '../workerReadHelpers';

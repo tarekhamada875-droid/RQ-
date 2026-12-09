@@ -1,5 +1,5 @@
-import { beforeEach, vi, describe, it, expect } from 'vitest';
-import { MockFirestore, mockAdminAuth, WORKER_TEST_SESSION_TOKEN_SECRET } from '../../server/workerTestFirestore';
+import { beforeEach, describe, it, expect } from 'vitest';
+import { MockFirestore, WORKER_TEST_SESSION_TOKEN_SECRET } from '../../server/workerTestFirestore';
 import { mintSessionToken } from '../../server/sessionTokens';
 
 const mockDb = new MockFirestore();
@@ -10,17 +10,6 @@ const preproductionEnv = {
   SPIKE_DIAGNOSTIC_TOKEN: diagnosticToken
 };
 const diagnosticHeaders = { 'X-RQ-Diagnostic-Token': diagnosticToken };
-
-vi.mock('../../server/firebaseAdmin', () => ({
-  get adminDb() {
-    return mockDb;
-  },
-  adminAuth: mockAdminAuth,
-  firebaseConfig: {},
-  initializeFirebaseAdmin: () => {},
-  isFirebaseAdminInitialized: () => true,
-  FieldValue: { increment: (v: number) => ({ __op: 'increment', value: v }) },
-}));
 
 import { api } from '../../server/api';
 

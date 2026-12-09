@@ -109,27 +109,10 @@ describe('production REST client contract (firebaseAdmin → firebaseWorkerAdmin
     ).toEqual([]);
   });
 
-  it('exports every symbol the routes import from firebaseAdmin', async () => {
-    const files = collectServerFiles();
-    const imported = new Set<string>();
-    for (const file of files) {
-      const source = readFileSync(file, 'utf8');
-      for (const match of source.matchAll(/import\s*\{([^}]+)\}\s*from\s*'[^']*firebaseAdmin'/g)) {
-        for (const name of match[1].split(',')) {
-          const clean = name.trim().split(/\s+as\s+/).pop()?.trim();
-          if (clean) imported.add(clean);
-        }
-      }
-    }
-    expect(imported.size, 'sanity: the scan must find firebaseAdmin imports').toBeGreaterThan(0);
-    const workerAdmin = await import('./firebaseWorkerAdmin');
-    const missing = [...imported].filter((name) => workerAdmin[name as keyof typeof workerAdmin] === undefined);
-    expect(
-      missing,
-      `Routes import symbols from './firebaseAdmin' that firebaseWorkerAdmin does not export. ` +
-        `The production build aliases one into the other, so a missing export breaks production only.`
-    ).toEqual([]);
-  });
+  // Firebase erasure step 2 (2026-12): './firebaseAdmin' and its build alias
+  // are deleted, so the old import-parity guard has no subject left. The
+  // adminDb/FieldValue scans above still guard the injected-parameter usage
+  // in server/adapters/garageDeletion*Adapter.ts.
 });
 
 describe('translator guard rails (G1, 2026-11-30)', () => {

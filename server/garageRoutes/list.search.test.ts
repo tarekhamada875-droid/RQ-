@@ -10,7 +10,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 // queries were deleted — search now runs through garageSearchDoor against
 // real D1 rows, so the harness seeds TestD1 instead of mocking collections.
 
-vi.mock('../firebaseAdmin', () => ({ adminDb: {} }));
 vi.mock('../sessionInfrastructure', () => ({
   requireWorkerAuth: vi.fn((_c: any, next: () => any) => next()),
 }));

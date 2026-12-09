@@ -8,28 +8,16 @@
  * The device record is the authentication record, and the entity row only
  * ever gates on existence.
  */
-import { vi, describe, it, expect, beforeEach } from 'vitest';
-import { MockFirestore, mockAdminAuth, installDefaultWorkerTestSessionHeaders, WORKER_TEST_SESSION_TOKEN_SECRET } from '../workerTestFirestore';
+import { describe, it, expect, beforeEach } from 'vitest';
+import { MockFirestore, installDefaultWorkerTestSessionHeaders, WORKER_TEST_SESSION_TOKEN_SECRET } from '../workerTestFirestore';
 import { installD1BackendEnv, type D1BackendTestState } from '../workerTestD1';
 import { createTestD1 } from '../db/testD1';
 import { upsertSession } from '../db/repos/sessions';
 import { saveEntityPinD1 } from '../db/writePort/pinRepo';
-import { saveEntityPin } from '../pinRepository';
 import { mintSessionToken } from '../sessionTokens';
 import { hashSessionId } from '../auth/sessionMarkers';
 
 const mockDb = new MockFirestore();
-
-vi.mock('../../server/firebaseAdmin', () => ({
-  get adminDb() {
-    return mockDb;
-  },
-  adminAuth: mockAdminAuth,
-  firebaseConfig: {},
-  initializeFirebaseAdmin: () => {},
-  isFirebaseAdminInitialized: () => true,
-  FieldValue: { increment: (v: number) => ({ __op: 'increment', value: v }), delete: () => ({ __op: 'delete' }) },
-}));
 
 import { api } from '../api';
 const d1State: D1BackendTestState = { db: null };
@@ -69,12 +57,6 @@ const fetchJson = async (method: string, path: string, token: string, body?: unk
   }), workerEnv);
   return response.json();
 };
-
-/** Firebase erasure PR 2 batch 9: kept only for the D1-vs-FS disagreement test below. */
-async function seedFirestoreOnlyPin() {
-  mockDb.seed('delegates/del-fs-only', { id: 'del-fs-only', name: 'مندوب فايرستور', phone: '+201000000009', status: 'active' });
-  await saveEntityPin('delegates', 'del-fs-only', '77777');
-}
 
 async function seedD1Pins(db: NonNullable<D1BackendTestState['db']>) {
   await db.prepare('INSERT INTO delegates (id, name, phone, status, updatedAt) VALUES (?, ?, ?, ?, ?)')
@@ -143,15 +125,13 @@ describe('Phase 3 PR 7 — session lifecycle (D1-only after batch 9)', () => {
     expect(settingsRow?.pin ?? null).toBeNull();
   });
 
-  it('answers PIN availability from D1 (not Firestore) when DATA_BACKEND=d1', async () => {
+  it('answers PIN availability from D1 only when DATA_BACKEND=d1', async () => {
     // 2026-12-08 prod incident regression: the check-pin-availability route
-    // read Firestore unconditionally, so on D1 every admin garage creation
+    // read a non-D1 backend unconditionally, so every admin garage creation
     // died with SERVER_ERROR before the create request fired. The parity
     // test above could not catch it because both backends were seeded with
-    // the SAME pins — here the backends deliberately disagree, so only the
+    // the SAME pins — here pins are seeded selectively, so only the
     // active backend's answer can pass.
-    await seedFirestoreOnlyPin();
-
     const db = createTestD1();
     await seedD1Pins(db);
     await db.prepare('INSERT INTO delegates (id, name, phone, status, updatedAt) VALUES (?, ?, ?, ?, ?)')

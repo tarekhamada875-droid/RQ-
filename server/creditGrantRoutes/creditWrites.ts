@@ -8,7 +8,7 @@
 import type { WorkerApp } from '../cloudflareWorker';
 import { requireWorkerAuth } from '../sessionInfrastructure';
 import { validateId, validateIdempotencyKey, validateNumber, validateString, sanitizePayload } from '../validation';
-import { createRequestFingerprint } from '../idempotency';
+import { createRequestFingerprint } from '../idempotencyKeys';
 import { CREDIT_AMOUNT_MAX_EGP, CREDIT_AMOUNT_MIN_EGP, CREDIT_CORRECTION_MAX_CREDITS } from '../domain/limits';
 import { mapDomainErrorToStatus } from '../routes/helpers';
 import { withAdmin } from '../routes/combinators';

@@ -1,15 +1,7 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 // Mock the module delegateRoutes used to import directly; the D1-only route
 // no longer touches Firestore.
-vi.mock('./firebaseAdmin', () => ({
-  adminDb: {
-    collection: vi.fn(),
-    doc: vi.fn(),
-    runTransaction: vi.fn(),
-  },
-  FieldValue: { increment: (v: number) => ({ __op: 'increment', value: v }) },
-}));
 
 import { registerDelegateRoutes } from './delegateRoutes';
 import { createTestD1 } from './db/testD1';

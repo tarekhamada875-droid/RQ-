@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createRequestFingerprint } from './idempotency';
+import { createRequestFingerprint } from './idempotencyKeys';
 
 describe('request idempotency fingerprints', () => {
   it('is stable when object keys arrive in a different order', () => {

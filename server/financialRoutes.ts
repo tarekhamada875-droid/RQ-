@@ -1,7 +1,7 @@
 import type { WorkerApp } from './cloudflareWorker';
 import { requireWorkerAuth } from './sessionInfrastructure';
 import { validateIdempotencyKey } from './validation';
-import { createRequestFingerprint } from './idempotency';
+import { createRequestFingerprint } from './idempotencyKeys';
 import { parseFirestorePageRequest } from './firestorePagination';
 import { withAdmin, withErrorHandler } from './routes/combinators';
 import { delegateGaragePageDoor, readDashboardDelegate, type DelegateDashboardSection } from './db/readPort/delegateReads';

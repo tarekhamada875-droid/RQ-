@@ -5,8 +5,8 @@
  * The pure grant/correction door contracts live in
  * server/__tests__/dataBackendCreditGrantWrites.test.ts.
  */
-import { vi, describe, it, expect, beforeEach } from 'vitest';
-import { MockFirestore, mockAdminAuth, installDefaultWorkerTestSessionHeaders } from './workerTestFirestore';
+import { describe, it, expect, beforeEach } from 'vitest';
+import { MockFirestore, installDefaultWorkerTestSessionHeaders } from './workerTestFirestore';
 import { installD1BackendEnv, type D1BackendTestState } from './workerTestD1';
 import { createTestD1 } from './db/testD1';
 import { insertGarage, getGarageDoc } from './db/repos/garages';
@@ -15,12 +15,6 @@ import { upsertSystemConfigFields } from './db/repos/systemConfig';
 
 const mockDb = new MockFirestore();
 const d1State: D1BackendTestState = { db: null };
-
-vi.mock('./firebaseAdmin', () => ({
-  get adminDb() { return mockDb; }, adminAuth: mockAdminAuth, firebaseConfig: {}, initializeFirebaseAdmin: () => {},
-  isFirebaseAdminInitialized: () => true,
-  FieldValue: { increment: (v: number) => ({ __op: 'increment', value: v }), delete: () => ({ __op: 'delete' }) },
-}));
 
 import { api } from './api';
 installDefaultWorkerTestSessionHeaders(api as any, mockDb, d1State);
