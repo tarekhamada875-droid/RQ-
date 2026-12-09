@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>مختبر تحذير الرصيد — النص ماشي على الحدود (١٠ بدائل)</title>
+<title>تحذير الرصيد على كارتك الحقيقية — ٥ بدائل</title>
 <style>
-  :root { --lap: 4s; --bg: #0f172a; }
+  :root { --bg: #020617; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
     background: var(--bg);
@@ -15,21 +15,19 @@
   }
 
   body.state-low {
-    --warn: #f59e0b;
+    --warn: #fbbf24;
     --warn-deep: #92400e;
-    --warn-glow: rgba(245, 158, 11, .38);
   }
   body.state-critical {
     --warn: #f43f5e;
-    --warn-deep: #9f1239;
-    --warn-glow: rgba(244, 63, 94, .40);
+    --warn-deep: #be123c;
   }
 
   header {
     max-width: 400px; margin: 0 auto 20px;
     display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: center;
   }
-  header h1 { width: 100%; text-align: center; font-size: 17px; margin-bottom: 4px; }
+  header h1 { width: 100%; text-align: center; font-size: 16px; margin-bottom: 4px; }
   header p  { width: 100%; text-align: center; font-size: 12px; color: #94a3b8; margin-bottom: 6px; }
   .btn {
     border: 1px solid #334155; background: #1e293b; color: #e2e8f0;
@@ -42,50 +40,57 @@
   }
   input[type=range] { width: 150px; accent-color: #f59e0b; }
 
-  .grid { max-width: 400px; margin: 0 auto; display: grid; gap: 26px; }
+  .grid { max-width: 420px; margin: 0 auto; display: grid; gap: 28px; }
   .demo { display: flex; flex-direction: column; align-items: center; gap: 8px; }
   .demo-name { font-size: 14px; font-weight: 700; color: #f8fafc; }
   .demo-hint { font-size: 11px; color: #94a3b8; margin-top: -4px; }
 
+  /* ===== replica of GarageSubscriptionCard (light mode on dark page) ===== */
   .card {
     position: relative;
-    width: 320px; height: 190px;
-    background: #ffffff;
-    border: 2px solid var(--warn);
+    width: 340px; height: 150px;
+    background: #faf9f6;
+    border: 1px solid var(--warn);
     border-radius: 28px;
-    box-shadow: 0 0 22px var(--warn-glow);
+    box-shadow: 0 1px 3px rgba(0,0,0,.10), 0 10px 28px -14px rgba(0,0,0,.45);
     display: flex; flex-direction: column;
-    align-items: center; justify-content: center; gap: 4px;
+    align-items: center; justify-content: center; gap: 2px;
   }
-  .card .balance-label { font-size: 12px; color: #64748b; margin-top: 14px; }
-  .card .balance-num   { font-size: 42px; font-weight: 800; color: #0f172a; line-height: 1; }
-  .card .balance-sub   { font-size: 11px; color: #94a3b8; }
+  .card .balance-label {
+    font-size: 13px; font-weight: 700; color: #64748b; margin-top: 10px;
+  }
+  .card .balance-num {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 46px; font-weight: 900; color: #0f172a; line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
 
   svg.bw {
     position: absolute; top: -1px; left: -1px;
-    width: 320px; height: 190px;
+    width: 340px; height: 150px;
     pointer-events: none; overflow: visible;
   }
   svg.bw path.rail { fill: none; }
   svg.bw text {
     font-family: "Segoe UI", Tahoma, "Noto Naskh Arabic", sans-serif;
-    font-size: 12px; font-weight: 800;
+    font-size: 11px; font-weight: 900;
     fill: var(--warn-deep);
-    stroke: #ffffff; stroke-width: 4px; paint-order: stroke; stroke-linejoin: round;
+    stroke: #faf9f6; stroke-width: 3.5px; paint-order: stroke; stroke-linejoin: round;
     dominant-baseline: central;
+    text-anchor: middle;
   }
   svg.bw .comet {
-    fill: none; stroke: var(--warn); stroke-width: 4px;
+    fill: none; stroke: var(--warn); stroke-width: 3px;
     stroke-linecap: round;
-    filter: drop-shadow(0 0 5px var(--warn));
+    filter: drop-shadow(0 0 4px var(--warn));
   }
 </style>
 </head>
 <body class="state-low">
 
 <header>
-  <h1>مختبر تحذير الرصيد — النص ماشي على الحدود 😈</h1>
-  <p>الرسالة نفسها راكبة على خطّ الحدود — اختار الحالة والسرعة وابعتِ الرقم</p>
+  <h1>تحذير الرصيد على كارتك الحقيقية 😈</h1>
+  <p>النص ماشي على حافة الشمال العلوي — اختار الحالة والسرعة وابعتِ الرقم</p>
   <button class="btn active" id="btn-low">رخيص</button>
   <button class="btn" id="btn-crit">حرج</button>
   <button class="btn" id="btn-pause">إيقاف مؤقت</button>
@@ -101,208 +106,105 @@
   <!-- ١ الحارس -->
   <div class="demo">
     <div class="demo-name">١ · الحارس</div>
-    <div class="demo-hint">جملة واحدة بتلفّ حوالين الحدود من غير توقف</div>
+    <div class="demo-hint">بيمشي على الحافة العلوية ويلفّ على كونر الشمال ويهدى شوية فينزل</div>
     <div class="card">
-      <svg class="bw" viewBox="0 0 320 190">
-        <defs><path id="bp1" pathLength="1000" d="M 28.5 1.5 H 291.5 A 27 27 0 0 1 318.5 28.5 V 161.5 A 27 27 0 0 1 291.5 188.5 H 28.5 A 27 27 0 0 1 1.5 161.5 V 28.5 A 27 27 0 0 1 28.5 1.5 Z"/></defs>
-        <text><textPath href="#bp1" startOffset="0">
-          <animate attributeName="startOffset" from="0" to="1000" dur="12s" data-mult="3" repeatCount="indefinite"/>
-          <tspan class="msg" data-repeat="1">رصيدك بيخلص · اشحن الآن</tspan>
+      <svg class="bw" viewBox="0 0 340 150">
+        <defs><path id="lp1" pathLength="1000" d="M 262 0.5 H 28.5 A 28 28 0 0 0 0.5 28.5 V 112"/></defs>
+        <text><textPath href="#lp1" startOffset="500">
+          <animate attributeName="startOffset" values="230;770;230" keyTimes="0;0.5;1" dur="12s" data-mult="3" repeatCount="indefinite"/>
+          <tspan class="msg">رصيدك بيخلص · اشحن الآن</tspan>
         </textPath></text>
       </svg>
-      <div class="balance-label">رصيد البطاقة</div>
+      <div class="balance-label">إجمالي الرصيد</div>
       <div class="balance-num">١٢</div>
-      <div class="balance-sub">كل سيارة بتخصم ١ كريدت</div>
     </div>
   </div>
 
-  <!-- ٢ القافلة -->
+  <!-- ٢ النطّاط -->
   <div class="demo">
-    <div class="demo-name">٢ · القافلة</div>
-    <div class="demo-hint">الرسالة مكرّرة بتملأ الحدود كلها وتمشي ورا بعضها</div>
+    <div class="demo-name">٢ · النطّاط</div>
+    <div class="demo-hint">بیمشي على الحافة العلوية فوق الشمال وبيقفز قفزات صغيرة</div>
     <div class="card">
-      <svg class="bw" viewBox="0 0 320 190">
-        <defs><path id="bp2" pathLength="1000" d="M 28.5 1.5 H 291.5 A 27 27 0 0 1 318.5 28.5 V 161.5 A 27 27 0 0 1 291.5 188.5 H 28.5 A 27 27 0 0 1 1.5 161.5 V 28.5 A 27 27 0 0 1 28.5 1.5 Z"/></defs>
-        <text><textPath href="#bp2" startOffset="0" textLength="1250" lengthAdjust="spacingAndGlyphs">
-          <animate attributeName="startOffset" from="0" to="-125" dur="9s" data-mult="2.2" repeatCount="indefinite"/>
-          <tspan class="msg" data-repeat="10">رصيدك بيخلص · اشحن الآن · </tspan>
-        </textPath></text>
-      </svg>
-      <div class="balance-label">رصيد البطاقة</div>
-      <div class="balance-num">١٢</div>
-      <div class="balance-sub">كل سيارة بتخصم ١ كريدت</div>
-    </div>
-  </div>
-
-  <!-- ٣ المطارد -->
-  <div class="demo">
-    <div class="demo-name">٣ · المطارد</div>
-    <div class="demo-hint">نسختين من الرسالة بيطاردوا بعض حوالين الكارت</div>
-    <div class="card">
-      <svg class="bw" viewBox="0 0 320 190">
-        <defs><path id="bp3" pathLength="1000" d="M 28.5 1.5 H 291.5 A 27 27 0 0 1 318.5 28.5 V 161.5 A 27 27 0 0 1 291.5 188.5 H 28.5 A 27 27 0 0 1 1.5 161.5 V 28.5 A 27 27 0 0 1 28.5 1.5 Z"/></defs>
-        <text><textPath href="#bp3" startOffset="0">
-          <animate attributeName="startOffset" from="0" to="1000" dur="12s" data-mult="3" repeatCount="indefinite"/>
-          <tspan class="msg" data-repeat="1">رصيدك بيخلص · اشحن الآن</tspan>
-        </textPath></text>
-        <text><textPath href="#bp3" startOffset="500">
-          <animate attributeName="startOffset" from="0" to="1000" dur="12s" data-mult="3" data-half="1" repeatCount="indefinite"/>
-          <tspan class="msg" data-repeat="1">رصيدك بيخلص · اشحن الآن</tspan>
-        </textPath></text>
-      </svg>
-      <div class="balance-label">رصيد البطاقة</div>
-      <div class="balance-num">١٢</div>
-      <div class="balance-sub">كل سيارة بتخصم ١ كريدت</div>
-    </div>
-  </div>
-
-  <!-- ٤ الذهاب والإياب -->
-  <div class="demo">
-    <div class="demo-name">٤ · الذهاب والإياب</div>
-    <div class="demo-hint">بيلف لفّة كاملة، وبعدين يرجع بالعكس</div>
-    <div class="card">
-      <svg class="bw" viewBox="0 0 320 190">
-        <defs><path id="bp4" pathLength="1000" d="M 28.5 1.5 H 291.5 A 27 27 0 0 1 318.5 28.5 V 161.5 A 27 27 0 0 1 291.5 188.5 H 28.5 A 27 27 0 0 1 1.5 161.5 V 28.5 A 27 27 0 0 1 28.5 1.5 Z"/></defs>
-        <text><textPath href="#bp4" startOffset="0">
-          <animate attributeName="startOffset" values="0;1000;0" keyTimes="0;0.5;1" calcMode="linear" dur="16s" data-mult="4" repeatCount="indefinite"/>
-          <tspan class="msg" data-repeat="1">رصيدك بيخلص · اشحن الآن</tspan>
-        </textPath></text>
-      </svg>
-      <div class="balance-label">رصيد البطاقة</div>
-      <div class="balance-num">١٢</div>
-      <div class="balance-sub">كل سيارة بتخصم ١ كريدت</div>
-    </div>
-  </div>
-
-  <!-- ٥ محطات التفتيش -->
-  <div class="demo">
-    <div class="demo-name">٥ · محطات التفتيش</div>
-    <div class="demo-hint">بيقف عند كل كونر شوية، يبصّ، ويكمل</div>
-    <div class="card">
-      <svg class="bw" viewBox="0 0 320 190">
-        <defs><path id="bp5" pathLength="1000" d="M 28.5 1.5 H 291.5 A 27 27 0 0 1 318.5 28.5 V 161.5 A 27 27 0 0 1 291.5 188.5 H 28.5 A 27 27 0 0 1 1.5 161.5 V 28.5 A 27 27 0 0 1 28.5 1.5 Z"/></defs>
-        <text><textPath href="#bp5" startOffset="0">
-          <animate attributeName="startOffset"
-            values="0;0;250;250;500;500;750;750;1000;1000"
-            keyTimes="0;0.09;0.18;0.27;0.36;0.45;0.54;0.63;0.72;1"
-            dur="14s" data-mult="3.5" repeatCount="indefinite"/>
-          <tspan class="msg" data-repeat="1">رصيدك بيخلص · اشحن الآن</tspan>
-        </textPath></text>
-      </svg>
-      <div class="balance-label">رصيد البطاقة</div>
-      <div class="balance-num">١٢</div>
-      <div class="balance-sub">كل سيارة بتخصم ١ كريدت</div>
-    </div>
-  </div>
-
-  <!-- ٦ عجلة السرعة -->
-  <div class="demo">
-    <div class="demo-name">٦ · عجلة السرعة</div>
-    <div class="demo-hint">هادي على المستقيم، وبيرشّق في اللفّات</div>
-    <div class="card">
-      <svg class="bw" viewBox="0 0 320 190">
-        <defs><path id="bp6" pathLength="1000" d="M 28.5 1.5 H 291.5 A 27 27 0 0 1 318.5 28.5 V 161.5 A 27 27 0 0 1 291.5 188.5 H 28.5 A 27 27 0 0 1 1.5 161.5 V 28.5 A 27 27 0 0 1 28.5 1.5 Z"/></defs>
-        <text><textPath href="#bp6" startOffset="0">
-          <animate attributeName="startOffset"
-            values="0;250;500;750;1000" keyTimes="0;0.25;0.5;0.75;1"
-            calcMode="spline"
-            keySplines="0.7 0 0.3 1;0.7 0 0.3 1;0.7 0 0.3 1;0.7 0 0.3 1"
-            dur="12s" data-mult="3" repeatCount="indefinite"/>
-          <tspan class="msg" data-repeat="1">رصيدك بيخلص · اشحن الآن</tspan>
-        </textPath></text>
-      </svg>
-      <div class="balance-label">رصيد البطاقة</div>
-      <div class="balance-num">١٢</div>
-      <div class="balance-sub">كل سيارة بتخصم ١ كريدت</div>
-    </div>
-  </div>
-
-  <!-- ٧ التوأم المعاكس -->
-  <div class="demo">
-    <div class="demo-name">٧ · التوأم المعاكس</div>
-    <div class="demo-hint">واحد مع الساعة وواحد ضدّها، بيتقاطعوا في النص</div>
-    <div class="card">
-      <svg class="bw" viewBox="0 0 320 190">
-        <defs><path id="bp7" pathLength="1000" d="M 28.5 1.5 H 291.5 A 27 27 0 0 1 318.5 28.5 V 161.5 A 27 27 0 0 1 291.5 188.5 H 28.5 A 27 27 0 0 1 1.5 161.5 V 28.5 A 27 27 0 0 1 28.5 1.5 Z"/></defs>
-        <text><textPath href="#bp7" startOffset="0">
-          <animate attributeName="startOffset" from="0" to="1000" dur="12s" data-mult="3" repeatCount="indefinite"/>
-          <tspan class="msg" data-repeat="1">رصيدك بيخلص · اشحن الآن</tspan>
-        </textPath></text>
-        <text><textPath href="#bp7" startOffset="1000">
-          <animate attributeName="startOffset" from="1000" to="0" dur="12s" data-mult="3" repeatCount="indefinite"/>
-          <tspan class="msg" data-repeat="1">رصيدك بيخلص · اشحن الآن</tspan>
-        </textPath></text>
-      </svg>
-      <div class="balance-label">رصيد البطاقة</div>
-      <div class="balance-num">١٢</div>
-      <div class="balance-sub">كل سيارة بتخصم ١ كريدت</div>
-    </div>
-  </div>
-
-  <!-- ٨ المذنّب -->
-  <div class="demo">
-    <div class="demo-name">٨ · المذنّب</div>
-    <div class="demo-hint">كرة نار مضيئة بتجري على الحدود والنص راكب وراها</div>
-    <div class="card">
-      <svg class="bw" viewBox="0 0 320 190">
-        <defs><path id="bp8" pathLength="1000" d="M 28.5 1.5 H 291.5 A 27 27 0 0 1 318.5 28.5 V 161.5 A 27 27 0 0 1 291.5 188.5 H 28.5 A 27 27 0 0 1 1.5 161.5 V 28.5 A 27 27 0 0 1 28.5 1.5 Z"/></defs>
-        <path class="rail comet" d="M 28.5 1.5 H 291.5 A 27 27 0 0 1 318.5 28.5 V 161.5 A 27 27 0 0 1 291.5 188.5 H 28.5 A 27 27 0 0 1 1.5 161.5 V 28.5 A 27 27 0 0 1 28.5 1.5 Z" pathLength="1000" stroke-dasharray="70 930">
-          <animate attributeName="stroke-dashoffset" from="60" to="-940" dur="12s" data-mult="3" repeatCount="indefinite"/>
-        </path>
-        <text><textPath href="#bp8" startOffset="0">
-          <animate attributeName="startOffset" from="0" to="1000" dur="12s" data-mult="3" repeatCount="indefinite"/>
-          <tspan class="msg" data-repeat="1">رصيدك بيخلص · اشحن الآن</tspan>
-        </textPath></text>
-      </svg>
-      <div class="balance-label">رصيد البطاقة</div>
-      <div class="balance-num">١٢</div>
-      <div class="balance-sub">كل سيارة بتخصم ١ كريدت</div>
-    </div>
-  </div>
-
-  <!-- ٩ الرسالة المتجددة -->
-  <div class="demo">
-    <div class="demo-name">٩ · الرسالة المتجددة</div>
-    <div class="demo-hint">وهو بيلفّ بيبادّل بين «رصيدك بيخلص» و«اشحن الآن»</div>
-    <div class="card">
-      <svg class="bw" viewBox="0 0 320 190">
-        <defs><path id="bp9" pathLength="1000" d="M 28.5 1.5 H 291.5 A 27 27 0 0 1 318.5 28.5 V 161.5 A 27 27 0 0 1 291.5 188.5 H 28.5 A 27 27 0 0 1 1.5 161.5 V 28.5 A 27 27 0 0 1 28.5 1.5 Z"/></defs>
+      <svg class="bw" viewBox="0 0 340 150">
+        <defs><path id="lp2" pathLength="1000" d="M 310 0.5 H 30"/></defs>
         <text>
-          <animate attributeName="opacity" values="1;1;0;0;1" keyTimes="0;0.44;0.5;0.94;1" dur="14s" data-mult="3.5" repeatCount="indefinite"/>
-          <textPath href="#bp9" startOffset="0">
-            <animate attributeName="startOffset" from="0" to="1000" dur="14s" data-mult="3.5" repeatCount="indefinite"/>
+          <animate attributeName="dy" values="0;0;-5;0;0;0;-5;0;0" keyTimes="0;0.28;0.33;0.38;0.62;0.67;0.72;0.8;1" dur="10s" data-mult="2.5" repeatCount="indefinite"/>
+          <textPath href="#lp2" startOffset="650">
+            <animate attributeName="startOffset" values="450;880;450" keyTimes="0;0.5;1" dur="10s" data-mult="2.5" repeatCount="indefinite"/>
+            <tspan class="msg">رصيدك بيخلص · اشحن الآن</tspan>
+          </textPath>
+        </text>
+      </svg>
+      <div class="balance-label">إجمالي الرصيد</div>
+      <div class="balance-num">١٢</div>
+    </div>
+  </div>
+
+  <!-- ٣ المطاردان -->
+  <div class="demo">
+    <div class="demo-name">٣ · المطاردان</div>
+    <div class="demo-hint">اتنين بيمشوا على نفس الحافة في اتجاهين متعاكسين وبيتبادلو الأماكن</div>
+    <div class="card">
+      <svg class="bw" viewBox="0 0 340 150">
+        <defs><path id="lp3" pathLength="1000" d="M 262 0.5 H 28.5 A 28 28 0 0 0 0.5 28.5 V 112"/></defs>
+        <text><textPath href="#lp3" startOffset="500">
+          <animate attributeName="startOffset" values="230;770;230" keyTimes="0;0.5;1" dur="12s" data-mult="3" repeatCount="indefinite"/>
+          <tspan class="msg">رصيدك بيخلص · اشحن الآن</tspan>
+        </textPath></text>
+        <text><textPath href="#lp3" startOffset="500">
+          <animate attributeName="startOffset" values="230;770;230" keyTimes="0;0.5;1" dur="12s" data-mult="3" data-half="1" repeatCount="indefinite"/>
+          <tspan class="msg">رصيدك بيخلص · اشحن الآن</tspan>
+        </textPath></text>
+      </svg>
+      <div class="balance-label">إجمالي الرصيد</div>
+      <div class="balance-num">١٢</div>
+    </div>
+  </div>
+
+  <!-- ٤ المذنّب -->
+  <div class="demo">
+    <div class="demo-name">٤ · المذنّب</div>
+    <div class="demo-hint">كرة نار مضيئة بتجري على الحافة والنص راكب وراها</div>
+    <div class="card">
+      <svg class="bw" viewBox="0 0 340 150">
+        <defs><path id="lp4" pathLength="1000" d="M 262 0.5 H 28.5 A 28 28 0 0 0 0.5 28.5 V 112"/></defs>
+        <path class="rail comet" d="M 262 0.5 H 28.5 A 28 28 0 0 0 0.5 28.5 V 112" pathLength="1000" stroke-dasharray="60 940">
+          <animate attributeName="stroke-dashoffset" values="-455;-995;-455" keyTimes="0;0.5;1" dur="12s" data-mult="3" repeatCount="indefinite"/>
+        </path>
+        <text><textPath href="#lp4" startOffset="500">
+          <animate attributeName="startOffset" values="230;770;230" keyTimes="0;0.5;1" dur="12s" data-mult="3" repeatCount="indefinite"/>
+          <tspan class="msg">رصيدك بيخلص · اشحن الآن</tspan>
+        </textPath></text>
+      </svg>
+      <div class="balance-label">إجمالي الرصيد</div>
+      <div class="balance-num">١٢</div>
+    </div>
+  </div>
+
+  <!-- ٥ الرسالة المتجددة -->
+  <div class="demo">
+    <div class="demo-name">٥ · الرسالة المتجددة</div>
+    <div class="demo-hint">بيلفّ فوق الشمال وهو بيبادّل بين «رصيدك بيخلص» و«اشحن الآن»</div>
+    <div class="card">
+      <svg class="bw" viewBox="0 0 340 150">
+        <defs><path id="lp5" pathLength="1000" d="M 310 0.5 H 30"/></defs>
+        <text>
+          <animate attributeName="opacity" values="1;1;0;0;1" keyTimes="0;0.44;0.5;0.94;1" dur="10s" data-mult="2.5" repeatCount="indefinite"/>
+          <textPath href="#lp5" startOffset="650">
+            <animate attributeName="startOffset" values="250;750;250" keyTimes="0;0.5;1" dur="10s" data-mult="2.5" repeatCount="indefinite"/>
             <tspan>رصيدك بيخلص</tspan>
           </textPath>
         </text>
         <text>
-          <animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.44;0.5;0.94;1" dur="14s" data-mult="3.5" repeatCount="indefinite"/>
-          <textPath href="#bp9" startOffset="0">
-            <animate attributeName="startOffset" from="0" to="1000" dur="14s" data-mult="3.5" repeatCount="indefinite"/>
+          <animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.44;0.5;0.94;1" dur="10s" data-mult="2.5" repeatCount="indefinite"/>
+          <textPath href="#lp5" startOffset="650">
+            <animate attributeName="startOffset" values="250;750;250" keyTimes="0;0.5;1" dur="10s" data-mult="2.5" repeatCount="indefinite"/>
             <tspan>اشحن الآن</tspan>
           </textPath>
         </text>
       </svg>
-      <div class="balance-label">رصيد البطاقة</div>
+      <div class="balance-label">إجمالي الرصيد</div>
       <div class="balance-num">١٢</div>
-      <div class="balance-sub">كل سيارة بتخصم ١ كريدت</div>
-    </div>
-  </div>
-
-  <!-- ١٠ الشرطي النائم -->
-  <div class="demo">
-    <div class="demo-name">١٠ · الشرطي النائم</div>
-    <div class="demo-hint">بيلفّ لفّة كاملة، وبعدين يقعد يستريح عند الكونر</div>
-    <div class="card">
-      <svg class="bw" viewBox="0 0 320 190">
-        <defs><path id="bp10" pathLength="1000" d="M 28.5 1.5 H 291.5 A 27 27 0 0 1 318.5 28.5 V 161.5 A 27 27 0 0 1 291.5 188.5 H 28.5 A 27 27 0 0 1 1.5 161.5 V 28.5 A 27 27 0 0 1 28.5 1.5 Z"/></defs>
-        <text><textPath href="#bp10" startOffset="0">
-          <animate attributeName="startOffset" values="0;1000;1000" keyTimes="0;0.65;1" dur="18s" data-mult="4.5" repeatCount="indefinite"/>
-          <tspan class="msg" data-repeat="1">رصيدك بيخلص · اشحن الآن</tspan>
-        </textPath></text>
-      </svg>
-      <div class="balance-label">رصيد البطاقة</div>
-      <div class="balance-num">١٢</div>
-      <div class="balance-sub">كل سيارة بتخصم ١ كريدت</div>
     </div>
   </div>
 
@@ -321,9 +223,7 @@
 
   function applyMsgs() {
     document.querySelectorAll('tspan.msg').forEach(function (t) {
-      var n = parseInt(t.getAttribute('data-repeat') || '1', 10);
-      var p = PHRASES[state];
-      t.textContent = n > 1 ? new Array(n + 1).join(p + ' · ') : p;
+      t.textContent = PHRASES[state];
     });
   }
 
