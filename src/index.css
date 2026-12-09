@@ -368,6 +368,78 @@ input[type="number"]::-webkit-outer-spin-button {
    prefers-reduced-motion gate here — the red balance/border state is the
    non-motion cue, the falling arrows are the motion cue, and both run. */
 
+/* Owner pick (2026-12-09, lab variant 1 + owner tweak): the low-credit pill
+   became a bright red odometer board — «رصيدك بيخلص» rolls with a settle-back
+   bounce and lands on «اشحن الآن», the urging beat. White text on red, exact
+   px from the proven lab. Transform-only keyframes; the loop is seamless
+   because the last item repeats the first. */
+.credit-warning-board {
+  position: absolute;
+  top: 0.875rem;
+  left: 0;
+  right: 0;
+  margin-inline: auto;
+  width: 300px;
+  max-width: calc(100% - 1.5rem);
+  height: 26px;
+  border-radius: 10px;
+  background: #dc2626;
+  box-shadow: 0 2px 6px rgba(220, 38, 38, 0.45);
+  overflow: hidden;
+  z-index: 10;
+}
+.credit-warning-board.credit-warning-critical {
+  background: #b91c1c;
+  box-shadow: 0 2px 6px rgba(185, 28, 28, 0.5);
+}
+.credit-warning-seam {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.22);
+}
+.credit-warning-odo {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.credit-warning-track {
+  animation: credit-warning-roll 6.4s ease-in-out infinite;
+}
+.credit-warning-item {
+  height: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+.credit-warning-item svg {
+  width: 11px;
+  height: 11px;
+  flex: none;
+}
+.credit-warning-charge {
+  font-size: 12px;
+  font-weight: 900;
+}
+@keyframes credit-warning-roll {
+  0%, 38% { transform: translateY(0); }
+  50% { transform: translateY(-31px); }
+  56% { transform: translateY(-22px); }
+  61% { transform: translateY(-28px); }
+  66%, 90% { transform: translateY(-26px); }
+  100% { transform: translateY(-52px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .credit-warning-track { animation: none; }
+}
+
 /* PERF (owner plan 2026-12-01): the red "إصدار فاتورة خروج" checkout banner
    mounts in with a GPU-only rise — transform/opacity compositor properties
    only (no top/left/width/height/margin/box-shadow animation), 120ms
