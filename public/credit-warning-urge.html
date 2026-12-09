@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>تحذير الرصيد — لغة التحشيد للشحن</title>
+<style>
+  :root { --lap: 4s; }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
+    background: #f1f5f9; color: #0f172a;
+    padding: 20px 14px 40px; text-align: center;
+  }
+  h1 { font-size: 20px; font-weight: 900; margin-bottom: 6px; }
+  .sub { font-size: 13px; color: #64748b; margin-bottom: 18px; }
+
+  .controls {
+    display: flex; flex-wrap: wrap; gap: 8px; justify-content: center;
+    align-items: center; margin-bottom: 24px;
+  }
+  .btn {
+    font-family: inherit; font-size: 13px; font-weight: 800;
+    padding: 8px 16px; border-radius: 999px; border: 1.5px solid #cbd5e1;
+    background: #fff; color: #334155; cursor: pointer;
+  }
+  .btn.active { background: #b45309; color: #fff; border-color: #b45309; }
+  .speed-box { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; color: #475569; }
+  body.paused * { animation-play-state: paused !important; }
+
+  .cards { display: flex; flex-direction: column; gap: 22px; align-items: center; }
+  .demo-name { font-size: 14px; font-weight: 900; color: #334155; }
+  .demo-hint { font-size: 12px; color: #94a3b8; margin-bottom: 8px; }
+
+  /* ===== الكارت الحقيقي ===== */
+  .card {
+    position: relative; width: 340px; height: 210px; border-radius: 1.75rem;
+    border: 1.5px solid #fbbf24; background: #faf9f6;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; overflow: hidden; user-select: none;
+    box-shadow: 0 1px 3px rgba(15,23,42,.06);
+    transition: border-color .3s;
+  }
+  .card.crit { border-color: #f43f5e; }
+  .balance-label { font-size: 12px; font-weight: 700; color: #64748b; margin-bottom: 4px; }
+  .balance-num {
+    font-size: 44px; font-weight: 900; font-family: ui-monospace, monospace;
+    font-variant-numeric: tabular-nums; color: #0f172a;
+  }
+
+  /* ===== اللوحة — ٣٠٠ بكسل في النص ===== */
+  .board {
+    position: absolute; top: 14px; left: 0; right: 0;
+    width: 300px; margin-inline: auto; height: 26px;
+    border-radius: 10px; overflow: hidden;
+  }
+  .seam { position: absolute; top: 50%; left: 0; right: 0; height: 1px; background: rgba(0,0,0,.12); z-index: 2; }
+  .odo { position: absolute; inset: 0; overflow: hidden; }
+  .odo-track { will-change: transform; animation: rollBounce calc(var(--lap) * 1.6) ease-in-out infinite; }
+  .odo-item {
+    height: 26px; display: flex; align-items: center; justify-content: center; gap: 5px;
+    font-size: 11px; font-weight: 900; white-space: nowrap;
+  }
+  .odo-item svg { width: 11px; height: 11px; flex: none; }
+  .charge { font-size: 12px; font-weight: 900; }
+
+  /* ٢-٣: العجلة المرتدّة */
+  @keyframes rollBounce {
+    0%, 38%  { transform: translateY(0); }
+    50%      { transform: translateY(-31px); }
+    56%      { transform: translateY(-22px); }
+    61%      { transform: translateY(-28px); }
+    66%, 90% { transform: translateY(-26px); }
+    100%     { transform: translateY(-52px); }
+  }
+
+  /* ===== ١ — لوحة التحذير: كهرماني ساطع، زي لافتة التاكسي ===== */
+  .v1 .board { background: #f59e0b; box-shadow: 0 2px 6px rgba(245,158,11,.45); }
+  .v1 .odo-item { color: #451a03; }
+  .v1 .odo-item svg { fill: #451a03; }
+  .v1 .seam { background: rgba(69,26,3,.18); }
+
+  /* ===== ٢ — النبض: البلاطة بتنبض بتوهّج دافئ ===== */
+  .v2 .board { background: #7c2d12; box-shadow: 0 2px 6px rgba(0,0,0,.2); animation: warmGlow calc(var(--lap) * 1.6) ease-in-out infinite; }
+  .v2 .odo-item { color: #fde68a; }
+  .v2 .odo-item svg { fill: #fbbf24; }
+  .v2 .seam { background: rgba(253,230,138,.18); }
+  @keyframes warmGlow {
+    0%, 38%  { box-shadow: 0 2px 6px rgba(124,45,18,.25), 0 0 0 rgba(251,191,36,0); }
+    66%, 90% { box-shadow: 0 2px 6px rgba(124,45,18,.35), 0 0 14px rgba(251,191,36,.55); }
+  }
+
+  /* ===== ٣ — اللمعة: خيط ضوء بيعدي على «اشحن الآن» ===== */
+  .v3 .board { background: #0f172a; box-shadow: inset 0 1px 3px rgba(0,0,0,.65), 0 2px 5px rgba(0,0,0,.25); }
+  .v3 .odo-item { color: #fcd34d; }
+  .v3 .odo-item svg { fill: #fbbf24; }
+  .v3 .seam { background: rgba(255,255,255,.16); }
+  .v3 .shine {
+    position: absolute; top: 0; bottom: 0; width: 46px; z-index: 3; pointer-events: none;
+    background: linear-gradient(105deg, transparent, rgba(255,255,255,.35), transparent);
+    animation: sweep calc(var(--lap) * 1.6) ease-in-out infinite;
+  }
+  @keyframes sweep {
+    0%, 55%  { transform: translateX(-260px); }
+    90%, 100% { transform: translateX(260px); }
+  }
+
+  /* ===== ٤ — الوميض الناعم: النص بينور ويطفي بنعومة، زي ضوء الطوارئ ===== */
+  .v4 .board { background: #fff7ed; border: 1.5px solid #fb923c; box-shadow: 0 2px 6px rgba(251,146,60,.35); }
+  .v4 .odo-item { color: #9a3412; animation: softBlink calc(var(--lap) * 0.8) ease-in-out infinite; }
+  .v4 .odo-item svg { fill: #ea580c; }
+  .v4 .seam { background: rgba(154,52,18,.14); }
+  @keyframes softBlink {
+    0%, 100% { opacity: 1; }
+    50%      { opacity: .45; }
+  }
+
+  /* الحرج: نفس كل حاجة، الألوان بتتحول وردي والرسالة بتشتد */
+  .crit.v1 .board { background: #f43f5e; box-shadow: 0 2px 6px rgba(244,63,94,.45); }
+  .crit.v1 .odo-item, .crit.v1 .odo-item svg { color: #4c0519; fill: #4c0519; }
+  .crit.v2 .board { background: #881337; }
+  .crit.v2 .odo-item { color: #fecdd3; }
+  .crit.v2 .odo-item svg { fill: #fb7185; }
+  .crit.v3 .odo-item { color: #fda4af; }
+  .crit.v3 .odo-item svg { fill: #f43f5e; }
+  .crit.v4 .board { background: #fff1f2; border-color: #fb7185; box-shadow: 0 2px 6px rgba(251,113,133,.35); }
+  .crit.v4 .odo-item, .crit.v4 .odo-item svg { color: #9f1239; fill: #e11d48; }
+</style>
+</head>
+<body>
+  <h1>تحذير الرصيد — لغة التحشيد للشحن 😈</h1>
+  <p class="sub">نفس العجلة المرتدّة — بس الإحساس اتغيّر: مش تحذير خايف، تحذير بيحشّد. «اشحن الآن» هي كلمة البطل</p>
+
+  <div class="controls">
+    <button class="btn active" id="btn-low">رخيص</button>
+    <button class="btn" id="btn-crit">حرج</button>
+    <button class="btn" id="btn-pause">⏸ وقف</button>
+    <span class="speed-box">السرعة
+      <input type="range" id="lap" min="2" max="10" step="0.5" value="4">
+    </span>
+  </div>
+
+  <div class="cards">
+
+    <div class="card v1">
+      <div class="demo-name">١ — لوحة التحذير الساطعة</div>
+      <div class="demo-hint">كهرماني مضيء زي لافتة التاكسي — مبينساش، بيلفت النظر من بعيد</div>
+      <div class="board"><div class="seam"></div>
+        <div class="odo"><div class="odo-track">
+          <div class="odo-item"><svg viewBox="0 0 24 24"><path d="M12 2 L23 21 L1 21 Z"/></svg><span class="msg-low">رصيدك بيخلص</span></div>
+          <div class="odo-item"><span class="charge">اشحن الآن</span></div>
+          <div class="odo-item"><svg viewBox="0 0 24 24"><path d="M12 2 L23 21 L1 21 Z"/></svg><span class="msg-low">رصيدك بيخلص</span></div>
+        </div></div>
+      </div>
+      <span class="balance-label">إجمالي الرصيد</span>
+      <div class="balance-num">٢٥</div>
+    </div>
+
+    <div class="card v2">
+      <div class="demo-name">٢ — النبض الدافئ</div>
+      <div class="demo-hint">البلاطة بتنبض بتوهّج خفيف مع كل لفة — إيقاع حي بيسحب العين</div>
+      <div class="board"><div class="seam"></div>
+        <div class="odo"><div class="odo-track">
+          <div class="odo-item"><svg viewBox="0 0 24 24"><path d="M12 2 L23 21 L1 21 Z"/></svg><span class="msg-low">رصيدك بيخلص</span></div>
+          <div class="odo-item"><span class="charge">اشحن الآن</span></div>
+          <div class="odo-item"><svg viewBox="0 0 24 24"><path d="M12 2 L23 21 L1 21 Z"/></svg><span class="msg-low">رصيدك بيخلص</span></div>
+        </div></div>
+      </div>
+      <span class="balance-label">إجمالي الرصيد</span>
+      <div class="balance-num">٢٥</div>
+    </div>
+
+    <div class="card v3">
+      <div class="demo-name">٣ — اللمعة</div>
+      <div class="demo-hint">خيط ضوء بيعدي على اللوحة كل لفة — زي لمعة على شاشة العداد</div>
+      <div class="board"><div class="seam"></div>
+        <div class="shine"></div>
+        <div class="odo"><div class="odo-track">
+          <div class="odo-item"><svg viewBox="0 0 24 24"><path d="M12 2 L23 21 L1 21 Z"/></svg><span class="msg-low">رصيدك بيخلص</span></div>
+          <div class="odo-item"><span class="charge">اشحن الآن</span></div>
+          <div class="odo-item"><svg viewBox="0 0 24 24"><path d="M12 2 L23 21 L1 21 Z"/></svg><span class="msg-low">رصيدك بيخلص</span></div>
+        </div></div>
+      </div>
+      <span class="balance-label">إجمالي الرصيد</span>
+      <div class="balance-num">٢٥</div>
+    </div>
+
+    <div class="card v4">
+      <div class="demo-name">٤ — الوميض الناعم</div>
+      <div class="demo-hint">النص بينور ويطفي بنعومة زي ضوء الطوارئ — مبينامش عين عليه</div>
+      <div class="board"><div class="seam"></div>
+        <div class="odo"><div class="odo-track">
+          <div class="odo-item"><svg viewBox="0 0 24 24"><path d="M12 2 L23 21 L1 21 Z"/></svg><span class="msg-low">رصيدك بيخلص</span></div>
+          <div class="odo-item"><span class="charge">اشحن الآن</span></div>
+          <div class="odo-item"><svg viewBox="0 0 24 24"><path d="M12 2 L23 21 L1 21 Z"/></svg><span class="msg-low">رصيدك بيخلص</span></div>
+        </div></div>
+      </div>
+      <span class="balance-label">إجمالي الرصيد</span>
+      <div class="balance-num">٢٥</div>
+    </div>
+
+  </div>
+
+<script>
+  var paused = false;
+  var cards = document.querySelectorAll('.card');
+
+  function applyState(state) {
+    cards.forEach(function (card) {
+      card.classList.toggle('crit', state === 'crit');
+      var low = card.querySelector('.msg-low');
+      if (low) low.textContent = state === 'crit' ? 'آخر رصيد' : 'رصيدك بيخلص';
+      var charge = card.querySelector('.charge');
+      if (charge) charge.textContent = state === 'crit' ? 'اشحن الآن!' : 'اشحن الآن';
+    });
+    document.getElementById('btn-low').classList.toggle('active', state === 'low');
+    document.getElementById('btn-crit').classList.toggle('active', state === 'crit');
+  }
+
+  document.getElementById('btn-low').addEventListener('click', function () { applyState('low'); });
+  document.getElementById('btn-crit').addEventListener('click', function () { applyState('crit'); });
+
+  document.getElementById('btn-pause').addEventListener('click', function () {
+    paused = !paused;
+    document.body.classList.toggle('paused', paused);
+    this.textContent = paused ? '▶ كمّل' : '⏸ وقف';
+  });
+
+  document.getElementById('lap').addEventListener('input', function () {
+    document.documentElement.style.setProperty('--lap', this.value + 's');
+  });
+</script>
+</body>
+</html>
