@@ -1,14 +1,11 @@
 import type { WorkerApp, WorkerUser } from './cloudflareWorker';
-import { adminDb } from './firebaseAdmin';
 import { requireWorkerAuth } from './sessionInfrastructure';
 import { ValidationError, validateNumber } from './validation';
 import { mapDomainErrorToStatus } from './routes/helpers';
 import { withAdmin, withErrorHandler } from './routes/combinators';
-import { safeDateMillis, sanitizeDelegateDoc } from './workerReadHelpers';
 import { CREDIT_PRICE_MAX, CREDIT_PRICE_MIN, PAYMENT_WALLET_NUMBER_MAX_LENGTH } from './domain/limits';
 import { roundCreditRateForStorage } from './domain/creditRateStorage';
 import { loadSystemConfigCached, syncSystemConfigCache } from './systemConfigCache';
-import { resolveDataBackend } from './dataBackend';
 import { upsertSystemConfigFields } from './db/repos/systemConfig';
 import { listDelegatesDoor } from './db/readPort/adminReads';
 
@@ -74,23 +71,16 @@ app.post('/api/admin/update-system-config', requireWorkerAuth, withAdmin(async (
       updatePayload.adminColor = body.adminColor.trim();
     }
     if (body.creditRate !== undefined) {
-      // Allow 0.01 to 1000 (shared bounds in server/domain/limits.ts). Below
-      // 0.01 is effectively free; above 1000 is nonsensical. Integer 1
-      // (default) preserves the legacy 1 EGP = 1 credit behavior.
-      // P0-2 storage convention (audit, owner-approved plan 2026-11-19):
-      // both price writers round the credits-per-EGP rate to 12 decimals —
-      // see server/domain/creditRateStorage.ts for why the old 2-decimal
-      // rule was replaced.
       const rate = validateNumber(body.creditRate, 'creditRate', { min: CREDIT_PRICE_MIN, max: CREDIT_PRICE_MAX });
       updatePayload.creditRate = roundCreditRateForStorage(rate);
     }
 
-    if (resolveDataBackend(c.env) === 'd1') {
-      if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
-      await upsertSystemConfigFields(c.env.DB, updatePayload);
-    } else {
-      await adminDb.doc('system_config/global').set(updatePayload, { merge: true });
-    }
+    // Firebase erasure PR 2 (2026-12-08): the Firestore fallback branch was
+    // deleted. D1 is the only backend; the system_config/global doc is now
+    // the system_config/global row in D1.
+    if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
+    await upsertSystemConfigFields(c.env.DB, updatePayload);
+
     // Auto-sync (owner-approved perf plan 2026-11-21): bump the version board
     // so every colo's 30-day cache copy is invalid immediately, then warm
     // this colo. MUST NOT fail the save: a failed bump only means copies stay
@@ -129,11 +119,6 @@ app.post('/api/admin/sync-system-config-cache', requireWorkerAuth, withAdmin(asy
 // Route: GET /api/admin/delegates — paginated delegates list for the admin panel.
 // Returns delegates without PIN/hash fields. Admin-only.
 // Called by getAdminDelegatesPage in delegateService.ts.
-//
-// Note (2026-11-21): the legacy /api/check-subscriber and /api/garage-summary
-// routes were removed — nothing in the app called them. Subscriber lookup
-// happens inside check-in / subscriber routes via lookupSubscriber, and the
-// dashboard reads /api/garages/:id/dashboard-summary.
 app.get('/api/admin/delegates', requireWorkerAuth, withErrorHandler(withAdmin(async (c) => {
   // Simple cursor pagination: cursor is base64(`${createdAtMillis},${docId}`).
   const limitParam = parseInt(c.req.query('limit') || '50', 10);
@@ -155,42 +140,15 @@ app.get('/api/admin/delegates', requireWorkerAuth, withErrorHandler(withAdmin(as
     }
   }
 
-  if (resolveDataBackend(c.env) === 'd1') {
-    if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
-    const payload = await listDelegatesDoor(
-      c.env.DB,
-      pageSize,
-      cursorCreatedAt !== null && cursorId ? { createdAt: cursorCreatedAt, id: cursorId } : null
-    );
-    return c.json({ success: true, ...payload });
-  }
-
-  const delegatesCollection = adminDb.collection('delegates');
-  let delegatesQuery = delegatesCollection.orderBy('createdAt', 'desc').orderBy('__name__', 'desc');
-  if (cursorCreatedAt !== null && cursorId) {
-    delegatesQuery = delegatesQuery.startAfter(cursorCreatedAt, cursorId);
-  }
-  const delegatesSnapshot = await delegatesQuery.limit(pageSize + 1).get();
-  const docs = delegatesSnapshot.docs || [];
-  const hasMore = docs.length > pageSize;
-  const pageDocs = hasMore ? docs.slice(0, pageSize) : docs;
-  const delegates = pageDocs.map((doc: any) => sanitizeDelegateDoc({ id: doc.id, ...doc.data() }));
-
-  let nextCursor: string | null = null;
-  if (hasMore && pageDocs.length > 0) {
-    const lastDoc = pageDocs[pageDocs.length - 1];
-    const lastData = lastDoc.data();
-    const lastCreatedAt = safeDateMillis(lastData.createdAt);
-    nextCursor = btoa(`${lastCreatedAt},${lastDoc.id}`);
-  }
-
-  // Perf audit F1: `items` used to duplicate `delegates` in every page (~50% wasted bytes).
-  // Frontend reads `delegates`; the alias is no longer sent.
-  return c.json({
-    success: true,
-    delegates,
-    hasMore,
-    nextCursor
-  });
+  // Firebase erasure PR 2 (2026-12-08): the Firestore fallback branch was
+  // deleted. D1 is the only backend; the delegates collection is now the
+  // delegates table in D1.
+  if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
+  const payload = await listDelegatesDoor(
+    c.env.DB,
+    pageSize,
+    cursorCreatedAt !== null && cursorId ? { createdAt: cursorCreatedAt, id: cursorId } : null
+  );
+  return c.json({ success: true, ...payload });
 }), 'Read'));
 }
