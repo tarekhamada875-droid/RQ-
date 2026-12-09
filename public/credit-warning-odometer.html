@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>تحذير الرصيد — ستة نسخ من العدّاد</title>
+<style>
+  :root { --lap: 4s; --bg: #020617; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    font-family: "Segoe UI", Tahoma, "Noto Naskh Arabic", sans-serif;
+    color: #e2e8f0;
+    padding: 16px 12px 48px;
+  }
+  body.paused * { animation-play-state: paused !important; }
+
+  body.state-low {
+    --warn: #fbbf24;
+    --warn-deep: #92400e;
+    --board-text: #fcd34d;
+    --board-glow: rgba(252, 211, 77, .45);
+  }
+  body.state-critical {
+    --warn: #f43f5e;
+    --warn-deep: #be123c;
+    --board-text: #fda4af;
+    --board-glow: rgba(253, 164, 175, .5);
+  }
+
+  header {
+    max-width: 400px; margin: 0 auto 20px;
+    display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: center;
+  }
+  header h1 { width: 100%; text-align: center; font-size: 16px; margin-bottom: 4px; }
+  header p  { width: 100%; text-align: center; font-size: 12px; color: #94a3b8; margin-bottom: 6px; }
+  .btn {
+    border: 1px solid #334155; background: #1e293b; color: #e2e8f0;
+    padding: 7px 16px; border-radius: 999px; font-size: 13px; cursor: pointer; font-family: inherit;
+  }
+  .btn.active { background: var(--warn); border-color: var(--warn); color: #111827; font-weight: 700; }
+  .speed-wrap {
+    display: flex; align-items: center; gap: 8px; width: 100%; justify-content: center;
+    font-size: 12px; color: #94a3b8;
+  }
+  input[type=range] { width: 150px; accent-color: #f59e0b; }
+
+  .grid { max-width: 420px; margin: 0 auto; display: grid; gap: 28px; }
+  .demo { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .demo-name { font-size: 14px; font-weight: 700; color: #f8fafc; }
+  .demo-hint { font-size: 11px; color: #94a3b8; margin-top: -4px; }
+
+  /* ===== replica of GarageSubscriptionCard ===== */
+  .card {
+    position: relative;
+    width: 340px; height: 150px;
+    background: #faf9f6;
+    border: 1px solid var(--warn);
+    border-radius: 28px;
+    box-shadow: 0 1px 3px rgba(0,0,0,.10), 0 10px 28px -14px rgba(0,0,0,.45);
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 2px;
+  }
+  .card .balance-label { font-size: 13px; font-weight: 700; color: #64748b; margin-top: 10px; }
+  .card .balance-num {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 46px; font-weight: 900; color: #0f172a; line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ===== the odometer board (top-left, replaces the pill) ===== */
+  .board {
+    position: absolute; top: 12px; left: 16px; z-index: 10;
+    width: 104px; height: 24px;
+    background: #0f172a;
+    border: 1px solid rgba(255,255,255,.12);
+    border-radius: 8px;
+    box-shadow: inset 0 1px 3px rgba(0,0,0,.65), 0 2px 5px rgba(0,0,0,.25);
+  }
+  .board .seam {
+    position: absolute; top: 50%; left: 0; right: 0; height: 1px;
+    background: rgba(255,255,255,.16);
+    z-index: 5; pointer-events: none;
+  }
+  .board .odo { position: absolute; inset: 0; overflow: hidden; }
+  .board .odo-item {
+    height: 24px;
+    display: flex; align-items: center; justify-content: center; gap: 4px;
+    color: var(--board-text);
+    font-size: 10px; font-weight: 900; white-space: nowrap;
+  }
+  .board svg { flex: 0 0 auto; }
+
+  /* ٢-١ العجلة السريعة: لفّة سريعة وقovoة */
+  .r1 .odo-track { animation: rollFast calc(var(--lap) * 1.4) ease-in-out infinite; }
+  @keyframes rollFast {
+    0%, 55%  { transform: translateY(0); }
+    62%, 92% { transform: translateY(-24px); }
+    100%     { transform: translateY(-48px); }
+  }
+
+  /* ٢-٢ العجلة الرجعية: بتتدحرج لتحت */
+  .r2 .odo-track { animation: rollBack calc(var(--lap) * 1.6) ease-in-out infinite; }
+  @keyframes rollBack {
+    0%, 40%  { transform: translateY(-48px); }
+    50%, 90% { transform: translateY(-24px); }
+    100%     { transform: translateY(0); }
+  }
+
+  /* ٢-٣ العجلة المرتدّة: بترتدّ زي عداد حقيقي بيستقر */
+  .r3 .odo-track { animation: rollBounce calc(var(--lap) * 1.6) ease-in-out infinite; }
+  @keyframes rollBounce {
+    0%, 38% { transform: translateY(0); }
+    50%     { transform: translateY(-29px); }
+    56%     { transform: translateY(-20px); }
+    61%     { transform: translateY(-26px); }
+    66%, 90% { transform: translateY(-24px); }
+    100%    { transform: translateY(-48px); }
+  }
+
+  /* ٢-٤ العجلة المتقطّعة: نقرات حادّة زي سنون العدّاد */
+  .r4 .odo-track { animation: rollClicks calc(var(--lap) * 1.6) linear infinite; }
+  @keyframes rollClicks {
+    0%, 40% { transform: translateY(0); }
+    43%     { transform: translateY(-8px); }
+    44%     { transform: translateY(-6px); }
+    47%     { transform: translateY(-16px); }
+    48%     { transform: translateY(-14px); }
+    50%, 90% { transform: translateY(-24px); }
+    93%     { transform: translateY(-32px); }
+    94%     { transform: translateY(-30px); }
+    97%     { transform: translateY(-40px); }
+    98%     { transform: translateY(-38px); }
+    100%    { transform: translateY(-48px); }
+  }
+
+  /* ٢-٥ العجلة الفارغة: بتعدي على خانة فاضية بين الرسالتين */
+  .r5 .odo-track { animation: rollBlank calc(var(--lap) * 2) ease-in-out infinite; }
+  .r5 .odo-item { height: 24px; }
+  @keyframes rollBlank {
+    0%, 30%  { transform: translateY(0); }
+    40%, 55% { transform: translateY(-24px); }
+    65%, 80% { transform: translateY(-48px); }
+    90%, 100% { transform: translateY(-72px); }
+  }
+
+  /* ٢-٦ عداد الرقم: الرقم الكبير نفسه بيتدحرج لما يتخصم كريدت */
+  .num-roller { position: relative; width: 80px; height: 46px; overflow: hidden; }
+  .num-track { animation: numRoll calc(var(--lap) * 1.8) ease-in-out infinite; }
+  .num-item {
+    height: 46px;
+    display: flex; align-items: center; justify-content: center;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 46px; font-weight: 900; line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+  .num-item.debit { color: var(--warn); }
+  @keyframes numRoll {
+    0%, 45%  { transform: translateY(0); }
+    55%, 90% { transform: translateY(-46px); }
+    100%     { transform: translateY(-92px); }
+  }
+</style>
+</head>
+<body class="state-low">
+
+<header>
+  <h1>ستة نسخ من العدّاد 😈</h1>
+  <p>نفس العدّاد اللي عجبك — بنكهات مختلفة — اختار الحالة والسرعة وابعتِ الرقم</p>
+  <button class="btn active" id="btn-low">رخيص</button>
+  <button class="btn" id="btn-crit">حرج</button>
+  <button class="btn" id="btn-pause">إيقاف مؤقت</button>
+  <div class="speed-wrap">
+    <span>السرعة</span>
+    <input type="range" id="speed" min="2" max="8" step="0.5" value="4">
+    <span id="speed-val">٤ ثوانٍ</span>
+  </div>
+</header>
+
+<div class="grid">
+
+  <!-- ٢-١ -->
+  <div class="demo r1">
+    <div class="demo-name">٢-١ · العجلة السريعة</div>
+    <div class="demo-hint">لفّة أسرع وأحدّ — بتعدي بسرعة وتثبت</div>
+    <div class="card">
+      <div class="board">
+        <div class="odo">
+          <div class="odo-track">
+            <div class="odo-item">
+              <svg viewBox="0 0 24 24" width="11" height="11"><path fill="currentColor" d="M12 2.5 23 21H1Z"/><rect x="11" y="9" width="2" height="6" rx="1" fill="#0f172a"/><circle cx="12" cy="17.6" r="1.2" fill="#0f172a"/></svg>
+              رصيدك بيخلص
+            </div>
+            <div class="odo-item">
+              <svg viewBox="0 0 24 24" width="11" height="11"><path fill="currentColor" d="M12 2.5 23 21H1Z"/><rect x="11" y="9" width="2" height="6" rx="1" fill="#0f172a"/><circle cx="12" cy="17.6" r="1.2" fill="#0f172a"/></svg>
+              اشحن الآن
+            </div>
+            <div class="odo-item">
+              <svg viewBox="0 0 24 24" width="11" height="11"><path fill="currentColor" d="M12 2.5 23 21H1Z"/><rect x="11" y="9" width="2" height="6" rx="1" fill="#0f172a"/><circle cx="12" cy="17.6" r="1.2" fill="#0f172a"/></svg>
+              رصيدك بيخلص
+            </div>
+          </div>
+        </div>
+        <span class="seam"></span>
+      </div>
+      <div class="balance-label">إجمالي الرصيد</div>
+      <div class="balance-num">١٢</div>
+    </div>
+  </div>
+
+  <!-- ٢-٢ -->
+  <div class="demo r2">
+    <div class="demo-name">٢-٢ · العجلة الرجعية</div>
+    <div class="demo-hint">نفس الحركة بس بتتدحرج لتحت بدل فوق</div>
+    <div class="card">
+      <div class="board">
+        <div class="odo">
+          <div class="odo-track">
+            <div class="odo-item">
+              <svg viewBox="0 0 24 24" width="11" height="11"><path fill="currentColor" d="M12 2.5 23 21H1Z"/><rect x="11" y="9" width="2" height="6" rx="1" fill="#0f172a"/><circle cx="12" cy="17.6" r="1.2" fill="#0f172a"/></svg>
+              اشحن الآن
+            </div>
+            <div class="odo-item">
+              <svg viewBox="0 0 24 24" width="11" height="11"><path fill="currentColor" d="M12 2.5 23 21H1Z"/><rect x="11" y="9" width="2" height="6" rx="1" fill="#0f172a"/><circle cx="12" cy="17.6" r="1.2" fill="#0f172a"/></svg>
+              رصيدك بيخلص
+            </div>
+            <div class="odo-item">
+              <svg viewBox="0 0 24 24" width="11" height="11"><path fill="currentColor" d="M12 2.5 23 21H1Z"/><rect x="11" y="9" width="2" height="6" rx="1" fill="#0f172a"/><circle cx="12" cy="17.6" r="1.2" fill="#0f172a"/></svg>
+              اشحن الآن
+            </div>
+          </div>
+        </div>
+        <span class="seam"></span>
+      </div>
+      <div class="balance-label">إجمالي الرصيد</div>
+      <div class="balance-num">١٢</div>
+    </div>
+  </div>
+
+  <!-- ٢-٣ -->
+  <div class="demo r3">
+    <div class="demo-name">٢-٣ · العجلة المرتدّة</div>
+    <div class="demo-hint">بترتدّ شوية قبل ما تستقر زي عدّاد حقيقي</div>
+    <div class="card">
+      <div class="board">
+        <div class="odo">
+          <div class="odo-track">
+            <div class="odo-item">
+              <svg viewBox="0 0 24 24" width="11" height="11"><path fill="currentColor" d="M12 2.5 23 21H1Z"/><rect x="11" y="9" width="2" height="6" rx="1" fill="#0f172a"/><circle cx="12" cy="17.6" r="1.2" fill="#0f172a"/></svg>
+              رصيدك بيخلص
+            </div>
+            <div class="odo-item">
+              <svg viewBox="0 0 24 24" width="11" height="11"><path fill="currentColor" d="M12 2.5 23 21H1Z"/><rect x="11" y="9" width="2" height="6" rx="1" fill="#0f172a"/><circle cx="12" cy="17.6" r="1.2" fill="#0f172a"/></svg>
+              اشحن الآن
+            </div>
+            <div class="odo-item">
+              <svg viewBox="0 0 24 24" width="11" height="11"><path fill="currentColor" d="M12 2.5 23 21H1Z"/><rect x="11" y="9" width="2" height="6" rx="1" fill="#0f172a"/><circle cx="12" cy="17.6" r="1.2" fill="#0f172a"/></svg>
+              رصيدك بيخلص
+            </div>
+          </div>
+        </div>
+        <span class="seam"></span>
+      </div>
+      <div class="balance-label">إجمالي الرصيد</div>
+      <div class="balance-num">١٢</div>
+    </div>
+  </div>
+
+  <!-- ٢-٤ -->
+  <div class="demo r4">
+    <div class="demo-name">٢-٤ · العجلة المتقطّعة</div>
+    <div class="demo-hint">بتنزل بنقرات حادّة زي سنون العدّاد الميكانيكي</div>
+    <div class="card">
+      <div class="board">
+        <div class="odo">
+          <div class="odo-track">
+            <div class="odo-item">
+              <svg viewBox="0 0 24 24" width="11" height="11"><path fill="currentColor" d="M12 2.5 23 21H1Z"/><rect x="11" y="9" width="2" height="6" rx="1" fill="#0f172a"/><circle cx="12" cy="17.6" r="1.2" fill="#0f172a"/></svg>
+              رصيدك بيخلص
+            </div>
+            <div class="odo-item">
+              <svg viewBox="0 0 24 24" width="11" height="11"><path fill="currentColor" d="M12 2.5 23 21H1Z"/><rect x="11" y="9" width="2" height="6" rx="1" fill="#0f172a"/><circle cx="12" cy="17.6" r="1.2" fill="#0f172a"/></svg>
+              اشحن الآن
+            </div>
+            <div class="odo-item">
+              <svg viewBox="0 0 24 24" width="11" height="11"><path fill="currentColor" d="M12 2.5 23 21H1Z"/><rect x="11" y="9" width="2" height="6" rx="1" fill="#0f172a"/><circle cx="12" cy="17.6" r="1.2" fill="#0f172a"/></svg>
+              رصيدك بيخلص
+            </div>
+          </div>
+        </div>
+        <span class="seam"></span>
+      </div>
+      <div class="balance-label">إجمالي الرصيد</div>
+      <div class="balance-num">١٢</div>
+    </div>
+  </div>
+
+  <!-- ٢-٥ -->
+  <div class="demo r5">
+    <div class="demo-name">٢-٥ · العجلة الفارغة</div>
+    <div class="demo-hint">بتعدي على خانة فاضية بين الرسالتين — إيقاع درامي</div>
+    <div class="card">
+      <div class="board">
+        <div class="odo">
+          <div class="odo-track">
+            <div class="odo-item">
+              <svg viewBox="0 0 24 24" width="11" height="11"><path fill="currentColor" d="M12 2.5 23 21H1Z"/><rect x="11" y="9" width="2" height="6" rx="1" fill="#0f172a"/><circle cx="12" cy="17.6" r="1.2" fill="#0f172a"/></svg>
+              رصيدك بيخلص
+            </div>
+            <div class="odo-item"></div>
+            <div class="odo-item">
+              <svg viewBox="0 0 24 24" width="11" height="11"><path fill="currentColor" d="M12 2.5 23 21H1Z"/><rect x="11" y="9" width="2" height="6" rx="1" fill="#0f172a"/><circle cx="12" cy="17.6" r="1.2" fill="#0f172a"/></svg>
+              اشحن الآن
+            </div>
+            <div class="odo-item"></div>
+            <div class="odo-item">
+              <svg viewBox="0 0 24 24" width="11" height="11"><path fill="currentColor" d="M12 2.5 23 21H1Z"/><rect x="11" y="9" width="2" height="6" rx="1" fill="#0f172a"/><circle cx="12" cy="17.6" r="1.2" fill="#0f172a"/></svg>
+              رصيدك بيخلص
+            </div>
+          </div>
+        </div>
+        <span class="seam"></span>
+      </div>
+      <div class="balance-label">إجمالي الرصيد</div>
+      <div class="balance-num">١٢</div>
+    </div>
+  </div>
+
+  <!-- ٢-٦ -->
+  <div class="demo">
+    <div class="demo-name">٢-٦ · عداد الرقم</div>
+    <div class="demo-hint">الرقم الكبير نفسه بيتدحرج وينزل ١ لما سيارة تخصم — والرقم الجديد بيلمع بلون التحذير</div>
+    <div class="card">
+      <div class="balance-label">إجمالي الرصيد</div>
+      <div class="num-roller">
+        <div class="num-track">
+          <div class="num-item">١٢</div>
+          <div class="num-item debit">١١</div>
+          <div class="num-item">١٢</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  var PHRASES = { low: 'رصيدك بيخلص', crit: 'آخر رصيد' };
+  var body = document.body;
+  var btnLow = document.getElementById('btn-low');
+  var btnCrit = document.getElementById('btn-crit');
+  var btnPause = document.getElementById('btn-pause');
+  var speed = document.getElementById('speed');
+  var speedVal = document.getElementById('speed-val');
+
+  function setLow() {
+    body.classList.add('state-low'); body.classList.remove('state-critical');
+    btnLow.classList.add('active'); btnCrit.classList.remove('active');
+    document.querySelectorAll('.msg').forEach(function (t) { t.textContent = PHRASES.low; });
+  }
+  function setCrit() {
+    body.classList.add('state-critical'); body.classList.remove('state-low');
+    btnCrit.classList.add('active'); btnLow.classList.remove('active');
+    document.querySelectorAll('.msg').forEach(function (t) { t.textContent = PHRASES.crit; });
+  }
+  btnLow.addEventListener('click', setLow);
+  btnCrit.addEventListener('click', setCrit);
+
+  btnPause.addEventListener('click', function () {
+    body.classList.toggle('paused');
+    btnPause.textContent = body.classList.contains('paused') ? 'استئناف' : 'إيقاف مؤقت';
+  });
+
+  function applySpeed() {
+    var v = parseFloat(speed.value);
+    document.documentElement.style.setProperty('--lap', v + 's');
+    var ar = ['٠','١','٢','٣','٤','٥','٦','٧','٨','٩'];
+    speedVal.textContent = String(v).replace(/[0-9]/g, function (d) { return ar[+d]; }) + ' ثوانٍ';
+  }
+  speed.addEventListener('input', applySpeed);
+  applySpeed();
+</script>
+</body>
+</html>
