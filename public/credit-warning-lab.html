@@ -3,301 +3,407 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>مختبر تحذير الرصيد — ١٠ بدائل</title>
+<title>مختبر تحذير الرصيد — النص المتحرك (١٠ بدائل)</title>
 <style>
-  :root { --lap: 4s; }
-  * { box-sizing: border-box; margin: 0; }
+  :root {
+    --lap: 4s;
+    --bg: #0f172a;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
-    font-family: 'Segoe UI', Tahoma, sans-serif;
-    background: #eef1f5;
-    min-height: 100vh;
+    background: var(--bg);
+    font-family: "Segoe UI", Tahoma, "Noto Naskh Arabic", sans-serif;
+    color: #e2e8f0;
     padding: 16px 12px 48px;
-    color: #0f172a;
   }
-  header {
-    position: sticky; top: 0; z-index: 50;
-    background: #ffffffee; backdrop-filter: blur(6px);
-    border: 1px solid #e2e8f0; border-radius: 16px;
-    padding: 10px 14px; margin-bottom: 18px;
-    display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: center;
-  }
-  header b { font-size: 14px; }
-  button, label.seg {
-    border: 1px solid #cbd5e1; background: #f8fafc; color: #334155;
-    border-radius: 999px; padding: 6px 14px; font-size: 13px; font-weight: 700; cursor: pointer;
-  }
-  button.active { background: #0f172a; color: #fff; border-color: #0f172a; }
-  input[type=range] { accent-color: #ff7000; width: 120px; }
-  .hint { font-size: 11px; color: #64748b; width: 100%; text-align: center; }
-
-  .grid { display: flex; flex-wrap: wrap; gap: 22px 18px; justify-content: center; }
-  .demo { width: 320px; }
-  .badge {
-    display: inline-flex; align-items: center; justify-content: center;
-    min-width: 34px; height: 34px; padding: 0 10px; margin-bottom: 8px;
-    border-radius: 999px; background: #0f172a; color: #fff; font-weight: 900; font-size: 15px;
-  }
-  .name { margin-top: 8px; font-size: 12.5px; font-weight: 700; color: #334155; text-align: center; }
-
-  /* ── replica of the app's balance card ── */
-  .stage { display: flex; justify-content: center; }
-  .card {
-    position: relative; width: 320px; height: 190px;
-    border-radius: 28px; background: #faf9f6;
-    border: 2px solid #e2e8f0; overflow: hidden;
-    display: flex; flex-direction: column; align-items: center; justify-content: center;
-  }
-  .content { position: relative; z-index: 5; text-align: center; }
-  .lbl { font-size: 13px; font-weight: 700; color: #64748b; }
-  .num { font-size: 56px; font-weight: 900; font-variant-numeric: tabular-nums; letter-spacing: 1px; }
-  .pill {
-    position: absolute; top: 12px; left: 14px; z-index: 6;
-    display: inline-flex; align-items: center; gap: 5px;
-    border-radius: 999px; padding: 4px 10px; font-size: 11px; font-weight: 900;
-  }
-
-  /* ── state colors (رخيص / حرج) ── */
-  body.state-low {
-    --warn: #f59e0b; --warn-soft: #fcd34d; --warn-glow: rgba(245,158,11,.55);
-    --pill-bg: #fef3c7; --pill-fg: #92400e;
-  }
-  body.state-critical {
-    --warn: #f43f5e; --warn-soft: #fda4af; --warn-glow: rgba(244,63,94,.55);
-    --pill-bg: #ffe4e6; --pill-fg: #9f1239;
-  }
-  .pill { background: var(--pill-bg); color: var(--pill-fg); }
-  body.state-critical .low-t { display: none; }
-  body.state-low .crit-t { display: none; }
-
   body.paused * { animation-play-state: paused !important; }
 
-  /* ── the border path used by every SVG/offset variant ──
-     320×190 card, radius 28, stroke inset 1.5 */
-  .border-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 4; }
-  .border-svg rect { fill: none; }
-
-  /* ١ الحية — snake comet with tail */
-  .v1 .head { stroke: var(--warn); stroke-width: 3.5; stroke-linecap: round;
-    stroke-dasharray: 14 86; animation: lap calc(var(--lap)) linear infinite;
-    filter: drop-shadow(0 0 4px var(--warn-glow)); }
-  .v1 .tail { stroke: var(--warn-soft); stroke-width: 7; stroke-linecap: round; opacity: .35;
-    stroke-dasharray: 30 70; animation: lap calc(var(--lap)) linear infinite;
-    filter: blur(2px); }
-  @keyframes lap { to { stroke-dashoffset: -100; } }
-
-  /* ٢ الشعاع — border beam (rotating conic ring) */
-  @property --a { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
-  .v2::before {
-    content: ""; position: absolute; inset: 0; border-radius: 28px; padding: 3.5px; z-index: 4;
-    background: conic-gradient(from var(--a), transparent 0 68%, var(--warn-soft) 80%, var(--warn) 92%, transparent 100%);
-    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-    -webkit-mask-composite: xor; mask-composite: exclude;
-    animation: spin var(--lap) linear infinite;
+  /* ===== state colors ===== */
+  body.state-low {
+    --warn: #f59e0b;
+    --warn-deep: #92400e;
+    --warn-soft: #fffbeb;
+    --warn-glow: rgba(245, 158, 11, .38);
   }
-  @keyframes spin { to { --a: 360deg; } }
-
-  /* ٣ العدّاء — runner dot that hops at corners */
-  .runner {
-    position: absolute; top: 0; left: 0; width: 11px; height: 11px; border-radius: 50%;
-    background: var(--warn); box-shadow: 0 0 9px 3px var(--warn-glow); z-index: 4;
-    offset-path: path('M29.5 1.5 H290.5 A28 28 0 0 1 318.5 29.5 V160.5 A28 28 0 0 1 290.5 188.5 H29.5 A28 28 0 0 1 1.5 160.5 V29.5 A28 28 0 0 1 29.5 1.5 Z');
+  body.state-critical {
+    --warn: #f43f5e;
+    --warn-deep: #9f1239;
+    --warn-soft: #fff1f2;
+    --warn-glow: rgba(244, 63, 94, .40);
   }
-  .v3 .runner { animation: run-hop var(--lap) linear infinite; }
-  @keyframes run-hop {
-    0%   { offset-distance: 0%;   transform: scale(1); }
-    12%  { transform: scale(1.7); }
-    25%  { offset-distance: 25%;  transform: scale(1); }
-    37%  { transform: scale(1.7); }
-    50%  { offset-distance: 50%;  transform: scale(1); }
-    62%  { transform: scale(1.7); }
-    75%  { offset-distance: 75%;  transform: scale(1); }
-    87%  { transform: scale(1.7); }
-    100% { offset-distance: 100%; transform: scale(1); }
+  body.state-low .crit-t { display: none; }
+  body.state-critical .low-t { display: none; }
+
+  /* ===== header controls ===== */
+  header {
+    max-width: 400px; margin: 0 auto 20px;
+    display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: center;
   }
-
-  /* ٤ الدوريتان — two patrols, opposite directions */
-  .v4 .runner { animation: run var(--lap) linear infinite; }
-  .v4 .runner.r2 { animation-direction: reverse; background: var(--warn-soft); }
-  @keyframes run { from { offset-distance: 0%; } to { offset-distance: 100%; } }
-
-  /* ٥ القطار — engine + two wagons */
-  .v5 .runner { animation: run var(--lap) linear infinite; }
-  .v5 .w1 { width: 8px; height: 8px; opacity: .7; animation-delay: calc(var(--lap) * -0.05); }
-  .v5 .w2 { width: 6px; height: 6px; opacity: .45; animation-delay: calc(var(--lap) * -0.1); }
-
-  /* ٦ النمل — marching ants */
-  .v6 .ants { stroke: var(--warn); stroke-width: 3; stroke-linecap: round;
-    stroke-dasharray: 3.5 6.5; animation: lap calc(var(--lap) * .5) linear infinite; }
-
-  /* ٧ التنفس — breathing glow */
-  .v7 { animation: breathe calc(var(--lap) * 1.4) ease-in-out infinite; }
-  @keyframes breathe {
-    0%, 100% { box-shadow: 0 0 0 0 transparent; border-color: #e2e8f0; }
-    50% { box-shadow: 0 0 16px 3px var(--warn-glow); border-color: var(--warn); }
+  header h1 { width: 100%; text-align: center; font-size: 17px; margin-bottom: 4px; }
+  header p  { width: 100%; text-align: center; font-size: 12px; color: #94a3b8; margin-bottom: 6px; }
+  .btn {
+    border: 1px solid #334155; background: #1e293b; color: #e2e8f0;
+    padding: 7px 16px; border-radius: 999px; font-size: 13px; cursor: pointer; font-family: inherit;
   }
-
-  /* ٨ الموجة — two chasing arcs */
-  .v8::before {
-    content: ""; position: absolute; inset: 0; border-radius: 28px; padding: 3.5px; z-index: 4;
-    background: conic-gradient(from var(--a), var(--warn) 0 9%, transparent 9% 50%, var(--warn) 50% 59%, transparent 59%);
-    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-    -webkit-mask-composite: xor; mask-composite: exclude;
-    animation: spin var(--lap) linear infinite;
+  .btn.active { background: var(--warn); border-color: var(--warn); color: #111827; font-weight: 700; }
+  .speed-wrap {
+    display: flex; align-items: center; gap: 8px; width: 100%; justify-content: center;
+    font-size: 12px; color: #94a3b8;
   }
+  input[type=range] { width: 150px; accent-color: #f59e0b; }
 
-  /* ٩ المنارة — lighthouse beam from the top corner */
-  .v9::before {
-    content: ""; position: absolute; inset: 0; border-radius: 28px; padding: 3.5px; z-index: 4;
-    background: conic-gradient(from var(--a) at 88% 12%,
-      transparent 0 38%, var(--warn-soft) 46%, var(--warn) 50%, var(--warn-soft) 54%, transparent 62% 100%);
-    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-    -webkit-mask-composite: xor; mask-composite: exclude;
-    animation: spin calc(var(--lap) * 1.6) linear infinite;
+  /* ===== demo grid ===== */
+  .grid { max-width: 400px; margin: 0 auto; display: grid; gap: 26px; }
+  .demo { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .demo-name { font-size: 14px; font-weight: 700; color: #f8fafc; }
+  .demo-hint { font-size: 11px; color: #94a3b8; margin-top: -4px; }
+
+  /* ===== replica balance card ===== */
+  .card {
+    position: relative;
+    width: 320px; height: 190px;
+    background: #ffffff;
+    border: 2px solid var(--warn);
+    border-radius: 28px;
+    box-shadow: 0 0 22px var(--warn-glow);
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 4px;
+  }
+  .card .balance-label { font-size: 12px; color: #64748b; margin-top: 14px; }
+  .card .balance-num   { font-size: 42px; font-weight: 800; color: #0f172a; line-height: 1; }
+  .card .balance-sub   { font-size: 11px; color: #94a3b8; }
+
+  /* ===== the warning pill (the moving text) ===== */
+  .pill {
+    position: absolute;
+    top: 12px; inset-inline-start: 16px;
+    display: inline-flex; align-items: center; gap: 6px;
+    background: var(--warn-soft);
+    border: 1.5px solid var(--warn);
+    color: var(--warn-deep);
+    border-radius: 999px;
+    padding: 5px 12px;
+    font-size: 12px; font-weight: 700;
+    white-space: nowrap;
+  }
+  .pill svg { flex: 0 0 auto; }
+
+  /* ===== ١ المسيّرة: ينساب على الحافة العلوية ===== */
+  .v1 .pill { animation: glider calc(var(--lap) * 1.6) ease-in-out infinite; }
+  @keyframes glider {
+    0%, 10%   { transform: translateX(0); }
+    46%, 54%  { transform: translateX(-118px); }
+    90%, 100% { transform: translateX(0); }
   }
 
-  /* ١٠ الفتيل — fuse burns around, then reignites */
-  .v10 .fuse { stroke: var(--warn); stroke-width: 3.5; stroke-linecap: round;
-    stroke-dasharray: 100 100; filter: drop-shadow(0 0 4px var(--warn-glow));
-    animation: fuse var(--lap) linear infinite; }
-  .v10 .runner { animation: run var(--lap) linear infinite; }
-  @keyframes fuse { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+  /* ===== ٢ البوصلة: النص يلفّ حوالين الكارت كله ===== */
+  .v2 .pill {
+    top: 0; inset-inline-start: 0;
+    offset-path: path("M 28.5 1.5 H 291.5 A 27 27 0 0 1 318.5 28.5 V 161.5 A 27 27 0 0 1 291.5 188.5 H 28.5 A 27 27 0 0 1 1.5 161.5 V 28.5 A 27 27 0 0 1 28.5 1.5 Z");
+    offset-rotate: 0deg;
+    offset-anchor: center;
+    animation: orbit calc(var(--lap) * 3) linear infinite;
+  }
+  @keyframes orbit { to { offset-distance: 100%; } }
+
+  /* ===== ٣ النابض: يتنفس مع توهّج ===== */
+  .v3 .pill { animation: pulsar var(--lap) ease-in-out infinite; }
+  @keyframes pulsar {
+    0%, 100% { transform: scale(1);    box-shadow: 0 0 0 0 var(--warn-glow); }
+    50%      { transform: scale(1.07); box-shadow: 0 0 18px 3px var(--warn-glow); }
+  }
+
+  /* ===== ٤ القافز: نطّة كل فترة ===== */
+  .v4 .pill { animation: hopper calc(var(--lap) * 1.4) ease-in-out infinite; }
+  @keyframes hopper {
+    0%, 55%, 82%, 100% { transform: translateY(0) scaleY(1); }
+    60%  { transform: translateY(-8px) scaleY(1.04); }
+    65%  { transform: translateY(0) scaleY(.93); }
+    70%  { transform: translateY(-4px); }
+    75%  { transform: translateY(0) scaleY(.97); }
+  }
+
+  /* ===== ٥ المتأرجح: بندول من فوق ===== */
+  .v5 .pill {
+    transform-origin: 50% -12px;
+    animation: swinger var(--lap) ease-in-out infinite;
+  }
+  @keyframes swinger {
+    0%, 100% { transform: rotate(4deg); }
+    50%      { transform: rotate(-4deg); }
+  }
+
+  /* ===== ٦ المرتجف: هزّة خفيفة تاخد العين ===== */
+  .v6 .pill { animation: shaker calc(var(--lap) * 1.2) linear infinite; }
+  @keyframes shaker {
+    0%, 12%, 24%, 100% { transform: translateX(0); }
+    13% { transform: translateX(-2.5px); }
+    15% { transform: translateX(2.5px); }
+    17% { transform: translateX(-2px); }
+    19% { transform: translateX(2px); }
+    21% { transform: translateX(-1px); }
+  }
+
+  /* ===== ٧ لوحة التقليب: يقلب بين رسالتين ===== */
+  .v7 .pill { width: 176px; justify-content: center; perspective: 520px; }
+  .v7 .flip-inner {
+    position: relative; display: flex; align-items: center; gap: 6px;
+    transform-style: preserve-3d;
+    animation: flip calc(var(--lap) * 2) ease-in-out infinite;
+  }
+  .v7 .face { display: inline-flex; align-items: center; gap: 6px; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+  .v7 .face-back { position: absolute; inset: 0; justify-content: center; transform: rotateX(180deg); }
+  @keyframes flip {
+    0%, 42%  { transform: rotateX(0); }
+    50%, 92% { transform: rotateX(180deg); }
+    100%     { transform: rotateX(180deg); }
+  }
+
+  /* ===== ٨ الشريط: الكلام يمشي زي شريط الأخبار ===== */
+  .v8 .pill { width: 176px; overflow: hidden; justify-content: center; }
+  .v8 .ticker-track {
+    display: inline-block; white-space: nowrap;
+    animation: tick calc(var(--lap) * 1.2) linear infinite;
+  }
+  @keyframes tick { from { transform: translateX(0); } to { transform: translateX(33.333%); } }
+
+  /* ===== ٩ الكاتبة: يكتب نفسه ويمسح ===== */
+  .v9 .type-text {
+    clip-path: inset(0 0 0 100%);
+    animation: typing calc(var(--lap) * 1.6) steps(30, end) infinite;
+  }
+  @keyframes typing {
+    0%       { clip-path: inset(0 0 0 100%); }
+    55%, 84% { clip-path: inset(0 0 0 0); }
+    100%     { clip-path: inset(0 0 0 100%); }
+  }
+  .caret {
+    display: inline-block; width: 2px; height: 1em; background: currentColor;
+    vertical-align: -2px; animation: caretBlink 1s steps(1) infinite;
+  }
+  @keyframes caretBlink { 50% { opacity: 0; } }
+
+  /* ===== ١٠ اللمعة: ضوء بيعدي على الحروف ===== */
+  .v10 .shimmer-text {
+    background: linear-gradient(90deg, var(--warn-deep) 42%, #ffffff 50%, var(--warn-deep) 58%);
+    background-size: 250% 100%;
+    -webkit-background-clip: text; background-clip: text;
+    -webkit-text-fill-color: transparent; color: transparent;
+    animation: shimmer calc(var(--lap) * 1.1) linear infinite;
+  }
+  @keyframes shimmer { from { background-position: 150% 0; } to { background-position: -50% 0; } }
 </style>
 </head>
 <body class="state-low">
 
 <header>
-  <b>مختبر تحذير الرصيد</b>
-  <button id="btn-low" class="active">رخيص</button>
-  <button id="btn-critical">حرج</button>
-  <label class="seg">السرعة <input id="speed" type="range" min="2" max="8" step="0.5" value="4"></label>
-  <button id="btn-pause">إيقاف مؤقت</button>
-  <span class="hint">الأنيميشن مستمر أثناء ظهور التحذير فقط · عند إخفاء التاب المتصفح يبطئه تلقائيًا · زر الإيقاف للمعاينة فقط</span>
+  <h1>مختبر تحذير الرصيد — النص المتحرك 😈</h1>
+  <p>اختار الحالة، ظبّط السرعة، ولما تعجبك واحدة ابعتِ رقمها</p>
+  <button class="btn active" id="btn-low">رخيص</button>
+  <button class="btn" id="btn-crit">حرج</button>
+  <button class="btn" id="btn-pause">إيقاف مؤقت</button>
+  <div class="speed-wrap">
+    <span>السرعة</span>
+    <input type="range" id="speed" min="2" max="8" step="0.5" value="4">
+    <span id="speed-val">٤ ثوانٍ</span>
+  </div>
 </header>
 
-<main class="grid">
+<div class="grid">
 
-  <section class="demo">
-    <span class="badge">١</span>
-    <div class="stage"><div class="card v1">
-      <svg class="border-svg" viewBox="0 0 320 190"><rect class="tail" x="1.5" y="1.5" width="317" height="187" rx="28" pathLength="100"/><rect class="head" x="1.5" y="1.5" width="317" height="187" rx="28" pathLength="100"/></svg>
-      <span class="pill"><span class="low-t">⚠️ رصيدك بيخلص · اشحن الآن</span><span class="crit-t">⚠️ آخر رصيد · اشحن الآن</span></span>
-      <div class="content"><span class="lbl">إجمالي الرصيد</span><div class="num">١٢٥</div></div>
-    </div></div>
-    <p class="name">الحية — خيط ضوء برأس وذيل يلف حول البطاقة بلا توقف</p>
-  </section>
+  <!-- ١ -->
+  <div class="demo v1">
+    <div class="demo-name">١ · المسيّرة</div>
+    <div class="demo-hint">بينزلق على طول الحافة العلوية يمين وشمال</div>
+    <div class="card">
+      <div class="pill">
+        <svg viewBox="0 0 24 24" width="13" height="13"><path fill="currentColor" d="M12 2.5 23 21H1Z"/><rect x="11" y="9" width="2" height="6" rx="1" fill="#fff"/><circle cx="12" cy="17.6" r="1.2" fill="#fff"/></svg>
+        <span class="low-t">رصيدك بيخلص · اشحن الآن</span><span class="crit-t">آخر رصيد · اشحن الآن</span>
+      </div>
+      <div class="balance-label">رصيد البطاقة</div>
+      <div class="balance-num">١٢</div>
+      <div class="balance-sub">كل سيارة بتخصم ١ كريدت</div>
+    </div>
+  </div>
 
-  <section class="demo">
-    <span class="badge">٢</span>
-    <div class="stage"><div class="card v2">
-      <span class="pill"><span class="low-t">⚠️ رصيدك بيخلص · اشحن الآن</span><span class="crit-t">⚠️ آخر رصيد · اشحن الآن</span></span>
-      <div class="content"><span class="lbl">إجمالي الرصيد</span><div class="num">١٢٥</div></div>
-    </div></div>
-    <p class="name">الشعاع — شعاع ناعم يدور حول الحدود مثل القمر الصناعي</p>
-  </section>
+  <!-- ٢ -->
+  <div class="demo v2">
+    <div class="demo-name">٢ · البوصلة</div>
+    <div class="demo-hint">النص نفسه بيلف حوالين الكارت من كل الجهات</div>
+    <div class="card">
+      <div class="pill">
+        <svg viewBox="0 0 24 24" width="13" height="13"><path fill="currentColor" d="M12 2.5 23 21H1Z"/><rect x="11" y="9" width="2" height="6" rx="1" fill="#fff"/><circle cx="12" cy="17.6" r="1.2" fill="#fff"/></svg>
+        <span class="low-t">رصيدك بيخلص · اشحن الآن</span><span class="crit-t">آخر رصيد · اشحن الآن</span>
+      </div>
+      <div class="balance-label">رصيد البطاقة</div>
+      <div class="balance-num">١٢</div>
+      <div class="balance-sub">كل سيارة بتخصم ١ كريدت</div>
+    </div>
+  </div>
 
-  <section class="demo">
-    <span class="badge">٣</span>
-    <div class="stage"><div class="card v3">
-      <span class="runner"></span>
-      <span class="pill"><span class="low-t">⚠️ رصيدك بيخلص · اشحن الآن</span><span class="crit-t">⚠️ آخر رصيد · اشحن الآن</span></span>
-      <div class="content"><span class="lbl">إجمالي الرصيد</span><div class="num">١٢٥</div></div>
-    </div></div>
-    <p class="name">العدّاء — نقطة مضيئة تجري حول الحدود وتقفز عند كل زاوية</p>
-  </section>
+  <!-- ٣ -->
+  <div class="demo v3">
+    <div class="demo-name">٣ · النابض</div>
+    <div class="demo-hint">بيتنفس مكبّر وأصغر مع توهّج حوله</div>
+    <div class="card">
+      <div class="pill">
+        <svg viewBox="0 0 24 24" width="13" height="13"><path fill="currentColor" d="M12 2.5 23 21H1Z"/><rect x="11" y="9" width="2" height="6" rx="1" fill="#fff"/><circle cx="12" cy="17.6" r="1.2" fill="#fff"/></svg>
+        <span class="low-t">رصيدك بيخلص · اشحن الآن</span><span class="crit-t">آخر رصيد · اشحن الآن</span>
+      </div>
+      <div class="balance-label">رصيد البطاقة</div>
+      <div class="balance-num">١٢</div>
+      <div class="balance-sub">كل سيارة بتخصم ١ كريدت</div>
+    </div>
+  </div>
 
-  <section class="demo">
-    <span class="badge">٤</span>
-    <div class="stage"><div class="card v4">
-      <span class="runner"></span><span class="runner r2"></span>
-      <span class="pill"><span class="low-t">⚠️ رصيدك بيخلص · اشحن الآن</span><span class="crit-t">⚠️ آخر رصيد · اشحن الآن</span></span>
-      <div class="content"><span class="lbl">إجمالي الرصيد</span><div class="num">١٢٥</div></div>
-    </div></div>
-    <p class="name">الدوريتان — قضّان في اتجاهين متعاكسين يتقاطعان عند الزوايا</p>
-  </section>
+  <!-- ٤ -->
+  <div class="demo v4">
+    <div class="demo-name">٤ · القافز</div>
+    <div class="demo-hint">كل شوية بينطّ نطّة صغيرة</div>
+    <div class="card">
+      <div class="pill">
+        <svg viewBox="0 0 24 24" width="13" height="13"><path fill="currentColor" d="M12 2.5 23 21H1Z"/><rect x="11" y="9" width="2" height="6" rx="1" fill="#fff"/><circle cx="12" cy="17.6" r="1.2" fill="#fff"/></svg>
+        <span class="low-t">رصيدك بيخلص · اشحن الآن</span><span class="crit-t">آخر رصيد · اشحن الآن</span>
+      </div>
+      <div class="balance-label">رصيد البطاقة</div>
+      <div class="balance-num">١٢</div>
+      <div class="balance-sub">كل سيارة بتخصم ١ كريدت</div>
+    </div>
+  </div>
 
-  <section class="demo">
-    <span class="badge">٥</span>
-    <div class="stage"><div class="card v5">
-      <span class="runner"></span><span class="runner w1"></span><span class="runner w2"></span>
-      <span class="pill"><span class="low-t">⚠️ رصيدك بيخلص · اشحن الآن</span><span class="crit-t">⚠️ آخر رصيد · اشحن الآن</span></span>
-      <div class="content"><span class="lbl">إجمالي الرصيد</span><div class="num">١٢٥</div></div>
-    </div></div>
-    <p class="name">القطار — قاطرة تسحب عربتين خلفها حول البطاقة</p>
-  </section>
+  <!-- ٥ -->
+  <div class="demo v5">
+    <div class="demo-name">٥ · المتأرجح</div>
+    <div class="demo-hint">بيتأرجح زي البندول من نقطته العلوية</div>
+    <div class="card">
+      <div class="pill">
+        <svg viewBox="0 0 24 24" width="13" height="13"><path fill="currentColor" d="M12 2.5 23 21H1Z"/><rect x="11" y="9" width="2" height="6" rx="1" fill="#fff"/><circle cx="12" cy="17.6" r="1.2" fill="#fff"/></svg>
+        <span class="low-t">رصيدك بيخلص · اشحن الآن</span><span class="crit-t">آخر رصيد · اشحن الآن</span>
+      </div>
+      <div class="balance-label">رصيد البطاقة</div>
+      <div class="balance-num">١٢</div>
+      <div class="balance-sub">كل سيارة بتخصم ١ كريدت</div>
+    </div>
+  </div>
 
-  <section class="demo">
-    <span class="badge">٦</span>
-    <div class="stage"><div class="card v6">
-      <svg class="border-svg" viewBox="0 0 320 190"><rect class="ants" x="1.5" y="1.5" width="317" height="187" rx="28" pathLength="100"/></svg>
-      <span class="pill"><span class="low-t">⚠️ رصيدك بيخلص · اشحن الآن</span><span class="crit-t">⚠️ آخر رصيد · اشحن الآن</span></span>
-      <div class="content"><span class="lbl">إجمالي الرصيد</span><div class="num">١٢٥</div></div>
-    </div></div>
-    <p class="name">النمل — شرطات متتابعة تسير حول الحدود باستمرار</p>
-  </section>
+  <!-- ٦ -->
+  <div class="demo v6">
+    <div class="demo-name">٦ · المرتجف</div>
+    <div class="demo-hint">هزّة خفيفة سريعة كل فترة تاخد العين</div>
+    <div class="card">
+      <div class="pill">
+        <svg viewBox="0 0 24 24" width="13" height="13"><path fill="currentColor" d="M12 2.5 23 21H1Z"/><rect x="11" y="9" width="2" height="6" rx="1" fill="#fff"/><circle cx="12" cy="17.6" r="1.2" fill="#fff"/></svg>
+        <span class="low-t">رصيدك بيخلص · اشحن الآن</span><span class="crit-t">آخر رصيد · اشحن الآن</span>
+      </div>
+      <div class="balance-label">رصيد البطاقة</div>
+      <div class="balance-num">١٢</div>
+      <div class="balance-sub">كل سيارة بتخصم ١ كريدت</div>
+    </div>
+  </div>
 
-  <section class="demo">
-    <span class="badge">٧</span>
-    <div class="stage"><div class="card v7">
-      <span class="pill"><span class="low-t">⚠️ رصيدك بيخلص · اشحن الآن</span><span class="crit-t">⚠️ آخر رصيد · اشحن الآن</span></span>
-      <div class="content"><span class="lbl">إجمالي الرصيد</span><div class="num">١٢٥</div></div>
-    </div></div>
-    <p class="name">التنفس — هالة الهولوغرام تتنفس ببطء حول البطاقة كلها</p>
-  </section>
+  <!-- ٧ -->
+  <div class="demo v7">
+    <div class="demo-name">٧ · لوحة التقليب</div>
+    <div class="demo-hint">بيقلب زي لوحة المطار بين «رصيدك بيخلص» و«اشحن الآن»</div>
+    <div class="card">
+      <div class="pill">
+        <div class="flip-inner">
+          <div class="face">
+            <svg viewBox="0 0 24 24" width="13" height="13"><path fill="currentColor" d="M12 2.5 23 21H1Z"/><rect x="11" y="9" width="2" height="6" rx="1" fill="#fff"/><circle cx="12" cy="17.6" r="1.2" fill="#fff"/></svg>
+            رصيدك بيخلص
+          </div>
+          <div class="face face-back">
+            <svg viewBox="0 0 24 24" width="13" height="13"><path fill="currentColor" d="M12 2.5 23 21H1Z"/><rect x="11" y="9" width="2" height="6" rx="1" fill="#fff"/><circle cx="12" cy="17.6" r="1.2" fill="#fff"/></svg>
+            اشحن الآن
+          </div>
+        </div>
+      </div>
+      <div class="balance-label">رصيد البطاقة</div>
+      <div class="balance-num">١٢</div>
+      <div class="balance-sub">كل سيارة بتخصم ١ كريدت</div>
+    </div>
+  </div>
 
-  <section class="demo">
-    <span class="badge">٨</span>
-    <div class="stage"><div class="card v8">
-      <span class="pill"><span class="low-t">⚠️ رصيدك بيخلص · اشحن الآن</span><span class="crit-t">⚠️ آخر رصيد · اشحن الآن</span></span>
-      <div class="content"><span class="lbl">إجمالي الرصيد</span><div class="num">١٢٥</div></div>
-    </div></div>
-    <p class="name">الموجة — موجتان من الضوء تطاردان إحداهما الأخرى حول الحدود</p>
-  </section>
+  <!-- ٨ -->
+  <div class="demo v8">
+    <div class="demo-name">٨ · الشريط</div>
+    <div class="demo-hint">الكلام بيمشي جوّه الشريط زي شريط الأخبار</div>
+    <div class="card">
+      <div class="pill">
+        <svg viewBox="0 0 24 24" width="13" height="13"><path fill="currentColor" d="M12 2.5 23 21H1Z"/><rect x="11" y="9" width="2" height="6" rx="1" fill="#fff"/><circle cx="12" cy="17.6" r="1.2" fill="#fff"/></svg>
+        <span class="ticker-track">رصيدك بيخلص · اشحن الآن · رصيدك بيخلص · اشحن الآن · رصيدك بيخلص · اشحن الآن ·&nbsp;</span>
+      </div>
+      <div class="balance-label">رصيد البطاقة</div>
+      <div class="balance-num">١٢</div>
+      <div class="balance-sub">كل سيارة بتخصم ١ كريدت</div>
+    </div>
+  </div>
 
-  <section class="demo">
-    <span class="badge">٩</span>
-    <div class="stage"><div class="card v9">
-      <span class="pill"><span class="low-t">⚠️ رصيدك بيخلص · اشحن الآن</span><span class="crit-t">⚠️ آخر رصيد · اشحن الآن</span></span>
-      <div class="content"><span class="lbl">إجمالي الرصيد</span><div class="num">١٢٥</div></div>
-    </div></div>
-    <p class="name">المنارة — منارة عند الزاوية العلوية تدور أشعتها حول البطاقة</p>
-  </section>
+  <!-- ٩ -->
+  <div class="demo v9">
+    <div class="demo-name">٩ · الكاتبة</div>
+    <div class="demo-hint">الكلام بيتكتب لوحده حرف حرف، بعدين يمسح ويعيد</div>
+    <div class="card">
+      <div class="pill">
+        <svg viewBox="0 0 24 24" width="13" height="13"><path fill="currentColor" d="M12 2.5 23 21H1Z"/><rect x="11" y="9" width="2" height="6" rx="1" fill="#fff"/><circle cx="12" cy="17.6" r="1.2" fill="#fff"/></svg>
+        <span><span class="type-text low-t">رصيدك بيخلص · اشحن الآن</span><span class="type-text crit-t">آخر رصيد · اشحن الآن</span></span><span class="caret"></span>
+      </div>
+      <div class="balance-label">رصيد البطاقة</div>
+      <div class="balance-num">١٢</div>
+      <div class="balance-sub">كل سيارة بتخصم ١ كريدت</div>
+    </div>
+  </div>
 
-  <section class="demo">
-    <span class="badge">١٠</span>
-    <div class="stage"><div class="card v10">
-      <svg class="border-svg" viewBox="0 0 320 190"><rect class="fuse" x="1.5" y="1.5" width="317" height="187" rx="28" pathLength="100"/></svg>
-      <span class="runner"></span>
-      <span class="pill"><span class="low-t">⚠️ رصيدك بيخلص · اشحن الآن</span><span class="crit-t">⚠️ آخر رصيد · اشحن الآن</span></span>
-      <div class="content"><span class="lbl">إجمالي الرصيد</span><div class="num">١٢٥</div></div>
-    </div></div>
-    <p class="name">الفتيل — فتيل يحترق حول البطاقة من البداية للنهاية ثم يُشعل من جديد</p>
-  </section>
+  <!-- ١٠ -->
+  <div class="demo v10">
+    <div class="demo-name">١٠ · اللمعة</div>
+    <div class="demo-hint">ضوء بيعدّي على الحروف من أولها لآخرها</div>
+    <div class="card">
+      <div class="pill">
+        <svg viewBox="0 0 24 24" width="13" height="13"><path fill="currentColor" d="M12 2.5 23 21H1Z"/><rect x="11" y="9" width="2" height="6" rx="1" fill="#fff"/><circle cx="12" cy="17.6" r="1.2" fill="#fff"/></svg>
+        <span class="shimmer-text"><span class="low-t">رصيدك بيخلص · اشحن الآن</span><span class="crit-t">آخر رصيد · اشحن الآن</span></span>
+      </div>
+      <div class="balance-label">رصيد البطاقة</div>
+      <div class="balance-num">١٢</div>
+      <div class="balance-sub">كل سيارة بتخصم ١ كريدت</div>
+    </div>
+  </div>
 
-</main>
+</div>
 
 <script>
+  var body = document.body;
   var btnLow = document.getElementById('btn-low');
-  var btnCrit = document.getElementById('btn-critical');
+  var btnCrit = document.getElementById('btn-crit');
   var btnPause = document.getElementById('btn-pause');
   var speed = document.getElementById('speed');
+  var speedVal = document.getElementById('speed-val');
 
-  function setState(state) {
-    document.body.classList.toggle('state-low', state === 'low');
-    document.body.classList.toggle('state-critical', state === 'critical');
-    btnLow.classList.toggle('active', state === 'low');
-    btnCrit.classList.toggle('active', state === 'critical');
+  function setLow() {
+    body.classList.add('state-low'); body.classList.remove('state-critical');
+    btnLow.classList.add('active'); btnCrit.classList.remove('active');
   }
-  btnLow.onclick = function () { setState('low'); };
-  btnCrit.onclick = function () { setState('critical'); };
+  function setCrit() {
+    body.classList.add('state-critical'); body.classList.remove('state-low');
+    btnCrit.classList.add('active'); btnLow.classList.remove('active');
+  }
+  btnLow.addEventListener('click', setLow);
+  btnCrit.addEventListener('click', setCrit);
 
-  speed.oninput = function () {
-    document.documentElement.style.setProperty('--lap', speed.value + 's');
-  };
+  btnPause.addEventListener('click', function () {
+    body.classList.toggle('paused');
+    btnPause.textContent = body.classList.contains('paused') ? 'استئناف' : 'إيقاف مؤقت';
+  });
 
-  btnPause.onclick = function () {
-    var paused = document.body.classList.toggle('paused');
-    btnPause.textContent = paused ? 'تشغيل' : 'إيقاف مؤقت';
-  };
+  function applySpeed() {
+    var v = parseFloat(speed.value);
+    document.documentElement.style.setProperty('--lap', v + 's');
+    var arDigits = ['٠','١','٢','٣','٤','٥','٦','٧','٨','٩'];
+    var txt = String(v).replace(/[0-9]/g, function (d) { return arDigits[+d]; });
+    speedVal.textContent = txt + ' ثوانٍ';
+  }
+  speed.addEventListener('input', applySpeed);
+  applySpeed();
 </script>
 </body>
 </html>
