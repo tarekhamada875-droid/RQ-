@@ -3,9 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>تحذير الرصيد — لوحة المطار على كارتك (٥ بدائل)</title>
+<meta http-equiv="cache-control" content="no-cache">
+<title>تحذير الرصيد — لوحة المطار (نسخة ٢)</title>
 <style>
-  :root { --lap: 4s; --bg: #020617; --bh: 24px; }
+  :root { --bg: #020617; --bh: 24px; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
     background: var(--bg);
@@ -13,7 +14,6 @@
     color: #e2e8f0;
     padding: 16px 12px 48px;
   }
-  body.paused * { animation-play-state: paused !important; }
 
   body.state-low {
     --warn: #fbbf24;
@@ -44,6 +44,14 @@
     font-size: 12px; color: #94a3b8;
   }
   input[type=range] { width: 150px; accent-color: #f59e0b; }
+
+  #anim-status {
+    position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%);
+    padding: 6px 14px; border-radius: 999px; font-size: 11px; font-weight: 700;
+    background: #1e293b; border: 1px solid #334155; z-index: 99; white-space: nowrap;
+  }
+  #anim-status.ok { color: #4ade80; border-color: #166534; }
+  #anim-status.bad { color: #f87171; border-color: #7f1d1d; }
 
   .grid { max-width: 420px; margin: 0 auto; display: grid; gap: 28px; }
   .demo { display: flex; flex-direction: column; align-items: center; gap: 8px; }
@@ -89,13 +97,21 @@
     color: var(--board-text);
     font-size: 10px; font-weight: 900; white-space: nowrap;
     transform-origin: 50% 50%;
-    will-change: transform, opacity;
   }
   .board svg { flex: 0 0 auto; }
 
-  /* ١ السولاري: الطبقتين بتتقلقلب حول خط المنتصف */
-  .v1 .lay-a { animation: flipA calc(var(--lap) * 1.6) ease-in-out infinite; }
-  .v1 .lay-b { animation: flipB calc(var(--lap) * 1.6) ease-in-out infinite; }
+  /* all animations: longhand declarations, static fallback durations,
+     real duration + play-state applied by JS (no var/calc anywhere) */
+  .anim {
+    animation-iteration-count: infinite;
+    animation-timing-function: ease-in-out;
+    animation-duration: 6s;
+    animation-play-state: running;
+  }
+
+  /* ١ السولاري */
+  .v1 .lay-a { animation-name: flipA; }
+  .v1 .lay-b { animation-name: flipB; }
   @keyframes flipA {
     0%        { opacity: 1; transform: scaleY(0); }
     6%, 44%   { opacity: 1; transform: scaleY(1); }
@@ -108,9 +124,9 @@
     100%      { opacity: 0; transform: scaleY(0); }
   }
 
-  /* ٢ العدّاد: عمود بيتدحرج لفوق بخطوات ثابتة */
+  /* ٢ العدّاد */
   .v2 .odo { position: absolute; inset: 0; overflow: hidden; }
-  .v2 .odo-strip { animation: odoroll calc(var(--lap) * 1.6) ease-in-out infinite; }
+  .v2 .odo-strip { animation-name: odoroll; }
   .v2 .odo-item {
     height: var(--bh);
     display: flex; align-items: center; justify-content: center; gap: 4px;
@@ -119,12 +135,12 @@
   }
   @keyframes odoroll {
     0%, 40%  { transform: translateY(0); }
-    50%, 90% { transform: translateY(calc(-1 * var(--bh))); }
-    100%     { transform: translateY(calc(-2 * var(--bh))); }
+    50%, 90% { transform: translateY(-24px); }
+    100%     { transform: translateY(-48px); }
   }
 
-  /* ٣ الطرقة: نقرة ميكانيكية كل فترة */
-  .v3 .lay { animation: clack calc(var(--lap) * 1.4) ease-out infinite; }
+  /* ٣ الطرقة */
+  .v3 .lay { animation-name: clack; animation-timing-function: ease-out; }
   @keyframes clack {
     0%, 68% { transform: scaleY(1); }
     71%     { transform: scaleY(.82); }
@@ -133,8 +149,8 @@
     80%, 100% { transform: scaleY(1); }
   }
 
-  /* ٤ النبض الميكانيكي: نقرتان سريعتان ثم هدوء */
-  .v4 .lay { animation: mechpulse calc(var(--lap) * 1.4) ease-in-out infinite; }
+  /* ٤ النبض الميكانيكي */
+  .v4 .lay { animation-name: mechpulse; }
   @keyframes mechpulse {
     0%, 55% { transform: scaleY(1); }
     62%     { transform: scaleY(.85); }
@@ -144,9 +160,9 @@
   }
 
   /* ٥ السولاري + وميض الهبوط */
-  .v5 .board { animation: landflash calc(var(--lap) * 1.6) ease-in-out infinite; }
-  .v5 .lay-a { animation: flipA calc(var(--lap) * 1.6) ease-in-out infinite; }
-  .v5 .lay-b { animation: flipB calc(var(--lap) * 1.6) ease-in-out infinite; }
+  .v5 .board { animation-name: landflash; }
+  .v5 .lay-a { animation-name: flipA; }
+  .v5 .lay-b { animation-name: flipB; }
   @keyframes landflash {
     0%, 42%  { box-shadow: inset 0 1px 3px rgba(0,0,0,.65), 0 2px 5px rgba(0,0,0,.25); }
     50%, 84% { box-shadow: inset 0 1px 3px rgba(0,0,0,.65), 0 0 12px 2px var(--board-glow); }
@@ -157,7 +173,7 @@
 <body class="state-low">
 
 <header>
-  <h1>لوحة المطار على كارتك الحقيقية 😈</h1>
+  <h1>لوحة المطار على كارتك الحقيقية — نسخة ٢ 😈</h1>
   <p>تحذير الرصيد بقى لوحة طيران بتقلب — اختار الحالة والسرعة وابعتِ الرقم</p>
   <button class="btn active" id="btn-low">رخيص</button>
   <button class="btn" id="btn-crit">حرج</button>
@@ -177,11 +193,11 @@
     <div class="demo-hint">اللوحة بتتقلقلب حول خط المنتصف بين «رصيدك بيخلص» و«اشحن الآن»</div>
     <div class="card">
       <div class="board">
-        <div class="lay lay-a">
+        <div class="lay lay-a anim" data-base="1.6">
           <svg viewBox="0 0 24 24" width="11" height="11"><path fill="currentColor" d="M12 2.5 23 21H1Z"/><rect x="11" y="9" width="2" height="6" rx="1" fill="#0f172a"/><circle cx="12" cy="17.6" r="1.2" fill="#0f172a"/></svg>
           رصيدك بيخلص
         </div>
-        <div class="lay lay-b">
+        <div class="lay lay-b anim" data-base="1.6">
           <svg viewBox="0 0 24 24" width="11" height="11"><path fill="currentColor" d="M12 2.5 23 21H1Z"/><rect x="11" y="9" width="2" height="6" rx="1" fill="#0f172a"/><circle cx="12" cy="17.6" r="1.2" fill="#0f172a"/></svg>
           اشحن الآن
         </div>
@@ -199,7 +215,7 @@
     <div class="card">
       <div class="board">
         <div class="odo">
-          <div class="odo-strip">
+          <div class="odo-strip anim" data-base="1.6">
             <div class="odo-item">
               <svg viewBox="0 0 24 24" width="11" height="11"><path fill="currentColor" d="M12 2.5 23 21H1Z"/><rect x="11" y="9" width="2" height="6" rx="1" fill="#0f172a"/><circle cx="12" cy="17.6" r="1.2" fill="#0f172a"/></svg>
               رصيدك بيخلص
@@ -227,7 +243,7 @@
     <div class="demo-hint">اللوحة ثابتة وبتعمل نقرة ميكانيكية كل شوية — والرسالة بتتبدل مع الحالة</div>
     <div class="card">
       <div class="board">
-        <div class="lay">
+        <div class="lay anim" data-base="1.4">
           <svg viewBox="0 0 24 24" width="11" height="11"><path fill="currentColor" d="M12 2.5 23 21H1Z"/><rect x="11" y="9" width="2" height="6" rx="1" fill="#0f172a"/><circle cx="12" cy="17.6" r="1.2" fill="#0f172a"/></svg>
           <span class="msg">رصيدك بيخلص</span>
         </div>
@@ -241,10 +257,10 @@
   <!-- ٤ النبض الميكانيكي -->
   <div class="demo">
     <div class="demo-name">٤ · النبض الميكانيكي</div>
-    <div class="demo-hint">نقرتان سريعتين زي اللوحة لما بتحدّث، وبعدين هدوء</div>
+    <div class="demo-hint">نقرتان سريعتان زي اللوحة لما بتحدّث، وبعدين هدوء</div>
     <div class="card">
       <div class="board">
-        <div class="lay">
+        <div class="lay anim" data-base="1.4">
           <svg viewBox="0 0 24 24" width="11" height="11"><path fill="currentColor" d="M12 2.5 23 21H1Z"/><rect x="11" y="9" width="2" height="6" rx="1" fill="#0f172a"/><circle cx="12" cy="17.6" r="1.2" fill="#0f172a"/></svg>
           <span class="msg">رصيدك بيخلص</span>
         </div>
@@ -260,12 +276,12 @@
     <div class="demo-name">٥ · السولاري والوميض</div>
     <div class="demo-hint">نفس تقليب المطار + وميض لحظة تبديل الرسالة</div>
     <div class="card">
-      <div class="board">
-        <div class="lay lay-a">
+      <div class="board anim" data-base="1.6">
+        <div class="lay lay-a anim" data-base="1.6">
           <svg viewBox="0 0 24 24" width="11" height="11"><path fill="currentColor" d="M12 2.5 23 21H1Z"/><rect x="11" y="9" width="2" height="6" rx="1" fill="#0f172a"/><circle cx="12" cy="17.6" r="1.2" fill="#0f172a"/></svg>
           رصيدك بيخلص
         </div>
-        <div class="lay lay-b">
+        <div class="lay lay-b anim" data-base="1.6">
           <svg viewBox="0 0 24 24" width="11" height="11"><path fill="currentColor" d="M12 2.5 23 21H1Z"/><rect x="11" y="9" width="2" height="6" rx="1" fill="#0f172a"/><circle cx="12" cy="17.6" r="1.2" fill="#0f172a"/></svg>
           اشحن الآن
         </div>
@@ -278,6 +294,8 @@
 
 </div>
 
+<div id="anim-status">بيتفحص…</div>
+
 <script>
   var PHRASES = { low: 'رصيدك بيخلص', crit: 'آخر رصيد' };
   var body = document.body;
@@ -286,6 +304,7 @@
   var btnPause = document.getElementById('btn-pause');
   var speed = document.getElementById('speed');
   var speedVal = document.getElementById('speed-val');
+  var anims = Array.prototype.slice.call(document.querySelectorAll('.anim'));
 
   function setLow() {
     body.classList.add('state-low'); body.classList.remove('state-critical');
@@ -300,19 +319,43 @@
   btnLow.addEventListener('click', setLow);
   btnCrit.addEventListener('click', setCrit);
 
+  var paused = false;
   btnPause.addEventListener('click', function () {
-    body.classList.toggle('paused');
-    btnPause.textContent = body.classList.contains('paused') ? 'استئناف' : 'إيقاف مؤقت';
+    paused = !paused;
+    anims.forEach(function (el) { el.style.animationPlayState = paused ? 'paused' : 'running'; });
+    btnPause.textContent = paused ? 'استئناف' : 'إيقاف مؤقت';
   });
 
   function applySpeed() {
     var v = parseFloat(speed.value);
-    document.documentElement.style.setProperty('--lap', v + 's');
+    if (!v || !isFinite(v)) v = 4;
+    anims.forEach(function (el) {
+      var base = parseFloat(el.getAttribute('data-base')) || 1.6;
+      el.style.animationDuration = (base * v).toFixed(2) + 's';
+    });
     var ar = ['٠','١','٢','٣','٤','٥','٦','٧','٨','٩'];
     speedVal.textContent = String(v).replace(/[0-9]/g, function (d) { return ar[+d]; }) + ' ثوانٍ';
   }
   speed.addEventListener('input', applySpeed);
   applySpeed();
+
+  var status = document.getElementById('anim-status');
+  var animStarted = false;
+  document.addEventListener('animationstart', function () {
+    animStarted = true;
+    status.textContent = 'الأنيميشن شغال ✅';
+    status.className = 'ok';
+  }, true);
+  setTimeout(function () {
+    if (animStarted) return;
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      status.textContent = 'الأنيميشن مقفول من إعدادات الهاتف (Remove animations)';
+      status.className = 'bad';
+    } else {
+      status.textContent = 'الأنيميشن مش شغال ❌ — ابعتِلي';
+      status.className = 'bad';
+    }
+  }, 2500);
 </script>
 </body>
 </html>
