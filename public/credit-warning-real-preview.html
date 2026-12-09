@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>معاينة الكارت الحقيقي — العجلة المرتدّة ٣٠٠ بكسل</title>
+<style>
+  :root { --lap: 4s; }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
+    background: #f1f5f9; color: #0f172a;
+    padding: 20px 14px 40px; text-align: center;
+  }
+  h1 { font-size: 20px; font-weight: 900; margin-bottom: 6px; }
+  .sub { font-size: 13px; color: #64748b; margin-bottom: 18px; }
+
+  .controls {
+    display: flex; flex-wrap: wrap; gap: 8px; justify-content: center;
+    align-items: center; margin-bottom: 24px;
+  }
+  .btn {
+    font-family: inherit; font-size: 13px; font-weight: 800;
+    padding: 8px 16px; border-radius: 999px; border: 1.5px solid #cbd5e1;
+    background: #fff; color: #334155; cursor: pointer;
+  }
+  .btn.active { background: #0f172a; color: #fff; border-color: #0f172a; }
+  .btn.warn.active { background: #b45309; border-color: #b45309; }
+  .btn.crit.active { background: #be123c; border-color: #be123c; }
+  .speed-box {
+    display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; color: #475569;
+  }
+  body.paused * { animation-play-state: paused !important; }
+
+  .row-title {
+    font-size: 14px; font-weight: 900; color: #475569; margin: 26px 0 12px;
+    text-align: right; padding-inline: 8px;
+  }
+  .cards { display: flex; flex-wrap: wrap; gap: 18px; justify-content: center; }
+
+  /* ===== الكارت الحقيقي — نسخة أمينة من GarageSubscriptionCard ===== */
+  .card-wrap { width: 340px; }
+  .demo-name { font-size: 12px; font-weight: 800; color: #334155; margin-bottom: 4px; }
+  .demo-hint { font-size: 11px; color: #94a3b8; margin-bottom: 8px; }
+
+  .card {
+    position: relative; height: 210px; border-radius: 1.75rem;
+    border: 1.5px solid; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; text-align: center;
+    overflow: hidden; user-select: none;
+    background: #faf9f6; border-color: #e2e8f0;
+    box-shadow: 0 1px 3px rgba(15,23,42,.06);
+    transition: border-color .3s;
+  }
+  .card.st-low  { border-color: #fbbf24; }
+  .card.st-crit { border-color: #f43f5e; }
+
+  .card .balance-label {
+    position: relative; z-index: 10;
+    font-size: 12px; font-weight: 700; color: #64748b; margin-bottom: 4px;
+  }
+  .card .balance-num {
+    position: relative; z-index: 10;
+    font-size: 44px; font-weight: 900; font-family: ui-monospace, monospace;
+    font-variant-numeric: tabular-nums; color: #0f172a;
+  }
+  .card.flashing .balance-num { color: #e11d48; }
+
+  /* ===== اللوحة — العجلة المرتدّة ٢-٣ ، عرض ٣٠٠ بكسل ، في النص ===== */
+  .board {
+    position: absolute; top: 14px; left: 0; right: 0;
+    width: 300px; margin-inline: auto; height: 26px;
+    background: #0f172a; border-radius: 10px;
+    box-shadow: inset 0 1px 3px rgba(0,0,0,.65), 0 2px 5px rgba(0,0,0,.25);
+    z-index: 20;
+  }
+  .board .seam {
+    position: absolute; top: 50%; left: 0; right: 0; height: 1px;
+    background: rgba(255,255,255,.16);
+  }
+  .board .odo { position: absolute; inset: 0; overflow: hidden; border-radius: 10px; }
+  .board .odo-track { will-change: transform; }
+  .board .odo-item {
+    height: 26px; display: flex; align-items: center; justify-content: center; gap: 5px;
+    font-size: 11px; font-weight: 900; white-space: nowrap;
+  }
+  .board .odo-item svg { width: 11px; height: 11px; flex: none; }
+  /* رخيص: كهرماني — نفس لغة البادج القديم */
+  .card.st-low .board .odo-item { color: #fcd34d; }
+  .card.st-low .board .odo-item svg { fill: #fbbf24; }
+  /* حرج: وردي محمرّ — نفس لغة البادج القديم */
+  .card.st-crit .board .odo-item { color: #fda4af; }
+  .card.st-crit .board .odo-item svg { fill: #f43f5e; }
+
+  /* ٢-٣: العجلة المرتدّة — بترتدّ قبل ما تستقر */
+  .card .odo-track { animation: rollBounce calc(var(--lap) * 1.6) ease-in-out infinite; }
+  @keyframes rollBounce {
+    0%, 38%  { transform: translateY(0); }
+    50%      { transform: translateY(-31px); }
+    56%      { transform: translateY(-22px); }
+    61%      { transform: translateY(-28px); }
+    66%, 90% { transform: translateY(-26px); }
+    100%     { transform: translateY(-52px); }
+  }
+
+  /* ===== الوضع الداكن ===== */
+  .dark-bg { background: #0b1220; padding: 18px 12px 22px; border-radius: 1.25rem; }
+  .dark .card { background: #0f172a; border-color: #1e293b; box-shadow: 0 1px 3px rgba(0,0,0,.4); }
+  .dark .card.st-low  { border-color: #f59e0b; }
+  .dark .card.st-crit { border-color: #fb7185; }
+  .dark .card .balance-label { color: #94a3b8; }
+  .dark .card .balance-num { color: #f1f5f9; }
+  .dark .card.flashing .balance-num { color: #fb7185; }
+  /* في الداكن البلاطة تغمق شوية عشان تبان على خلفية slate-900 */
+  .dark .board { background: #020617; border: 1px solid rgba(255,255,255,.09); box-shadow: inset 0 1px 3px rgba(0,0,0,.8); }
+
+  .demo-name.dark-name, .demo-hint.dark-hint { color: #cbd5e1; }
+</style>
+</head>
+<body>
+  <h1>معاينة الكارت الحقيقي — العجلة المرتدّة ٣٠٠ بكسل 😈</h1>
+  <p class="sub">نسخة أمينة من كارت الرصيد بتاعك — نفس الحواف ونفس الألوان — بالحالة الثلاثة في الوضع الفاتح والداكن</p>
+
+  <div class="controls">
+    <button class="btn active" id="btn-low">رخيص</button>
+    <button class="btn crit" id="btn-crit">حرج</button>
+    <button class="btn" id="btn-normal">عادي (من غير لوحة)</button>
+    <button class="btn" id="btn-debit">اقطع رصيد ⚡</button>
+    <button class="btn" id="btn-pause">⏸ وقف</button>
+    <span class="speed-box">السرعة
+      <input type="range" id="lap" min="2" max="10" step="0.5" value="4">
+    </span>
+  </div>
+
+  <div class="row-title">الوضع الفاتح — زي الداشبورد في النهار</div>
+  <div class="cards">
+    <div class="card-wrap">
+      <div class="demo-name">عادي</div>
+      <div class="demo-hint">الرصيد كويس — مفيش لوحة خالص، صمت تام</div>
+      <div class="card st-normal" data-state="normal">
+        <span class="balance-label">إجمالي الرصيد</span>
+        <div class="balance-num">٤٨٧</div>
+      </div>
+    </div>
+    <div class="card-wrap">
+      <div class="demo-name">رخيص</div>
+      <div class="demo-hint">لوحة كهرمانية — نفس لون حواف الكارت</div>
+      <div class="card st-low" data-state="low">
+        <div class="board"><div class="seam"></div>
+          <div class="odo"><div class="odo-track">
+            <div class="odo-item">
+              <svg viewBox="0 0 24 24"><path d="M12 2 L23 21 L1 21 Z"/></svg>
+              <span class="msg">رصيدك بيخلص · اشحن الآن</span>
+            </div>
+            <div class="odo-item"><span class="msg">اشحن الآن</span></div>
+            <div class="odo-item">
+              <svg viewBox="0 0 24 24"><path d="M12 2 L23 21 L1 21 Z"/></svg>
+              <span class="msg">رصيدك بيخلص · اشحن الآن</span>
+            </div>
+          </div></div>
+        </div>
+        <span class="balance-label">إجمالي الرصيد</span>
+        <div class="balance-num">٢٥</div>
+      </div>
+    </div>
+    <div class="card-wrap">
+      <div class="demo-name">حرج</div>
+      <div class="demo-hint">لوحة وردية محمرّة — استنفار أقوى</div>
+      <div class="card st-crit" data-state="crit">
+        <div class="board"><div class="seam"></div>
+          <div class="odo"><div class="odo-track">
+            <div class="odo-item">
+              <svg viewBox="0 0 24 24"><path d="M12 2 L23 21 L1 21 Z"/></svg>
+              <span class="msg">آخر رصيد · اشحن الآن</span>
+            </div>
+            <div class="odo-item"><span class="msg">اشحن الآن</span></div>
+            <div class="odo-item">
+              <svg viewBox="0 0 24 24"><path d="M12 2 L23 21 L1 21 Z"/></svg>
+              <span class="msg">آخر رصيد · اشحن الآن</span>
+            </div>
+          </div></div>
+        </div>
+        <span class="balance-label">إجمالي الرصيد</span>
+        <div class="balance-num">٣</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row-title">الوضع الداكن — زي الداشبورد بالليل</div>
+  <div class="cards">
+    <div class="dark-bg">
+      <div class="cards">
+        <div class="card-wrap">
+          <div class="demo-name dark-name">عادي</div>
+          <div class="demo-hint dark-hint">مفيش لوحة</div>
+          <div class="card dark st-normal" data-state="normal">
+            <span class="balance-label">إجمالي الرصيد</span>
+            <div class="balance-num">٤٨٧</div>
+          </div>
+        </div>
+        <div class="card-wrap">
+          <div class="demo-name dark-name">رخيص</div>
+          <div class="demo-hint dark-hint">بلاطة أغمق + نص كهرماني فاتح</div>
+          <div class="card dark st-low" data-state="low">
+            <div class="board"><div class="seam"></div>
+              <div class="odo"><div class="odo-track">
+                <div class="odo-item">
+                  <svg viewBox="0 0 24 24"><path d="M12 2 L23 21 L1 21 Z"/></svg>
+                  <span class="msg">رصيدك بيخلص · اشحن الآن</span>
+                </div>
+                <div class="odo-item"><span class="msg">اشحن الآن</span></div>
+                <div class="odo-item">
+                  <svg viewBox="0 0 24 24"><path d="M12 2 L23 21 L1 21 Z"/></svg>
+                  <span class="msg">رصيدك بيخلص · اشحن الآن</span>
+                </div>
+              </div></div>
+            </div>
+            <span class="balance-label">إجمالي الرصيد</span>
+            <div class="balance-num">٢٥</div>
+          </div>
+        </div>
+        <div class="card-wrap">
+          <div class="demo-name dark-name">حرج</div>
+          <div class="demo-hint dark-hint">بلاطة أغمق + نص وردي فاتح</div>
+          <div class="card dark st-crit" data-state="crit">
+            <div class="board"><div class="seam"></div>
+              <div class="odo"><div class="odo-track">
+                <div class="odo-item">
+                  <svg viewBox="0 0 24 24"><path d="M12 2 L23 21 L1 21 Z"/></svg>
+                  <span class="msg">آخر رصيد · اشحن الآن</span>
+                </div>
+                <div class="odo-item"><span class="msg">اشحن الآن</span></div>
+                <div class="odo-item">
+                  <svg viewBox="0 0 24 24"><path d="M12 2 L23 21 L1 21 Z"/></svg>
+                  <span class="msg">آخر رصيد · اشحن الآن</span>
+                </div>
+              </div></div>
+            </div>
+            <span class="balance-label">إجمالي الرصيد</span>
+            <div class="balance-num">٣</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+  var state = 'low';
+  var paused = false;
+  var cards = document.querySelectorAll('.card');
+  var STATES = {
+    low:    { cls: 'st-low',  msg: 'رصيدك بيخلص · اشحن الآن' },
+    crit:   { cls: 'st-crit', msg: 'آخر رصيد · اشحن الآن' },
+    normal: { cls: '',        msg: '' }
+  };
+
+  function applyState() {
+    cards.forEach(function (card) {
+      card.classList.remove('st-low', 'st-crit');
+      if (state !== 'normal') card.classList.add(STATES[state].cls);
+      var msg = card.querySelector('.msg');
+      if (msg) msg.textContent = state === 'crit' ? 'آخر رصيد · اشحن الآن' : 'رصيدك بيخلص · اشحن الآن';
+    });
+    document.getElementById('btn-low').classList.toggle('active', state === 'low');
+    document.getElementById('btn-crit').classList.toggle('active', state === 'crit');
+    document.getElementById('btn-normal').classList.toggle('active', state === 'normal');
+  }
+
+  document.getElementById('btn-low').addEventListener('click', function () { state = 'low'; applyState(); });
+  document.getElementById('btn-crit').addEventListener('click', function () { state = 'crit'; applyState(); });
+  document.getElementById('btn-normal').addEventListener('click', function () { state = 'normal'; applyState(); });
+
+  document.getElementById('btn-pause').addEventListener('click', function () {
+    paused = !paused;
+    document.body.classList.toggle('paused', paused);
+    this.textContent = paused ? '▶ كمّل' : '⏸ وقف';
+  });
+
+  document.getElementById('lap').addEventListener('input', function () {
+    document.documentElement.style.setProperty('--lap', this.value + 's');
+  });
+
+  var flashTimer = null;
+  document.getElementById('btn-debit').addEventListener('click', function () {
+    cards.forEach(function (card) { card.classList.add('flashing'); });
+    if (flashTimer) clearTimeout(flashTimer);
+    flashTimer = setTimeout(function () {
+      cards.forEach(function (card) { card.classList.remove('flashing'); });
+    }, 1800);
+  });
+
+  applyState();
+</script>
+</body>
+</html>
