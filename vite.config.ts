@@ -132,10 +132,10 @@ export default defineConfig(() => {
       // the old target paid a transformation tax on EVERY async function in
       // the app (and this app is async end to end: listeners, auth, submit
       // handlers). The audience is a 2026 PWA on Android Chrome / iOS
-      // Safari (the CSS already requires dvh units and safe-area env()),
-      // and firebase v12 itself ships ES2017 — nothing in the dependency
-      // chain supports ES2015-era browsers anyway, so the downleveling
-      // bought zero compatibility and cost bytes in every chunk.
+      // Safari (the CSS already requires dvh units and safe-area env()) —
+      // nothing in the dependency chain supports ES2015-era browsers, so
+      // the downleveling bought zero compatibility and cost bytes in every
+      // chunk.
       target: 'es2020',
       cssTarget: 'chrome60',
       outDir: 'dist',
@@ -156,38 +156,24 @@ export default defineConfig(() => {
       // index.html, so the first paint doesn't need the full 237KB stylesheet.
       cssCodeSplit: false,
       // LCP win 2: disable ALL modulepreload links. Vite adds <link
-      // rel="modulepreload"> for every chunk the app imports — including
-      // the 623KB firebase chunk — forcing the browser to download
-      // everything BEFORE first paint. Disabling preloading means the
-      // browser only downloads chunks when they're actually imported
-      // at runtime. The app's loading screen renders immediately with
-      // just the index chunk (~126KB), then firebase loads after.
+      // rel="modulepreload"> for every chunk the app imports, forcing the
+      // browser to download everything BEFORE first paint. Disabling
+      // preloading means the browser only downloads chunks when they're
+      // actually imported at runtime. The app's loading screen renders
+      // immediately with just the index chunk (~126KB).
       modulePreload: false,
       rollupOptions: {
         output: {
           manualChunks(id) {
             if (id.includes('node_modules')) {
-              // Auth is the only Firebase product the browser still uses
-              // (login/session); Firestore left the bundle in #936 — the
-              // Worker is the only data path. The firestore branch is kept
-              // below as a tripwire: if firebase/firestore ever re-enters
-              // the graph it lands in its own named chunk instead of
-              // silently inflating the boot path.
-              if (id.includes('firebase/auth') || id.includes('@firebase/auth')) return 'firebase-auth';
-              if (id.includes('re2js')) return 'firebase-firestore';
-              if (id.includes('firebase/firestore') || id.includes('@firebase/firestore')) return 'firebase-firestore';
-              if (id.includes('firebase/app') || id.includes('@firebase/app') || id.includes('@firebase/util') || id.includes('firebase/app-check')) return 'firebase-core';
-              if (id.includes('firebase')) return 'firebase-other';
+              // Firebase erasure step 3 (2026-12): the firebase manualChunks
+              // branches (and their re2js tripwire) are gone — the browser
+              // bundle has zero Firebase imports; all data flows through the
+              // Worker API. 'vendor' is the only intentional grouping;
+              // anything else falls to Rollup's default splitting, which
+              // puts boot-only modules in the entry chain and lazy-only
+              // modules in their async chunks automatically.
               if (id.includes('react') || id.includes('lucide-react')) return 'vendor';
-              // F-20: the old `return 'deps'` catch-all is gone. It forced
-              // EVERY transitive node_module into one static chunk that the
-              // entry imports — meaning a future async-only library would
-              // silently become a boot-graph cost (re2js was exactly that,
-              // hiding there at 157 KB). Framework groupings above are the
-              // only intentional ones; anything else falls to Rollup's
-              // default splitting, which puts boot-only modules in the
-              // entry chain and lazy-only modules in their async chunks
-              // automatically.
               return undefined;
             }
           }
