@@ -29,13 +29,13 @@ const scenarios = {
 };
 const scenario = scenarios[role];
 if (!scenario) throw new Error(`Unsupported RQ_FIXTURE_ROLE: ${role}`);
-const emulatorEnv = {
+const harnessEnv = {
   ...process.env,
-  FIRESTORE_EMULATOR_HOST: '127.0.0.1:8080',
-  FIREBASE_AUTH_EMULATOR_HOST: '127.0.0.1:9099',
-  GCLOUD_PROJECT: projectId,
-  FIREBASE_PROJECT_ID: projectId,
-  FIREBASE_DATABASE_ID: '(default)',
+  // Firebase erasure step 4 (2026-12): the Firebase emulators are gone — the
+  // harness API is the real Worker route graph on local D1 (seeded inside
+  // tools/local-api-server.ts at startup). The VITE_RQ_* vars stay: they only
+  // switch on the browser-side listener-diagnostics hook that the garage-role
+  // evidence below asserts on.
   VITE_RQ_USE_EMULATORS: 'true',
   VITE_RQ_EMULATOR_HOST: '127.0.0.1',
   VITE_RQ_EMULATOR_PROJECT_ID: projectId,
@@ -47,7 +47,7 @@ const emulatorEnv = {
 // Every long-running child gets its output drained and teed to a log file.
 // Undrained pipes silently freeze a child once its ~64KB buffer fills; the
 // teed files also serve as the E2E evidence published on failure.
-function run(name, command, args, env = emulatorEnv) {
+function run(name, command, args, env = harnessEnv) {
   const child = spawnProcessTree(command, args, { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] });
   const logStream = createWriteStream(join(outputDir, name + '.log'), { flags: 'a' });
   child.stdout?.pipe(logStream);
@@ -71,39 +71,7 @@ async function waitFor(url, timeoutMs = 60_000, logFile = null) {
   throw new Error(`Timed out waiting for ${url}${tail ? '\n--- process log tail ---\n' + tail : ''}`);
 }
 
-async function waitForReachable(url, timeoutMs = 60_000) {
-  const started = Date.now();
-  while (Date.now() - started < timeoutMs) {
-    try {
-      await fetch(url);
-      return;
-    } catch {}
-    await sleep(200);
-  }
-  throw new Error(`Timed out waiting for ${url}`);
-}
 
-async function waitForOutput(process, pattern, timeoutMs = 60_000) {
-  return new Promise((resolveOutput, reject) => {
-    let output = '';
-    const timer = setTimeout(() => reject(new Error(`Timed out waiting for process output: ${pattern}`)), timeoutMs);
-    const onData = chunk => {
-      output += chunk.toString();
-      if (pattern.test(output)) {
-        clearTimeout(timer);
-        process.stdout?.removeListener('data', onData);
-        process.stderr?.removeListener('data', onData);
-        resolveOutput(output);
-      }
-    };
-    process.stdout.on('data', onData);
-    process.stderr.on('data', onData);
-    process.once('exit', code => {
-      clearTimeout(timer);
-      reject(new Error(`Process exited before readiness (${code}): ${output}`));
-    });
-  });
-}
 
 // The browser is Playwright-managed Chromium (RQ_CHROMIUM_PATH overrides the
 // executable, e.g. the runner's system Google Chrome). Console, page errors,
@@ -153,10 +121,9 @@ async function clickPinDigits(page, pin) {
 
 async function main() {
   await mkdir(outputDir, { recursive: true });
-  const emulator = run('emulator', 'npx', ['firebase', 'emulators:start', '--only', 'auth,firestore', '--project', projectId]);
-  // Dev-only Worker route graph on Node (emulator-aware). The production bundle
-  // under wrangler cannot talk to the emulators (REST client hits googleapis.com).
-  const apiServer = run('api', 'npm', ['run', 'dev:api'], { ...emulatorEnv, PORT: String(apiPort) });
+  // Dev-only Worker route graph on Node over local D1. The production bundle
+  // under wrangler binds the real D1; this harness binds createTestD1().
+  const apiServer = run('api', 'npm', ['run', 'dev:api'], { ...harnessEnv, PORT: String(apiPort) });
   // Vite ignores the PORT env that the retired Node server used to read; pass it explicitly.
   // Bind IPv4 explicitly: Vite's default host is `localhost`, which resolves to
   // ::1 on GitHub runners, so every 127.0.0.1 poll below would be refused.
@@ -164,11 +131,7 @@ async function main() {
   let browserHandle = null;
   let page = null;
   try {
-    await waitForReachable('http://127.0.0.1:8080/');
-    await waitForReachable('http://127.0.0.1:9099/');
     await waitFor(`http://127.0.0.1:${apiPort}/api/health`, 60_000, join(outputDir, 'api.log'));
-    const seed = run('seed', 'npm', ['run', 'ui-fixtures:seed']);
-    await waitForOutput(seed, /seeded/);
     await waitFor(`http://127.0.0.1:${appPort}/`, 60_000, join(outputDir, 'vite.log'));
     const { browser, page: contextPage } = await launchPage();
     browserHandle = browser;
@@ -244,7 +207,7 @@ async function main() {
     console.log(JSON.stringify(result, null, 2));
   } finally {
     if (browserHandle) await browserHandle.close().catch(() => {});
-    await Promise.all([server, apiServer, emulator].map(child =>
+    await Promise.all([server, apiServer].map(child =>
       stopProcessTree(child).catch(error => console.error(`[cleanup] ${error.message}`))
     ));
   }
