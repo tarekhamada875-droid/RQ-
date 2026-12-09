@@ -11,7 +11,6 @@ import { computeLookupHash } from '../pinCrypto';
 import { SESSION_TOKEN_TTL_MS, getSessionTokenSecret, mintSessionToken } from '../sessionTokens';
 import {
   requireWorkerAuth,
-  workerSessionDefinition,
   cleanPin,
   verifyPinMatch,
   isValidSessionId,
@@ -105,7 +104,6 @@ export function registerPinAuthRoutes(workerApp: WorkerApp): void {
       if (expectedRole && match.role !== expectedRole) {
         return c.json({ success: false, error: 'بيانات الدخول غير صحيحة' });
       }
-      const sessionDef = workerSessionDefinition(match.role);
       const entityDocId = match.role === 'admin' ? 'admin' : match.id;
 
       const sessionClaimStartedAt = Date.now();
