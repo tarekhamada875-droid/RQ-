@@ -566,26 +566,19 @@ describe('Phase 3 PR 6 — dual-backend read parity (garage-scoped doors)', () =
     expect(d1History.count).toBe(3);
   });
 
-  it('GET /api/garages/:id/credit-ledger pages identically for admins, with kind filter', async () => {
-    seedFirestoreGarages();
-    seedFirestoreLogsAndLedger();
-    const fsPage1 = await (await adminGet('/api/garages/g1/credit-ledger?limit=2')).json();
-    expect(fsPage1.data.map((r: any) => r.id)).toEqual(['cl-3', 'cl-2']);
-    const fsPage2 = await (await adminGet(`/api/garages/g1/credit-ledger?limit=2&cursor=${fsPage1.nextCursor}`)).json();
-    expect(fsPage2.data.map((r: any) => r.id)).toEqual(['cl-1']);
-    expect(fsPage1.data[0].paymentAmountEgp).toBe(50);
-    const fsGrants = await (await adminGet('/api/garages/g1/credit-ledger?kind=paid_grant')).json();
-    expect(fsGrants.data.map((r: any) => r.id)).toEqual(['cl-3', 'cl-1']);
-
+  it('GET /api/garages/:id/credit-ledger pages for admins, with kind filter (D1-only door)', async () => {
     const db = createTestD1();
     await seedD1All(db);
     d1State.db = db;
     const d1Page1 = await (await adminGet('/api/garages/g1/credit-ledger?limit=2')).json();
-    expect({ ...d1Page1, nextCursor: null }).toEqual({ ...fsPage1, nextCursor: null });
-    expectCursorParity(fsPage1.nextCursor, d1Page1.nextCursor);
+    expect(d1Page1.data.map((r: any) => r.id)).toEqual(['cl-3', 'cl-2']);
+    expect(d1Page1.data[0].paymentAmountEgp).toBe(50);
+    expect(d1Page1.hasMore).toBe(true);
     const d1Page2 = await (await adminGet(`/api/garages/g1/credit-ledger?limit=2&cursor=${d1Page1.nextCursor}`)).json();
-    expect(d1Page2).toEqual(fsPage2);
+    expect(d1Page2.data.map((r: any) => r.id)).toEqual(['cl-1']);
+    expect(d1Page2.hasMore).toBe(false);
+    expect(d1Page2.nextCursor).toBeNull();
     const d1Grants = await (await adminGet('/api/garages/g1/credit-ledger?kind=paid_grant')).json();
-    expect(d1Grants).toEqual(fsGrants);
+    expect(d1Grants.data.map((r: any) => r.id)).toEqual(['cl-3', 'cl-1']);
   });
 });
