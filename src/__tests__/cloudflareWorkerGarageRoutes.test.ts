@@ -1,7 +1,7 @@
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { createHash } from 'node:crypto';
 import { MockFirestore, mockAdminAuth, installDefaultWorkerTestSessionHeaders } from '../../server/workerTestFirestore';
-import { installD1BackendEnv, type D1BackendTestState } from '../../server/workerTestD1';
+import { type D1BackendTestState } from '../../server/workerTestD1';
 import { createTestD1, type TestD1 } from '../../server/db/testD1';
 import { insertGarage } from '../../server/db/repos/garages';
 
@@ -21,11 +21,13 @@ vi.mock('../../server/firebaseAdmin', () => ({
 import { api } from '../../server/api';
 const d1State: D1BackendTestState = { db: null };
 installDefaultWorkerTestSessionHeaders(api as any, mockDb, d1State);
-installD1BackendEnv(api as any, d1State);
 
 describe('CF8 — Cloudflare Worker Garage Management & Final Hardening Routes', () => {
   const operatorToken = 'test-operator-token-32-chars-long!!';
-  const workerEnv = { BACKEND_OPERATOR_TOKEN: operatorToken };
+  const baseEnv = { BACKEND_OPERATOR_TOKEN: operatorToken };
+  // Deletion routes read env.DB directly; the conditional garage list/detail
+  // routes must keep their Firestore door, so DATA_BACKEND is NOT set here.
+  const envWithD1 = () => ({ ...baseEnv, DB: d1State.db });
   const testGarageId = 'worker-test-garage-cf8';
 
   beforeEach(async () => {
@@ -37,6 +39,13 @@ describe('CF8 — Cloudflare Worker Garage Management & Final Hardening Routes',
       status: 'approved',
       dailyCapacity: 40,
       createdAt: new Date('2026-10-17T10:00:00.000Z')
+    });
+    // Batch 11: the auth middleware is D1-only, so D1 is armed for every test;
+    // the create/update routes then take their D1 doors.
+    d1State.db = createTestD1();
+    await insertGarage(d1State.db, {
+      id: testGarageId, name: 'Existing Hardening Garage', hourlyRate: 10,
+      overnightRate: 50, status: 'approved', dailyCapacity: 40
     });
   });
 
@@ -55,13 +64,13 @@ describe('CF8 — Cloudflare Worker Garage Management & Final Hardening Routes',
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: 'Bearer valid-admin-token' },
     body: JSON.stringify({ garageId })
-  }), workerEnv);
+  }), envWithD1());
 
   const stepDeletion = (garageId: string, jobToken: string, token = 'valid-admin-token') => api.fetch(new Request('http://localhost/api/garages/delete-step', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
     body: JSON.stringify({ garageId, jobToken })
-  }), workerEnv);
+  }), envWithD1());
 
   const completeDeletion = async (garageId: string, jobToken: string) => {
     for (let index = 0; index < 100; index += 1) {
@@ -123,7 +132,7 @@ describe('CF8 — Cloudflare Worker Garage Management & Final Hardening Routes',
         pin: testPin,
         isTrial: true
       })
-    }), workerEnv);
+    }), envWithD1());
 
     expect(createRes.status).toBe(200);
     const body = await createRes.json() as any;
@@ -145,11 +154,11 @@ describe('CF8 — Cloudflare Worker Garage Management & Final Hardening Routes',
         pin: testPin,
         isTrial: true
       })
-    }), workerEnv);
+    }), { ...envWithD1(), DATA_BACKEND: 'd1' });
 
     expect(createRes.status).toBe(200);
     const body = await createRes.json() as any;
-    const stored = mockDb.records.get(`garages/${body.id}`);
+    const stored = await d1State.db!.prepare('SELECT phone FROM garages WHERE id = ?').bind(body.id).first() as any;
     expect(stored).toMatchObject({ phone: '01012345678' });
   });
 
@@ -159,7 +168,7 @@ describe('CF8 — Cloudflare Worker Garage Management & Final Hardening Routes',
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer valid-delegate-token' },
       body: JSON.stringify({ name: 'Delegate Trial Garage', pin: '81726354', isTrial: true })
-    }), workerEnv);
+    }), envWithD1());
 
     expect(response.status).toBe(403);
     expect(await response.json()).toMatchObject({ success: false, code: 'FORBIDDEN', error: 'FORBIDDEN: Trial credits require Admin approval', statusCode: 403 });
@@ -177,7 +186,7 @@ describe('CF8 — Cloudflare Worker Garage Management & Final Hardening Routes',
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer valid-admin-token' },
       body: JSON.stringify({ name: 'Legacy Field Garage', pin: '12345', billingModel: 'subscription' })
-    }), workerEnv);
+    }), envWithD1());
 
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ success: false, error: 'RETIRED_GARAGE_FIELD', field: 'billingModel' });
@@ -200,7 +209,7 @@ describe('CF8 — Cloudflare Worker Garage Management & Final Hardening Routes',
         overnightRate: 60,
         ownerName: 'Hardened Owner'
       })
-    }), workerEnv);
+    }), envWithD1());
 
     expect(updateRes.status).toBe(200);
     const body = await updateRes.json() as any;
@@ -218,10 +227,11 @@ describe('CF8 — Cloudflare Worker Garage Management & Final Hardening Routes',
         id: testGarageId,
         phone: ' +20(100)123-4567 '
       })
-    }), workerEnv);
+    }), { ...envWithD1(), DATA_BACKEND: 'd1' });
 
     expect(updateRes.status).toBe(200);
-    expect(mockDb.records.get(`garages/${testGarageId}`)).toMatchObject({ phone: '+201001234567' });
+    expect(await d1State.db!.prepare('SELECT phone FROM garages WHERE id = ?').bind(testGarageId).first())
+      .toMatchObject({ phone: '+201001234567' });
 
     const arabicRes = await api.fetch(new Request('http://localhost/api/garages/update', {
       method: 'POST',
@@ -233,10 +243,11 @@ describe('CF8 — Cloudflare Worker Garage Management & Final Hardening Routes',
         id: testGarageId,
         phone: '٠١٠١٢٣٤٥٦٧٨'
       })
-    }), workerEnv);
+    }), { ...envWithD1(), DATA_BACKEND: 'd1' });
 
     expect(arabicRes.status).toBe(200);
-    expect(mockDb.records.get(`garages/${testGarageId}`)).toMatchObject({ phone: '01012345678' });
+    expect(await d1State.db!.prepare('SELECT phone FROM garages WHERE id = ?').bind(testGarageId).first())
+      .toMatchObject({ phone: '01012345678' });
   });
 
   it('3. POST /api/garages/delete starts a resumable job; bounded steps remove only owned data and complete it', async () => {
@@ -329,21 +340,21 @@ describe('CF8 — Cloudflare Worker Garage Management & Final Hardening Routes',
     expect(await firstStep.json()).toMatchObject({ status: 'running', phase: 'deleting', processedRecords: 3 });
     const status = await api.fetch(new Request(`http://localhost/api/garages/delete-status?garageId=${testGarageId}`, {
       headers: { Authorization: 'Bearer valid-admin-token' }
-    }), workerEnv);
+    }), envWithD1());
     expect(status.status).toBe(200);
     expect(await status.json()).toMatchObject({ success: true, garageId: testGarageId, status: 'running', phase: 'deleting', processedRecords: 3 });
 
     await completeDeletion(testGarageId, startBody.jobToken);
     const completedStatus = await api.fetch(new Request(`http://localhost/api/garages/delete-status?garageId=${testGarageId}`, {
       headers: { Authorization: 'Bearer valid-admin-token' }
-    }), workerEnv);
+    }), envWithD1());
     expect(await completedStatus.json()).toMatchObject({
       success: true, garageId: testGarageId, status: 'completed', phase: 'complete', processedRecords: 9, retryable: false
     });
 
     const deniedStatus = await api.fetch(new Request(`http://localhost/api/garages/delete-status?garageId=${testGarageId}`, {
       headers: { Authorization: 'Bearer valid-garage-token-garage-a' }
-    }), workerEnv);
+    }), envWithD1());
     expect(deniedStatus.status).toBe(403);
     const deniedStep = await stepDeletion(testGarageId, startBody.jobToken, 'valid-garage-token-garage-a');
     expect(deniedStep.status).toBe(403);
@@ -382,7 +393,7 @@ describe('CF8 — Cloudflare Worker Garage Management & Final Hardening Routes',
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer valid-admin-token' },
       body: JSON.stringify({ garageId: 'missing-garage' })
-    }), workerEnv);
+    }), envWithD1());
     expect(missingStart.status).toBe(404);
     expect(await missingStart.json()).toMatchObject({ success: false, code: 'GARAGE_NOT_FOUND', statusCode: 404 });
 
@@ -396,13 +407,13 @@ describe('CF8 — Cloudflare Worker Garage Management & Final Hardening Routes',
 
     const missingStatus = await api.fetch(new Request(`http://localhost/api/garages/delete-status?garageId=missing-garage`, {
       headers: { Authorization: 'Bearer valid-admin-token' }
-    }), workerEnv);
+    }), envWithD1());
     expect(missingStatus.status).toBe(404);
     expect(await missingStatus.json()).toMatchObject({ success: false, code: 'DELETION_JOB_NOT_FOUND', statusCode: 404 });
 
     const deniedStatus = await api.fetch(new Request('http://localhost/api/garages/delete-status?garageId=any-garage', {
       headers: { Authorization: 'Bearer valid-garage-token-garage-a' }
-    }), workerEnv);
+    }), envWithD1());
     expect(deniedStatus.status).toBe(403);
     expect(await deniedStatus.json()).toMatchObject({ success: false, code: 'FORBIDDEN', statusCode: 403 });
   });
@@ -473,7 +484,7 @@ describe('CF8 — Cloudflare Worker Garage Management & Final Hardening Routes',
   it('5. GET /api/garages and GET /api/garages/:id return live garage data', async () => {
     const listRes = await api.fetch(new Request('http://localhost/api/garages', {
       headers: { 'Authorization': 'Bearer valid-admin-token' }
-    }), workerEnv);
+    }), envWithD1());
 
     expect(listRes.status).toBe(200);
     const listBody = await listRes.json() as any;
@@ -482,7 +493,7 @@ describe('CF8 — Cloudflare Worker Garage Management & Final Hardening Routes',
 
     const getRes = await api.fetch(new Request(`http://localhost/api/garages/${testGarageId}`, {
       headers: { 'Authorization': 'Bearer valid-admin-token' }
-    }), workerEnv);
+    }), envWithD1());
 
     expect(getRes.status).toBe(200);
     const getBody = await getRes.json() as any;
@@ -515,7 +526,7 @@ describe('CF8 — Cloudflare Worker Garage Management & Final Hardening Routes',
 
     const listRes = await api.fetch(new Request('http://localhost/api/garages?limit=50', {
       headers: { Authorization: 'Bearer valid-admin-token' }
-    }), workerEnv);
+    }), envWithD1());
 
     expect(listRes.status).toBe(200);
     const listBody = await listRes.json() as any;
@@ -547,7 +558,7 @@ describe('CF8 — Cloudflare Worker Garage Management & Final Hardening Routes',
 
     const listRes = await api.fetch(new Request('http://localhost/api/garages?limit=50', {
       headers: { Authorization: 'Bearer valid-admin-token' }
-    }), workerEnv);
+    }), envWithD1());
 
     expect(listRes.status).toBe(200);
     const listBody = await listRes.json() as any;
@@ -574,7 +585,7 @@ describe('CF8 — Cloudflare Worker Garage Management & Final Hardening Routes',
 
     const listRes = await api.fetch(new Request('http://localhost/api/garages?limit=50', {
       headers: { Authorization: 'Bearer valid-admin-token' }
-    }), workerEnv);
+    }), envWithD1());
 
     expect(listRes.status).toBe(200);
     const listBody = await listRes.json() as any;
@@ -603,7 +614,7 @@ describe('CF8 — Cloudflare Worker Garage Management & Final Hardening Routes',
 
     const listRes = await api.fetch(new Request('http://localhost/api/garages?limit=50', {
       headers: { Authorization: 'Bearer valid-admin-token' }
-    }), workerEnv);
+    }), envWithD1());
 
     expect(listRes.status).toBe(200);
     const listBody = await listRes.json() as any;
@@ -623,7 +634,7 @@ describe('CF8 — Cloudflare Worker Garage Management & Final Hardening Routes',
       if (cursor) params.set('cursor', cursor);
       return api.fetch(new Request(`http://localhost/api/garages?${params}`, {
         headers: { Authorization: 'Bearer valid-admin-token' }
-      }), workerEnv);
+      }), envWithD1());
     };
     const firstResponse = await fetchPage();
     const first = await firstResponse.json() as any;
@@ -654,7 +665,7 @@ describe('CF8 — Cloudflare Worker Garage Management & Final Hardening Routes',
 
     const response = await api.fetch(new Request('http://localhost/api/garages?limit=10', {
       headers: { Authorization: 'Bearer valid-admin-token' }
-    }), workerEnv);
+    }), envWithD1());
     const body = await response.json() as any;
 
     expect(response.status).toBe(200);

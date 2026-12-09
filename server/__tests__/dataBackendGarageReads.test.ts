@@ -32,13 +32,22 @@ vi.mock('../../server/firebaseAdmin', () => ({
 
 import { api } from '../api';
 const d1State: D1BackendTestState = { db: null };
-installDefaultWorkerTestSessionHeaders(api as any, mockDb, d1State);
+const authState: D1BackendTestState = { db: null };
+installDefaultWorkerTestSessionHeaders(api as any, mockDb, {
+  get db() { return d1State.db ?? authState.db; }
+});
 installD1BackendEnv(api as any, d1State);
 
-const workerEnv = { BACKEND_OPERATOR_TOKEN: 'test-operator-token-32-chars-long!!' };
+// Auth is D1-only since batch 11, so the Firestore leg still needs a DB
+// binding for the session lookup — without DATA_BACKEND, so the route body
+// keeps the legacy door.
+const workerEnv = () => ({
+  BACKEND_OPERATOR_TOKEN: 'test-operator-token-32-chars-long!!',
+  DB: authState.db
+});
 const adminGet = (path: string) => api.fetch(new Request(`http://localhost${path}`, {
   headers: { Authorization: 'Bearer valid-admin-token' }
-}), workerEnv);
+}), workerEnv());
 
 const T0 = new Date('2026-11-01T08:00:00.000Z').getTime();
 const TODAY = getCairoDateKey(new Date());
@@ -379,6 +388,7 @@ describe('Phase 3 PR 6 — dual-backend read parity (garage-scoped doors)', () =
   beforeEach(() => {
     mockDb.clear();
     d1State.db = null;
+    authState.db = createTestD1();
   });
 
   it('GET /api/garages/:id returns identical full docs', async () => {

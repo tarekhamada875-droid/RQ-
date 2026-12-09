@@ -263,6 +263,7 @@ describe('Worker Route Parity Suite', () => {
     });
 
     it('rejects client-written activity logs with 403', async () => {
+      d1State.db = createTestD1();
       const res = await call('/api/activity-logs/add', tokens.garage, {
         method: 'POST',
         body: JSON.stringify({ action: 'test' })
