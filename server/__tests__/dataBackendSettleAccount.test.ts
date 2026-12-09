@@ -2,24 +2,13 @@
  * Phase 3 completion — dual-backend parity for POST /api/delegates/settle-account
  * (financialRoutes Handler 8): delegate commission settlement (money).
  */
-import { vi, describe, it, expect, beforeEach } from 'vitest';
-import { MockFirestore, mockAdminAuth, installDefaultWorkerTestSessionHeaders } from '../workerTestFirestore';
+import { describe, it, expect, beforeEach } from 'vitest';
+import { MockFirestore, installDefaultWorkerTestSessionHeaders } from '../workerTestFirestore';
 import { installD1BackendEnv, type D1BackendTestState } from '../workerTestD1';
 import { createTestD1 } from '../db/testD1';
 import { insertDelegate } from '../db/repos/delegates';
 
 const mockDb = new MockFirestore();
-
-vi.mock('../../server/firebaseAdmin', () => ({
-  get adminDb() {
-    return mockDb;
-  },
-  adminAuth: mockAdminAuth,
-  firebaseConfig: {},
-  initializeFirebaseAdmin: () => {},
-  isFirebaseAdminInitialized: () => true,
-  FieldValue: { increment: (v: number) => ({ __op: 'increment', value: v }), delete: () => ({ __op: 'delete' }) },
-}));
 
 import { api } from '../api';
 const d1State: D1BackendTestState = { db: null };

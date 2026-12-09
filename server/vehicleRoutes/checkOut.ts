@@ -9,7 +9,7 @@ import type { WorkerApp } from '../cloudflareWorker';
 import { requireWorkerAuth } from '../sessionInfrastructure';
 import { validateIdempotencyKey } from '../validation';
 import { mapDomainErrorToStatus } from '../routes/helpers';
-import { createRequestFingerprint } from '../idempotency';
+import { createRequestFingerprint } from '../idempotencyKeys';
 import { authorizeVehicleGarageScope } from '../domain/authorization';
 import { checkOutVehicleDoor } from '../db/writePort/vehicleWrites';
 

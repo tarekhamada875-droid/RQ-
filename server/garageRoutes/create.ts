@@ -9,7 +9,7 @@ import type { WorkerApp } from '../cloudflareWorker';
 import { enforceWorkerFinancialRateLimit } from '../cloudflareWorker';
 import { requireWorkerAuth } from '../sessionInfrastructure';
 import { canSubmitGarageApplication } from '../domain/authorization';
-import { createRequestFingerprint } from '../idempotency';
+import { createRequestFingerprint } from '../idempotencyKeys';
 import { computeLookupHash, normalizePhone } from '../pinCrypto';
 import { generateUniquePin } from '../pinGeneration';
 import { validateIdempotencyKey, validateNewPin, validateNumber, validateString, sanitizePayload } from '../validation';

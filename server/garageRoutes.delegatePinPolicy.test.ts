@@ -11,7 +11,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 // of mocking the pin repository. Candidate PINs are scripted via the
 // pinGeneration mock; availability checks stay REAL against D1.
 
-vi.mock('./firebaseAdmin', () => ({ adminDb: {} }));
 vi.mock('./sessionInfrastructure', () => ({
   requireWorkerAuth: vi.fn((_c: any, next: () => any) => next()),
 }));

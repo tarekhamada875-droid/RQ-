@@ -4,8 +4,8 @@
  * lock release). Firebase erasure PR 2 batch 8: D1 is the only backend, so
  * the parity legs are collapsed onto the D1 assertions with pinned values.
  */
-import { vi, describe, it, expect, beforeEach } from 'vitest';
-import { MockFirestore, mockAdminAuth, installDefaultWorkerTestSessionHeaders } from '../workerTestFirestore';
+import { describe, it, expect, beforeEach } from 'vitest';
+import { MockFirestore, installDefaultWorkerTestSessionHeaders } from '../workerTestFirestore';
 import { installD1BackendEnv, type D1BackendTestState } from '../workerTestD1';
 import { createTestD1 } from '../db/testD1';
 import { insertGarage, getGarageDoc } from '../db/repos/garages';
@@ -13,17 +13,6 @@ import { insertDelegate, getDelegate } from '../db/repos/delegates';
 import { getAdminSummary } from '../db/repos/adminSummary';
 
 const mockDb = new MockFirestore();
-
-vi.mock('../../server/firebaseAdmin', () => ({
-  get adminDb() {
-    return mockDb;
-  },
-  adminAuth: mockAdminAuth,
-  firebaseConfig: {},
-  initializeFirebaseAdmin: () => {},
-  isFirebaseAdminInitialized: () => true,
-  FieldValue: { increment: (v: number) => ({ __op: 'increment', value: v }), delete: () => ({ __op: 'delete' }) },
-}));
 
 import { api } from '../api';
 const d1State: D1BackendTestState = { db: null };

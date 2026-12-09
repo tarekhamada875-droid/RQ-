@@ -3,7 +3,7 @@ import { addSubscriberDoor, renewSubscriberDoor, updateSubscriberDoor, deleteSub
 import { requireWorkerAuth } from './sessionInfrastructure';
 import { validateId, validateDateRange, validatePlate, validateIdempotencyKey } from './validation';
 import { mapDomainErrorToStatus } from './routes/helpers';
-import { createRequestFingerprint } from './idempotency';
+import { createRequestFingerprint } from './idempotencyKeys';
 import { canManageGarageScopedData as decideGarageScope } from './domain/authorization';
 
 export function registerSubscriberRoutes(app: WorkerApp): void {

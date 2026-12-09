@@ -1,5 +1,5 @@
-import { vi, describe, it, expect, beforeEach } from 'vitest';
-import { MockFirestore, mockAdminAuth, installDefaultWorkerTestSessionHeaders } from '../../server/workerTestFirestore';
+import { describe, it, expect, beforeEach } from 'vitest';
+import { MockFirestore, installDefaultWorkerTestSessionHeaders } from '../../server/workerTestFirestore';
 import { type D1BackendTestState } from '../../server/workerTestD1';
 import { createTestD1 } from '../../server/db/testD1';
 import { insertGarage, updateGarageFields } from '../../server/db/repos/garages';
@@ -7,17 +7,6 @@ import { insertAdminSummary } from '../../server/db/repos/adminSummary';
 import { insertLedgerEntry } from '../../server/db/repos/creditLedger';
 
 const mockDb = new MockFirestore();
-
-vi.mock('../../server/firebaseAdmin', () => ({
-  get adminDb() {
-    return mockDb;
-  },
-  adminAuth: mockAdminAuth,
-  firebaseConfig: {},
-  initializeFirebaseAdmin: () => {},
-  isFirebaseAdminInitialized: () => true,
-  FieldValue: { increment: (v: number) => ({ __op: 'increment', value: v }) },
-}));
 
 import { api } from '../../server/api';
 const d1State: D1BackendTestState = { db: null };

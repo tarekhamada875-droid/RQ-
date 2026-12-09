@@ -1,23 +1,12 @@
 import { describe, expect, it, beforeEach, vi } from 'vitest';
 import { PinRateLimiterDurableObject, SYSTEM_CONFIG_VERSION_BUCKET, type PinRateLimiterNamespace } from '../../server/workerPinRateLimiter';
-import { MockFirestore, mockAdminAuth, installDefaultWorkerTestSessionHeaders } from '../../server/workerTestFirestore';
+import { MockFirestore, installDefaultWorkerTestSessionHeaders } from '../../server/workerTestFirestore';
 import { installD1BackendEnv, type D1BackendTestState } from '../../server/workerTestD1';
 import { hashSessionId } from '../../server/auth/sessionMarkers';
 import { createTestD1 } from '../../server/db/testD1';
 import { saveEntityPinD1 } from '../../server/db/writePort/pinRepo';
 
 const mockDb = new MockFirestore();
-
-vi.mock('../../server/firebaseAdmin', () => ({
-  get adminDb() {
-    return mockDb;
-  },
-  adminAuth: mockAdminAuth,
-  firebaseConfig: {},
-  initializeFirebaseAdmin: () => {},
-  isFirebaseAdminInitialized: () => true,
-  FieldValue: { increment: (v: number) => ({ __op: 'increment', value: v }) },
-}));
 
 import { api } from '../../server/api';
 const d1State: D1BackendTestState = { db: null };

@@ -7,24 +7,13 @@
  * the existing route tests encode the owner's contract; these tests pin
  * the D1 port to the same bytes.
  */
-import { vi, describe, it, expect, beforeEach } from 'vitest';
-import { MockFirestore, mockAdminAuth, installDefaultWorkerTestSessionHeaders } from '../workerTestFirestore';
+import { describe, it, expect, beforeEach } from 'vitest';
+import { MockFirestore, installDefaultWorkerTestSessionHeaders } from '../workerTestFirestore';
 import { installD1BackendEnv, type D1BackendTestState } from '../workerTestD1';
 import { createTestD1 } from '../db/testD1';
 import { upsertSystemConfigFields } from '../db/repos/systemConfig';
 
 const mockDb = new MockFirestore();
-
-vi.mock('../../server/firebaseAdmin', () => ({
-  get adminDb() {
-    return mockDb;
-  },
-  adminAuth: mockAdminAuth,
-  firebaseConfig: {},
-  initializeFirebaseAdmin: () => {},
-  isFirebaseAdminInitialized: () => true,
-  FieldValue: { increment: (v: number) => ({ __op: 'increment', value: v }) },
-}));
 
 import { api } from '../api';
 const d1State: D1BackendTestState = { db: null };

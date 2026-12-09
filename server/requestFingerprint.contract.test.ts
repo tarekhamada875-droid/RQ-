@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createRequestFingerprint } from './idempotency';
+import { createRequestFingerprint } from './idempotencyKeys';
 
 describe('request fingerprint contracts', () => {
   it('treats equivalent payloads consistently and distinguishes changed requests', () => {

@@ -24,9 +24,9 @@
  *   3. Real revocation still wins: a deactivated device doc, a deleted
  *      entity, or an idle-expired session all still 401.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { hashSessionId } from '../../server/auth/sessionMarkers';
-import { MockFirestore, installDefaultWorkerTestSessionHeaders, mockAdminAuth } from '../../server/workerTestFirestore';
+import { MockFirestore, installDefaultWorkerTestSessionHeaders } from '../../server/workerTestFirestore';
 import { installD1BackendEnv, type D1BackendTestState } from '../../server/workerTestD1';
 import { createTestD1 } from '../../server/db/testD1';
 import { insertGarage } from '../../server/db/repos/garages';
@@ -34,17 +34,6 @@ import { upsertSession, upsertSessionIndex } from '../../server/db/repos/session
 
 const mockDb = new MockFirestore();
 const d1State: D1BackendTestState = { db: null };
-
-vi.mock('../../server/firebaseAdmin', () => ({
-  get adminDb() {
-    return mockDb;
-  },
-  adminAuth: mockAdminAuth,
-  firebaseConfig: {},
-  initializeFirebaseAdmin: () => {},
-  isFirebaseAdminInitialized: () => true,
-  FieldValue: { increment: (v: number) => ({ __op: 'increment', value: v }) },
-}));
 
 import { api } from '../../server/api';
 import { __resetAllAuthCachesForTests } from '../../server/authCache';

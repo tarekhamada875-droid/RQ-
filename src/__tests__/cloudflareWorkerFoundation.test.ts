@@ -1,22 +1,11 @@
-import { vi, beforeEach, describe, it, expect } from 'vitest';
-import { MockFirestore, mockAdminAuth, installDefaultWorkerTestSessionHeaders } from '../../server/workerTestFirestore';
+import { beforeEach, describe, it, expect } from 'vitest';
+import { MockFirestore, installDefaultWorkerTestSessionHeaders } from '../../server/workerTestFirestore';
 import { installD1BackendEnv, type D1BackendTestState } from '../../server/workerTestD1';
 import { createTestD1 } from '../../server/db/testD1';
 import { upsertSystemConfigFields } from '../../server/db/repos/systemConfig';
 
 const mockDb = new MockFirestore();
 const d1State: D1BackendTestState = { db: null };
-
-vi.mock('../../server/firebaseAdmin', () => ({
-  get adminDb() {
-    return mockDb;
-  },
-  adminAuth: mockAdminAuth,
-  firebaseConfig: {},
-  initializeFirebaseAdmin: () => {},
-  isFirebaseAdminInitialized: () => true,
-  FieldValue: { increment: (v: number) => ({ __op: 'increment', value: v }) },
-}));
 
 import { api } from '../../server/api';
 installDefaultWorkerTestSessionHeaders(api, mockDb, d1State);

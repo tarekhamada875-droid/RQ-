@@ -8,7 +8,6 @@ import { getCairoDayBounds } from './projections';
 // createGarageDoor (createdByDelegateId + Cairo day bounds supplied by the
 // route), so the harness seeds TestD1 instead of mocking collections.
 
-vi.mock('./firebaseAdmin', () => ({ adminDb: {} }));
 vi.mock('./sessionInfrastructure', () => ({
   requireWorkerAuth: vi.fn((_c: any, next: () => any) => next()),
 }));

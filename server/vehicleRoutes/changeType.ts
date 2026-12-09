@@ -14,7 +14,7 @@ import type { WorkerApp } from '../cloudflareWorker';
 import { requireWorkerAuth } from '../sessionInfrastructure';
 import { validateIdempotencyKey, normalizePlateRaw } from '../validation';
 import { mapDomainErrorToStatus } from '../routes/helpers';
-import { createRequestFingerprint } from '../idempotency';
+import { createRequestFingerprint } from '../idempotencyKeys';
 import { changeVehicleTypeDoor } from '../db/writePort/vehicleWrites';
 
 const SUPPORTED_VEHICLE_TYPES = new Set(['hourly', 'overnight']);

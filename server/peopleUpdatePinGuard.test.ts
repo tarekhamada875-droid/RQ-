@@ -8,14 +8,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 // /api/auth/check-pin-availability (fail-closed when unavailable), and the
 // owner name is only disclosed to admins.
 
-vi.mock('./firebaseAdmin', () => ({
-  adminDb: {
-    doc: vi.fn((path: string) => ({ path })),
-    collection: vi.fn((path: string) => ({ path, doc: vi.fn(() => ({ path: `${path}/x` })) })),
-    runTransaction: vi.fn(),
-  },
-  FieldValue: { increment: (v: number) => ({ __op: 'increment', value: v }), delete: () => ({ __op: 'delete' }) },
-}));
 vi.mock('./sessionInfrastructure', () => ({
   requireWorkerAuth: vi.fn((_c, next) => next()),
   WORKER_SESSION_DEFINITIONS: {},
