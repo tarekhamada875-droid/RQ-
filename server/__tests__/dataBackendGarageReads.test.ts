@@ -43,11 +43,6 @@ const adminGet = (path: string) => api.fetch(new Request(`http://localhost${path
 const T0 = new Date('2026-11-01T08:00:00.000Z').getTime();
 const TODAY = getCairoDateKey(new Date());
 
-function decodeCursorPayload(cursor: string): any {
-  const padded = cursor.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - cursor.length % 4) % 4);
-  return JSON.parse(atob(padded));
-}
-
 const G1_OVERRIDES = {
   name: 'Garage Alpha',
   nameKey: normalizeArabicNameKey('Garage Alpha'),
@@ -143,21 +138,6 @@ async function seedD1All(db: NonNullable<D1BackendTestState['db']>) {
       createdAt: T0, extra: { entryId: row.entryId }
     });
   }
-}
-
-function expectCursorValid(cursor: unknown) {
-  if (cursor === null || cursor === undefined) return;
-  const decoded = decodeCursorPayload(String(cursor));
-  expect(decoded).toHaveProperty('expiresAt');
-}
-
-function stripVolatile(body: any): any {
-  if (body?.data?.summary?.rebuiltAt !== undefined) {
-    const { rebuiltAt, ...summary } = body.data.summary;
-    expect(typeof rebuiltAt).toBe('string');
-    return { ...body, data: { ...body.data, summary } };
-  }
-  return body;
 }
 
 describe('Phase 3 PR 6 — garage-scoped read doors (D1-only)', () => {

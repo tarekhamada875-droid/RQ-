@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 // Audit regression (2026-11-21): /api/people/update-pin had (a) NO rate
 // limit — any authorized caller could probe candidate PINs against
-// checkPinAvailabilityAcrossAll indefinitely and learn which PINs exist
+// checkPinAvailabilityAcrossAllD1 indefinitely and learn which PINs exist
 // across all roles; and (b) it returned takenBy.name to EVERY role — so
 // probing harvested account owner names. Now: same DO limiter as
 // /api/auth/check-pin-availability (fail-closed when unavailable), and the
@@ -21,16 +21,16 @@ vi.mock('./sessionInfrastructure', () => ({
   WORKER_SESSION_DEFINITIONS: {},
   sessionIndexPath: () => '',
 }));
-vi.mock('./pinRepository', () => ({
-  checkPinAvailabilityAcrossAll: vi.fn(),
-  saveEntityPin: vi.fn(),
+vi.mock('./db/writePort/pinRepo', () => ({
+  checkPinAvailabilityAcrossAllD1: vi.fn(),
+  saveEntityPinD1: vi.fn(),
 }));
 vi.mock('./workerPinRateLimiter', () => ({
   checkWorkerPinRateLimit: vi.fn(),
 }));
 
 import { registerCreditGrantRoutes } from './creditGrantRoutes';
-import { checkPinAvailabilityAcrossAll } from './pinRepository';
+import { checkPinAvailabilityAcrossAllD1 } from './db/writePort/pinRepo';
 import { checkWorkerPinRateLimit } from './workerPinRateLimiter';
 
 afterEach(() => vi.clearAllMocks());
@@ -65,19 +65,19 @@ describe('POST /api/people/update-pin — probe guard (audit 2026-11-21)', () =>
     const handler = createHarness();
     vi.mocked(checkWorkerPinRateLimit).mockRejectedValue(new Error('DO_SEV_FAILURE'));
 
-    const response = await handler(buildContext({ role: 'garage', uid: 'u1', entityId: 'garage-1' }, { PIN_RATE_LIMITER: { fake: true } }));
+    const response = await handler(buildContext({ role: 'garage', uid: 'u1', entityId: 'garage-1' }, { DB: { fake: true }, PIN_RATE_LIMITER: { fake: true } }));
 
     expect(response.status).toBe(503);
     expect(response.data.error).toBe('RATE_LIMIT_UNAVAILABLE');
-    expect(checkPinAvailabilityAcrossAll).not.toHaveBeenCalled();
+    expect(checkPinAvailabilityAcrossAllD1).not.toHaveBeenCalled();
   });
 
   it('proceeds to availability when the DO binding is absent (dev/test harness)', async () => {
     const handler = createHarness();
     vi.mocked(checkWorkerPinRateLimit).mockResolvedValue({ allowed: true });
-    vi.mocked(checkPinAvailabilityAcrossAll).mockResolvedValue({ taken: true, name: 'x', role: 'garage' } as any);
+    vi.mocked(checkPinAvailabilityAcrossAllD1).mockResolvedValue({ taken: true, name: 'x', role: 'garage' } as any);
 
-    const response = await handler(buildContext({ role: 'garage', uid: 'u1', entityId: 'garage-1' }));
+    const response = await handler(buildContext({ role: 'garage', uid: 'u1', entityId: 'garage-1' }, { DB: { fake: true } }));
 
     // Taken → 400 (returned before any session-kick sweep, which the minimal
     // firebaseAdmin mock here does not implement).
@@ -85,27 +85,27 @@ describe('POST /api/people/update-pin — probe guard (audit 2026-11-21)', () =>
     // The limiter was never consulted (no binding) — the probe falls through
     // to availability with a loud warning in the logs.
     expect(checkWorkerPinRateLimit).not.toHaveBeenCalled();
-    expect(checkPinAvailabilityAcrossAll).toHaveBeenCalled();
+    expect(checkPinAvailabilityAcrossAllD1).toHaveBeenCalled();
   });
 
   it('returns 429 when the limiter denies the probe', async () => {
     const handler = createHarness();
     vi.mocked(checkWorkerPinRateLimit).mockResolvedValue({ allowed: false, resetAt: 12345, bucket: 'ip' });
 
-    const response = await handler(buildContext({ role: 'garage', uid: 'u1', entityId: 'garage-1' }, { PIN_RATE_LIMITER: { fake: true } }));
+    const response = await handler(buildContext({ role: 'garage', uid: 'u1', entityId: 'garage-1' }, { DB: { fake: true }, PIN_RATE_LIMITER: { fake: true } }));
 
     expect(response.status).toBe(429);
     expect(response.data.error).toBe('RATE_LIMIT_EXCEEDED');
     expect(response.data.resetAt).toBe(12345);
-    expect(checkPinAvailabilityAcrossAll).not.toHaveBeenCalled();
+    expect(checkPinAvailabilityAcrossAllD1).not.toHaveBeenCalled();
   });
 
   it('hides the colliding PIN owner name from non-admin callers but keeps the role', async () => {
     const handler = createHarness();
     vi.mocked(checkWorkerPinRateLimit).mockResolvedValue({ allowed: true });
-    vi.mocked(checkPinAvailabilityAcrossAll).mockResolvedValue({ taken: true, name: 'جراج حسن', role: 'garage' } as any);
+    vi.mocked(checkPinAvailabilityAcrossAllD1).mockResolvedValue({ taken: true, name: 'جراج حسن', role: 'garage' } as any);
 
-    const response = await handler(buildContext({ role: 'garage', uid: 'u1', entityId: 'garage-1' }, { PIN_RATE_LIMITER: { fake: true } }));
+    const response = await handler(buildContext({ role: 'garage', uid: 'u1', entityId: 'garage-1' }, { DB: { fake: true }, PIN_RATE_LIMITER: { fake: true } }));
 
     expect(response.status).toBe(400);
     expect(response.data.error).toBe('PIN_ALREADY_TAKEN');
@@ -115,9 +115,9 @@ describe('POST /api/people/update-pin — probe guard (audit 2026-11-21)', () =>
   it('still discloses the owner name to admins (they can list all accounts anyway)', async () => {
     const handler = createHarness();
     vi.mocked(checkWorkerPinRateLimit).mockResolvedValue({ allowed: true });
-    vi.mocked(checkPinAvailabilityAcrossAll).mockResolvedValue({ taken: true, name: 'جراج حسن', role: 'garage' } as any);
+    vi.mocked(checkPinAvailabilityAcrossAllD1).mockResolvedValue({ taken: true, name: 'جراج حسن', role: 'garage' } as any);
 
-    const response = await handler(buildContext({ role: 'admin', uid: 'admin-1' }, { PIN_RATE_LIMITER: { fake: true } }));
+    const response = await handler(buildContext({ role: 'admin', uid: 'admin-1' }, { DB: { fake: true }, PIN_RATE_LIMITER: { fake: true } }));
 
     expect(response.status).toBe(400);
     expect(response.data.takenBy).toEqual({ name: 'جراج حسن', role: 'garage' });

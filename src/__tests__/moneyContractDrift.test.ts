@@ -74,23 +74,29 @@ describe('money contract drift guard (owner-confirmed 1 / 10 / 50, 2026-11-21)',
 
   it('the server debit/grant paths use the same confirmed numbers', () => {
     // Renewal debit: exactly 1 credit (same as a regular check-in).
-    const subscriberRoutes = read('server/subscriberRoutes.ts');
-    const renewalIdx = subscriberRoutes.indexOf('debitSubscriberRenewal({');
+    // Firebase erasure PR 2 batch 6: the renewal path moved from
+    // subscriberRoutes.ts into the D1 write port.
+    const subscriberWrites = read('server/db/writePort/subscriberWrites.ts');
+    const renewalIdx = subscriberWrites.indexOf('debitSubscriberRenewal({');
     expect(renewalIdx).toBeGreaterThan(-1);
-    expect(subscriberRoutes.slice(renewalIdx, renewalIdx + 400)).toMatch(/amount: 1,/);
+    expect(subscriberWrites.slice(renewalIdx, renewalIdx + 400)).toMatch(/amount: 1,/);
 
     // Referral reward: 10 credits.
     const ledger = read('server/domain/prepaidCreditLedger.ts');
     expect(ledger).toMatch(/REFERRAL_AWARD_AMOUNT = 10/);
 
     // Trial grant on creation: 50 credits for admin-created trial garages.
-    const create = read('server/garageRoutes/create.ts');
-    expect(create).toMatch(/isTrial \? 50 : 0/);
+    // Firebase erasure PR 2 batch 4: garage create moved from garageRoutes/create.ts
+    // into the D1 write port.
+    const garageCreateWrites = read('server/db/writePort/garageCreateWrites.ts');
+    expect(garageCreateWrites).toMatch(/isTrial \? 50 : 0/);
 
     // Trial grant on approval: 50 credits for delegate-created garages.
-    const update = read('server/garageRoutes/update.ts');
-    const grantIdx = update.indexOf('grantTrialCredits({');
+    // Firebase erasure PR 2 batch 4: garage update moved from garageRoutes/update.ts
+    // into the D1 write port.
+    const garageUpdateWrites = read('server/db/writePort/garageUpdateWrites.ts');
+    const grantIdx = garageUpdateWrites.indexOf('grantTrialCredits({');
     expect(grantIdx).toBeGreaterThan(-1);
-    expect(update.slice(grantIdx, grantIdx + 300)).toMatch(/amount: 50,/);
+    expect(garageUpdateWrites.slice(grantIdx, grantIdx + 300)).toMatch(/amount: 50,/);
   });
 });

@@ -23,7 +23,9 @@ installDefaultWorkerTestSessionHeaders(api, mockDb, d1State);
 installD1BackendEnv(api, d1State);
 
 type VehicleTestBackend = 'firestore' | 'd1';
-const VEHICLE_BACKENDS: VehicleTestBackend[] = ['firestore', 'd1'];
+// Firebase erasure PR 2 batch 3: the Firestore fallback was deleted from the
+// vehicle routes, so the scenarios run on D1 — the only backend.
+const VEHICLE_BACKENDS: VehicleTestBackend[] = ['d1'];
 const testGarageId = 'worker-test-garage-cf5';
 
 const DEFAULT_GARAGE_SEED = {
@@ -669,6 +671,9 @@ describe('CF5 — Cloudflare Worker Vehicle Operational Routes', () => {
   }
 
   it('rejects cross-garage vehicle mutations before writing state', async () => {
+    // Auth is D1-only since batch 11 — arm D1 instead of relying on the
+    // 5-minute auth session cache being warm from earlier tests.
+    d1State.db = createTestD1();
     const before = [...mockDb.records.entries()];
     const response = await api.fetch(new Request('http://localhost/api/vehicles/check-in', {
       method: 'POST',
@@ -684,6 +689,7 @@ describe('CF5 — Cloudflare Worker Vehicle Operational Routes', () => {
   });
 
   it('4. GET /api/vehicles/inside and GET /api/vehicles/history return live operational state', async () => {
+    await useBackend('d1');
     // Check in vehicle
     await api.fetch(new Request('http://localhost/api/vehicles/check-in', {
       method: 'POST',
@@ -722,23 +728,18 @@ describe('CF5 — Cloudflare Worker Vehicle Operational Routes', () => {
   });
 
   it('filters vehicle history by Cairo date before applying the result limit', async () => {
+    await useBackend('d1');
+    const db = d1State.db as NonNullable<D1BackendTestState['db']>;
+    const seedLog = async (id: string, actionType: string, timestamp: number) => {
+      await db.prepare(
+        'INSERT INTO activity_logs (id, garageId, actionType, timestamp, createdAt) VALUES (?, ?, ?, ?, ?)'
+      ).bind(id, testGarageId, actionType, timestamp, timestamp).run();
+    };
     for (let index = 0; index < 55; index += 1) {
-      mockDb.seed(`activity_logs/previous-day-${index}`, {
-        garageId: testGarageId,
-        actionType: 'check_out',
-        timestamp: new Date(`2026-10-23T12:${String(index % 60).padStart(2, '0')}:00.000Z`)
-      });
+      await seedLog(`previous-day-${index}`, 'check_out', Date.parse(`2026-10-23T12:${String(index % 60).padStart(2, '0')}:00.000Z`));
     }
-    mockDb.seed('activity_logs/current-day-oldest', {
-      garageId: testGarageId,
-      actionType: 'check_in',
-      timestamp: new Date('2026-10-24T06:00:00.000Z')
-    });
-    mockDb.seed('activity_logs/current-day-newest', {
-      garageId: testGarageId,
-      actionType: 'check_out',
-      timestamp: new Date('2026-10-24T18:00:00.000Z')
-    });
+    await seedLog('current-day-oldest', 'check_in', Date.parse('2026-10-24T06:00:00.000Z'));
+    await seedLog('current-day-newest', 'check_out', Date.parse('2026-10-24T18:00:00.000Z'));
 
     const response = await api.fetch(new Request(
       `http://localhost/api/vehicles/history?garageId=${testGarageId}&date=2026-10-24&limit=2`,
@@ -817,6 +818,7 @@ describe('CF5 — Cloudflare Worker Vehicle Operational Routes', () => {
   });
 
   it(`preserves todayRevenue and increments todayCount when checking in on the same day [${backend}]`, async () => {
+    await useBackend(backend);
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-11-02T10:00:00Z'));
     try {
@@ -864,6 +866,7 @@ describe('CF5 — Cloudflare Worker Vehicle Operational Routes', () => {
 
 
   it('GET /api/vehicles/by-plate serves the BFF single-read plate lookup', async () => {
+    await useBackend('d1');
     // Unauthenticated requests are refused before any read.
     const unauthRes = await api.fetch(new Request(`http://localhost/api/vehicles/by-plate?garageId=${testGarageId}&plate=ABC123`));
     expect(unauthRes.status).toBe(401);

@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PinRateLimiterDurableObject, type PinRateLimiterNamespace } from '../../server/workerPinRateLimiter';
-import { hashPinWithUniqueSalt } from '../../server/pinCrypto';
 import { MockFirestore, mockAdminAuth } from '../../server/workerTestFirestore';
+import { installD1BackendEnv, type D1BackendTestState } from '../../server/workerTestD1';
+import { createTestD1 } from '../../server/db/testD1';
+import { saveEntityPinD1 } from '../../server/db/writePort/pinRepo';
 import { SESSION_TOKEN_TTL_MS } from '../../server/sessionTokens';
 
 const mockDb = new MockFirestore();
@@ -19,6 +21,9 @@ vi.mock('../../server/firebaseAdmin', () => ({
 }));
 
 import { api } from '../../server/api';
+
+const d1State: D1BackendTestState = { db: null };
+installD1BackendEnv(api as any, d1State);
 
 class MemoryStorage {
   private readonly values = new Map<string, unknown>();
@@ -61,12 +66,14 @@ function requestWithToken(token: string, path: string, extraHeaders: Record<stri
 }
 
 describe('Device session bootstrap (Phase 1 PR 2)', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     mockDb.clear();
     limiter.clear();
-    mockDb.seed('private_pins/auth_pin', { pin: hashPinWithUniqueSalt('12345678') });
-    mockDb.seed('admin_settings/auth_pin', { isActive: true });
-    mockDb.seed('system_config/global', { creditRate: 1 });
+    d1State.db = null;
+    // Batch 9: verify-pin is D1-only, so the admin pin is seeded in D1.
+    const db = createTestD1();
+    await saveEntityPinD1(db, 'admin_settings', 'auth_pin', '12345678');
+    d1State.db = db;
   });
 
   it('mints an inert worker-role token: w_ uid, two segments, 30-day backstop', async () => {

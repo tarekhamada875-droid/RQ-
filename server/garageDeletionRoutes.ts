@@ -1,9 +1,9 @@
-import { adminDb } from './firebaseAdmin';
-import { claimGarageDeletion, markGarageDeletionFailed } from './adapters/garageDeletionAdapter';
-import { processGarageDeletionStep } from './adapters/garageDeletionCleanupAdapter';
+/**
+ * Firebase erasure PR 2 batch 8 (2026-12-08): the Firestore fallback
+ * branches were deleted. D1 is the only backend.
+ */
 import { mapDomainErrorToStatus } from './routes/helpers';
 import { validateId } from './validation';
-import { resolveDataBackend } from './dataBackend';
 import {
   claimGarageDeletionDoor,
   markGarageDeletionFailedDoor,
@@ -11,12 +11,11 @@ import {
 } from './db/writePort/garageDeletionWrites';
 import { firstRow } from './db/repos/rows';
 
-function deletionRateLimitScope(context: any, user: any): { actorKey: string; collection: string } {
+function deletionRateLimitScope(context: any, user: any): { actorKey: string } {
   const environment = String(context.env?.ENVIRONMENT || 'production').trim() || 'production';
   const actor = user?.uid || context.req.header('cf-connecting-ip') || context.req.header('x-forwarded-for') || 'unknown';
   return {
-    actorKey: environment === 'production' ? String(actor) : `${environment}:${actor}`,
-    collection: environment === 'production' ? 'rate_limits' : `rate_limits_${environment}_v2`
+    actorKey: environment === 'production' ? String(actor) : `${environment}:${actor}`
   };
 }
 
@@ -26,24 +25,15 @@ export async function startGarageDeletionRoute(context: any) {
     const body = await context.req.json().catch(() => ({}));
     const garageId = validateId(body?.garageId, 'garageId', true);
 
-    let claim;
-    if (resolveDataBackend(context.env) === 'd1') {
-      if (!context.env.DB) return context.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
-      claim = await claimGarageDeletionDoor(context.env.DB, {
-        garageId,
-        callerRole: user?.role,
-        callerUid: user?.uid,
-        actorKey: deletionRateLimitScope(context, user).actorKey
-      });
-    } else {
-      claim = await claimGarageDeletion(
-        adminDb,
-        garageId,
-        user?.role,
-        user?.uid,
-        deletionRateLimitScope(context, user)
-      );
-    }
+    // Firebase erasure PR 2 batch 8 (2026-12-08): the Firestore fallback
+    // branch was deleted. D1 is the only backend.
+    if (!context.env.DB) return context.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
+    const claim = await claimGarageDeletionDoor(context.env.DB, {
+      garageId,
+      callerRole: user?.role,
+      callerUid: user?.uid,
+      actorKey: deletionRateLimitScope(context, user).actorKey
+    });
     if (claim.kind === 'forbidden') {
       return context.json({ success: false, code: 'FORBIDDEN', error: 'FORBIDDEN: Admin role required', statusCode: 403 }, 403);
     }
@@ -103,21 +93,14 @@ export async function advanceGarageDeletionRoute(context: any) {
   }
 
   try {
-    let step;
-    if (resolveDataBackend(context.env) === 'd1') {
-      if (!context.env.DB) return context.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
-      step = await processGarageDeletionStepDoor(context.env.DB, garageId, jobToken, {
-        uid: user?.uid,
-        role: user?.role,
-        displayName: user?.displayName
-      });
-    } else {
-      step = await processGarageDeletionStep(adminDb, garageId, jobToken, {
-        uid: user?.uid,
-        role: user?.role,
-        displayName: user?.displayName
-      });
-    }
+    // Firebase erasure PR 2 batch 8 (2026-12-08): the Firestore fallback
+    // branch was deleted. D1 is the only backend.
+    if (!context.env.DB) return context.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
+    const step = await processGarageDeletionStepDoor(context.env.DB, garageId, jobToken, {
+      uid: user?.uid,
+      role: user?.role,
+      displayName: user?.displayName
+    });
     return context.json({ success: true, garageId, ...step });
   } catch (error: any) {
     if (error?.message === 'GARAGE_DELETION_IN_PROGRESS') {
@@ -125,24 +108,16 @@ export async function advanceGarageDeletionRoute(context: any) {
     }
 
     const message = typeof error?.message === 'string' ? error.message : '';
-    const errorCode = message.startsWith('FIRESTORE_QUERY_FAILED:')
-      ? 'GARAGE_DELETION_QUERY_FAILED'
-      : message.startsWith('FIRESTORE_WRITE_FAILED:')
-        ? 'GARAGE_DELETION_WRITE_FAILED'
-        : message.startsWith('FIRESTORE_TRANSACTION_')
-          ? 'GARAGE_DELETION_TRANSACTION_FAILED'
-          : message === 'GARAGE_DELETION_TARGET_CHANGED'
-            ? 'GARAGE_DELETION_TARGET_CHANGED'
-            : 'GARAGE_DELETION_FAILED';
+    const errorCode = message === 'GARAGE_DELETION_TARGET_CHANGED'
+      ? 'GARAGE_DELETION_TARGET_CHANGED'
+      : 'GARAGE_DELETION_FAILED';
     console.error('[Worker GarageDeletion] Step failed:', errorCode, error);
-    const markFailure = resolveDataBackend(context.env) === 'd1'
-      ? (context.env.DB
-          ? markGarageDeletionFailedDoor(context.env.DB, garageId, jobToken, errorCode)
-          : Promise.resolve())
-      : markGarageDeletionFailed(adminDb, garageId, jobToken, errorCode);
-    await markFailure.catch((markError) => {
-      console.error('[Worker GarageDeletion] Failed to persist failure state:', markError);
-    });
+    // Firebase erasure PR 2 batch 8 (2026-12-08): D1-only failure marker.
+    if (context.env.DB) {
+      await markGarageDeletionFailedDoor(context.env.DB, garageId, jobToken, errorCode).catch((markError) => {
+        console.error('[Worker GarageDeletion] Failed to persist failure state:', markError);
+      });
+    }
     const statusCode = errorCode === 'GARAGE_DELETION_TARGET_CHANGED' ? 409 : 500;
     return context.json({ success: false, code: errorCode, error: errorCode, statusCode }, statusCode as any);
   }
@@ -151,47 +126,25 @@ export async function advanceGarageDeletionRoute(context: any) {
 export async function readGarageDeletionStatusRoute(context: any) {
   try {
     const garageId = validateId(context.req.query('garageId'), 'garageId', true);
-    if (resolveDataBackend(context.env) === 'd1') {
-      if (!context.env.DB) return context.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
-      const row = await firstRow(context.env.DB, 'SELECT * FROM garage_deletion_jobs WHERE id = ?', garageId);
-      if (!row) {
-        return context.json({ success: false, code: 'DELETION_JOB_NOT_FOUND', error: 'DELETION_JOB_NOT_FOUND', statusCode: 404 }, 404);
-      }
-      const expiresAtMs = row.leaseExpiresAt === null || row.leaseExpiresAt === undefined
-        ? NaN
-        : Number(row.leaseExpiresAt);
-      const isStale = row.status === 'running' && Number.isFinite(expiresAtMs) && expiresAtMs <= Date.now();
-      const status = isStale ? 'stale' : (typeof row.status === 'string' ? row.status : 'unknown');
-      return context.json({
-        success: true,
-        garageId,
-        status,
-        phase: isStale ? 'failed' : (row.phase || status),
-        processedRecords: Number.isFinite(Number(row.processedRecords)) ? Math.max(0, Number(row.processedRecords)) : 0,
-        errorCode: typeof row.errorCode === 'string' ? row.errorCode : null,
-        retryable: status === 'failed' || status === 'stale'
-      });
-    }
-
-    const snapshot = await adminDb.doc(`garage_deletion_jobs/${garageId}`).get();
-    if (!snapshot.exists) {
+    // Firebase erasure PR 2 batch 8 (2026-12-08): the Firestore fallback
+    // branch was deleted. D1 is the only backend.
+    if (!context.env.DB) return context.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
+    const row = await firstRow(context.env.DB, 'SELECT * FROM garage_deletion_jobs WHERE id = ?', garageId);
+    if (!row) {
       return context.json({ success: false, code: 'DELETION_JOB_NOT_FOUND', error: 'DELETION_JOB_NOT_FOUND', statusCode: 404 }, 404);
     }
-
-    const job = snapshot.data() || {};
-    const expiresValue = job.leaseExpiresAt?.toDate?.() ?? job.leaseExpiresAt;
-    const expiresAtMs = expiresValue instanceof Date
-      ? expiresValue.getTime()
-      : (expiresValue ? new Date(expiresValue).getTime() : NaN);
-    const isStale = job.status === 'running' && Number.isFinite(expiresAtMs) && expiresAtMs <= Date.now();
-    const status = isStale ? 'stale' : (typeof job.status === 'string' ? job.status : 'unknown');
+    const expiresAtMs = row.leaseExpiresAt === null || row.leaseExpiresAt === undefined
+      ? NaN
+      : Number(row.leaseExpiresAt);
+    const isStale = row.status === 'running' && Number.isFinite(expiresAtMs) && expiresAtMs <= Date.now();
+    const status = isStale ? 'stale' : (typeof row.status === 'string' ? row.status : 'unknown');
     return context.json({
       success: true,
       garageId,
       status,
-      phase: isStale ? 'failed' : (job.phase || status),
-      processedRecords: Number.isFinite(Number(job.processedRecords)) ? Math.max(0, Number(job.processedRecords)) : 0,
-      errorCode: typeof job.errorCode === 'string' ? job.errorCode : null,
+      phase: isStale ? 'failed' : (row.phase || status),
+      processedRecords: Number.isFinite(Number(row.processedRecords)) ? Math.max(0, Number(row.processedRecords)) : 0,
+      errorCode: typeof row.errorCode === 'string' ? row.errorCode : null,
       retryable: status === 'failed' || status === 'stale'
     });
   } catch (error: any) {
