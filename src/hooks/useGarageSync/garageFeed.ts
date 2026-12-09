@@ -7,6 +7,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { Garage } from '../../types';
 import { garageService } from '../../services';
+import { applyLiveEventToGarage, connectGarageLiveRoom, type GarageLiveStatus } from '../../services/garageLiveService';
 
 interface UseGarageFeedProps {
   isAuthReady: boolean;
@@ -68,6 +69,12 @@ export function useGarageFeed({
   const garageFirstSnapshotReceivedRef = useRef(false);
   const initialSyncTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const INITIAL_SYNC_TIMEOUT_MS = 10_000;
+
+  // Tier 2 live room (owner-approved 2026-12): the fast path for dashboard
+  // numbers between polls. The server pushes confirmed counters after every
+  // check-in/check-out; a dropped socket reconnects with backoff while the
+  // poll keeps anchoring truth. Status feeds the dashboard live pill.
+  const [liveStatus, setLiveStatus] = useState<GarageLiveStatus>('connecting');
 
   // Audit F-4 (Phase 3b, 2026-11-26): re-entrance guard for account-revoked
   // eviction. Once the feed fires onAccountRevoked (fresh snapshot, doc gone),
@@ -232,8 +239,36 @@ export function useGarageFeed({
     };
   }, [isAuthReady, view, garage?.id, setGarage]);
 
+  // Live-room subscription — same identity contract as the poll feed above.
+  // Events carry server-confirmed counters, so they apply directly onto the
+  // current state (applyLiveEventToGarage is a no-op on identity mismatch).
+  useEffect(() => {
+    if (!isAuthReady || view !== 'garage' || !garage?.id) {
+      setLiveStatus('connecting');
+      return;
+    }
+    const liveGarageId = garage.id;
+    let liveSubscriptionCurrent = true;
+    const disconnectLive = connectGarageLiveRoom({
+      garageId: liveGarageId,
+      onEvent: (event) => {
+        if (!liveSubscriptionCurrent) return;
+        setGarage((current) => applyLiveEventToGarage(current, event));
+      },
+      onStatus: (status) => {
+        if (liveSubscriptionCurrent) setLiveStatus(status);
+      }
+    });
+    return () => {
+      liveSubscriptionCurrent = false;
+      disconnectLive();
+      setLiveStatus('connecting');
+    };
+  }, [isAuthReady, view, garage?.id, setGarage]);
+
   return {
     isInitialSyncComplete,
     resetGate,
+    liveStatus,
   };
 }

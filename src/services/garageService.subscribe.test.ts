@@ -74,22 +74,22 @@ describe('garageService.subscribeToGarage — Worker-polled refresh', () => {
     unsubscribe();
   });
 
-  it('keeps polling on the 90s cadence and never overlaps a slow request', async () => {
+  it('keeps polling on the 5-minute truth-anchor cadence and never overlaps a slow request', async () => {
     apiMocks.apiFetch.mockResolvedValue(garagePayload({ carsInside: 1 }));
 
     const callback = vi.fn();
     const unsubscribe = garageService.subscribeToGarage('garage-1', callback);
     await vi.waitFor(() => expect(callback).toHaveBeenCalledOnce());
 
-    await vi.advanceTimersByTimeAsync(90_000);
+    await vi.advanceTimersByTimeAsync(300_000);
     expect(apiMocks.apiFetch).toHaveBeenCalledTimes(2);
 
     // Slow request in flight: the next tick must be skipped, not queued.
     let releaseSecond: (value: unknown) => void = () => {};
     apiMocks.apiFetch.mockImplementationOnce(() => new Promise((resolve) => { releaseSecond = resolve; }));
-    await vi.advanceTimersByTimeAsync(90_000);
+    await vi.advanceTimersByTimeAsync(300_000);
     expect(apiMocks.apiFetch).toHaveBeenCalledTimes(3);
-    await vi.advanceTimersByTimeAsync(90_000);
+    await vi.advanceTimersByTimeAsync(300_000);
     expect(apiMocks.apiFetch).toHaveBeenCalledTimes(3); // still in flight → skipped
     releaseSecond(garagePayload());
     await Promise.resolve();
@@ -106,11 +106,11 @@ describe('garageService.subscribeToGarage — Worker-polled refresh', () => {
     await vi.waitFor(() => expect(callback).toHaveBeenCalledOnce());
 
     Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
-    await vi.advanceTimersByTimeAsync(180_000);
+    await vi.advanceTimersByTimeAsync(600_000);
     expect(apiMocks.apiFetch).toHaveBeenCalledTimes(1);
 
     Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
-    await vi.advanceTimersByTimeAsync(90_000);
+    await vi.advanceTimersByTimeAsync(300_000);
     expect(apiMocks.apiFetch).toHaveBeenCalledTimes(2);
 
     unsubscribe();
@@ -124,7 +124,7 @@ describe('garageService.subscribeToGarage — Worker-polled refresh', () => {
     await vi.waitFor(() => expect(apiMocks.apiFetch).toHaveBeenCalledTimes(1));
 
     unsubscribe();
-    await vi.advanceTimersByTimeAsync(270_000);
+    await vi.advanceTimersByTimeAsync(600_000);
     expect(apiMocks.apiFetch).toHaveBeenCalledTimes(1);
   });
 
@@ -138,10 +138,10 @@ describe('garageService.subscribeToGarage — Worker-polled refresh', () => {
     const unsubscribe = garageService.subscribeToGarage('garage-1', callback);
     await vi.waitFor(() => expect(callback).toHaveBeenCalledTimes(1));
 
-    await vi.advanceTimersByTimeAsync(90_000);
+    await vi.advanceTimersByTimeAsync(300_000);
     expect(callback).toHaveBeenCalledTimes(1); // failed poll delivers nothing
 
-    await vi.advanceTimersByTimeAsync(90_000);
+    await vi.advanceTimersByTimeAsync(300_000);
     expect(callback).toHaveBeenCalledTimes(2);
     expect(callback.mock.calls[1][0]).toMatchObject({ carsInside: 9 });
 

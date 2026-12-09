@@ -12,6 +12,7 @@ import {
 import { useBackHandler } from "../../hooks/backHandler";
 import { useGarageInput } from "../../hooks/garageInput";
 import { useVehicleOps } from "../../hooks/vehicleOpsContext";
+import { useGarageData } from "../../hooks/garageDataContext";
 import { Spinner } from "../ui/Spinner";
 import { ensureDeviceSession, getDeviceSessionUser } from "../../services/deviceSession";
 import { useSystemConfig } from '../../hooks/useSystemConfig';
@@ -55,6 +56,7 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
   const { plateInputRef, inputRef, isInputFocused, setIsInputFocused } = useGarageInput();
 
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const { garageLiveStatus } = useGarageData();
   const shimmerColor = garage?.shimmerColor || '#ff7000';
   const [isCreditGrantHistoryOpen, setIsCreditGrantHistoryOpen] = useState(false);
   const [isReportsOpen, setIsReportsOpen] = useState(false);
@@ -258,6 +260,7 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
           <GarageActiveCountCard
             count={garage?.carsInside || 0}
             shimmerColor={shimmerColor}
+            liveStatus={garageLiveStatus}
           />
         )}
       </main>
