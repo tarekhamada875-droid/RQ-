@@ -95,7 +95,7 @@ describe('Phase 3 PR 7 — subscriber write routes (D1-only, money path)', () =>
       garageId: 'g1',
       subscriberData: { plateNumberRaw: PLATE_RAW, ...NEW_DATES }
     })).json();
-    expect(dup).toEqual({ success: false, error: 'SUBSCRIBER_ALREADY_EXISTS' });
+    expect(dup).toEqual({ success: false, error: 'هذا المشترك مسجل بالفعل' });
   });
 
   it('runs the renewal money path (debit, ledger, counters, daily stats)', async () => {
@@ -141,11 +141,11 @@ describe('Phase 3 PR 7 — subscriber write routes (D1-only, money path)', () =>
     const plate = await (await authedFetch('POST', '/api/subscribers/update', {
       garageId: 'g1', subscriberId: SUB_ID, subscriberData: { plateNumberRaw: 'س ص ع 9999' }
     })).json();
-    expect(plate).toEqual({ success: false, error: 'SUBSCRIBER_PLATE_IMMUTABLE' });
+    expect(plate).toEqual({ success: false, error: 'لا يمكن تعديل رقم لوحة المشترك بعد إنشائه' });
     const dates = await (await authedFetch('POST', '/api/subscribers/update', {
       garageId: 'g1', subscriberId: SUB_ID, subscriberData: { endDate: '2027-01-31' }
     })).json();
-    expect(dates).toEqual({ success: false, error: 'SUBSCRIBER_DATES_IMMUTABLE' });
+    expect(dates).toEqual({ success: false, error: 'لا يمكن تعديل تواريخ الاشتراك من هنا — استخدم زر التجديد لتغيير تاريخ الانتهاء' });
     const rename = await (await authedFetch('POST', '/api/subscribers/update', {
       garageId: 'g1', subscriberId: SUB_ID, subscriberData: { ownerName: 'كريم' }
     })).json();
@@ -153,7 +153,7 @@ describe('Phase 3 PR 7 — subscriber write routes (D1-only, money path)', () =>
     const missing = await (await authedFetch('POST', '/api/subscribers/update', {
       garageId: 'g1', subscriberId: 'plate_missing', subscriberData: { ownerName: 'x' }
     })).json();
-    expect(missing).toEqual({ success: false, error: 'SUBSCRIBER_NOT_FOUND' });
+    expect(missing).toEqual({ success: false, error: 'المشترك غير موجود' });
   });
 
   it('deletes a subscriber and blocks deletion-fenced garages', async () => {

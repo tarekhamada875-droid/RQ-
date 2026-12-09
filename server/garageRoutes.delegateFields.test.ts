@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
-// Mock the modules that delegateRoutes imports directly.
+// Mock the module delegateRoutes used to import directly; the D1-only route
+// no longer touches Firestore.
 vi.mock('./firebaseAdmin', () => ({
   adminDb: {
     collection: vi.fn(),
@@ -9,18 +10,12 @@ vi.mock('./firebaseAdmin', () => ({
   },
   FieldValue: { increment: (v: number) => ({ __op: 'increment', value: v }) },
 }));
-vi.mock('./sessionInfrastructure', () => ({
-  requireWorkerAuth: vi.fn((_c, next) => next()),
-  sessionIndexPath: () => '',
-}));
-vi.mock('./pinRepository', () => ({
-  checkPinAvailabilityAcrossAll: vi.fn(async () => ({ taken: false })),
-  saveEntityPinInTransaction: vi.fn(),
-  deleteEntityPinInTransaction: vi.fn(),
-}));
 
 import { registerDelegateRoutes } from './delegateRoutes';
-import { adminDb } from './firebaseAdmin';
+import { createTestD1 } from './db/testD1';
+import { insertDelegate } from './db/repos/delegates';
+
+type TestD1 = ReturnType<typeof createTestD1>;
 
 function createDelegateRoutesHarness() {
   const routes = new Map<string, (context: any) => Promise<any>>();
@@ -32,47 +27,17 @@ function createDelegateRoutesHarness() {
     }
   });
 
-  let generatedId = 0;
-  const ref = (path: string) => ({ path, id: path.split('/').pop() });
-  const writes: Array<{ operation: string; path: string; data: any }> = [];
-  const transaction = {
-    get: vi.fn(async (documentRef: any) => ({
-      exists: documentRef.path === 'delegates/delegate-1',
-      data: () => ({ id: 'delegate-1', name: 'مندوب اختبار' })
-    })),
-    set: vi.fn((documentRef: any, data: any) => writes.push({ operation: 'set', path: documentRef.path, data })),
-    update: vi.fn((documentRef: any, data: any) => writes.push({ operation: 'update', path: documentRef.path, data })),
-    delete: vi.fn()
-  };
-  const db = {
-    doc: (path: string) => ref(path),
-    collection: (name: string) => ({
-      doc: (id?: string) => ref(`${name}/${id || (name === 'delegates' ? 'delegate-new' : `generated-${++generatedId}`)}`),
-      where: vi.fn().mockReturnThis(),
-      limit: vi.fn().mockReturnThis(),
-      get: vi.fn(async () => ({ size: 0, docs: [] }))
-    }),
-    runTransaction: vi.fn(async (callback: (t: any) => unknown) => callback(transaction))
-  };
-
-  // Wire the mocked adminDb to return our test db.
-  (adminDb.collection as any).mockImplementation((name: string) => db.collection(name));
-  (adminDb.doc as any).mockImplementation((path: string) => db.doc(path));
-  (adminDb.runTransaction as any).mockImplementation((callback: (t: any) => unknown) => db.runTransaction(callback));
-
   registerDelegateRoutes(app);
 
   return {
     create: routes.get('POST /api/delegates/create')!,
-    update: routes.get('POST /api/delegates/update')!,
-    writes,
-    transaction,
-    runTransaction: db.runTransaction
+    update: routes.get('POST /api/delegates/update')!
   };
 }
 
-function context(body: Record<string, unknown>) {
+function context(db: TestD1, body: Record<string, unknown>) {
   return {
+    env: { DB: db },
     get: (key: string) => key === 'user' ? { role: 'admin', uid: 'admin-1' } : undefined,
     req: {
       json: async () => body,
@@ -85,23 +50,30 @@ function context(body: Record<string, unknown>) {
 
 describe('retired delegate commission configuration', () => {
   it('creates delegates with only the canonical commission totals', async () => {
+    const db = createTestD1();
     const harness = createDelegateRoutesHarness();
-    const response = await harness.create(context({ name: 'مندوب اختبار', phone: '01000000000', pin: '12345' }));
+    const response = await harness.create(context(db, { name: 'مندوب اختبار', phone: '01000000000', pin: '12345' }));
 
     expect(response.status).toBe(200);
-    const created = harness.writes.find((write) => write.operation === 'set' && write.path === 'delegates/delegate-new')?.data;
-    expect(created).toMatchObject({ totalCommissionEarned: 0, totalRechargedAmount: 0 });
-    expect(created).not.toHaveProperty('commissionRate');
-    expect(created).not.toHaveProperty('commissions');
-    expect(created).not.toHaveProperty('balance');
-    expect(created).not.toHaveProperty('totalEarned');
+    const body = response.body as any;
+    expect(body.success).toBe(true);
+    expect(typeof body.id).toBe('string');
+    const created = await db.prepare(
+      'SELECT totalCommissionEarned, totalRechargedAmount, extraJson FROM delegates WHERE id = ?'
+    ).bind(body.id).first() as any;
+    expect(Number(created.totalCommissionEarned)).toBe(0);
+    expect(Number(created.totalRechargedAmount)).toBe(0);
+    expect(created.extraJson ?? '').not.toContain('commissionRate');
+    expect(created.extraJson ?? '').not.toContain('commissions');
+    expect(created.extraJson ?? '').not.toContain('totalEarned');
   });
 
   it.each(['commissionRate', 'commissions', 'balance', 'totalEarned'])(
     'rejects retired field %s during delegate creation',
     async (field) => {
+      const db = createTestD1();
       const harness = createDelegateRoutesHarness();
-      const response = await harness.create(context({
+      const response = await harness.create(context(db, {
         name: 'مندوب اختبار',
         phone: '01000000000',
         pin: '12345',
@@ -110,44 +82,55 @@ describe('retired delegate commission configuration', () => {
 
       expect(response.status).toBe(400);
       expect(response.body).toMatchObject({ success: false, error: 'RETIRED_DELEGATE_FIELD', field });
-      expect(harness.writes).toHaveLength(0);
-      expect(harness.runTransaction).not.toHaveBeenCalled();
+      const rows = await db.prepare('SELECT id FROM delegates').all();
+      expect(rows.results ?? []).toHaveLength(0);
     }
   );
 
   it.each(['commissionRate', 'commissions', 'balance', 'totalEarned'])(
     'rejects retired field %s during delegate updates',
     async (field) => {
+      const db = createTestD1();
       const harness = createDelegateRoutesHarness();
-      const response = await harness.update(context({
+      const response = await harness.update(context(db, {
         id: 'delegate-1',
         [field]: field === 'commissions' ? { daily: 5 } : 10
       }));
 
       expect(response.status).toBe(400);
       expect(response.body).toMatchObject({ success: false, error: 'RETIRED_DELEGATE_FIELD', field });
-      expect(harness.writes).toHaveLength(0);
-      expect(harness.runTransaction).not.toHaveBeenCalled();
+      const rows = await db.prepare('SELECT id FROM delegates').all();
+      expect(rows.results ?? []).toHaveLength(0);
     }
   );
 
   describe('phone normalization on update (audit N9 parity)', () => {
     it('stores the canonical phone form, same as the create route', async () => {
+      const db = createTestD1();
+      await insertDelegate(db, {
+        id: 'delegate-1', name: 'مندوب اختبار', phone: '01000000000', status: null,
+        totalCommissionEarned: 0, totalRechargedAmount: 0, createdAt: Date.now(), updatedAt: Date.now()
+      });
       const harness = createDelegateRoutesHarness();
-      const response = await harness.update(context({
+      const response = await harness.update(context(db, {
         id: 'delegate-1',
         phone: ' 010-1234 5678 '
       }));
 
       expect(response.status).toBe(200);
-      const updated = harness.writes.find((write) => write.operation === 'update' && write.path === 'delegates/delegate-1')?.data;
+      const updated = await db.prepare('SELECT phone FROM delegates WHERE id = ?').bind('delegate-1').first() as any;
       expect(updated).toMatchObject({ phone: '01012345678' });
     });
 
     it('keeps the leading + and normalizes Arabic-Indic digits', async () => {
+      const db = createTestD1();
+      await insertDelegate(db, {
+        id: 'delegate-1', name: 'مندوب اختبار', phone: '01000000000', status: null,
+        totalCommissionEarned: 0, totalRechargedAmount: 0, createdAt: Date.now(), updatedAt: Date.now()
+      });
       const harness = createDelegateRoutesHarness();
-      await harness.update(context({ id: 'delegate-1', phone: '+٢٠ 100 123 4567' }));
-      const updated = harness.writes.find((write) => write.operation === 'update' && write.path === 'delegates/delegate-1')?.data;
+      await harness.update(context(db, { id: 'delegate-1', phone: '+٢٠ 100 123 4567' }));
+      const updated = await db.prepare('SELECT phone FROM delegates WHERE id = ?').bind('delegate-1').first() as any;
       expect(updated).toMatchObject({ phone: '+201001234567' });
     });
   });

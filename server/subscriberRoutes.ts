@@ -29,7 +29,6 @@ app.post('/api/subscribers/add', requireWorkerAuth, async (c) => {
     const subscriberId = `plate_${Buffer.from(plateRaw).toString('base64url')}`;
     const idempotencyKey = validateIdempotencyKey(body.idempotencyKey || c.req.header('x-idempotency-key') || c.req.header('idempotency-key'));
     const requestFingerprint = createRequestFingerprint({ garageId: validatedGarageId, subscriberData: { ...subscriberFields, plateNumber, plateNumberRaw: plateRaw, ...dates } });
-    const resultData: { id: string } = { id: subscriberId };
 
     // Firebase erasure PR 2 batch 6 (2026-12-08): the Firestore fallback
     // branch was deleted. D1 is the only backend.

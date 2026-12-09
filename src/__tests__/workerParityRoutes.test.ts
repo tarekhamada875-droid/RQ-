@@ -110,6 +110,10 @@ describe('Worker Route Parity Suite', () => {
 
   describe('3. Delegate Management', () => {
     it('allows admin to create delegate and enforces unsettled commission guard on delete', async () => {
+      // Firebase erasure PR 2 batch 6: the delegate write routes are D1-only.
+      const db = createTestD1();
+      d1State.db = db;
+
       const createRes = await call('/api/delegates/create', tokens.admin, {
         method: 'POST',
         body: JSON.stringify({
@@ -120,8 +124,10 @@ describe('Worker Route Parity Suite', () => {
       });
       expect(createRes.status).toBe(200);
       const delId = (await createRes.json()).id;
-      const initialLookupHash = mockDb.records.get(`private_pins/${delId}`)?.pinLookupHash;
-      expect(mockDb.records.get(`pin_reservations/${initialLookupHash}`)).toMatchObject({ entityType: 'delegates', entityId: delId });
+      const initialPinRow = await db.prepare('SELECT pinLookupHash FROM private_pins WHERE id = ?').bind(delId).first() as any;
+      const initialLookupHash = initialPinRow.pinLookupHash as string;
+      const initialReservation = await db.prepare('SELECT entityType, entityId FROM pin_reservations WHERE id = ?').bind(initialLookupHash).first() as any;
+      expect(initialReservation).toMatchObject({ entityType: 'delegates', entityId: delId });
 
       const pinOwnerRes = await call('/api/delegates/create', tokens.admin, {
         method: 'POST',
@@ -133,26 +139,26 @@ describe('Worker Route Parity Suite', () => {
         body: JSON.stringify({ id: delId, commissionRate: 99, pin: '88776' })
       });
       expect(rejectedCombinedUpdate.status).toBe(400);
-      expect(mockDb.records.get(`delegates/${delId}`)?.commissionRate).toBeUndefined();
-      expect(mockDb.records.get(`private_pins/${delId}`)?.pinLookupHash).toBe(initialLookupHash);
+      const afterRejectedRow = await db.prepare('SELECT pinLookupHash FROM private_pins WHERE id = ?').bind(delId).first() as any;
+      expect(afterRejectedRow.pinLookupHash).toBe(initialLookupHash);
 
       const updateRes = await call('/api/delegates/update', tokens.admin, {
         method: 'POST',
         body: JSON.stringify({ id: delId, pin: '77665' })
       });
       expect(updateRes.status).toBe(200);
-      const updatedLookupHash = mockDb.records.get(`private_pins/${delId}`)?.pinLookupHash;
+      const updatedPinRow = await db.prepare('SELECT pinLookupHash FROM private_pins WHERE id = ?').bind(delId).first() as any;
+      const updatedLookupHash = updatedPinRow.pinLookupHash as string;
       expect(updatedLookupHash).not.toBe(initialLookupHash);
-      expect(mockDb.records.has(`pin_reservations/${initialLookupHash}`)).toBe(false);
-      expect(mockDb.records.get(`pin_reservations/${updatedLookupHash}`)).toMatchObject({ entityType: 'delegates', entityId: delId });
-      mockDb.seed('pin_reservations/foreign-same-id-reservation', { entityType: 'delegates', entityId: delId });
+      expect(await db.prepare('SELECT id FROM pin_reservations WHERE id = ?').bind(initialLookupHash).first()).toBeNull();
+      const updatedReservation = await db.prepare('SELECT entityType, entityId FROM pin_reservations WHERE id = ?').bind(updatedLookupHash).first() as any;
+      expect(updatedReservation).toMatchObject({ entityType: 'delegates', entityId: delId });
+      await db.prepare(
+        'INSERT INTO pin_reservations (id, lookupHash, entityType, entityId, updatedAt) VALUES (?, ?, ?, ?, ?)'
+      ).bind('foreign-hash', 'foreign-hash', 'delegates', delId, Date.now()).run();
 
       // Seed unsettled commission -> delete must be blocked with 409
-      mockDb.seed(`delegates/${delId}`, {
-        id: delId,
-        name: 'مندوب القاهرة',
-        totalRechargedAmount: 500
-      });
+      await db.prepare('UPDATE delegates SET totalRechargedAmount = 500 WHERE id = ?').bind(delId).run();
       const deleteBlocked = await call('/api/delegates/delete', tokens.admin, {
         method: 'POST',
         body: JSON.stringify({ id: delId })
@@ -165,19 +171,15 @@ describe('Worker Route Parity Suite', () => {
       });
 
       // Clear unsettled commission -> delete succeeds
-      mockDb.seed(`delegates/${delId}`, {
-        id: delId,
-        name: 'مندوب القاهرة',
-        totalRechargedAmount: 0
-      });
+      await db.prepare('UPDATE delegates SET totalRechargedAmount = 0 WHERE id = ?').bind(delId).run();
       const deleteSuccess = await call('/api/delegates/delete', tokens.admin, {
         method: 'POST',
         body: JSON.stringify({ id: delId })
       });
       expect(deleteSuccess.status).toBe(200);
-      expect(mockDb.records.has(`private_pins/${delId}`)).toBe(false);
-      expect(mockDb.records.has(`pin_reservations/${updatedLookupHash}`)).toBe(false);
-      expect(mockDb.records.has('pin_reservations/foreign-same-id-reservation')).toBe(true);
+      expect(await db.prepare('SELECT id FROM private_pins WHERE id = ?').bind(delId).first()).toBeNull();
+      expect(await db.prepare('SELECT id FROM pin_reservations WHERE id = ?').bind(updatedLookupHash).first()).toBeNull();
+      expect(await db.prepare('SELECT id FROM pin_reservations WHERE id = ?').bind('foreign-hash').first()).not.toBeNull();
     });
 
     it('settles a delegate cycle atomically and replays the same idempotency result', async () => {

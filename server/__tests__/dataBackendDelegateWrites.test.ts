@@ -15,7 +15,7 @@ import { createTestD1 } from '../db/testD1';
 import { insertDelegate } from '../db/repos/delegates';
 import { insertGarage, getGarageDoc } from '../db/repos/garages';
 import { saveEntityPinD1 } from '../db/writePort/pinRepo';
-import { hashPinWithUniqueSalt, computeLookupHash } from '../pinCrypto';
+import { computeLookupHash } from '../pinCrypto';
 
 const mockDb = new MockFirestore();
 
@@ -56,33 +56,6 @@ interface DelegatePinSeed {
   pin: string;
   totalRechargedAmount?: number;
   backdateReservation?: boolean;
-}
-
-function seedFirestoreDelegates(seeds: DelegatePinSeed[]) {
-  for (const s of seeds) {
-    mockDb.seed(`delegates/${s.id}`, {
-      name: s.name,
-      phone: s.phone,
-      totalCommissionEarned: 0,
-      totalRechargedAmount: s.totalRechargedAmount ?? 0,
-      createdAt: new Date(T0)
-    });
-    const lookupHash = computeLookupHash(s.pin);
-    const reservationUpdatedAt = s.backdateReservation ? new Date(T0 - GRACE_MS - 60_000) : new Date();
-    mockDb.seed(`private_pins/${s.id}`, {
-      pin: hashPinWithUniqueSalt(s.pin),
-      pinLookupHash: lookupHash,
-      entityType: 'delegates',
-      entityId: s.id,
-      updatedAt: reservationUpdatedAt
-    });
-    mockDb.seed(`pin_reservations/${lookupHash}`, {
-      lookupHash,
-      entityType: 'delegates',
-      entityId: s.id,
-      updatedAt: reservationUpdatedAt
-    });
-  }
 }
 
 async function seedD1Delegates(db: NonNullable<D1BackendTestState['db']>, seeds: DelegatePinSeed[]) {
@@ -131,48 +104,34 @@ describe('Phase 3 PR 7 — dual-backend delegate + credit-rate write parity', ()
   });
 
   it('rotates a PIN past the grace window identically (permanent retirement)', async () => {
+    // Firebase erasure PR 2 batch 6: the delegate write routes are D1-only.
     const seeds: DelegatePinSeed[] = [{ id: 'del-1', name: 'مندوب دوران', phone: '01000000009', pin: '33344', backdateReservation: true }];
-    seedFirestoreDelegates(seeds);
-    const fsUpdate = await (await authedFetch('POST', '/api/delegates/update', { id: 'del-1', pin: '99887' })).json();
-    expect(fsUpdate).toEqual({ success: true });
-    const fsRetired = await (await authedFetch('POST', '/api/delegates/create', { name: 'مندوب بديل', phone: '01500000000', pin: '33344' })).json();
-    expect(fsRetired).toEqual({ success: false, error: 'PIN_ALREADY_TAKEN', takenBy: { name: 'رمز مستخدم سابقاً', role: 'رمز مستخدم سابقاً' } });
-    const fsMissing = await (await authedFetch('POST', '/api/delegates/update', { id: 'nope', name: 'x' })).json();
-    expect(fsMissing).toEqual({ success: false, error: 'DELEGATE_NOT_FOUND' });
-
     const db = createTestD1();
     await seedD1Delegates(db, seeds);
     d1State.db = db;
     const d1Update = await (await authedFetch('POST', '/api/delegates/update', { id: 'del-1', pin: '99887' })).json();
-    expect(d1Update).toEqual(fsUpdate);
+    expect(d1Update).toEqual({ success: true });
     const d1Retired = await (await authedFetch('POST', '/api/delegates/create', { name: 'مندوب بديل', phone: '01500000000', pin: '33344' })).json();
-    expect(d1Retired).toEqual(fsRetired);
+    expect(d1Retired).toEqual({ success: false, error: 'PIN_ALREADY_TAKEN', takenBy: { name: 'رمز مستخدم سابقاً', role: 'رمز مستخدم سابقاً' } });
     const d1Missing = await (await authedFetch('POST', '/api/delegates/update', { id: 'nope', name: 'x' })).json();
-    expect(d1Missing).toEqual(fsMissing);
+    expect(d1Missing).toEqual({ success: false, error: 'DELEGATE_NOT_FOUND' });
   });
 
   it('enforces the unsettled-commission delete fence identically', async () => {
+    // Firebase erasure PR 2 batch 6: the delegate write routes are D1-only.
     const seeds: DelegatePinSeed[] = [
       { id: 'del-unsettled', name: 'مندوب له رصيد', phone: '01000000011', pin: '12121', totalRechargedAmount: 250 },
       { id: 'del-clean', name: 'مندوب نظيف', phone: '01000000012', pin: '13131', totalRechargedAmount: 0 }
     ];
-    seedFirestoreDelegates(seeds);
-    const fsUnsettled = await (await authedFetch('POST', '/api/delegates/delete', { id: 'del-unsettled' })).json();
-    expect(fsUnsettled).toEqual({ success: false, error: 'DELEGATE_HAS_UNSETTLED_COMMISSION', unsettledCycleTotal: 250 });
-    const fsDelete = await (await authedFetch('POST', '/api/delegates/delete', { id: 'del-clean' })).json();
-    expect(fsDelete).toEqual({ success: true });
-    const fsGone = await (await authedFetch('POST', '/api/delegates/delete', { id: 'del-clean' })).json();
-    expect(fsGone).toEqual({ success: false, error: 'DELEGATE_NOT_FOUND' });
-
     const db = createTestD1();
     await seedD1Delegates(db, seeds);
     d1State.db = db;
     const d1Unsettled = await (await authedFetch('POST', '/api/delegates/delete', { id: 'del-unsettled' })).json();
-    expect(d1Unsettled).toEqual(fsUnsettled);
+    expect(d1Unsettled).toEqual({ success: false, error: 'DELEGATE_HAS_UNSETTLED_COMMISSION', unsettledCycleTotal: 250 });
     const d1Delete = await (await authedFetch('POST', '/api/delegates/delete', { id: 'del-clean' })).json();
-    expect(d1Delete).toEqual(fsDelete);
+    expect(d1Delete).toEqual({ success: true });
     const d1Gone = await (await authedFetch('POST', '/api/delegates/delete', { id: 'del-clean' })).json();
-    expect(d1Gone).toEqual(fsGone);
+    expect(d1Gone).toEqual({ success: false, error: 'DELEGATE_NOT_FOUND' });
   });
 
   it('sets and clears a per-garage credit rate on D1', async () => {
