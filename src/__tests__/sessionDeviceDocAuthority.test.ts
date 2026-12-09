@@ -49,7 +49,6 @@ vi.mock('../../server/firebaseAdmin', () => ({
 import { api } from '../../server/api';
 import { __resetAllAuthCachesForTests } from '../../server/authCache';
 
-const d1State: D1BackendTestState = { db: null };
 installDefaultWorkerTestSessionHeaders(api as any, mockDb, d1State);
 installD1BackendEnv(api as any, d1State);
 
