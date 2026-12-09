@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>مختبر تحذير الرصيد — ١٠ بدائل</title>
+<style>
+  :root { --lap: 4s; }
+  * { box-sizing: border-box; margin: 0; }
+  body {
+    font-family: 'Segoe UI', Tahoma, sans-serif;
+    background: #eef1f5;
+    min-height: 100vh;
+    padding: 16px 12px 48px;
+    color: #0f172a;
+  }
+  header {
+    position: sticky; top: 0; z-index: 50;
+    background: #ffffffee; backdrop-filter: blur(6px);
+    border: 1px solid #e2e8f0; border-radius: 16px;
+    padding: 10px 14px; margin-bottom: 18px;
+    display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: center;
+  }
+  header b { font-size: 14px; }
+  button, label.seg {
+    border: 1px solid #cbd5e1; background: #f8fafc; color: #334155;
+    border-radius: 999px; padding: 6px 14px; font-size: 13px; font-weight: 700; cursor: pointer;
+  }
+  button.active { background: #0f172a; color: #fff; border-color: #0f172a; }
+  input[type=range] { accent-color: #ff7000; width: 120px; }
+  .hint { font-size: 11px; color: #64748b; width: 100%; text-align: center; }
+
+  .grid { display: flex; flex-wrap: wrap; gap: 22px 18px; justify-content: center; }
+  .demo { width: 320px; }
+  .badge {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 34px; height: 34px; padding: 0 10px; margin-bottom: 8px;
+    border-radius: 999px; background: #0f172a; color: #fff; font-weight: 900; font-size: 15px;
+  }
+  .name { margin-top: 8px; font-size: 12.5px; font-weight: 700; color: #334155; text-align: center; }
+
+  /* ── replica of the app's balance card ── */
+  .stage { display: flex; justify-content: center; }
+  .card {
+    position: relative; width: 320px; height: 190px;
+    border-radius: 28px; background: #faf9f6;
+    border: 2px solid #e2e8f0; overflow: hidden;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+  }
+  .content { position: relative; z-index: 5; text-align: center; }
+  .lbl { font-size: 13px; font-weight: 700; color: #64748b; }
+  .num { font-size: 56px; font-weight: 900; font-variant-numeric: tabular-nums; letter-spacing: 1px; }
+  .pill {
+    position: absolute; top: 12px; left: 14px; z-index: 6;
+    display: inline-flex; align-items: center; gap: 5px;
+    border-radius: 999px; padding: 4px 10px; font-size: 11px; font-weight: 900;
+  }
+
+  /* ── state colors (رخيص / حرج) ── */
+  body.state-low {
+    --warn: #f59e0b; --warn-soft: #fcd34d; --warn-glow: rgba(245,158,11,.55);
+    --pill-bg: #fef3c7; --pill-fg: #92400e;
+  }
+  body.state-critical {
+    --warn: #f43f5e; --warn-soft: #fda4af; --warn-glow: rgba(244,63,94,.55);
+    --pill-bg: #ffe4e6; --pill-fg: #9f1239;
+  }
+  .pill { background: var(--pill-bg); color: var(--pill-fg); }
+  body.state-critical .low-t { display: none; }
+  body.state-low .crit-t { display: none; }
+
+  body.paused * { animation-play-state: paused !important; }
+
+  /* ── the border path used by every SVG/offset variant ──
+     320×190 card, radius 28, stroke inset 1.5 */
+  .border-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 4; }
+  .border-svg rect { fill: none; }
+
+  /* ١ الحية — snake comet with tail */
+  .v1 .head { stroke: var(--warn); stroke-width: 3.5; stroke-linecap: round;
+    stroke-dasharray: 14 86; animation: lap calc(var(--lap)) linear infinite;
+    filter: drop-shadow(0 0 4px var(--warn-glow)); }
+  .v1 .tail { stroke: var(--warn-soft); stroke-width: 7; stroke-linecap: round; opacity: .35;
+    stroke-dasharray: 30 70; animation: lap calc(var(--lap)) linear infinite;
+    filter: blur(2px); }
+  @keyframes lap { to { stroke-dashoffset: -100; } }
+
+  /* ٢ الشعاع — border beam (rotating conic ring) */
+  @property --a { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+  .v2::before {
+    content: ""; position: absolute; inset: 0; border-radius: 28px; padding: 3.5px; z-index: 4;
+    background: conic-gradient(from var(--a), transparent 0 68%, var(--warn-soft) 80%, var(--warn) 92%, transparent 100%);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor; mask-composite: exclude;
+    animation: spin var(--lap) linear infinite;
+  }
+  @keyframes spin { to { --a: 360deg; } }
+
+  /* ٣ العدّاء — runner dot that hops at corners */
+  .runner {
+    position: absolute; top: 0; left: 0; width: 11px; height: 11px; border-radius: 50%;
+    background: var(--warn); box-shadow: 0 0 9px 3px var(--warn-glow); z-index: 4;
+    offset-path: path('M29.5 1.5 H290.5 A28 28 0 0 1 318.5 29.5 V160.5 A28 28 0 0 1 290.5 188.5 H29.5 A28 28 0 0 1 1.5 160.5 V29.5 A28 28 0 0 1 29.5 1.5 Z');
+  }
+  .v3 .runner { animation: run-hop var(--lap) linear infinite; }
+  @keyframes run-hop {
+    0%   { offset-distance: 0%;   transform: scale(1); }
+    12%  { transform: scale(1.7); }
+    25%  { offset-distance: 25%;  transform: scale(1); }
+    37%  { transform: scale(1.7); }
+    50%  { offset-distance: 50%;  transform: scale(1); }
+    62%  { transform: scale(1.7); }
+    75%  { offset-distance: 75%;  transform: scale(1); }
+    87%  { transform: scale(1.7); }
+    100% { offset-distance: 100%; transform: scale(1); }
+  }
+
+  /* ٤ الدوريتان — two patrols, opposite directions */
+  .v4 .runner { animation: run var(--lap) linear infinite; }
+  .v4 .runner.r2 { animation-direction: reverse; background: var(--warn-soft); }
+  @keyframes run { from { offset-distance: 0%; } to { offset-distance: 100%; } }
+
+  /* ٥ القطار — engine + two wagons */
+  .v5 .runner { animation: run var(--lap) linear infinite; }
+  .v5 .w1 { width: 8px; height: 8px; opacity: .7; animation-delay: calc(var(--lap) * -0.05); }
+  .v5 .w2 { width: 6px; height: 6px; opacity: .45; animation-delay: calc(var(--lap) * -0.1); }
+
+  /* ٦ النمل — marching ants */
+  .v6 .ants { stroke: var(--warn); stroke-width: 3; stroke-linecap: round;
+    stroke-dasharray: 3.5 6.5; animation: lap calc(var(--lap) * .5) linear infinite; }
+
+  /* ٧ التنفس — breathing glow */
+  .v7 { animation: breathe calc(var(--lap) * 1.4) ease-in-out infinite; }
+  @keyframes breathe {
+    0%, 100% { box-shadow: 0 0 0 0 transparent; border-color: #e2e8f0; }
+    50% { box-shadow: 0 0 16px 3px var(--warn-glow); border-color: var(--warn); }
+  }
+
+  /* ٨ الموجة — two chasing arcs */
+  .v8::before {
+    content: ""; position: absolute; inset: 0; border-radius: 28px; padding: 3.5px; z-index: 4;
+    background: conic-gradient(from var(--a), var(--warn) 0 9%, transparent 9% 50%, var(--warn) 50% 59%, transparent 59%);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor; mask-composite: exclude;
+    animation: spin var(--lap) linear infinite;
+  }
+
+  /* ٩ المنارة — lighthouse beam from the top corner */
+  .v9::before {
+    content: ""; position: absolute; inset: 0; border-radius: 28px; padding: 3.5px; z-index: 4;
+    background: conic-gradient(from var(--a) at 88% 12%,
+      transparent 0 38%, var(--warn-soft) 46%, var(--warn) 50%, var(--warn-soft) 54%, transparent 62% 100%);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor; mask-composite: exclude;
+    animation: spin calc(var(--lap) * 1.6) linear infinite;
+  }
+
+  /* ١٠ الفتيل — fuse burns around, then reignites */
+  .v10 .fuse { stroke: var(--warn); stroke-width: 3.5; stroke-linecap: round;
+    stroke-dasharray: 100 100; filter: drop-shadow(0 0 4px var(--warn-glow));
+    animation: fuse var(--lap) linear infinite; }
+  .v10 .runner { animation: run var(--lap) linear infinite; }
+  @keyframes fuse { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+</style>
+</head>
+<body class="state-low">
+
+<header>
+  <b>مختبر تحذير الرصيد</b>
+  <button id="btn-low" class="active">رخيص</button>
+  <button id="btn-critical">حرج</button>
+  <label class="seg">السرعة <input id="speed" type="range" min="2" max="8" step="0.5" value="4"></label>
+  <button id="btn-pause">إيقاف مؤقت</button>
+  <span class="hint">الأنيميشن مستمر أثناء ظهور التحذير فقط · عند إخفاء التاب المتصفح يبطئه تلقائيًا · زر الإيقاف للمعاينة فقط</span>
+</header>
+
+<main class="grid">
+
+  <section class="demo">
+    <span class="badge">١</span>
+    <div class="stage"><div class="card v1">
+      <svg class="border-svg" viewBox="0 0 320 190"><rect class="tail" x="1.5" y="1.5" width="317" height="187" rx="28" pathLength="100"/><rect class="head" x="1.5" y="1.5" width="317" height="187" rx="28" pathLength="100"/></svg>
+      <span class="pill"><span class="low-t">⚠️ رصيدك بيخلص · اشحن الآن</span><span class="crit-t">⚠️ آخر رصيد · اشحن الآن</span></span>
+      <div class="content"><span class="lbl">إجمالي الرصيد</span><div class="num">١٢٥</div></div>
+    </div></div>
+    <p class="name">الحية — خيط ضوء برأس وذيل يلف حول البطاقة بلا توقف</p>
+  </section>
+
+  <section class="demo">
+    <span class="badge">٢</span>
+    <div class="stage"><div class="card v2">
+      <span class="pill"><span class="low-t">⚠️ رصيدك بيخلص · اشحن الآن</span><span class="crit-t">⚠️ آخر رصيد · اشحن الآن</span></span>
+      <div class="content"><span class="lbl">إجمالي الرصيد</span><div class="num">١٢٥</div></div>
+    </div></div>
+    <p class="name">الشعاع — شعاع ناعم يدور حول الحدود مثل القمر الصناعي</p>
+  </section>
+
+  <section class="demo">
+    <span class="badge">٣</span>
+    <div class="stage"><div class="card v3">
+      <span class="runner"></span>
+      <span class="pill"><span class="low-t">⚠️ رصيدك بيخلص · اشحن الآن</span><span class="crit-t">⚠️ آخر رصيد · اشحن الآن</span></span>
+      <div class="content"><span class="lbl">إجمالي الرصيد</span><div class="num">١٢٥</div></div>
+    </div></div>
+    <p class="name">العدّاء — نقطة مضيئة تجري حول الحدود وتقفز عند كل زاوية</p>
+  </section>
+
+  <section class="demo">
+    <span class="badge">٤</span>
+    <div class="stage"><div class="card v4">
+      <span class="runner"></span><span class="runner r2"></span>
+      <span class="pill"><span class="low-t">⚠️ رصيدك بيخلص · اشحن الآن</span><span class="crit-t">⚠️ آخر رصيد · اشحن الآن</span></span>
+      <div class="content"><span class="lbl">إجمالي الرصيد</span><div class="num">١٢٥</div></div>
+    </div></div>
+    <p class="name">الدوريتان — قضّان في اتجاهين متعاكسين يتقاطعان عند الزوايا</p>
+  </section>
+
+  <section class="demo">
+    <span class="badge">٥</span>
+    <div class="stage"><div class="card v5">
+      <span class="runner"></span><span class="runner w1"></span><span class="runner w2"></span>
+      <span class="pill"><span class="low-t">⚠️ رصيدك بيخلص · اشحن الآن</span><span class="crit-t">⚠️ آخر رصيد · اشحن الآن</span></span>
+      <div class="content"><span class="lbl">إجمالي الرصيد</span><div class="num">١٢٥</div></div>
+    </div></div>
+    <p class="name">القطار — قاطرة تسحب عربتين خلفها حول البطاقة</p>
+  </section>
+
+  <section class="demo">
+    <span class="badge">٦</span>
+    <div class="stage"><div class="card v6">
+      <svg class="border-svg" viewBox="0 0 320 190"><rect class="ants" x="1.5" y="1.5" width="317" height="187" rx="28" pathLength="100"/></svg>
+      <span class="pill"><span class="low-t">⚠️ رصيدك بيخلص · اشحن الآن</span><span class="crit-t">⚠️ آخر رصيد · اشحن الآن</span></span>
+      <div class="content"><span class="lbl">إجمالي الرصيد</span><div class="num">١٢٥</div></div>
+    </div></div>
+    <p class="name">النمل — شرطات متتابعة تسير حول الحدود باستمرار</p>
+  </section>
+
+  <section class="demo">
+    <span class="badge">٧</span>
+    <div class="stage"><div class="card v7">
+      <span class="pill"><span class="low-t">⚠️ رصيدك بيخلص · اشحن الآن</span><span class="crit-t">⚠️ آخر رصيد · اشحن الآن</span></span>
+      <div class="content"><span class="lbl">إجمالي الرصيد</span><div class="num">١٢٥</div></div>
+    </div></div>
+    <p class="name">التنفس — هالة الهولوغرام تتنفس ببطء حول البطاقة كلها</p>
+  </section>
+
+  <section class="demo">
+    <span class="badge">٨</span>
+    <div class="stage"><div class="card v8">
+      <span class="pill"><span class="low-t">⚠️ رصيدك بيخلص · اشحن الآن</span><span class="crit-t">⚠️ آخر رصيد · اشحن الآن</span></span>
+      <div class="content"><span class="lbl">إجمالي الرصيد</span><div class="num">١٢٥</div></div>
+    </div></div>
+    <p class="name">الموجة — موجتان من الضوء تطاردان إحداهما الأخرى حول الحدود</p>
+  </section>
+
+  <section class="demo">
+    <span class="badge">٩</span>
+    <div class="stage"><div class="card v9">
+      <span class="pill"><span class="low-t">⚠️ رصيدك بيخلص · اشحن الآن</span><span class="crit-t">⚠️ آخر رصيد · اشحن الآن</span></span>
+      <div class="content"><span class="lbl">إجمالي الرصيد</span><div class="num">١٢٥</div></div>
+    </div></div>
+    <p class="name">المنارة — منارة عند الزاوية العلوية تدور أشعتها حول البطاقة</p>
+  </section>
+
+  <section class="demo">
+    <span class="badge">١٠</span>
+    <div class="stage"><div class="card v10">
+      <svg class="border-svg" viewBox="0 0 320 190"><rect class="fuse" x="1.5" y="1.5" width="317" height="187" rx="28" pathLength="100"/></svg>
+      <span class="runner"></span>
+      <span class="pill"><span class="low-t">⚠️ رصيدك بيخلص · اشحن الآن</span><span class="crit-t">⚠️ آخر رصيد · اشحن الآن</span></span>
+      <div class="content"><span class="lbl">إجمالي الرصيد</span><div class="num">١٢٥</div></div>
+    </div></div>
+    <p class="name">الفتيل — فتيل يحترق حول البطاقة من البداية للنهاية ثم يُشعل من جديد</p>
+  </section>
+
+</main>
+
+<script>
+  var btnLow = document.getElementById('btn-low');
+  var btnCrit = document.getElementById('btn-critical');
+  var btnPause = document.getElementById('btn-pause');
+  var speed = document.getElementById('speed');
+
+  function setState(state) {
+    document.body.classList.toggle('state-low', state === 'low');
+    document.body.classList.toggle('state-critical', state === 'critical');
+    btnLow.classList.toggle('active', state === 'low');
+    btnCrit.classList.toggle('active', state === 'critical');
+  }
+  btnLow.onclick = function () { setState('low'); };
+  btnCrit.onclick = function () { setState('critical'); };
+
+  speed.oninput = function () {
+    document.documentElement.style.setProperty('--lap', speed.value + 's');
+  };
+
+  btnPause.onclick = function () {
+    var paused = document.body.classList.toggle('paused');
+    btnPause.textContent = paused ? 'تشغيل' : 'إيقاف مؤقت';
+  };
+</script>
+</body>
+</html>
