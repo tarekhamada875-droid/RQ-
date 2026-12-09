@@ -4,30 +4,21 @@
  * check-in — the visit and its receipt are erased as if the car never
  * existed. Still ONLY by the entrant account, with NO daily cap, and the
  * credit consumed at check-in is NEVER returned. No role bypasses the
- * entrant rule. Refunds remain permanently disabled (audit B3). Handler
- * moved verbatim from server/vehicleRoutes.ts (audit Phase 3 file split,
- * 2026-11-19).
+ * entrant rule. Refunds remain permanently disabled (audit B3).
+ *
+ * Firebase erasure PR 2 batch 3 (2026-12-08): the Firestore fallback
+ * branch was deleted. D1 is the only backend.
  */
 
 import type { WorkerApp } from '../cloudflareWorker';
-import { adminDb } from '../firebaseAdmin';
 import { requireWorkerAuth } from '../sessionInfrastructure';
 import { validateIdempotencyKey, normalizePlateRaw } from '../validation';
 import { mapDomainErrorToStatus } from '../routes/helpers';
-import { checkIdempotencyInTransaction, createRequestFingerprint, storeIdempotencyInTransaction } from '../idempotency';
-import { recordDomainEventInTransaction } from '../events';
+import { createRequestFingerprint } from '../idempotency';
 import { parseMoneyAmount } from '../money';
-import { createOperationId, nextOperationVersion } from '../deltaProjection';
-import { writeMaintainedGarageDelta, writeMaintainedGarageDailyDelta } from '../workerMaintenance';
-import { getCairoDateKey } from '../projections';
-import { canMutateGarageOwnedData } from '../domain/authorization';
-import { buildActivityLogEntry } from '../activityLogWriter';
-import { resolveDataBackend } from '../dataBackend';
 import { deleteVehicleDoor } from '../db/writePort/vehicleWrites';
 
 export function registerVehicleDelete(app: WorkerApp): void {
-// Vehicle correction is deletion-only; refunds are no longer supported.
-const VEHICLE_DELETE_REFUND_IDEMPOTENCY_SCOPE = '/api/vehicles/delete-refund';
 
 // Route 3 & 4: POST /api/vehicles/delete & POST /api/vehicles/refund
 const handleVehicleDeleteOrRefund = async (c: any) => {
@@ -52,8 +43,6 @@ const handleVehicleDeleteOrRefund = async (c: any) => {
       return c.json({ success: false, error: 'FORBIDDEN: Role not authorized for vehicle operations' }, 403);
     }
 
-    const staffId = user?.uid;
-
     if (!garageId || !vehicleId) {
       return c.json({ success: false, error: 'MISSING_PARAMETERS' }, 400);
     }
@@ -74,194 +63,22 @@ const handleVehicleDeleteOrRefund = async (c: any) => {
       refundAmount: 0
     });
 
-    if (resolveDataBackend(c.env) === 'd1') {
-      if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
-      const outcome = await deleteVehicleDoor(c.env.DB, {
-        garageId,
-        vehicleId,
-        actorUid: user?.uid || 'system',
-        actorRole: callerRole || 'system',
-        actorEntityId: user?.entityId || null,
-        staffName: user?.displayName || null,
-        idempotencyKey,
-        requestFingerprint
-      });
-      if (outcome.status === 'duplicate') return c.json({ success: true });
-      if (outcome.status === 'reuse-error') throw new Error('IDEMPOTENCY_KEY_REUSE');
-      if (outcome.status === 'rejected') throw new Error(outcome.error);
-      return c.json({ success: true });
-    }
-
-    await adminDb.runTransaction(async (t: any) => {
-      // PR E (wiring audit): the idempotency probe joins the parallel read
-      // batch (see checkIn.ts for the rationale) — the duplicate short-circuit
-      // below still happens before the first write.
-      const duplicatePromise: Promise<{ isDuplicate: boolean; cachedResult?: any }> = idempotencyKey
-        ? checkIdempotencyInTransaction(
-            t,
-            idempotencyKey,
-            VEHICLE_DELETE_REFUND_IDEMPOTENCY_SCOPE,
-            user?.uid,
-            requestFingerprint
-          )
-        : Promise.resolve({ isDuplicate: false });
-      const todayYMD = getCairoDateKey(new Date());
-      const operationId = createOperationId(garageId, idempotencyKey || undefined);
-      const garageRef = adminDb.doc(`garages/${garageId}`);
-      let vehicleRef = adminDb.doc(`garages/${garageId}/vehicles/${vehicleId}`);
-      const dailyStatsRef = adminDb.doc(`garages/${garageId}/daily_stats/${todayYMD}`);
-
-      const [duplicate, garageDoc, firstVehicleDoc, dailyStatsDoc] = await Promise.all([
-        duplicatePromise,
-        t.get(garageRef),
-        t.get(vehicleRef),
-        t.get(dailyStatsRef)
-      ]);
-      if (duplicate.isDuplicate) return;
-
-      // Reassignable: the canonical-plate fallback below may swap the doc.
-      let vehicleDoc = firstVehicleDoc;
-      if (!vehicleDoc.exists && canonicalVehicleId !== vehicleId) {
-        const altRef = adminDb.doc(`garages/${garageId}/vehicles/${canonicalVehicleId}`);
-        const altSnap = await t.get(altRef);
-        if (altSnap.exists) {
-          vehicleRef = altRef;
-          vehicleDoc = altSnap;
-        }
-      }
-
-      if (!garageDoc.exists) throw new Error('GARAGE_NOT_FOUND');
-      if (!vehicleDoc.exists) throw new Error('VEHICLE_NOT_FOUND');
-
-      const garageData = garageDoc.data() || {};
-      const vehicleData = vehicleDoc.data() || {};
-
-      // A4 (2026-11-30): deleting a vehicle mid-deletion would write the
-      // vehicle doc, daily_stats, events and the maintained summaries after
-      // the cleanup job has swept them.
-      if (!canMutateGarageOwnedData(garageData)) throw new Error('GARAGE_DELETION_IN_PROGRESS');
-
-      const resolvedStaffName = user?.displayName || (callerRole === 'admin' ? 'مدير النظام' : (callerRole === 'garage' ? (garageData.name || 'مدير الجراج') : 'مستخدم'));
-
-      const entrantEntityId = vehicleData.enteredByEntityId;
-      const entrantRole = vehicleData.enteredByRole;
-      const callerEntityId = user?.entityId;
-
-      // Owner rule (2026-12-04): only the account that entered the vehicle
-      // can delete it — no role bypasses this. Legacy records without
-      // stable entrant metadata are undeletable.
-      if (!callerEntityId || entrantEntityId !== callerEntityId || entrantRole !== callerRole) {
-        throw new Error('CORRECTION_FORBIDDEN: Only the account that entered the vehicle can correct or delete it');
-      }
-
-      // Audit B3: refund-related variables (isSameRefundDay,
-      // maxEligibleRefund, refundAmt) removed — refundAmt was always 0
-      // after the early return at line 603. The credit-restore path
-      // below (for vehicles deleted while still inside) is unrelated to
-      // refunds — it restores the credit that was debited at check-in.
-      // Owner rule (2026-12-04): deletion NEVER returns the credit — the
-      // credit consumed at check-in is spent even when the entry is a
-      // mistake deleted seconds later. The credit-restore block that used
-      // to live here is removed; the ledger history keeps the old records.
-
-      let enteredToday = false;
-      if (vehicleData.status === 'inside' && vehicleData.entryTime) {
-        const entryTime = vehicleData.entryTime.toDate ? vehicleData.entryTime.toDate() : new Date(vehicleData.entryTime);
-        if (!isNaN(entryTime.getTime())) {
-          const entryDateKey = getCairoDateKey(entryTime);
-          enteredToday = entryDateKey === todayYMD;
-        }
-      }
-
-      t.delete(vehicleRef);
-
-      const updates: any = {};
-      // Audit B3: the `if (refundAmt > 0)` revenue-updating branches are
-      // removed — refundAmt was always 0.
-      if (vehicleData.status === 'inside') updates.carsInside = Math.max(0, (garageData.carsInside || 0) - 1);
-      if (enteredToday) updates.todayCount = Math.max(0, (garageData.todayCount || 0) - 1);
-
-      t.set(garageRef, updates, { merge: true });
-
-      if (dailyStatsDoc.exists) {
-        const statsUpdates: any = {};
-        if (enteredToday) {
-          const prevCount = dailyStatsDoc.data()?.count || 0;
-          if (prevCount > 0) statsUpdates.count = prevCount - 1;
-        }
-        // Audit B3: the `if (refundAmt > 0)` branch that updated
-        // daily_stats.revenue is removed — refundAmt was always 0.
-        if (Object.keys(statsUpdates).length > 0) {
-          t.set(dailyStatsRef, statsUpdates, { merge: true });
-        }
-      }
-
-      const maintainedGarageDelta: Record<string, number> = {};
-      if (vehicleData.status === 'inside') maintainedGarageDelta.carsInside = -1;
-      writeMaintainedGarageDelta(t, garageId, maintainedGarageDelta, {
-        garageId,
-        name: garageData.name || '',
-        balanceExpiry: garageData.balanceExpiry || null,
-        isTrial: Boolean(garageData.isTrial),
-        dailyCapacity: Number(garageData.dailyCapacity || 0),
-        hourlyRate: Number(garageData.hourlyRate || 0)
-      });
-      const maintainedDailyDelta: Record<string, number> = {};
-      if (enteredToday) maintainedDailyDelta.todayEntries = -1;
-      // Audit B3: the `if (refundAmt > 0) maintainedDailyDelta.todayRevenue
-      // = -refundAmt` line is removed — refundAmt was always 0.
-      writeMaintainedGarageDailyDelta(t, garageId, todayYMD, maintainedDailyDelta);
-
-      const logRef = adminDb.collection('activity_logs').doc();
-      t.set(logRef, buildActivityLogEntry({
-        garageId,
-        garageName: garageData.name || '',
-        staffId: staffId || vehicleData.staffId || null,
-        staffName: resolvedStaffName,
-        actionType: 'delete_refund',
-        plateNumber: `مسح لوحة: ${vehicleData.plateNumber || vehicleId}`,
-        timestamp: new Date(),
-        amount: 0
-      }));
-      recordDomainEventInTransaction(t, adminDb, {
-        garageId,
-        aggregateType: 'vehicle',
-        aggregateId: vehicleId,
-        // Audit B3: always 'vehicle_deleted' — refunds are disabled.
-        eventType: 'vehicle_deleted',
-        actorUid: user?.uid || staffId || 'system',
-        actorRole: callerRole || 'system',
-        idempotencyKey: idempotencyKey || undefined,
-        payload: {
-          plateNumber: vehicleData.plateNumber || vehicleId,
-          plateNumberRaw: vehicleData.plateNumberRaw || vehicleId,
-          refundAmount: 0,
-          accountingDate: todayYMD,
-          accountingPolicy: 'refund_on_refund_date',
-          originalCheckoutAt: vehicleData.exitTime?.toDate ? vehicleData.exitTime.toDate().toISOString() : (vehicleData.exitTime || null),
-          previousStatus: vehicleData.status,
-          previousCost: vehicleData.totalCost || 0,
-          // Records whether the deleted visit started today — audit context
-          // for the books, mirroring the same-day correction this route
-          // applies to daily_stats and the maintained summaries.
-          enteredToday,
-          staffId: staffId || null,
-          staffName: resolvedStaffName,
-          operationId,
-          operationVersion: nextOperationVersion(vehicleData.operationVersion)
-        }
-      });
-      if (idempotencyKey) {
-        storeIdempotencyInTransaction(
-          t,
-          idempotencyKey,
-          { success: true },
-          VEHICLE_DELETE_REFUND_IDEMPOTENCY_SCOPE,
-          user?.uid,
-          requestFingerprint
-        );
-      }
+    // Firebase erasure PR 2 batch 3 (2026-12-08): the Firestore fallback
+    // branch was deleted. D1 is the only backend.
+    if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
+    const outcome = await deleteVehicleDoor(c.env.DB, {
+      garageId,
+      vehicleId,
+      actorUid: user?.uid || 'system',
+      actorRole: callerRole || 'system',
+      actorEntityId: user?.entityId || null,
+      staffName: user?.displayName || null,
+      idempotencyKey,
+      requestFingerprint
     });
+    if (outcome.status === 'duplicate') return c.json({ success: true });
+    if (outcome.status === 'reuse-error') throw new Error('IDEMPOTENCY_KEY_REUSE');
+    if (outcome.status === 'rejected') throw new Error(outcome.error);
     return c.json({ success: true });
   } catch (err: any) {
     console.error('[Worker] Delete/refund error:', err);

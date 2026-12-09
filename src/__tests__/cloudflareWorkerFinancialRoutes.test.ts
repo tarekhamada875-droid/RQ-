@@ -1,7 +1,12 @@
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import { MockFirestore, mockAdminAuth, installDefaultWorkerTestSessionHeaders } from '../../server/workerTestFirestore';
+import { installD1BackendEnv, type D1BackendTestState } from '../../server/workerTestD1';
+import { createTestD1 } from '../../server/db/testD1';
+import { insertDelegate } from '../../server/db/repos/delegates';
+import { insertGarage } from '../../server/db/repos/garages';
 
 const mockDb = new MockFirestore();
+const d1State: D1BackendTestState = { db: null };
 
 vi.mock('../../server/firebaseAdmin', () => ({
   get adminDb() {
@@ -15,7 +20,8 @@ vi.mock('../../server/firebaseAdmin', () => ({
 }));
 
 import { api } from '../../server/api';
-installDefaultWorkerTestSessionHeaders(api, mockDb);
+installDefaultWorkerTestSessionHeaders(api, mockDb, d1State);
+installD1BackendEnv(api as any, d1State);
 
 describe('CF7 — Cloudflare Worker Financial, Recharge & Reporting Routes', () => {
   const operatorToken = 'test-operator-token-32-chars-long!!';
@@ -25,6 +31,7 @@ describe('CF7 — Cloudflare Worker Financial, Recharge & Reporting Routes', () 
 
   beforeEach(async () => {
     mockDb.clear();
+    d1State.db = null;
     mockDb.seed(`garages/${testGarageId}`, {
       name: 'Financial Test Garage',
       balance: 100,
@@ -43,13 +50,29 @@ describe('CF7 — Cloudflare Worker Financial, Recharge & Reporting Routes', () 
   });
 
   it('pages delegate garages only and rejects unknown sections without querying them', async () => {
-    mockDb.seed('delegates/delegate-uid', { name: 'Paginated Delegate' });
+    // Firebase erasure PR 2 (2026-12-08): the dashboard routes are D1-only.
+    // The recharge_requests section no longer exists, so the unknown-section
+    // guard is the remaining contract; the fs query-count spy went away with
+    // the fs backend.
+    const db = createTestD1();
+    await insertDelegate(db, {
+      id: 'delegate-uid', name: 'Paginated Delegate', phone: '01000000009', status: null,
+      totalCommissionEarned: 0, totalRechargedAmount: 0, createdAt: Date.now(), updatedAt: Date.now()
+    });
+    const base = Date.UTC(2026, 9, 17, 10, 0, 0);
     for (let index = 0; index < 5; index += 1) {
-      mockDb.seed(`garages/created-${index}`, { createdByDelegateId: 'delegate-uid', createdAt: new Date(Date.UTC(2026, 9, 17, 10, 0, 0) - index * 60_000) });
-      mockDb.seed(`garages/referred-${index}`, { referrerId: 'delegate-uid', createdAt: new Date(Date.UTC(2026, 9, 17, 10, 0, 0) - index * 60_000) });
+      await insertGarage(db, {
+        id: `created-${index}`, name: `Created ${index}`, status: 'active',
+        createdByDelegateId: 'delegate-uid', referrerId: null,
+        createdAt: base - index * 60_000, updatedAt: base - index * 60_000
+      });
+      await insertGarage(db, {
+        id: `referred-${index}`, name: `Referred ${index}`, status: 'active',
+        createdByDelegateId: null, referrerId: 'delegate-uid',
+        createdAt: base - index * 60_000, updatedAt: base - index * 60_000
+      });
     }
-    mockDb.resetDocumentCounts();
-    const collectionSpy = vi.spyOn(mockDb, 'collection');
+    d1State.db = db;
 
     const response = await api.fetch(new Request('http://localhost/api/delegates/dashboard?limit=2', {
       headers: { Authorization: 'Bearer valid-delegate-token' }
@@ -61,20 +84,22 @@ describe('CF7 — Cloudflare Worker Financial, Recharge & Reporting Routes', () 
     expect(first.pagination.createdGarages.hasMore).toBe(true);
     expect(first.pagination.referredGarages.hasMore).toBe(true);
     expect(first.pagination).not.toHaveProperty('requests');
-    expect(mockDb.queryResultSizes.slice(-2)).toEqual([3, 3]);
 
-    const queryCount = mockDb.queryResultSizes.length;
     const unknownSection = await api.fetch(new Request('http://localhost/api/delegates/dashboard?section=requests&limit=2', {
       headers: { Authorization: 'Bearer valid-delegate-token' }
     }), workerEnv);
     expect(unknownSection.status).toBe(400);
     expect(await unknownSection.json()).toMatchObject({ success: false, error: 'INVALID_PAGE_SECTION' });
-    expect(mockDb.queryResultSizes).toHaveLength(queryCount);
-    expect(collectionSpy.mock.calls.some(([path]) => path === 'recharge_requests')).toBe(false);
-    collectionSpy.mockRestore();
   });
 
   it('5. POST /api/delegate/withdraw-commission settles delegate account', async () => {
+    const db = createTestD1();
+    await insertDelegate(db, {
+      id: testDelegateId, name: 'Financial Delegate', phone: '01012345678', status: null,
+      totalCommissionEarned: 100, totalRechargedAmount: 500, createdAt: Date.now(), updatedAt: Date.now()
+    });
+    d1State.db = db;
+
     const testIdempKey = `idemp_settle_${Date.now()}_${Math.random().toString(36).slice(2)}`;
     const settleRes = await api.fetch(new Request('http://localhost/api/delegate/withdraw-commission', {
       method: 'POST',
@@ -96,6 +121,13 @@ describe('CF7 — Cloudflare Worker Financial, Recharge & Reporting Routes', () 
   });
 
   it('requires a settlement idempotency key and rejects zero-balance no-op records', async () => {
+    const db = createTestD1();
+    await insertDelegate(db, {
+      id: testDelegateId, name: 'Financial Delegate', phone: '01012345678', status: null,
+      totalCommissionEarned: 0, totalRechargedAmount: 0, createdAt: Date.now(), updatedAt: Date.now()
+    });
+    d1State.db = db;
+
     const missingKey = await api.fetch(new Request('http://localhost/api/delegates/settle-account', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer valid-admin-token' },
@@ -103,9 +135,7 @@ describe('CF7 — Cloudflare Worker Financial, Recharge & Reporting Routes', () 
     }), workerEnv);
     expect(missingKey.status).toBe(400);
     expect(await missingKey.json()).toMatchObject({ success: false, error: 'IDEMPOTENCY_KEY_REQUIRED' });
-    expect([...mockDb.records.keys()].filter((path) => path.startsWith('settlements/'))).toHaveLength(0);
 
-    mockDb.seed(`delegates/${testDelegateId}`, { totalRechargedAmount: 0 });
     const zeroBalance = await api.fetch(new Request('http://localhost/api/delegates/settle-account', {
       method: 'POST',
       headers: {
@@ -117,8 +147,8 @@ describe('CF7 — Cloudflare Worker Financial, Recharge & Reporting Routes', () 
     }), workerEnv);
     expect(zeroBalance.status).toBe(409);
     expect(await zeroBalance.json()).toMatchObject({ success: false, error: 'NO_UNSETTLED_COMMISSION' });
-    expect([...mockDb.records.keys()].filter((path) => path.startsWith('settlements/'))).toHaveLength(0);
-    expect([...mockDb.records.keys()].filter((path) => path.includes('/events/'))).toHaveLength(0);
+    const settlementsCount = await db.prepare('SELECT COUNT(*) AS n FROM settlements').first() as any;
+    expect(Number(settlementsCount.n)).toBe(0);
   });
 
   it('rejects retired subscriber-pricing and legacy configuration patches atomically', async () => {

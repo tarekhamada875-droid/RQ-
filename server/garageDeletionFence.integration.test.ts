@@ -3,26 +3,27 @@
  *
  *   1. NOTHING writes during deletion: every mutating route that touches
  *      garage-owned data refuses with GARAGE_DELETION_IN_PROGRESS (409) while
- *      `isDeleting` is set on the garage doc. A write landing after the
- *      cleanup job swept its collection would recreate an orphan doc that
+ *      `isDeleting` is set on the garage row. A write landing after the
+ *      cleanup job swept its tables would recreate an orphan row that
  *      nothing will ever clean up.
- *   2. The cleanup list itself covers every subcollection the Worker writes
- *      under garages/{id} — the original list missed maintained_summary and
- *      dashboard_summary (Firestore never auto-deletes subcollections).
  *
- * Route harness mirrors vehicleCheckInTwoDevices.integration.test.ts:
- * production-shaped session docs + explicit x-session-id (the shared virtual
- * session fixture is not used here).
+ * Firebase erasure PR 2 batch 3 (2026-12-08): the Firestore fallback was
+ * deleted from the vehicle routes, so the fence scenarios run on D1 — the
+ * only backend. Sessions are seeded as real D1 rows and addressed with an
+ * explicit x-session-id.
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MockFirestore, installDefaultWorkerTestSessionHeaders, mockAdminAuth } from './workerTestFirestore';
+import { installD1BackendEnv, type D1BackendTestState } from './workerTestD1';
+import { createTestD1 } from './db/testD1';
+import { upsertSession, upsertSessionIndex } from './db/repos/sessions';
 import { hashSessionId } from './auth/sessionMarkers';
-import { GARAGE_SUBCOLLECTIONS } from './adapters/garageDeletionCleanupAdapter';
 import { garageDocumentToCheckOutState } from './adapters/vehicleCheckOutAdapter';
 import { decideVehicleCheckOut } from './domain/vehicleCheckOut';
 
 const mockDb = new MockFirestore();
+const d1State: D1BackendTestState = { db: null };
 
 vi.mock('./firebaseAdmin', () => ({
   get adminDb() {
@@ -37,7 +38,8 @@ vi.mock('./firebaseAdmin', () => ({
 
 import { api } from './api';
 
-installDefaultWorkerTestSessionHeaders(api as any, mockDb);
+installDefaultWorkerTestSessionHeaders(api as any, mockDb, d1State);
+installD1BackendEnv(api, d1State);
 
 const garageId = 'deletion-fence-garage';
 const device = { token: `valid-garage-token-${garageId}`, uid: `garage-uid-${garageId}` };
@@ -49,48 +51,47 @@ function cairoToday(): string {
   }).format(new Date());
 }
 
-function seedSession(uid: string, sessionId: string, role: 'garage' | 'admin', entityId: string): void {
-  mockDb.seed(`session_index/${hashSessionId(`${uid}:${sessionId}`)}`, {
+async function seedSession(db: NonNullable<D1BackendTestState['db']>, uid: string, sessionId: string, role: 'garage' | 'admin', entityId: string): Promise<void> {
+  const now = Date.now();
+  await upsertSession(db, {
+    role,
     uid,
     sessionId,
+    entityId,
+    garageId: role === 'garage' ? entityId : null,
+    isActive: true,
+    lastActive: now,
+    createdAt: now,
+    updatedAt: now
+  });
+  await upsertSessionIndex(db, {
+    id: hashSessionId(`${uid}:${sessionId}`),
+    uid,
     sessionHash: hashSessionId(sessionId),
     role,
     entityCollection: role === 'admin' ? 'admin_settings' : 'garages',
     entityId,
-    ...(role === 'garage' ? { garageId: entityId } : {}),
+    garageId: role === 'garage' ? entityId : null,
     isActive: true,
-    lastActive: new Date().toISOString()
-  });
-  const sessionsCollection = role === 'admin' ? 'admin_sessions' : 'garage_sessions';
-  mockDb.seed(`${sessionsCollection}/${uid}/sessions/${sessionId}`, {
-    uid,
-    sessionId,
-    role,
-    entityId,
-    ...(role === 'garage' ? { garageId: entityId } : {}),
-    isActive: true,
-    lastActive: new Date().toISOString()
+    lastActive: now,
+    updatedAt: now
   });
 }
 
-function seedDeletingGarageFixture() {
-  const today = cairoToday();
-  mockDb.seed(`garages/${garageId}`, {
-    name: 'Doomed Garage',
-    carsInside: 1,
-    todayCount: 1,
-    todayRevenue: 0,
-    lastTransactionDate: today,
-    billingModel: 'prepaid_credits',
-    credits: 10,
-    isDeleting: true
-  });
-  mockDb.seed(`garages/${garageId}/daily_stats/${today}`, { dateId: today, count: 1, limit: 0, revenue: 0 });
-  mockDb.seed(`garages/${garageId}/vehicles/INSIDE1`, { status: 'inside', plate: 'INSIDE 1', plateRaw: 'INSIDE1', enteredByUid: device.uid, enteredByRole: 'garage', enteredByEntityId: garageId });
-  mockDb.seed(`garages/${garageId}/subscribers/plate_x`, {
-    plateNumber: 'SUB 1', plateNumberRaw: 'SUB1', startDate: '2026-01-01', endDate: '2099-12-31', status: 'active'
-  });
-  mockDb.seed('admin_settings/auth_pin', { isActive: true });
+async function seedDeletingGarageFixture(db: NonNullable<D1BackendTestState['db']>): Promise<void> {
+  await db.prepare('DELETE FROM garages WHERE id = ?').bind(garageId).run();
+  await db.prepare(
+    `INSERT INTO garages (id, name, billingModel, credits, carsInside, todayCount, todayRevenue, isDeleting, updatedAt)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)`
+  ).bind(garageId, 'Doomed Garage', 'prepaid_credits', 10, 1, 1, 0, Date.now()).run();
+  await db.prepare(
+    `INSERT INTO vehicles (garageId, id, plateNumber, plateNumberRaw, status, type, entryTime, enteredByUid, enteredByEntityId, enteredByRole)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).bind(garageId, 'INSIDE1', 'INSIDE 1', 'INSIDE1', 'inside', 'hourly', Date.now(), device.uid, garageId, 'garage').run();
+  await db.prepare(
+    'INSERT INTO subscribers (garageId, id, plateNumber, plateNumberRaw, startDate, endDate, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?)'
+  ).bind(garageId, 'plate_x', 'SUB 1', 'SUB1', '2026-01-01', '2099-12-31', Date.now()).run();
+  await db.prepare('INSERT OR IGNORE INTO admin_settings (id, updatedAt) VALUES (?, ?)').bind('auth_pin', Date.now()).run();
 }
 
 function post(path: string, body: Record<string, unknown>, token: string, sessionId?: string) {
@@ -113,28 +114,25 @@ async function expectDeletionConflict(responseOrPromise: Response | Promise<Resp
   expect(body.success, `${label}: expected success=false`).toBe(false);
 }
 
+async function fenceSnapshot(db: NonNullable<D1BackendTestState['db']>): Promise<string> {
+  const garage = await db.prepare('SELECT * FROM garages WHERE id = ?').bind(garageId).first();
+  const counts: Record<string, number> = {};
+  for (const table of ['vehicles', 'subscribers', 'activity_logs', 'events', 'credit_ledger']) {
+    const row = await db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).first();
+    counts[table] = Number(row?.n ?? 0);
+  }
+  return JSON.stringify({ garage, counts });
+}
+
 let testCounter = 0;
 
-beforeEach(() => {
+beforeEach(async () => {
+  d1State.db = createTestD1();
   mockDb.clear();
-  seedDeletingGarageFixture();
+  await seedDeletingGarageFixture(d1State.db);
   testCounter += 1;
-  seedSession(device.uid, `sess-guard-garage-${testCounter}`, 'garage', garageId);
-  seedSession('admin-uid', `sess-guard-admin-${testCounter}`, 'admin', 'auth_pin');
-});
-
-describe('A4 — cleanup list contract', () => {
-  it('sweeps every subcollection the Worker writes under garages/{id}', () => {
-    // The authoritative inventory of garage subcollection writers on main:
-    // vehicles/subscribers/daily_stats (check-in/out, delete, subscribers),
-    // events (recordDomainEventInTransaction), maintained_summary
-    // (workerMaintenance deltas + grants), dashboard_summary (rebuild), and
-    // the legacy daily_counts copy that old garages may still carry.
-    expect(new Set(GARAGE_SUBCOLLECTIONS)).toEqual(new Set([
-      'vehicles', 'subscribers', 'daily_counts', 'daily_stats', 'events',
-      'maintained_summary', 'dashboard_summary'
-    ]));
-  });
+  await seedSession(d1State.db, device.uid, `sess-guard-garage-${testCounter}`, 'garage', garageId);
+  await seedSession(d1State.db, 'admin-uid', `sess-guard-admin-${testCounter}`, 'admin', 'auth_pin');
 });
 
 describe('A4 — the deletion fence holds on every mutating route', () => {
@@ -216,13 +214,10 @@ describe('A4 — the deletion fence holds on every mutating route', () => {
   });
 
   it('writes nothing while the fence holds', async () => {
-    const before = new Map([...mockDb.records.entries()].map(([path, data]) => [path, structuredClone(data)]));
+    const db = d1State.db as NonNullable<D1BackendTestState['db']>;
+    const before = await fenceSnapshot(db);
     await post('/api/vehicles/check-out', { garageId, vehicleId: 'INSIDE1', cost: 0 }, device.token, `sess-guard-garage-${testCounter}`);
     await post('/api/subscribers/add', { garageId, subscriberData: { plateNumber: 'SUB 3', startDate: '2026-01-01', endDate: '2099-12-31' } }, device.token, `sess-guard-garage-${testCounter}`);
-    const after = new Map([...mockDb.records.entries()]);
-    for (const [path, data] of after.entries()) {
-      expect(JSON.stringify(data), `record ${path} changed during deletion`).toBe(JSON.stringify(before.get(path)));
-    }
-    expect(after.size).toBe(before.size);
+    expect(await fenceSnapshot(db)).toBe(before);
   });
 });

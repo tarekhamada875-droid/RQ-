@@ -29,10 +29,11 @@ import { hashSessionId } from '../../server/auth/sessionMarkers';
 import { MockFirestore, installDefaultWorkerTestSessionHeaders, mockAdminAuth } from '../../server/workerTestFirestore';
 import { installD1BackendEnv, type D1BackendTestState } from '../../server/workerTestD1';
 import { createTestD1 } from '../../server/db/testD1';
-import { upsertSession, upsertSessionIndex } from '../../server/db/repos/sessions';
 import { insertGarage } from '../../server/db/repos/garages';
+import { upsertSession, upsertSessionIndex } from '../../server/db/repos/sessions';
 
 const mockDb = new MockFirestore();
+const d1State: D1BackendTestState = { db: null };
 
 vi.mock('../../server/firebaseAdmin', () => ({
   get adminDb() {
@@ -213,6 +214,18 @@ describe('device-doc session authority (2026-11-13 incident)', () => {
     // 24h idle expiry and remain revocable per device
     // (DELETE /api/auth/sessions/:key) or fleet-wide (invalidate-all-sessions).
     seedLiveDeviceWithoutEntityMarker();
+    // Firebase erasure PR 2 batch 7: update-pin is D1-only — arm D1, mirror
+    // the admin and device sessions as D1 rows, and pin the no-kick contract
+    // against the D1 session tables.
+    const db = createTestD1();
+    d1State.db = db;
+    await insertGarage(db, { id: GARAGE_ID, name: 'Garage Alpha', createdAt: Date.now(), updatedAt: Date.now() });
+    const now = Date.now();
+    await upsertSession(db, { role: 'admin', uid: 'admin-uid', sessionId: 'admin-session', entityId: 'auth_pin', garageId: null, isActive: true, lastActive: now, createdAt: now, updatedAt: now });
+    await upsertSessionIndex(db, { id: hashSessionId('admin-uid:admin-session'), uid: 'admin-uid', sessionHash: hashSessionId('admin-session'), role: 'admin', entityCollection: 'admin_settings', entityId: 'auth_pin', garageId: null, isActive: true, lastActive: now, updatedAt: now });
+    await db.prepare('INSERT OR IGNORE INTO admin_settings (id, updatedAt) VALUES (?, ?)').bind('auth_pin', now).run();
+    await upsertSession(db, { role: 'garage', uid: GARAGE_UID, sessionId: SESSION_A, entityId: GARAGE_ID, garageId: GARAGE_ID, isActive: true, lastActive: now, createdAt: now, updatedAt: now });
+    await upsertSessionIndex(db, { id: hashSessionId(`${GARAGE_UID}:${SESSION_A}`), uid: GARAGE_UID, sessionHash: hashSessionId(SESSION_A), role: 'garage', entityCollection: 'garages', entityId: GARAGE_ID, garageId: GARAGE_ID, isActive: true, lastActive: now, updatedAt: now });
     mockDb.seed('admin_sessions/admin-uid', {
       uid: 'admin-uid', role: 'admin', entityId: 'auth_pin', sessionId: 'admin-session',
       isActive: true, activeSessionIds: ['admin-session'], lastActive: new Date()
@@ -235,7 +248,7 @@ describe('device-doc session authority (2026-11-13 incident)', () => {
         'content-type': 'application/json'
       },
       body: JSON.stringify({ entityType: 'garages', entityId: GARAGE_ID, newPin: '55555' })
-    }), {});
+    }), { DB: db });
 
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ success: true });
@@ -244,5 +257,10 @@ describe('device-doc session authority (2026-11-13 incident)', () => {
     expect(mockDb.records.get(`session_index/${hashSessionId(`${GARAGE_UID}:${SESSION_A}`)}`)?.isActive).toBe(true);
     // The admin's own session (different entity) is untouched.
     expect(mockDb.records.get('admin_sessions/admin-uid/sessions/admin-session')?.isActive).toBe(true);
+    const deviceRow = await db.prepare('SELECT isActive FROM sessions WHERE sessionId = ?').bind(SESSION_A).first() as any;
+    expect(Number(deviceRow?.isActive)).toBe(1);
+    const adminRow = await db.prepare('SELECT isActive FROM sessions WHERE sessionId = ?').bind('admin-session').first() as any;
+    expect(Number(adminRow?.isActive)).toBe(1);
+    d1State.db = null;
   });
 });

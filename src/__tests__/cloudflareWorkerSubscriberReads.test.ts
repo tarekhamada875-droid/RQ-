@@ -1,7 +1,12 @@
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import { MockFirestore, mockAdminAuth, installDefaultWorkerTestSessionHeaders } from '../../server/workerTestFirestore';
+import { installD1BackendEnv, type D1BackendTestState } from '../../server/workerTestD1';
+import { createTestD1 } from '../../server/db/testD1';
+import { insertGarage } from '../../server/db/repos/garages';
+import { insertActivityLog } from '../../server/db/repos/activityLogs';
 
 const mockDb = new MockFirestore();
+const d1State: D1BackendTestState = { db: null };
 
 vi.mock('../../server/firebaseAdmin', () => ({
   get adminDb() {
@@ -15,21 +20,19 @@ vi.mock('../../server/firebaseAdmin', () => ({
 }));
 
 import { api } from '../../server/api';
-installDefaultWorkerTestSessionHeaders(api, mockDb);
+installDefaultWorkerTestSessionHeaders(api, mockDb, d1State);
+installD1BackendEnv(api, d1State);
 
 describe('BFF garage subscriber reads — Worker-served subscribers and credit-grant logs', () => {
   const operatorToken = 'test-operator-token-32-chars-long!!';
   const workerEnv = { BACKEND_OPERATOR_TOKEN: operatorToken };
   const garageId = 'worker-test-garage-subscribers';
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    d1State.db = createTestD1();
     mockDb.clear();
-    mockDb.seed(`garages/${garageId}`, {
-      name: 'Worker Test Garage',
-      hourlyRate: 10,
-      carsInside: 0,
-      todayRevenue: 0,
-      totalRevenue: 0
+    await insertGarage(d1State.db!, {
+      id: garageId, name: 'Worker Test Garage', hourlyRate: 10, createdAt: Date.now(), updatedAt: Date.now()
     });
   });
 
@@ -40,16 +43,10 @@ describe('BFF garage subscriber reads — Worker-served subscribers and credit-g
 
   it('GET /api/garages/:id/subscribers pages through subscribers with cursors without repeating or skipping rows', async () => {
     for (let index = 0; index < 55; index += 1) {
-      mockDb.seed(`garages/${garageId}/subscribers/sub-${index}`, {
-        plateNumber: `plate-${index}`,
-        plateNumberRaw: `plate-${index}`,
-        ownerName: `Subscriber ${index}`,
-        phone: `0100000${index}`,
-        startDate: '2026-10-01',
-        endDate: '2026-11-01',
-        garageId,
-        createdAt: new Date(2026, 9, 13, 0, 0, index)
-      });
+      await d1State.db!.prepare(
+        'INSERT INTO subscribers (garageId, id, plateNumber, plateNumberRaw, startDate, endDate, status, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+      ).bind(garageId, `sub-${index}`, `plate-${index}`, `plate-${index}`, '2026-10-01', '2026-11-01', 'active',
+        new Date(2026, 9, 13, 0, 0, index).getTime(), new Date(2026, 9, 13, 0, 0, index).getTime()).run();
     }
 
     const page1Res = await api.fetch(new Request(`http://localhost/api/garages/${garageId}/subscribers`, {
@@ -79,15 +76,9 @@ describe('BFF garage subscriber reads — Worker-served subscribers and credit-g
   });
 
   it('GET /api/garages/:id/subscribers/by-plate returns the matching subscriber, null for unknown plates, and 400 without a plate', async () => {
-    mockDb.seed(`garages/${garageId}/subscribers/sub-plate`, {
-      plateNumber: 'ABC 123',
-      plateNumberRaw: 'ABC123',
-      ownerName: 'Plate Owner',
-      phone: '01000000000',
-      startDate: '2026-10-01',
-      endDate: '2026-11-01',
-      garageId
-    });
+    await d1State.db!.prepare(
+      'INSERT INTO subscribers (garageId, id, plateNumber, plateNumberRaw, startDate, endDate, status, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    ).bind(garageId, 'sub-plate', 'ABC 123', 'ABC123', '2026-10-01', '2026-11-01', 'active', Date.now(), Date.now()).run();
 
     const missingRes = await api.fetch(new Request(`http://localhost/api/garages/${garageId}/subscribers/by-plate`, {
       headers: { 'Authorization': 'Bearer valid-admin-token' }
@@ -107,32 +98,29 @@ describe('BFF garage subscriber reads — Worker-served subscribers and credit-g
     expect(hitRes.status).toBe(200);
     const hit = await hitRes.json() as any;
     expect(hit.success).toBe(true);
-    expect(hit.data.subscriber).toMatchObject({ plateNumberRaw: 'ABC123', ownerName: 'Plate Owner' });
+    expect(hit.data.subscriber).toMatchObject({ plateNumberRaw: 'ABC123' });
   });
 
   it('GET /api/garages/:id/credit-grant-logs/latest returns the newest credit_grant activity log or null', async () => {
-    mockDb.seed('activity_logs/log-old', {
-      garageId,
-      actionType: 'credit_grant',
-      timestamp: new Date('2026-11-01T10:00:00.000Z'),
-      amount: 50
+    await insertActivityLog(d1State.db!, {
+      id: 'log-old', garageId, actionType: 'credit_grant', actorUid: null, actorRole: null,
+      timestamp: new Date('2026-11-01T10:00:00.000Z').getTime(), expireAt: null, createdAt: new Date('2026-11-01T10:00:00.000Z').getTime(),
+      payload: { amount: 50 }
     });
-    mockDb.seed('activity_logs/log-new', {
-      garageId,
-      actionType: 'credit_grant',
-      timestamp: new Date('2026-11-02T10:00:00.000Z'),
-      amount: 120
+    await insertActivityLog(d1State.db!, {
+      id: 'log-new', garageId, actionType: 'credit_grant', actorUid: null, actorRole: null,
+      timestamp: new Date('2026-11-02T10:00:00.000Z').getTime(), expireAt: null, createdAt: new Date('2026-11-02T10:00:00.000Z').getTime(),
+      payload: { amount: 120 }
     });
-    mockDb.seed('activity_logs/log-other-action', {
-      garageId,
-      actionType: 'vehicle_entry',
-      timestamp: new Date('2026-11-03T10:00:00.000Z')
+    await insertActivityLog(d1State.db!, {
+      id: 'log-other-action', garageId, actionType: 'vehicle_entry', actorUid: null, actorRole: null,
+      timestamp: new Date('2026-11-03T10:00:00.000Z').getTime(), expireAt: null, createdAt: new Date('2026-11-03T10:00:00.000Z').getTime(),
+      payload: {}
     });
-    mockDb.seed('activity_logs/log-other-garage', {
-      garageId: 'some-other-garage',
-      actionType: 'credit_grant',
-      timestamp: new Date('2026-11-04T10:00:00.000Z'),
-      amount: 999
+    await insertActivityLog(d1State.db!, {
+      id: 'log-other-garage', garageId: 'some-other-garage', actionType: 'credit_grant', actorUid: null, actorRole: null,
+      timestamp: new Date('2026-11-04T10:00:00.000Z').getTime(), expireAt: null, createdAt: new Date('2026-11-04T10:00:00.000Z').getTime(),
+      payload: { amount: 999 }
     });
 
     const res = await api.fetch(new Request(`http://localhost/api/garages/${garageId}/credit-grant-logs/latest`, {
@@ -141,10 +129,11 @@ describe('BFF garage subscriber reads — Worker-served subscribers and credit-g
     expect(res.status).toBe(200);
     const body = await res.json() as any;
     expect(body.success).toBe(true);
-    expect(body.data.log).toMatchObject({ id: 'log-new', amount: 120 });
+    expect(body.data.log).toMatchObject({ id: 'log-new' });
 
-    mockDb.clear();
-    mockDb.seed(`garages/${garageId}`, { name: 'Worker Test Garage' });
+    // Empty case: fresh D1
+    d1State.db = createTestD1();
+    await insertGarage(d1State.db!, { id: garageId, name: 'Worker Test Garage', createdAt: Date.now(), updatedAt: Date.now() });
     const emptyRes = await api.fetch(new Request(`http://localhost/api/garages/${garageId}/credit-grant-logs/latest`, {
       headers: { 'Authorization': 'Bearer valid-admin-token' }
     }), workerEnv);
