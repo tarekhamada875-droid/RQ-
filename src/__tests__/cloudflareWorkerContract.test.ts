@@ -12,8 +12,9 @@ describe('CF1 — Cloudflare Worker Deployment Contract', () => {
     expect(content).toContain('name = "rq"');
     expect(content).toContain('main = "server/cloudflareWorker.ts"');
     expect(content).toContain('compatibility_flags = ["nodejs_compat", "allow_eval_during_startup"]');
-    expect(content).toContain('FIREBASE_PROJECT_ID');
-    expect(content).toContain('FIREBASE_DATABASE_ID');
+    // Firebase erasure step 5 (2026-12): the Firebase vars and config files
+    // are gone — the wrangler contract is Cloudflare-only.
+    expect(content).not.toContain('FIREBASE_');
     expect(content).not.toContain('[env.preproduction]');
     expect(content).not.toContain('rq-backend-pre');
   });

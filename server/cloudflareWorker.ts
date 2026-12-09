@@ -44,8 +44,6 @@ export async function readWorkerFirestorePage(query: any, collection: any, pageR
 const workerApp = new Hono<{
   Bindings: {
     ENVIRONMENT?: string;
-    FIREBASE_PROJECT_ID?: string;
-    FIREBASE_DATABASE_ID?: string;
     ALLOWED_ORIGINS?: string;
     BACKEND_OPERATOR_TOKEN?: string;
     SESSION_TOKEN_SECRET?: string;
