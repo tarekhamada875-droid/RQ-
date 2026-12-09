@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>تحذير الرصيد على كارتك الحقيقية — ٥ بدائل</title>
+<title>تحذير الرصيد — لوحة المطار على كارتك (٥ بدائل)</title>
 <style>
-  :root { --bg: #020617; }
+  :root { --lap: 4s; --bg: #020617; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
     background: var(--bg);
@@ -13,14 +13,19 @@
     color: #e2e8f0;
     padding: 16px 12px 48px;
   }
+  body.paused * { animation-play-state: paused !important; }
 
   body.state-low {
     --warn: #fbbf24;
     --warn-deep: #92400e;
+    --board-text: #fcd34d;
+    --board-glow: rgba(252, 211, 77, .45);
   }
   body.state-critical {
     --warn: #f43f5e;
     --warn-deep: #be123c;
+    --board-text: #fda4af;
+    --board-glow: rgba(253, 164, 175, .5);
   }
 
   header {
@@ -45,7 +50,7 @@
   .demo-name { font-size: 14px; font-weight: 700; color: #f8fafc; }
   .demo-hint { font-size: 11px; color: #94a3b8; margin-top: -4px; }
 
-  /* ===== replica of GarageSubscriptionCard (light mode on dark page) ===== */
+  /* ===== replica of GarageSubscriptionCard ===== */
   .card {
     position: relative;
     width: 340px; height: 150px;
@@ -56,41 +61,116 @@
     display: flex; flex-direction: column;
     align-items: center; justify-content: center; gap: 2px;
   }
-  .card .balance-label {
-    font-size: 13px; font-weight: 700; color: #64748b; margin-top: 10px;
-  }
+  .card .balance-label { font-size: 13px; font-weight: 700; color: #64748b; margin-top: 10px; }
   .card .balance-num {
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     font-size: 46px; font-weight: 900; color: #0f172a; line-height: 1;
     font-variant-numeric: tabular-nums;
   }
 
-  svg.bw {
-    position: absolute; top: -1px; left: -1px;
-    width: 340px; height: 150px;
-    pointer-events: none; overflow: visible;
+  /* ===== the airboard warning (top-left, replaces the pill) ===== */
+  .board {
+    position: absolute; top: 12px; left: 16px; z-index: 10;
+    width: 104px; height: 24px;
+    background: #0f172a;
+    border: 1px solid rgba(255,255,255,.12);
+    border-radius: 8px;
+    box-shadow: inset 0 1px 3px rgba(0,0,0,.65), 0 2px 5px rgba(0,0,0,.25);
+    perspective: 280px;
+    overflow: hidden;
   }
-  svg.bw path.rail { fill: none; }
-  svg.bw text {
-    font-family: "Segoe UI", Tahoma, "Noto Naskh Arabic", sans-serif;
-    font-size: 11px; font-weight: 900;
-    fill: var(--warn-deep);
-    stroke: #faf9f6; stroke-width: 3.5px; paint-order: stroke; stroke-linejoin: round;
-    dominant-baseline: central;
-    text-anchor: middle;
+  .board .seam {
+    position: absolute; top: 50%; left: 0; right: 0; height: 1px;
+    background: rgba(255,255,255,.16);
+    z-index: 5; pointer-events: none;
   }
-  svg.bw .comet {
-    fill: none; stroke: var(--warn); stroke-width: 3px;
-    stroke-linecap: round;
-    filter: drop-shadow(0 0 4px var(--warn));
+  .board .face, .board .odo-item {
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center; gap: 4px;
+    color: var(--board-text);
+    font-size: 10px; font-weight: 900; white-space: nowrap;
+    backface-visibility: hidden; -webkit-backface-visibility: hidden;
+  }
+  .board svg { flex: 0 0 auto; }
+
+  /* ١ السولاري: تقليب كامل بين الرسالتين */
+  .v1 .flip3d {
+    position: absolute; inset: 0;
+    transform-style: preserve-3d;
+    animation: boardflip calc(var(--lap) * 1.6) ease-in-out infinite;
+  }
+  .v1 .face-b { transform: rotateX(180deg); }
+  @keyframes boardflip {
+    0%, 38%  { transform: rotateX(0); }
+    50%, 88% { transform: rotateX(180deg); }
+    100%     { transform: rotateX(180deg); }
+  }
+
+  /* ٢ العدّاد: تدحرج رأسي زي العدّاد الميكانيكي */
+  .v2 .odo { position: absolute; inset: 0; }
+  .v2 .odo-strip {
+    position: absolute; inset: 0;
+    animation: odo calc(var(--lap) * 1.6) ease-in-out infinite;
+  }
+  .v2 .odo-item { transform: translateY(calc(var(--i) * 100%)); }
+  @keyframes odo {
+    0%, 40%  { transform: translateY(0); }
+    50%, 90% { transform: translateY(-100%); }
+    100%     { transform: translateY(-200%); }
+  }
+
+  /* ٣ الطرقة: نقرة ميكانيكية كل فترة */
+  .v3 .board-inner {
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center; gap: 4px;
+    color: var(--board-text);
+    font-size: 10px; font-weight: 900; white-space: nowrap;
+    transform-origin: 50% 50%;
+    animation: clack calc(var(--lap) * 1.4) ease-out infinite;
+  }
+  @keyframes clack {
+    0%, 68%  { transform: none; }
+    71% { transform: rotateX(26deg) scaleY(.9); }
+    74% { transform: rotateX(-14deg) scaleY(.97); }
+    77% { transform: rotateX(7deg); }
+    80%, 100% { transform: none; }
+  }
+
+  /* ٤ الرفرفة: رفّتين سريعتين زي تحديث اللوحة */
+  .v4 .flip3d {
+    position: absolute; inset: 0;
+    transform-style: preserve-3d;
+    animation: flutter calc(var(--lap) * 1.4) ease-in-out infinite;
+  }
+  .v4 .face-b { transform: rotateX(180deg); }
+  @keyframes flutter {
+    0%, 26% { transform: rotateX(0); }
+    34%     { transform: rotateX(180deg); }
+    42%     { transform: rotateX(360deg); }
+    50%     { transform: rotateX(180deg); }
+    58%, 100% { transform: rotateX(0); }
+  }
+
+  /* ٥ السولاري + وميض الهبوط */
+  .v5 .card-board { animation: landflash calc(var(--lap) * 1.6) ease-in-out infinite; }
+  .v5 .flip3d {
+    position: absolute; inset: 0;
+    transform-style: preserve-3d;
+    animation: boardflip calc(var(--lap) * 1.6) ease-in-out infinite;
+  }
+  .v5 .face-b { transform: rotateX(180deg); }
+  @keyframes landflash {
+    0%, 44% { box-shadow: inset 0 1px 3px rgba(0,0,0,.65), 0 2px 5px rgba(0,0,0,.25); }
+    52%, 84% { box-shadow: inset 0 1px 3px rgba(0,0,0,.65), 0 0 12px 2px var(--board-glow); }
+    100% { box-shadow: inset 0 1px 3px rgba(0,0,0,.65), 0 2px 5px rgba(0,0,0,.25); }
   }
 </style>
 </head>
 <body class="state-low">
 
 <header>
-  <h1>تحذير الرصيد على كارتك الحقيقية 😈</h1>
-  <p>النص ماشي على حافة الشمال العلوي — اختار الحالة والسرعة وابعتِ الرقم</p>
+  <h1>لوحة المطار على كارتك الحقيقية 😈</h1>
+  <p>تحذير الرصيد بقى لوحة طيران بتقلب — اختار الحالة والسرعة وابعتِ الرقم</p>
   <button class="btn active" id="btn-low">رخيص</button>
   <button class="btn" id="btn-crit">حرج</button>
   <button class="btn" id="btn-pause">إيقاف مؤقت</button>
@@ -103,106 +183,116 @@
 
 <div class="grid">
 
-  <!-- ١ الحارس -->
+  <!-- ١ السولاري -->
   <div class="demo">
-    <div class="demo-name">١ · الحارس</div>
-    <div class="demo-hint">بيمشي على الحافة العلوية ويلفّ على كونر الشمال ويهدى شوية فينزل</div>
+    <div class="demo-name">١ · السولاري</div>
+    <div class="demo-hint">اللوحة بتقلب بين «رصيدك بيخلص» و«اشحن الآن» زي شاشة مطار</div>
     <div class="card">
-      <svg class="bw" viewBox="0 0 340 150">
-        <defs><path id="lp1" pathLength="1000" d="M 262 0.5 H 28.5 A 28 28 0 0 0 0.5 28.5 V 112"/></defs>
-        <text><textPath href="#lp1" startOffset="500">
-          <animate attributeName="startOffset" values="230;770;230" keyTimes="0;0.5;1" dur="12s" data-mult="3" repeatCount="indefinite"/>
-          <tspan class="msg">رصيدك بيخلص · اشحن الآن</tspan>
-        </textPath></text>
-      </svg>
+      <div class="board">
+        <div class="flip3d">
+          <div class="face face-a">
+            <svg viewBox="0 0 24 24" width="11" height="11"><path fill="currentColor" d="M12 2.5 23 21H1Z"/><rect x="11" y="9" width="2" height="6" rx="1" fill="#0f172a"/><circle cx="12" cy="17.6" r="1.2" fill="#0f172a"/></svg>
+            رصيدك بيخلص
+          </div>
+          <div class="face face-b">
+            <svg viewBox="0 0 24 24" width="11" height="11"><path fill="currentColor" d="M12 2.5 23 21H1Z"/><rect x="11" y="9" width="2" height="6" rx="1" fill="#0f172a"/><circle cx="12" cy="17.6" r="1.2" fill="#0f172a"/></svg>
+            اشحن الآن
+          </div>
+        </div>
+        <span class="seam"></span>
+      </div>
       <div class="balance-label">إجمالي الرصيد</div>
       <div class="balance-num">١٢</div>
     </div>
   </div>
 
-  <!-- ٢ النطّاط -->
+  <!-- ٢ العدّاد -->
   <div class="demo">
-    <div class="demo-name">٢ · النطّاط</div>
-    <div class="demo-hint">بیمشي على الحافة العلوية فوق الشمال وبيقفز قفزات صغيرة</div>
+    <div class="demo-name">٢ · العدّاد</div>
+    <div class="demo-hint">الرسالة بتتدحرج من تحت لفوق جوّه اللوحة زي العدّاد الميكانيكي</div>
     <div class="card">
-      <svg class="bw" viewBox="0 0 340 150">
-        <defs><path id="lp2" pathLength="1000" d="M 310 0.5 H 30"/></defs>
-        <text>
-          <animate attributeName="dy" values="0;0;-5;0;0;0;-5;0;0" keyTimes="0;0.28;0.33;0.38;0.62;0.67;0.72;0.8;1" dur="10s" data-mult="2.5" repeatCount="indefinite"/>
-          <textPath href="#lp2" startOffset="650">
-            <animate attributeName="startOffset" values="450;880;450" keyTimes="0;0.5;1" dur="10s" data-mult="2.5" repeatCount="indefinite"/>
-            <tspan class="msg">رصيدك بيخلص · اشحن الآن</tspan>
-          </textPath>
-        </text>
-      </svg>
+      <div class="board">
+        <div class="odo">
+          <div class="odo-strip">
+            <div class="odo-item" style="--i:0">
+              <svg viewBox="0 0 24 24" width="11" height="11"><path fill="currentColor" d="M12 2.5 23 21H1Z"/><rect x="11" y="9" width="2" height="6" rx="1" fill="#0f172a"/><circle cx="12" cy="17.6" r="1.2" fill="#0f172a"/></svg>
+              رصيدك بيخلص
+            </div>
+            <div class="odo-item" style="--i:1">
+              <svg viewBox="0 0 24 24" width="11" height="11"><path fill="currentColor" d="M12 2.5 23 21H1Z"/><rect x="11" y="9" width="2" height="6" rx="1" fill="#0f172a"/><circle cx="12" cy="17.6" r="1.2" fill="#0f172a"/></svg>
+              اشحن الآن
+            </div>
+            <div class="odo-item" style="--i:2">
+              <svg viewBox="0 0 24 24" width="11" height="11"><path fill="currentColor" d="M12 2.5 23 21H1Z"/><rect x="11" y="9" width="2" height="6" rx="1" fill="#0f172a"/><circle cx="12" cy="17.6" r="1.2" fill="#0f172a"/></svg>
+              رصيدك بيخلص
+            </div>
+          </div>
+        </div>
+        <span class="seam"></span>
+      </div>
       <div class="balance-label">إجمالي الرصيد</div>
       <div class="balance-num">١٢</div>
     </div>
   </div>
 
-  <!-- ٣ المطاردان -->
+  <!-- ٣ الطرقة -->
   <div class="demo">
-    <div class="demo-name">٣ · المطاردان</div>
-    <div class="demo-hint">اتنين بيمشوا على نفس الحافة في اتجاهين متعاكسين وبيتبادلو الأماكن</div>
+    <div class="demo-name">٣ · الطرقة</div>
+    <div class="demo-hint">اللوحة ثابتة وبتعمل نقرة ميكانيكية كل شوية — والرسالة بتتبدل مع الحالة</div>
     <div class="card">
-      <svg class="bw" viewBox="0 0 340 150">
-        <defs><path id="lp3" pathLength="1000" d="M 262 0.5 H 28.5 A 28 28 0 0 0 0.5 28.5 V 112"/></defs>
-        <text><textPath href="#lp3" startOffset="500">
-          <animate attributeName="startOffset" values="230;770;230" keyTimes="0;0.5;1" dur="12s" data-mult="3" repeatCount="indefinite"/>
-          <tspan class="msg">رصيدك بيخلص · اشحن الآن</tspan>
-        </textPath></text>
-        <text><textPath href="#lp3" startOffset="500">
-          <animate attributeName="startOffset" values="230;770;230" keyTimes="0;0.5;1" dur="12s" data-mult="3" data-half="1" repeatCount="indefinite"/>
-          <tspan class="msg">رصيدك بيخلص · اشحن الآن</tspan>
-        </textPath></text>
-      </svg>
+      <div class="board">
+        <div class="board-inner">
+          <svg viewBox="0 0 24 24" width="11" height="11"><path fill="currentColor" d="M12 2.5 23 21H1Z"/><rect x="11" y="9" width="2" height="6" rx="1" fill="#0f172a"/><circle cx="12" cy="17.6" r="1.2" fill="#0f172a"/></svg>
+          <span class="msg">رصيدك بيخلص</span>
+        </div>
+        <span class="seam"></span>
+      </div>
       <div class="balance-label">إجمالي الرصيد</div>
       <div class="balance-num">١٢</div>
     </div>
   </div>
 
-  <!-- ٤ المذنّب -->
+  <!-- ٤ الرفرفة -->
   <div class="demo">
-    <div class="demo-name">٤ · المذنّب</div>
-    <div class="demo-hint">كرة نار مضيئة بتجري على الحافة والنص راكب وراها</div>
+    <div class="demo-name">٤ · الرفرفة</div>
+    <div class="demo-hint">رفّتين سريعتين زي اللوحة لما بتحدّث، وبعدين هدوء</div>
     <div class="card">
-      <svg class="bw" viewBox="0 0 340 150">
-        <defs><path id="lp4" pathLength="1000" d="M 262 0.5 H 28.5 A 28 28 0 0 0 0.5 28.5 V 112"/></defs>
-        <path class="rail comet" d="M 262 0.5 H 28.5 A 28 28 0 0 0 0.5 28.5 V 112" pathLength="1000" stroke-dasharray="60 940">
-          <animate attributeName="stroke-dashoffset" values="-455;-995;-455" keyTimes="0;0.5;1" dur="12s" data-mult="3" repeatCount="indefinite"/>
-        </path>
-        <text><textPath href="#lp4" startOffset="500">
-          <animate attributeName="startOffset" values="230;770;230" keyTimes="0;0.5;1" dur="12s" data-mult="3" repeatCount="indefinite"/>
-          <tspan class="msg">رصيدك بيخلص · اشحن الآن</tspan>
-        </textPath></text>
-      </svg>
+      <div class="board">
+        <div class="flip3d">
+          <div class="face face-a">
+            <svg viewBox="0 0 24 24" width="11" height="11"><path fill="currentColor" d="M12 2.5 23 21H1Z"/><rect x="11" y="9" width="2" height="6" rx="1" fill="#0f172a"/><circle cx="12" cy="17.6" r="1.2" fill="#0f172a"/></svg>
+            رصيدك بيخلص
+          </div>
+          <div class="face face-b">
+            <svg viewBox="0 0 24 24" width="11" height="11"><path fill="currentColor" d="M12 2.5 23 21H1Z"/><rect x="11" y="9" width="2" height="6" rx="1" fill="#0f172a"/><circle cx="12" cy="17.6" r="1.2" fill="#0f172a"/></svg>
+            اشحن الآن
+          </div>
+        </div>
+        <span class="seam"></span>
+      </div>
       <div class="balance-label">إجمالي الرصيد</div>
       <div class="balance-num">١٢</div>
     </div>
   </div>
 
-  <!-- ٥ الرسالة المتجددة -->
+  <!-- ٥ السولاري + وميض -->
   <div class="demo">
-    <div class="demo-name">٥ · الرسالة المتجددة</div>
-    <div class="demo-hint">بيلفّ فوق الشمال وهو بيبادّل بين «رصيدك بيخلص» و«اشحن الآن»</div>
+    <div class="demo-name">٥ · السولاري والوميض</div>
+    <div class="demo-hint">نفس تقليب المطار + وميض لحظة ما اللوحة تهبط</div>
     <div class="card">
-      <svg class="bw" viewBox="0 0 340 150">
-        <defs><path id="lp5" pathLength="1000" d="M 310 0.5 H 30"/></defs>
-        <text>
-          <animate attributeName="opacity" values="1;1;0;0;1" keyTimes="0;0.44;0.5;0.94;1" dur="10s" data-mult="2.5" repeatCount="indefinite"/>
-          <textPath href="#lp5" startOffset="650">
-            <animate attributeName="startOffset" values="250;750;250" keyTimes="0;0.5;1" dur="10s" data-mult="2.5" repeatCount="indefinite"/>
-            <tspan>رصيدك بيخلص</tspan>
-          </textPath>
-        </text>
-        <text>
-          <animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.44;0.5;0.94;1" dur="10s" data-mult="2.5" repeatCount="indefinite"/>
-          <textPath href="#lp5" startOffset="650">
-            <animate attributeName="startOffset" values="250;750;250" keyTimes="0;0.5;1" dur="10s" data-mult="2.5" repeatCount="indefinite"/>
-            <tspan>اشحن الآن</tspan>
-          </textPath>
-        </text>
-      </svg>
+      <div class="board card-board">
+        <div class="flip3d">
+          <div class="face face-a">
+            <svg viewBox="0 0 24 24" width="11" height="11"><path fill="currentColor" d="M12 2.5 23 21H1Z"/><rect x="11" y="9" width="2" height="6" rx="1" fill="#0f172a"/><circle cx="12" cy="17.6" r="1.2" fill="#0f172a"/></svg>
+            رصيدك بيخلص
+          </div>
+          <div class="face face-b">
+            <svg viewBox="0 0 24 24" width="11" height="11"><path fill="currentColor" d="M12 2.5 23 21H1Z"/><rect x="11" y="9" width="2" height="6" rx="1" fill="#0f172a"/><circle cx="12" cy="17.6" r="1.2" fill="#0f172a"/></svg>
+            اشحن الآن
+          </div>
+        </div>
+        <span class="seam"></span>
+      </div>
       <div class="balance-label">إجمالي الرصيد</div>
       <div class="balance-num">١٢</div>
     </div>
@@ -211,58 +301,39 @@
 </div>
 
 <script>
-  var PHRASES = { low: 'رصيدك بيخلص · اشحن الآن', crit: 'آخر رصيد · اشحن الآن' };
-  var state = 'low';
+  var PHRASES = { low: 'رصيدك بيخلص', crit: 'آخر رصيد' };
   var body = document.body;
   var btnLow = document.getElementById('btn-low');
   var btnCrit = document.getElementById('btn-crit');
   var btnPause = document.getElementById('btn-pause');
   var speed = document.getElementById('speed');
   var speedVal = document.getElementById('speed-val');
-  var svgs = Array.prototype.slice.call(document.querySelectorAll('svg.bw'));
-
-  function applyMsgs() {
-    document.querySelectorAll('tspan.msg').forEach(function (t) {
-      t.textContent = PHRASES[state];
-    });
-  }
 
   function setLow() {
-    state = 'low';
     body.classList.add('state-low'); body.classList.remove('state-critical');
     btnLow.classList.add('active'); btnCrit.classList.remove('active');
-    applyMsgs();
+    document.querySelectorAll('.msg').forEach(function (t) { t.textContent = PHRASES.low; });
   }
   function setCrit() {
-    state = 'crit';
     body.classList.add('state-critical'); body.classList.remove('state-low');
     btnCrit.classList.add('active'); btnLow.classList.remove('active');
-    applyMsgs();
+    document.querySelectorAll('.msg').forEach(function (t) { t.textContent = PHRASES.crit; });
   }
   btnLow.addEventListener('click', setLow);
   btnCrit.addEventListener('click', setCrit);
 
-  var paused = false;
   btnPause.addEventListener('click', function () {
-    paused = !paused;
-    svgs.forEach(function (s) { paused ? s.pauseAnimations() : s.unpauseAnimations(); });
-    btnPause.textContent = paused ? 'استئناف' : 'إيقاف مؤقت';
+    body.classList.toggle('paused');
+    btnPause.textContent = body.classList.contains('paused') ? 'استئناف' : 'إيقاف مؤقت';
   });
 
   function applySpeed() {
     var v = parseFloat(speed.value);
-    document.querySelectorAll('animate[data-mult]').forEach(function (a) {
-      var d = parseFloat(a.getAttribute('data-mult')) * v;
-      a.setAttribute('dur', d + 's');
-      if (a.getAttribute('data-half') === '1') a.setAttribute('begin', (-d / 2) + 's');
-    });
-    svgs.forEach(function (s) { try { s.setCurrentTime(0); } catch (e) {} });
+    document.documentElement.style.setProperty('--lap', v + 's');
     var ar = ['٠','١','٢','٣','٤','٥','٦','٧','٨','٩'];
     speedVal.textContent = String(v).replace(/[0-9]/g, function (d) { return ar[+d]; }) + ' ثوانٍ';
   }
   speed.addEventListener('input', applySpeed);
-
-  applyMsgs();
   applySpeed();
 </script>
 </body>
