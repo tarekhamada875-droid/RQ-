@@ -12,13 +12,20 @@ import { AdminGarageDetailsView } from '../components/admin/AdminGarageDetailsVi
 import { GarageDashboardView } from '../components/garage/GarageDashboardView';
 import { GarageInputProvider } from '../hooks/garageInput';
 
+const { vehicleOpsState } = vi.hoisted(() => ({
+  vehicleOpsState: {
+    setSelectedVehicle: () => {},
+    handleCheckIn: () => {},
+    isLoading: false,
+    loadingType: null as string | null,
+    selectedVehicle: null,
+    knownInsideVehicles: [] as unknown[],
+  },
+}));
+
 vi.mock('../hooks/vehicleOpsContext', () => ({
   VehicleOpsProvider: ({ children }: any) => children,
-  useVehicleOps: () => ({
-    setSelectedVehicle: vi.fn(),
-    handleCheckIn: vi.fn(),
-    isLoading: false,
-  }),
+  useVehicleOps: () => vehicleOpsState,
 }));
 
 vi.mock('../hooks/garageDataContext', () => ({
@@ -366,6 +373,45 @@ describe('Modularized Garage Dashboard Components Integrity', () => {
     // they were dead ends whose only outcome was the INSUFFICIENT_CREDITS toast.
     expect(screen.queryByText('ساعة')).not.toBeInTheDocument();
     expect(screen.queryByText('مبيت')).not.toBeInTheDocument();
+  });
+
+  it('shows exactly one progress surface per vehicle operation — no separate status strip beside the in-place spinner (owner bug report 2026-12-10)', () => {
+    // The old UX-C strip narrated the same operation that the tapped button's
+    // spinner was already showing — two "working on it" indicators for one
+    // tap (and, before that, a progress toast on top). The in-place spinner
+    // on the control the owner pressed is the single progress surface now.
+    const stripTexts = [
+      'جاري تسجيل دخول السيارة...',
+      'جاري تسجيل خروج السيارة...',
+      'جاري حذف السيارة...',
+      'جاري تنفيذ العملية...',
+    ];
+
+    vehicleOpsState.isLoading = true;
+    try {
+      for (const loadingType of ['hourly', 'overnight', 'checkout', 'delete', 'general']) {
+        vehicleOpsState.loadingType = loadingType;
+        const { unmount } = renderWithTheme(
+          <GarageInputProvider>
+            <GarageDashboardView
+              garage={mockGarage}
+              closeKeyboard={vi.fn()}
+              onLogout={vi.fn()}
+              showToast={vi.fn()}
+              showSubscribers={false}
+              setShowSubscribers={vi.fn()}
+            />
+          </GarageInputProvider>
+        );
+        for (const text of stripTexts) {
+          expect(screen.queryByText(text)).not.toBeInTheDocument();
+        }
+        unmount();
+      }
+    } finally {
+      vehicleOpsState.isLoading = false;
+      vehicleOpsState.loadingType = null;
+    }
   });
 });
 

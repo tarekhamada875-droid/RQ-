@@ -13,7 +13,6 @@ import { useBackHandler } from "../../hooks/backHandler";
 import { useGarageInput } from "../../hooks/garageInput";
 import { useVehicleOps } from "../../hooks/vehicleOpsContext";
 import { useGarageData } from "../../hooks/garageDataContext";
-import { Spinner } from "../ui/Spinner";
 import { ensureDeviceSession, getDeviceSessionUser } from "../../services/deviceSession";
 import { useSystemConfig } from '../../hooks/useSystemConfig';
 import { rateToEgpPerCredit } from '../../utils/creditRate';
@@ -229,28 +228,6 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
           loadingType={loadingType}
           knownInsideVehicles={knownInsideVehicles}
         />
-
-            {/* UX-C: during a vehicle transaction the action buttons unmount
-                (the draft plate is cleared at submit start), which used to
-                leave the screen silent while the Worker round trip ran. This
-                slim status strip explains the locked buttons instead. */}
-        {isLoading && (
-          <div
-            className="flex items-center justify-center gap-2 py-2.5 px-4 rounded-2xl bg-slate-900/[0.04] dark:bg-slate-800/40 text-slate-500 dark:text-slate-400"
-            role="status"
-          >
-            <Spinner className="w-4 h-4 text-amber-500" />
-            <span className="text-xs font-bold">
-              {loadingType === 'hourly' || loadingType === 'overnight'
-                ? 'جاري تسجيل دخول السيارة...'
-                : loadingType === 'checkout'
-                  ? 'جاري تسجيل خروج السيارة...'
-                  : loadingType === 'delete'
-                    ? 'جاري حذف السيارة...'
-                    : 'جاري تنفيذ العملية...'}
-            </span>
-          </div>
-        )}
 
         {/* Owner request 2026-12-10: the counter is buried and useless while
             a receipt is open — it returns when the receipt closes (or the
