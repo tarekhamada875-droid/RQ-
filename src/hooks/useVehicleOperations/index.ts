@@ -491,7 +491,6 @@ export function useVehicleOperations({
     overlay.setIsLoading(true);
     overlay.setLoadingType('delete');
     acquireTransactionLock();
-    showToast('جاري حذف اللوحة...', 'info');
 
     try {
       // Key stable per INTENT (garage + vehicle), reused on ambiguous
