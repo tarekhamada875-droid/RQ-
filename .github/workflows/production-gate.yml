@@ -337,6 +337,15 @@ jobs:
           --package=wrangler@4.147.0
           --call 'if wrangler secret list --config wrangler.deploy.toml | grep -q SESSION_TOKEN_SECRET; then echo "SESSION_TOKEN_SECRET already set"; else openssl rand -hex 32 | wrangler secret put SESSION_TOKEN_SECRET --config wrangler.deploy.toml; fi'
 
+      - name: Apply pending D1 migrations (idempotent, before any Worker swap)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: >-
+          npx --yes
+          --package=wrangler@4.147.0
+          --call 'wrangler d1 migrations apply rq --remote --config wrangler.deploy.toml'
+
       - name: Deploy and smoke-test verified Worker artifact
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -461,6 +470,15 @@ jobs:
           npx --yes
           --package=wrangler@4.147.0
           --call 'if wrangler secret list --config wrangler.deploy.toml | grep -q SESSION_TOKEN_SECRET; then echo "SESSION_TOKEN_SECRET already set"; else openssl rand -hex 32 | wrangler secret put SESSION_TOKEN_SECRET --config wrangler.deploy.toml; fi'
+
+      - name: Apply pending D1 migrations (idempotent, before any Worker swap)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: >-
+          npx --yes
+          --package=wrangler@4.147.0
+          --call 'wrangler d1 migrations apply rq --remote --config wrangler.deploy.toml'
 
       - name: Deploy and live-smoke reused Worker artifact
         env:
