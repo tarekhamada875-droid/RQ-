@@ -50,7 +50,6 @@ export const GarageSubscriptionCard = memo(({ garage }: GarageSubscriptionCardPr
             data-testid="low-credit-indicator"
             className={`credit-warning-board ${isCriticalCredit ? 'credit-warning-critical' : ''}`}
           >
-            <span className="credit-warning-seam" aria-hidden="true" />
             <div className="credit-warning-odo" aria-hidden="true">
               <div className="credit-warning-track">
                 <div className="credit-warning-item">
@@ -58,7 +57,8 @@ export const GarageSubscriptionCard = memo(({ garage }: GarageSubscriptionCardPr
                   <span>{isCriticalCredit ? 'آخر رصيد' : 'رصيدك بيخلص'}</span>
                 </div>
                 <div className="credit-warning-item">
-                  <span className="credit-warning-charge">اشحن الآن</span>
+                  <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                  <span>{isCriticalCredit ? 'آخر رصيد' : 'رصيدك بيخلاص'}</span>
                 </div>
                 <div className="credit-warning-item">
                   <AlertTriangle className="h-3 w-3" aria-hidden="true" />
@@ -67,7 +67,7 @@ export const GarageSubscriptionCard = memo(({ garage }: GarageSubscriptionCardPr
               </div>
             </div>
             <span className="sr-only">
-              {isCriticalCredit ? 'آخر رصيد · اشحن الآن' : 'رصيدك بيخلص · اشحن الآن'}
+              {isCriticalCredit ? 'آخر رصيد' : 'رصيدك بيخلاص'}
             </span>
           </div>
         )}

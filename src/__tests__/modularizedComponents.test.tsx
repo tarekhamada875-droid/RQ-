@@ -250,13 +250,12 @@ describe('Modularized Garage Dashboard Components Integrity', () => {
     const { rerender } = renderWithTheme(<GarageSubscriptionCard garage={lowCreditGarage} />);
 
     expect(screen.getByTestId('low-credit-indicator')).toHaveTextContent('رصيدك بيخلص');
-    // The warning is actionable: it tells the garage to recharge now.
-    expect(screen.getByTestId('low-credit-indicator')).toHaveTextContent('اشحن الآن');
+    expect(screen.queryByText('اشحن الآن')).toBeNull();
 
     const criticalCreditGarage = { ...lowCreditGarage, credits: 10 } as any;
     rerender(<ThemeProvider><GarageSubscriptionCard garage={criticalCreditGarage} /></ThemeProvider>);
     expect(screen.getByTestId('low-credit-indicator')).toHaveTextContent('آخر رصيد');
-    expect(screen.getByTestId('low-credit-indicator')).toHaveTextContent('اشحن الآن');
+    expect(screen.queryByText('اشحن الآن')).toBeNull();
   });
 
   it('renders the low-credit warning as the red odometer roller (owner pick)', () => {
@@ -270,7 +269,7 @@ describe('Modularized Garage Dashboard Components Integrity', () => {
     const items = indicator.querySelectorAll('.credit-warning-item');
     expect(items).toHaveLength(3);
     expect(items[0].textContent).toContain('رصيدك بيخلص');
-    expect(items[1].textContent).toContain('اشحن الآن');
+    expect(items[1].textContent).toContain('رصيدك بيخلاص');
     expect(items[2].textContent).toContain('رصيدك بيخلص');
     expect(items[0].textContent).toEqual(items[2].textContent);
     // The rolling track is decorative — the message stays readable for AT.
