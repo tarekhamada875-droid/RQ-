@@ -222,6 +222,28 @@ describe('Modularized Garage Dashboard Components Integrity', () => {
     expect(screen.getByTestId('low-credit-indicator')).toHaveTextContent('اشحن الآن');
   });
 
+  it('renders the low-credit warning as the red odometer roller (owner pick)', () => {
+    const lowCreditGarage = { ...mockGarage, billingModel: 'prepaid_credits', credits: 50 } as any;
+    const { rerender } = renderWithTheme(<GarageSubscriptionCard garage={lowCreditGarage} />);
+
+    const indicator = screen.getByTestId('low-credit-indicator');
+    expect(indicator).toHaveClass('credit-warning-board');
+    expect(indicator).not.toHaveClass('credit-warning-critical');
+    // Seamless loop: first and last items carry the same state message.
+    const items = indicator.querySelectorAll('.credit-warning-item');
+    expect(items).toHaveLength(3);
+    expect(items[0].textContent).toContain('رصيدك بيخلص');
+    expect(items[1].textContent).toContain('اشحن الآن');
+    expect(items[2].textContent).toContain('رصيدك بيخلص');
+    expect(items[0].textContent).toEqual(items[2].textContent);
+    // The rolling track is decorative — the message stays readable for AT.
+    expect(indicator.querySelector('.credit-warning-odo')).toHaveAttribute('aria-hidden', 'true');
+    expect(indicator.querySelector('.credit-warning-track')).toHaveClass('credit-warning-track');
+
+    rerender(<ThemeProvider><GarageSubscriptionCard garage={{ ...lowCreditGarage, credits: 10 } as any} /></ThemeProvider>);
+    expect(screen.getByTestId('low-credit-indicator')).toHaveClass('credit-warning-critical');
+  });
+
   it('shows staggered digital rain across the credit card after a deduction', () => {
     const initialGarage = { ...mockGarage, billingModel: 'prepaid_credits', credits: 15 } as any;
     const deductedGarage = { ...initialGarage, credits: 13 };

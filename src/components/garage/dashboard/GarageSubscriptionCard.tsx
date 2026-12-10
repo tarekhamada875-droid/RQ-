@@ -48,10 +48,27 @@ export const GarageSubscriptionCard = memo(({ garage }: GarageSubscriptionCardPr
           <div
             role="status"
             data-testid="low-credit-indicator"
-            className={`absolute top-3 left-4 z-10 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-black ${isCriticalCredit ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/70 dark:text-rose-300' : 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300'}`}
+            className={`credit-warning-board ${isCriticalCredit ? 'credit-warning-critical' : ''}`}
           >
-            <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
-            {isCriticalCredit ? 'آخر رصيد · اشحن الآن' : 'رصيدك بيخلص · اشحن الآن'}
+            <span className="credit-warning-seam" aria-hidden="true" />
+            <div className="credit-warning-odo" aria-hidden="true">
+              <div className="credit-warning-track">
+                <div className="credit-warning-item">
+                  <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                  <span>{isCriticalCredit ? 'آخر رصيد' : 'رصيدك بيخلص'}</span>
+                </div>
+                <div className="credit-warning-item">
+                  <span className="credit-warning-charge">اشحن الآن</span>
+                </div>
+                <div className="credit-warning-item">
+                  <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                  <span>{isCriticalCredit ? 'آخر رصيد' : 'رصيدك بيخلص'}</span>
+                </div>
+              </div>
+            </div>
+            <span className="sr-only">
+              {isCriticalCredit ? 'آخر رصيد · اشحن الآن' : 'رصيدك بيخلص · اشحن الآن'}
+            </span>
           </div>
         )}
         {/* Visual grammar (G2): the giant number gets its visible
