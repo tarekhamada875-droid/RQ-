@@ -38,6 +38,8 @@ export interface CreateGarageDoorArgs {
   hourlyRate: number;
   overnightRate: number;
   pin: string;
+  /** B1 (2026-12-10): server secret used to fingerprint the PIN for fast login. */
+  pinFastSecret?: string | null;
   callerRole: string | null;
   callerUid: string | null;
   callerName: string;
@@ -99,7 +101,7 @@ export async function createGarageDoor(db: D1Db, args: CreateGarageDoorArgs): Pr
   const status = (args.callerRole === 'delegate' || args.createdByDelegateId) ? 'pending' : 'approved';
 
   try {
-    await saveEntityPinD1(db, 'garages', garageId, args.pin);
+    await saveEntityPinD1(db, 'garages', garageId, args.pin, args.pinFastSecret);
   } catch (error) {
     if (error instanceof Error && error.message === 'PIN_PREVIOUSLY_USED') return { status: 'pin-previously-used' };
     throw error;

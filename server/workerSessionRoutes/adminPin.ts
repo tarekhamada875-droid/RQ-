@@ -9,6 +9,7 @@ import type { WorkerApp } from '../cloudflareWorker';
 import { withAdmin } from '../routes/combinators';
 import { claimWorkerSessionD1, clearAdminSettingsPinD1 } from '../db/writePort/sessionWrites';
 import { checkPinAvailabilityAcrossAllD1, getAdminPinD1, saveEntityPinD1 } from '../db/writePort/pinRepo';
+import { getSessionTokenSecret } from '../sessionTokens';
 import {
   requireWorkerAuth,
   cleanPin,
@@ -85,7 +86,9 @@ export function registerAdminPinRoutes(workerApp: WorkerApp): void {
       if (probeLimit.allowed === false) return c.json({ success: false, error: 'RATE_LIMIT_EXCEEDED', resetAt: probeLimit.resetAt }, 429);
       const pinCheck = await checkPinAvailabilityAcrossAllD1(d1, normalizedNewPin, 'auth_pin');
       if (pinCheck.taken) return c.json({ success: false, error: 'PIN_ALREADY_TAKEN', takenBy: { name: pinCheck.name || '', role: pinCheck.role } }, 400);
-      await saveEntityPinD1(d1, 'admin_settings', 'auth_pin', normalizedNewPin);
+      // B1 (2026-12-10): fingerprint the new PIN at set time so its next
+      // login takes the fast path immediately.
+      await saveEntityPinD1(d1, 'admin_settings', 'auth_pin', normalizedNewPin, getSessionTokenSecret(c.env));
       await clearAdminSettingsPinD1(d1);
       return c.json({ success: true });
     } catch (error: any) {

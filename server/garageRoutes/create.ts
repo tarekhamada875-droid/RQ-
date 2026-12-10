@@ -17,6 +17,7 @@ import { getCairoDayBounds } from '../projections';
 import { mapDomainErrorToStatus } from '../routes/helpers';
 import { createGarageDoor } from '../db/writePort/garageCreateWrites';
 import { checkPinAvailabilityAcrossAllD1 } from '../db/writePort/pinRepo';
+import { getSessionTokenSecret } from '../sessionTokens';
 
 export function registerGarageCreate(app: WorkerApp): void {
 // Handler 1: Create Garage (POST /api/garages/create)
@@ -117,6 +118,7 @@ app.post('/api/garages/create', requireWorkerAuth, enforceWorkerFinancialRateLim
         ? validateNumber(rawOvernightRate, 'overnightRate', { min: 0, max: 10000, required: false })
         : 0,
       pin: normPin,
+      pinFastSecret: getSessionTokenSecret(c.env),
       callerRole: callerRole || null,
       callerUid: callerUid || null,
       callerName,

@@ -12,6 +12,7 @@ import { ValidationError, validateId, validateIdempotencyKey, validateNewPin, va
 import { createRequestFingerprint } from './idempotencyKeys';
 import { canManageDelegates } from './domain/authorization';
 import { normalizePhone } from './pinCrypto';
+import { getSessionTokenSecret } from './sessionTokens';
 import { withAdmin, withErrorHandler } from './routes/combinators';
 
 export function registerDelegateRoutes(app: WorkerApp): void {
@@ -54,6 +55,7 @@ app.post('/api/delegates/create', requireWorkerAuth, withAdmin(async (c) => {
       name: normName.trim(),
       phone: normPhone,
       pin: normPin,
+      pinFastSecret: getSessionTokenSecret(c.env),
       actorUid: user?.uid ?? null,
       idempotencyKey,
       requestFingerprint
@@ -112,7 +114,8 @@ app.post('/api/delegates/update', requireWorkerAuth, async (c) => {
       id: delegateId,
       name: name ? String(name).trim() : undefined,
       phone: phone !== undefined ? normalizePhone(phone) : undefined,
-      pin: normalizedPin
+      pin: normalizedPin,
+      pinFastSecret: getSessionTokenSecret(c.env)
     });
     if (outcome.status === 'not-found') return c.json({ success: false, error: 'DELEGATE_NOT_FOUND' }, 404);
     if (outcome.status === 'pin-previously-used') return c.json({ success: false, error: 'PIN_PREVIOUSLY_USED' }, 500);
