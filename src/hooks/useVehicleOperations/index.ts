@@ -325,15 +325,20 @@ export function useVehicleOperations({
   // priceOverride (owner decision 2026-12-05): discount-only amount the
   // garage account substitutes for the computed cost; the Worker re-validates
   // it against the computed price and logs every override.
-  const confirmCheckOut = useCallback(async (priceOverride?: number) => {
+  // The vehicle is passed explicitly by the caller (owner bug report
+  // 2026-12-10): reading overlay.selectedVehicle here raced against the
+  // setSelectedVehicle(v) fired in the same tick by the receipt — the guard
+  // saw the previous render's null and the first confirm tap silently did
+  // nothing. Passing it as an argument makes the race impossible.
+  const confirmCheckOut = useCallback(async (vehicle: Vehicle, priceOverride?: number) => {
     if (!isOnline) {
       showToast('لا يوجد اتصال بالإنترنت. يرجى إعادة المحاولة عند عودة النت.', 'error');
       return;
     }
-    if (!garage || !overlay.selectedVehicle || isTransactionLocked()) return;
+    if (!garage || !vehicle || isTransactionLocked()) return;
     closeKeyboard();
 
-    const vehicleToOut = overlay.selectedVehicle;
+    const vehicleToOut = vehicle;
     overlay.setIsLoading(true);
     overlay.setLoadingType('checkout');
     acquireTransactionLock();
@@ -444,7 +449,7 @@ export function useVehicleOperations({
       overlay.setIsLoading(false);
       overlay.setLoadingType(null);
     }
-  }, [isOnline, garage, overlay.selectedVehicle, overlay.isLoading, closeKeyboard, showToast, getNow, setGarage, isTransactionLocked, acquireTransactionLock, releaseTransactionLock, overlay.setSelectedVehicle, overlay.setIsLoading, overlay.setLoadingType, markLeft]);
+  }, [isOnline, garage, overlay.isLoading, closeKeyboard, showToast, getNow, setGarage, isTransactionLocked, acquireTransactionLock, releaseTransactionLock, overlay.setSelectedVehicle, overlay.setIsLoading, overlay.setLoadingType, markLeft]);
 
   // Delete Vehicle — receipt-mode (mirrors check-in/check-out).
   //
@@ -458,26 +463,28 @@ export function useVehicleOperations({
   // Delete is brought under the SAME transaction lock as check-in/check-out so
   // a delete can't overlap an in-flight check-in or check-out (previously the
   // `isTransactionLocked()` guard in those flows did not see delete as locked).
-  const handleDeleteVehicle = useCallback(async () => {
+  // Same explicit-vehicle rule as confirmCheckOut (owner bug report
+  // 2026-12-10) — no reliance on same-tick state updates.
+  const handleDeleteVehicle = useCallback(async (vehicle: Vehicle) => {
     if (!isOnline) {
       showToast('لا يوجد اتصال بالإنترنت. يرجى إعادة المحاولة عند عودة النت.', 'error');
       return;
     }
-    if (!garage || !overlay.selectedVehicle) return;
+    if (!garage || !vehicle) return;
 
     const entrantEntityId = garage.id;
     const entrantRole = 'garage';
-    const isEntrant = overlay.selectedVehicle.enteredByEntityId === entrantEntityId && overlay.selectedVehicle.enteredByRole === entrantRole;
+    const isEntrant = vehicle.enteredByEntityId === entrantEntityId && vehicle.enteredByRole === entrantRole;
     if (!isEntrant) {
       showToast('يمكن فقط لمسجّل هذه السيارة حذفها', 'error');
       return;
     }
 
-    if (isTransactionLocked() || deletingVehicleRef.current === overlay.selectedVehicle.id) {
+    if (isTransactionLocked() || deletingVehicleRef.current === vehicle.id) {
       return;
     }
 
-    const vehicleToDelete = overlay.selectedVehicle;
+    const vehicleToDelete = vehicle;
     const isInside = vehicleToDelete.status === 'inside';
 
     deletingVehicleRef.current = vehicleToDelete.id;
@@ -551,7 +558,7 @@ export function useVehicleOperations({
       overlay.setIsLoading(false);
       overlay.setLoadingType(null);
     }
-  }, [isOnline, garage, overlay.selectedVehicle, showToast, setGarage, isTransactionLocked, acquireTransactionLock, releaseTransactionLock, overlay.setSelectedVehicle, overlay.setIsLoading, overlay.setLoadingType, markLeft]);
+  }, [isOnline, garage, showToast, setGarage, isTransactionLocked, acquireTransactionLock, releaseTransactionLock, overlay.setSelectedVehicle, overlay.setIsLoading, overlay.setLoadingType, markLeft]);
 
   // Change Vehicle Type — receipt-mode (parked item #2, owner 2026-12-06).
   //
@@ -561,14 +568,16 @@ export function useVehicleOperations({
   // original entryTime. Same discipline as the other receipt actions: the
   // receipt stays visibly busy until the Worker confirms, the success tone
   // fires only on the confirmed path, and the intent key is retry-stable.
-  const handleChangeVehicleType = useCallback(async (newType: 'hourly' | 'overnight') => {
+  // Same explicit-vehicle rule as confirmCheckOut (owner bug report
+  // 2026-12-10) — no reliance on same-tick state updates.
+  const handleChangeVehicleType = useCallback(async (vehicle: Vehicle, newType: 'hourly' | 'overnight') => {
     if (!isOnline) {
       showToast('لا يوجد اتصال بالإنترنت. يرجى إعادة المحاولة عند عودة النت.', 'error');
       return;
     }
-    if (!garage || !overlay.selectedVehicle) return;
+    if (!garage || !vehicle) return;
 
-    const vehicleToChange = overlay.selectedVehicle;
+    const vehicleToChange = vehicle;
     if (vehicleToChange.type === newType) return; // no-op
 
     // Same entrant rule as delete — the Worker enforces it too; this early
@@ -622,7 +631,7 @@ export function useVehicleOperations({
       overlay.setIsLoading(false);
       overlay.setLoadingType(null);
     }
-  }, [isOnline, garage, overlay.selectedVehicle, showToast, isTransactionLocked, acquireTransactionLock, releaseTransactionLock, overlay.setSelectedVehicle, overlay.setIsLoading, overlay.setLoadingType, markUpdated]);
+  }, [isOnline, garage, showToast, isTransactionLocked, acquireTransactionLock, releaseTransactionLock, overlay.setSelectedVehicle, overlay.setIsLoading, overlay.setLoadingType, markUpdated]);
 
   // Memoize the return value. Context compares the value
   // prop by Object.is; a new object reference re-renders ALL consumers
