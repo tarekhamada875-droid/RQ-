@@ -111,7 +111,7 @@ export interface ActivityLog {
   garageId: string;
   staffId: string | null;
   staffName: string;
-  actionType: 'check_in' | 'check_out' | 'recharge' | 'credit_grant' | 'delete_refund' | 'commission_earned' | 'credit_correction' | 'credit_referral_award' | 'garage_delete' | 'create' | 'price_override' | 'entry_type_change';
+  actionType: 'check_in' | 'check_out' | 'recharge' | 'credit_grant' | 'delete_refund' | 'commission_earned' | 'credit_correction' | 'credit_referral_award' | 'garage_delete' | 'create';
   plateNumber: string;
   timestamp: FirestoreTimestamp;
   amount?: number;

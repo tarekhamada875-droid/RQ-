@@ -50,7 +50,7 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
   } = props;
 
   // Vehicle operations come from VehicleOpsProvider (context, not props)
-  const { setSelectedVehicle, confirmCheckOut, handleDeleteVehicle, handleChangeVehicleType, handleCheckIn, isLoading, loadingType, knownInsideVehicles } = useVehicleOps();
+  const { selectedVehicle, setSelectedVehicle, confirmCheckOut, handleDeleteVehicle, handleCheckIn, isLoading, loadingType, knownInsideVehicles } = useVehicleOps();
 
   // Input refs + focus state come from GarageInputProvider (context, not props)
   const { plateInputRef, inputRef, isInputFocused, setIsInputFocused } = useGarageInput();
@@ -215,17 +215,13 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
           plateInputRef={plateInputRef}
           garage={garage}
           handleCheckIn={handleCheckIn}
-          onConfirmCheckOut={(vehicle, priceOverride) => {
+          onConfirmCheckOut={(vehicle) => {
             setSelectedVehicle(vehicle);
-            confirmCheckOut(vehicle, priceOverride);
+            confirmCheckOut(vehicle);
           }}
           onDeleteVehicle={(vehicle) => {
             setSelectedVehicle(vehicle);
             handleDeleteVehicle(vehicle);
-          }}
-          onChangeType={(vehicle, newType) => {
-            setSelectedVehicle(vehicle);
-            handleChangeVehicleType(vehicle, newType);
           }}
           closeKeyboard={closeKeyboard}
           inputRef={inputRef}
@@ -256,7 +252,10 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
           </div>
         )}
 
-        {!isInputFocused && (
+        {/* Owner request 2026-12-10: the counter is buried and useless while
+            a receipt is open — it returns when the receipt closes (or the
+            keyboard is up for a fresh entry). */}
+        {!isInputFocused && !selectedVehicle && (
           <GarageActiveCountCard
             count={garage?.carsInside || 0}
             shimmerColor={shimmerColor}

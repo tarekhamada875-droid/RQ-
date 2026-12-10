@@ -218,7 +218,7 @@ describe('RegistrationCard already-inside mode (server lookup, PR2 2026-11-23)',
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: RECEIPT_CONFIRM_RE }));
     });
-    expect(onConfirmCheckOut).toHaveBeenCalledWith(INSIDE_VEHICLE, undefined);
+    expect(onConfirmCheckOut).toHaveBeenCalledWith(INSIDE_VEHICLE);
     expect(getPlateText()).toBe('');
   });
 
@@ -341,7 +341,7 @@ describe('RegistrationCard instant echo checkout (owner perf plan 2026-12-01)', 
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: RECEIPT_CONFIRM_RE }));
     });
-    expect(onConfirmCheckOut).toHaveBeenCalledWith(INSIDE_VEHICLE, undefined);
+    expect(onConfirmCheckOut).toHaveBeenCalledWith(INSIDE_VEHICLE);
   });
 
   it('swallows the reflex tap right after the receipt appears (owner report 2026-12-05)', async () => {

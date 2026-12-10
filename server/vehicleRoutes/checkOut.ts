@@ -14,11 +14,6 @@ import { authorizeVehicleGarageScope } from '../domain/authorization';
 import { checkOutVehicleDoor } from '../db/writePort/vehicleWrites';
 import { buildCheckOutLiveEvent, scheduleGarageLiveNotify } from '../workerLiveRoom';
 
-// Owner decision 2026-12-05: resolveManualPriceOverride moved to
-// server/domain/vehicleCheckOut.ts so the D1 path uses one implementation —
-// re-exported here for the existing import sites.
-export { resolveManualPriceOverride } from '../domain/vehicleCheckOut';
-
 export function registerVehicleCheckOut(app: WorkerApp): void {
 // Route 2: POST /api/vehicles/check-out
 app.post('/api/vehicles/check-out', requireWorkerAuth, async (c) => {
@@ -50,7 +45,6 @@ app.post('/api/vehicles/check-out', requireWorkerAuth, async (c) => {
     const outcome = await checkOutVehicleDoor(c.env.DB, {
       garageId,
       vehicleId,
-      priceOverride: body.priceOverride,
       actorUid: user?.uid || 'system',
       actorRole: user?.role || 'system',
       idempotencyKey,

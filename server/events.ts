@@ -5,7 +5,6 @@ import { creditGrantPayloadRule } from './domain/prepaidCreditLedger';
 
 export type DomainEventType =
   | 'vehicle_deleted'
-  | 'vehicle_type_changed'
   | 'subscriber_created'
   | 'subscriber_renewed'
   | 'subscriber_updated'
@@ -65,7 +64,6 @@ export interface CreateEventParams {
 
 const EVENT_AGGREGATE_TYPES: Record<DomainEventType, AggregateType> = {
   vehicle_deleted: 'vehicle',
-  vehicle_type_changed: 'vehicle',
   subscriber_created: 'subscriber', subscriber_renewed: 'subscriber', subscriber_updated: 'subscriber', subscriber_deleted: 'subscriber',
   delegate_settled: 'delegate', commission_earned: 'delegate', prepaid_credit_grant_paid: 'credit_grant',
   credit_request_approved: 'credit_request'
