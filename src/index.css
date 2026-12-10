@@ -400,14 +400,6 @@ input[type="number"]::-webkit-outer-spin-button {
   background: #b91c1c;
   box-shadow: 0 2px 6px rgba(185, 28, 28, 0.5);
 }
-.credit-warning-seam {
-  position: absolute;
-  top: 50%;
-  left: 0;
-  right: 0;
-  height: 1px;
-  background: rgba(255, 255, 255, 0.22);
-}
 .credit-warning-odo {
   position: absolute;
   inset: 0;
@@ -431,10 +423,6 @@ input[type="number"]::-webkit-outer-spin-button {
   width: 11px;
   height: 11px;
   flex: none;
-}
-.credit-warning-charge {
-  font-size: 12px;
-  font-weight: 900;
 }
 @keyframes credit-warning-roll {
   0%, 38% { transform: translateY(0); }
