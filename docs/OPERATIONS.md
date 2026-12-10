@@ -227,6 +227,10 @@ retires the deployed copy (CLI prompts / requires `--force` for deletions). Ever
 Everything else on the server query surface is auto-indexed (single-field equality/range/orderBy,
 `__name__` pagination, the D4 collection-group sweeps) — inventory re-verified 2026-11-30.
 
+## Standing deploy behavior: D1 migrations ride every Production Gate deploy (2026-12-10)
+
+Both deploy jobs in `production-gate.yml` run `wrangler d1 migrations apply rq --remote --config wrangler.deploy.toml` BEFORE `wrangler deploy`. It is idempotent (applied migrations are recorded in the database's `d1_migrations` table) and ordered migration-first: a failing migration aborts the deploy and leaves the previous Worker live, so a schema change can never ship without its column. This was added after PR #1064's `0002_pin_fast_hash.sql` merged green while the deploy pipeline had no migration step — production logins broke on `no such column: pinFastHash` until the hotfix PR #1065 landed.
+
 ## Firebase-to-D1 cutover runbook (Phase 5 of the Firebase-to-Cloudflare migration, 2026-12-07)
 
 The one-shot data migration is driven by the `migration-cutover.yml` workflow (dispatch-only, main branch only). One dispatch performs: ensure the production D1 database (`rq`, location hint `weur` next to the Frankfurt-placed Worker) → apply `server/db/migrations` → export Firestore (read-only; nothing in Firestore is ever modified or deleted) → import into D1 (ids, timestamps, and PIN hashes preserved byte-for-byte; `INSERT OR REPLACE` batches, idempotent re-runs) → reconcile (per-collection counts, `SUM(credits)` per garage, carsInside vs inside-vehicle counts, idempotency-key counts; the job fails on any mismatch).
