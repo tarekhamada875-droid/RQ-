@@ -136,7 +136,7 @@ describe('useVehicleOperations confirmed feedback', () => {
 
     let operation!: Promise<void>;
     act(() => {
-      operation = result.current.confirmCheckOut();
+      operation = result.current.confirmCheckOut(insideVehicle);
     });
 
     expect(result.current.isLoading).toBe(true);
@@ -168,6 +168,49 @@ describe('useVehicleOperations confirmed feedback', () => {
     expect(result.current.selectedVehicle).toBeNull();
   });
 
+  it('accepts a same-tick setSelectedVehicle + confirm without a render flush (owner bug report 2026-12-10)', async () => {
+    // Production fires setSelectedVehicle(v) and confirmCheckOut(v) in the
+    // SAME synchronous tick from the receipt's confirm button. The hook
+    // used to read overlay.selectedVehicle from the previous render's
+    // closure (still null) and silently return — the owner had to repeat
+    // the whole checkout three times. The vehicle must travel as an
+    // argument, not through state, so this exact pattern has to work.
+    const insideVehicle = {
+      id: 'سجط1234',
+      plateNumber: 'س ج ط 1 2 3 4',
+      plateNumberRaw: 'سجط1234',
+      garageId: 'garage_confirmed_feedback',
+      type: 'hourly',
+      status: 'inside',
+      entryTime: new Date('2026-10-30T17:00:00.000Z'),
+    } as Vehicle;
+    vi.mocked(vehicleService.checkOutVehicle).mockResolvedValue({
+      success: true,
+      cost: 15,
+      carsInside: 0,
+      totalVehiclesOut: 1,
+      todayRevenue: 15,
+      totalRevenue: 105,
+      todayCount: 0,
+      lastTransactionDate: '2026-10-30',
+    } as any);
+    const { result } = renderOperations(createGarage({ carsInside: 1 }));
+
+    await act(async () => {
+      result.current.setSelectedVehicle(insideVehicle);
+      await result.current.confirmCheckOut(insideVehicle);
+    });
+
+    expect(vehicleService.checkOutVehicle).toHaveBeenCalledTimes(1);
+    expect(vehicleService.checkOutVehicle).toHaveBeenCalledWith(
+      'garage_confirmed_feedback',
+      insideVehicle.id,
+      expect.any(String),
+      undefined,
+    );
+    expect(result.current.selectedVehicle).toBeNull();
+  });
+
   it('plays the delete tone only after the Worker confirms (owner bug report 2026-12-05)', async () => {
     // The old flow played the success tone at SUBMIT and closed the receipt
     // instantly — a failed delete had already announced success. The tone
@@ -193,7 +236,7 @@ describe('useVehicleOperations confirmed feedback', () => {
 
     let operation!: Promise<void>;
     act(() => {
-      operation = result.current.handleDeleteVehicle();
+      operation = result.current.handleDeleteVehicle(insideVehicle);
     });
 
     // In-flight: no tone yet, and the receipt stays open (visibly busy).
@@ -232,7 +275,7 @@ describe('useVehicleOperations confirmed feedback', () => {
     });
 
     await act(async () => {
-      await result.current.handleDeleteVehicle();
+      await result.current.handleDeleteVehicle(insideVehicle);
     });
 
     expect(result.current.isLoading).toBe(false);

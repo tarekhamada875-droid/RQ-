@@ -196,7 +196,7 @@ describe('useVehicleOperations known-inside echo (owner perf plan 2026-12-01)', 
 
     let operation!: Promise<void>;
     act(() => {
-      operation = result.current.confirmCheckOut();
+      operation = result.current.confirmCheckOut(insideVehicle);
     });
 
     await act(async () => {
@@ -240,7 +240,7 @@ describe('useVehicleOperations known-inside echo (owner perf plan 2026-12-01)', 
     });
 
     await act(async () => {
-      await result.current.confirmCheckOut();
+      await result.current.confirmCheckOut(result.current.knownInsideVehicles[0]);
     });
 
     // The receipt stays mounted on transport errors (selectedVehicle kept)
@@ -283,8 +283,9 @@ describe('useVehicleOperations known-inside echo (owner perf plan 2026-12-01)', 
       result.current.setSelectedVehicle(result.current.knownInsideVehicles[0]);
     });
 
+    const vehicleForCheckout = result.current.knownInsideVehicles[0];
     await act(async () => {
-      await result.current.confirmCheckOut();
+      await result.current.confirmCheckOut(vehicleForCheckout);
     });
 
     expect(showToast).toHaveBeenCalledWith('تم تسجيل خروج هذه السيارة بالفعل', 'error');
@@ -312,7 +313,7 @@ describe('useVehicleOperations known-inside echo (owner perf plan 2026-12-01)', 
     });
 
     await act(async () => {
-      await result.current.handleDeleteVehicle();
+      await result.current.handleDeleteVehicle(insideVehicle);
     });
 
     expect(result.current.knownInsideVehicles).toEqual([]);
