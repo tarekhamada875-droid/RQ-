@@ -33,9 +33,7 @@
     <link rel="manifest" href="/manifest.json" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link rel="apple-touch-icon" href="/icon.svg" />
-    <link rel="preconnect" href="https://identitytoolkit.googleapis.com" />
-    <link rel="preconnect" href="https://securetoken.googleapis.com" />
-    <!-- PERF (2026-12-04): the Firestore preconnects (firestore.googleapis.com,
+    <!-- PERF (2026-12-04): the Firestore preconnects (the REST host,
          and the older firebaseio.com one before it) were removed — since PRs
          #933/#934/#936 the browser does ZERO Firestore I/O: the Worker's Admin
          SDK is the only data path, firestore.rules deny all direct client
@@ -295,7 +293,7 @@
         .offline-chevron:nth-child(2) { opacity: 0.6; }
         .offline-chevron:nth-child(3) { opacity: 1; }
         .offline-shade { position: absolute; top: 0; left: 0; right: 0; height: 56%; background-color: #ffffff; border-bottom: 1px solid #e2e8f0; border-radius: 0 0 20px 20px; z-index: 20; transform: translate3d(0,-108%,0); animation: offline-shade-move 4.8s ease-out infinite; will-change: transform, opacity; box-sizing: border-box; padding-top: 8px; }
-        .offline-shade-handle { width: 44px; height: 4px; border-radius: 999px; background-color: #cbd5e1; margin: 0 auto 10px; }
+        .offline-shade-handle { width: 44px; height: 4px; border-radius: 999px; background-color: #cbd5c1; margin: 0 auto 10px; }
         .offline-shade-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; padding: 0 10px; }
         .offline-qs { display: flex; flex-direction: column; align-items: center; gap: 4px; }
         .offline-qs-btn { width: 44px; height: 44px; border-radius: 999px; background-color: #e2e8f0; color: #475569; display: flex; align-items: center; justify-content: center; border: none; padding: 0; }

@@ -49,8 +49,8 @@ Run this the day the free plan starts pinching — the capacity math above says 
 
 1. **Upgrade the project to Blaze** (Firebase console → Usage and billing → Upgrade). Reads/writes keep working; you start paying per operation beyond the free quota. Set a budget alert first (Monitoring → Budget alerts) so a runaway loop emails you instead of a card.
 2. **Enable the two TTL policies** (deletes become quota-free and the nightly sweep becomes a backstop):
-   `gcloud firestore fields ttls update expiresAt --collection-group=idempotency_records --enable-ttl`
-   `gcloud firestore fields ttls update expireAt --collection-group=activity_logs --enable-ttl`
+  `gcloud firestore fields ttls update expiresAt --collection-group=idempotency_records --enable-ttl`
+  `gcloud firestore fields ttls update expireAt --collection-group=activity_logs --enable-ttl`
 3. **Raise the cleanup budget** in `wrangler.deploy.toml` env (`CLEANUP_DELETE_BUDGET_PER_RUN`, e.g. `1200` → `12000` → 60,000 deletes/day) and redeploy the Worker so a backlog drains faster.
 4. **Verify within a day**: the `[Worker Cleanup]` log line shows no `CAP REACHED`; Firestore usage graphs show the TTL deletions — none of this changes what phones download.
 
@@ -241,4 +241,4 @@ Evidence handling: this repository is public, so Actions logs and artifacts are 
 
 Fresh-start mode (pre-launch, agreed with the owner 2026-12-07): dispatching the workflow with the `fresh_start` checkbox ticked wipes every D1 table, then exports and imports ONLY `private_pins`, `system_config` and `admin_settings` (the admin PIN + panel settings lockboxes — the admin PIN keeps working unchanged), and verifies their row counts against the export manifest instead of running the full reconcile. Everything else (garages, vehicles, sessions, ledger history) starts empty on D1; Firestore remains untouched and is still the source of truth until the flip. Requires the same `confirm_firestore_source_of_truth` checkbox. Full-copy mode (both checkboxes unticked apart from the confirmation) remains available unchanged.
 
-Ordering discipline: the flip (`DATA_BACKEND = d1` plus the real database id in `wrangler.deploy.toml`) is a separate merged PR deployed by the Production Gate — never this workflow. The workflow's checkbox ("Firestore is still the source of truth") must not be checked after the flip: Firestore freezes at flip time, and re-importing would overwrite live D1 rows with stale data. Rollback after a flip is reverting the var to `firestore` and redeploying; Firestore is untouched by the migration.
+Ordering discipline: the flip (`DATA_BACKEND = d1` plus the real database id in `wrangler.deploy.toml`) is a separate merged PR deployed by the Production Gate — never this workflow. The workflow's checkbox ("Firestore is still the source of truth") must not be checked after the flip: Firestore freezes at flip time, and re-importing would overwrite live D1 rows with stale data. Rollback after a flip is worker-rollback.yml redeploying the last verified artifact by commit SHA (see docs/RELEASES.md); there is no Firestore code path anymore; `DATA_BACKEND` stays `"d1"`.
