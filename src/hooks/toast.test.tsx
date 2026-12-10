@@ -1,0 +1,100 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ToastProvider, useToast } from './toast';
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+function Probe({ onReady }: { onReady: (api: ReturnType<typeof useToast>) => void }) {
+  const api = useToast();
+  onReady(api);
+  return null;
+}
+
+function renderProbe() {
+  let api!: ReturnType<typeof useToast>;
+  render(
+    <ToastProvider>
+      <Probe onReady={(x) => { api = x; }} />
+    </ToastProvider>,
+  );
+  return api;
+}
+
+describe('toast stamp presentation (owner pick 2026-12-10, lab option ٤)', () => {
+  it('renders the white stamp card with the draining lifeline and removes it after 3s + exit', () => {
+    vi.useFakeTimers();
+    const api = renderProbe();
+
+    act(() => {
+      api.showToast('تم تسجيل الخروج بنجاح', 'success');
+    });
+
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('تم تسجيل الخروج بنجاح');
+    expect(alert.className).toContain('toast-stamp');
+    expect(alert.querySelector('.toast-stamp-life-bar')).not.toBeNull();
+    // Success paints green — circle and lifeline share the same language.
+    expect(alert.querySelector('.toast-stamp-life-bar')?.className).toContain('bg-emerald-500');
+
+    // Lifetime: still visible at 2.9s, entering the exit at 3s, gone after it.
+    act(() => { vi.advanceTimersByTime(2900); });
+    expect(screen.getByRole('alert')).toBeTruthy();
+    act(() => { vi.advanceTimersByTime(100); });
+    expect(screen.getByRole('alert').className).toContain('toast-stamp-leaving');
+    act(() => { vi.advanceTimersByTime(300); });
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('colors info blue and error red (the old toast showed both as amber/red chips)', () => {
+    vi.useFakeTimers();
+    const api = renderProbe();
+
+    act(() => { api.showToast('جاري حذف اللوحة...', 'info'); });
+    expect(screen.getByRole('alert').querySelector('.toast-stamp-life-bar')?.className).toContain('bg-blue-500');
+
+    act(() => { api.showToast('فشل في حذف السيارة، جرب تاني', 'error'); });
+    expect(screen.getByRole('alert').querySelector('.toast-stamp-life-bar')?.className).toContain('bg-red-500');
+  });
+
+  it('dismisses on tap through the exit animation without dying instantly', () => {
+    vi.useFakeTimers();
+    const api = renderProbe();
+
+    act(() => { api.showToast('تم تسجيل الخروج بنجاح', 'success'); });
+    const alert = screen.getByRole('alert');
+    expect(alert.className).not.toContain('toast-stamp-leaving');
+
+    act(() => { fireEvent.click(alert); });
+    expect(screen.getByRole('alert').className).toContain('toast-stamp-leaving');
+    act(() => { vi.advanceTimersByTime(300); });
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('a second toast during the first exit survives (fresh lifetime, no early removal)', () => {
+    vi.useFakeTimers();
+    const api = renderProbe();
+
+    act(() => { api.showToast('أول إشعار', 'success'); });
+    act(() => { vi.advanceTimersByTime(3000); });
+    expect(screen.getByRole('alert').className).toContain('toast-stamp-leaving');
+
+    act(() => { api.showToast('تاني إشعار', 'error'); });
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('تاني إشعار');
+    expect(alert.className).not.toContain('toast-stamp-leaving');
+
+    // The old exit timer must not kill the fresh toast early (D8 audit).
+    act(() => { vi.advanceTimersByTime(260); });
+    expect(screen.getByRole('alert')).toBeTruthy();
+    act(() => { vi.advanceTimersByTime(3000 - 260); });
+    expect(screen.getByRole('alert').className).toContain('toast-stamp-leaving');
+  });
+});

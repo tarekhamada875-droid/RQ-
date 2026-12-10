@@ -6,13 +6,16 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { CheckCircle2, XCircle, X } from 'lucide-react';
+import { Check, Info, X } from 'lucide-react';
+
+const ToastContext = createContext<ToastContextValue | null>(null);
 
 type ToastType = 'success' | 'error' | 'info';
 
 interface ToastState {
   message: string;
   type: ToastType;
+  leaving: boolean;
 }
 
 interface ToastContextValue {
@@ -21,7 +24,26 @@ interface ToastContextValue {
   clearToast: () => void;
 }
 
-const ToastContext = createContext<ToastContextValue | null>(null);
+const TOAST_LIFETIME_MS = 3000;
+const TOAST_EXIT_MS = 260;
+
+const STAMP_STYLES: Record<ToastType, { circle: string; bar: string; icon: ReactNode }> = {
+  success: {
+    circle: 'bg-emerald-100 text-emerald-600',
+    bar: 'bg-emerald-500',
+    icon: <Check className="w-6 h-6 stroke-[2.5]" />,
+  },
+  error: {
+    circle: 'bg-red-100 text-red-600',
+    bar: 'bg-red-500',
+    icon: <X className="w-6 h-6 stroke-[2.5]" />,
+  },
+  info: {
+    circle: 'bg-blue-100 text-blue-600',
+    bar: 'bg-blue-500',
+    icon: <Info className="w-6 h-6 stroke-[2.5]" />,
+  },
+};
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toast, setToast] = useState<ToastState | null>(null);
@@ -31,26 +53,42 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   // without clearing the previous one — so the second toast could
   // disappear after only 0.1s if the first toast's timer fired.
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const exitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const beginDismiss = useCallback(() => {
+    setToast(prev => (prev && !prev.leaving ? { ...prev, leaving: true } : prev));
+    if (exitTimerRef.current) clearTimeout(exitTimerRef.current);
+    exitTimerRef.current = setTimeout(() => {
+      exitTimerRef.current = null;
+      setToast(null);
+    }, TOAST_EXIT_MS);
+  }, []);
 
   const showToast = useCallback((message: string, type: ToastType = 'success') => {
-    // Clear any existing timer before setting a new toast.
+    // Clear any existing timers before setting a new toast — both the
+    // lifetime timer (D8 audit above) and a pending exit animation timer,
+    // which would otherwise remove the fresh toast a moment later.
     if (timerRef.current) {
       clearTimeout(timerRef.current);
     }
-    setToast({ message, type });
+    if (exitTimerRef.current) {
+      clearTimeout(exitTimerRef.current);
+      exitTimerRef.current = null;
+    }
+    setToast({ message, type, leaving: false });
     timerRef.current = setTimeout(() => {
-      setToast(null);
       timerRef.current = null;
-    }, 3000);
-  }, []);
+      beginDismiss();
+    }, TOAST_LIFETIME_MS);
+  }, [beginDismiss]);
 
   const clearToast = useCallback(() => {
     if (timerRef.current) {
       clearTimeout(timerRef.current);
       timerRef.current = null;
     }
-    setToast(null);
-  }, []);
+    beginDismiss();
+  }, [beginDismiss]);
 
   return (
     <ToastContext.Provider value={{ showToast, toast, clearToast }}>
@@ -61,26 +99,22 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           <div
             onClick={() => clearToast()}
             role="alert"
-            className="pointer-events-auto max-w-md w-full bg-slate-900/95 dark:bg-slate-900 text-white border border-slate-700/80 rounded-2xl p-3.5 px-4 shadow-xl flex items-start justify-between gap-3 cursor-pointer "
+            dir="rtl"
+            className={`toast-stamp pointer-events-auto max-w-md w-full bg-white border border-slate-200 rounded-[1.25rem] shadow-lg overflow-hidden text-center cursor-pointer ${toast.leaving ? 'toast-stamp-leaving' : ''}`}
           >
-            <div className="flex min-w-0 flex-1 items-start gap-3">
-              <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${toast.type === 'error' ? 'bg-red-500/20 text-red-400 border border-red-500/30' : 'bg-amber-500/20 text-amber-400 border border-amber-500/30'}`}>
-                {toast.type === 'error' ? <XCircle className="w-5 h-5 stroke-[2.5]" /> : <CheckCircle2 className="w-5 h-5 stroke-[2.5]" />}
+            <div className="px-5 pt-4 pb-3 flex flex-col items-center">
+              <div
+                className={`w-11 h-11 rounded-full flex items-center justify-center mb-2 ${STAMP_STYLES[toast.type].circle}`}
+              >
+                {STAMP_STYLES[toast.type].icon}
               </div>
-              <div className="min-w-0 flex-1 text-center" dir="rtl">
-                <p className="text-xs sm:text-sm font-bold text-slate-100 leading-relaxed break-words whitespace-normal text-center">
-                  {toast.message}
-                </p>
-              </div>
+              <p className="text-xs sm:text-sm font-bold text-slate-900 leading-relaxed break-words whitespace-normal">
+                {toast.message}
+              </p>
             </div>
-            <button
-              type="button"
-              onClick={(event) => { event.stopPropagation(); clearToast(); }}
-              className="text-slate-400 p-1 rounded-lg shrink-0 "
-              title="إغلاق"
-            >
-              <X className="w-4 h-4" />
-            </button>
+            <div className="h-[3px] bg-slate-100">
+              <div className={`h-full toast-stamp-life-bar ${STAMP_STYLES[toast.type].bar}`} />
+            </div>
           </div>
         </div>
       )}
