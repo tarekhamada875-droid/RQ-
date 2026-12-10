@@ -206,7 +206,6 @@ describe('useVehicleOperations confirmed feedback', () => {
       'garage_confirmed_feedback',
       insideVehicle.id,
       expect.any(String),
-      undefined,
     );
     expect(result.current.selectedVehicle).toBeNull();
   });

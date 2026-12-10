@@ -16,11 +16,8 @@ interface RegistrationCardProps {
    *  wires these to the vehicle-ops context (set selectedVehicle,
    *  then confirmCheckOut / handleDeleteVehicle) — checkout happens
    *  in-place on the receipt for the garage flow. */
-  onConfirmCheckOut: (vehicle: Vehicle, priceOverride?: number) => void;
+  onConfirmCheckOut: (vehicle: Vehicle) => void;
   onDeleteVehicle: (vehicle: Vehicle) => void;
-  /** Entry-type correction (parked item #2, owner 2026-12-06) — forwarded
-   *  to the receipt's type chip. Omit to hide the chip. */
-  onChangeType?: (vehicle: Vehicle, newType: 'hourly' | 'overnight') => void;
   closeKeyboard: () => void;
   inputRef: React.RefObject<HTMLDivElement | null>;
   isLoading?: boolean;
@@ -126,7 +123,6 @@ export const RegistrationCard = memo(({
   handleCheckIn,
   onConfirmCheckOut,
   onDeleteVehicle,
-  onChangeType,
   closeKeyboard,
   inputRef,
   isLoading = false,
@@ -302,7 +298,7 @@ export const RegistrationCard = memo(({
     }
   };
 
-  const handleGuardedCheckOut = (vehicle: Vehicle, priceOverride?: number) => {
+  const handleGuardedCheckOut = (vehicle: Vehicle) => {
     if (isDebouncing || isLoading) return;
     setIsDebouncing(true);
     setTimeout(() => setIsDebouncing(false), 300);
@@ -311,7 +307,7 @@ export const RegistrationCard = memo(({
     typeOrderRef.current = [];
     inFlightRef.current.clear();
     setHiddenSlots(new Set());
-    onConfirmCheckOut(vehicle, priceOverride);
+    onConfirmCheckOut(vehicle);
   };
 
   // In-place delete (entry-error window) — same draft-clearing contract as
@@ -660,7 +656,6 @@ export const RegistrationCard = memo(({
                 garage={garage}
                 onConfirm={handleGuardedCheckOut}
                 onDelete={handleGuardedDelete}
-                onChangeType={onChangeType}
                 isLoading={isLoading}
                 loadingType={loadingType}
                 coolDownMs={receiptCoolDownMs}

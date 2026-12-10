@@ -71,13 +71,3 @@ export function decideVehicleCheckOut(
 //     is deleted by D5, so this log entry is the only durable audit trail.
 // Moved here from server/vehicleRoutes/checkOut.ts (Phase 3 PR 8) so both
 // backends share one implementation.
-export function resolveManualPriceOverride(rawOverride: unknown, computedCost: number): number | null {
-  if (rawOverride === undefined || rawOverride === null) return null;
-  const override = Number(rawOverride);
-  if (!Number.isFinite(override) || override < 0 || override > computedCost) {
-    const err: any = new Error('PRICE_OVERRIDE_INVALID');
-    err.statusCode = 400;
-    throw err;
-  }
-  return Math.round(override * 100) / 100;
-}

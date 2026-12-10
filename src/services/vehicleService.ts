@@ -30,7 +30,7 @@ export const vehicleService = {
     }
   },
   
-  checkOutVehicle: async (garageId: string, vehicleId: string, idempotencyKey?: string, priceOverride?: number) => {
+  checkOutVehicle: async (garageId: string, vehicleId: string, idempotencyKey?: string) => {
     try {
       const data = await apiFetch('/api/vehicles/check-out', {
         method: 'POST',
@@ -39,11 +39,7 @@ export const vehicleService = {
           vehicleId,
           // accept a caller-provided idempotency key so retries can
           // reuse the same key. If none provided, generate a fresh one.
-          idempotencyKey: idempotencyKey || generateIdempotencyKey('vehicle_checkout'),
-          // Manual price override (owner decision 2026-12-05): discount-only,
-          // validated server-side against the computed cost; undefined means
-          // "charge the computed price".
-          ...(priceOverride !== undefined ? { priceOverride } : {})
+          idempotencyKey: idempotencyKey || generateIdempotencyKey('vehicle_checkout')
         }
       });
       return {
@@ -83,23 +79,6 @@ export const vehicleService = {
       }
       throw err;
     }
-  },
-
-  // Entry-type correction (parked item #2, owner "go do all what is
-  // parked", 2026-12-06): switch an inside car's tariff type while the
-  // Worker PRESERVES the original entryTime. Same intent-key contract as
-  // delete — the caller owns the retry-stable key.
-  changeVehicleType: async (garageId: string, vehicleId: string, type: 'hourly' | 'overnight', idempotencyKey?: string) => {
-    await apiFetch('/api/vehicles/change-type', {
-      method: 'POST',
-      body: {
-        garageId,
-        vehicleId,
-        type,
-        idempotencyKey: idempotencyKey || generateIdempotencyKey('vehicle_type_change')
-      }
-    });
-    return true;
   },
 
   /**

@@ -24,7 +24,7 @@ export function useVehicleOverlayState() {
     _setShowSubscriberWarning(val);
   };
   const [isLoading, setIsLoading] = useState<boolean>(false);
-  const [loadingType, setLoadingType] = useState<'hourly' | 'overnight' | 'checkout' | 'delete' | 'changeType' | 'general' | null>(null);
+  const [loadingType, setLoadingType] = useState<'hourly' | 'overnight' | 'checkout' | 'delete' | 'general' | null>(null);
 
   const [showSubscriberWarning, _setShowSubscriberWarning] = useState<boolean>(false);
   const [subscriberWarningPlate, setSubscriberWarningPlate] = useState<string>('');

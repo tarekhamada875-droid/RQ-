@@ -13,7 +13,6 @@ import type { WorkerApp } from '../cloudflareWorker';
 import { registerVehicleCheckIn } from './checkIn';
 import { registerVehicleCheckOut } from './checkOut';
 import { registerVehicleDelete } from './deleteOrRefund';
-import { registerVehicleChangeType } from './changeType';
 import { registerVehicleReads } from './reads';
 
 // 7. Vehicle Operations & Operational Flow (CF5)
@@ -21,6 +20,5 @@ export function registerVehicleRoutes(app: WorkerApp): void {
   registerVehicleCheckIn(app);
   registerVehicleCheckOut(app);
   registerVehicleDelete(app);
-  registerVehicleChangeType(app);
   registerVehicleReads(app);
 }
