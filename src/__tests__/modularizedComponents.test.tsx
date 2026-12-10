@@ -28,6 +28,7 @@ vi.mock('../hooks/garageDataContext', () => ({
 import { LandscapeMobileView } from '../components/layout/LandscapeMobileView';
 import { ErrorBoundary } from '../components/layout/ErrorBoundary';
 import { GarageSubscriptionCard } from '../components/garage/dashboard/GarageSubscriptionCard';
+import { GarageActiveCountCard } from '../components/garage/dashboard/GarageActiveCountCard';
 import { AdminGarageHeroAndStats } from '../components/admin/garage-details/AdminGarageHeroAndStats';
 import { AdminGarageFinancialsSection } from '../components/admin/garage-details/AdminGarageFinancialsSection';
 import type { Garage } from '../types';
@@ -188,6 +189,35 @@ describe('Modularized Admin Components Integrity', () => {
 });
 
 describe('Modularized Garage Dashboard Components Integrity', () => {
+  it('renders the live pill inside the orange bar, not under the counter (owner request 2026-12-10)', () => {
+    renderWithTheme(<GarageActiveCountCard count={3} shimmerColor="#f59e0b" liveStatus="live" />);
+
+    const pill = screen.getByLabelText('مباشر');
+    expect(pill).toHaveTextContent('مباشر');
+    // Translucent white so it stays readable on any garage shimmer color.
+    expect(pill).toHaveClass('bg-white/85');
+    // The pill lives in the shimmer bar — the same bar that holds the car
+    // icon — so the counter area above it keeps its clean height.
+    expect(pill.parentElement?.querySelector('svg')).not.toBeNull();
+    const counterArea = screen.getByText('السيارات بالداخل').parentElement!;
+    expect(counterArea.contains(pill)).toBe(false);
+  });
+
+  it('renders the reconnecting pill in the orange bar with the amber state', () => {
+    renderWithTheme(<GarageActiveCountCard count={3} shimmerColor="#f59e0b" liveStatus="reconnecting" />);
+
+    const pill = screen.getByLabelText('جاري إعادة الاتصال');
+    expect(pill).toHaveTextContent('جاري إعادة الاتصال');
+    expect(pill.parentElement?.querySelector('svg')).not.toBeNull();
+  });
+
+  it('renders no live pill when the live room is still connecting', () => {
+    renderWithTheme(<GarageActiveCountCard count={3} shimmerColor="#f59e0b" liveStatus="connecting" />);
+
+    expect(screen.queryByLabelText('مباشر')).toBeNull();
+    expect(screen.queryByLabelText('جاري إعادة الاتصال')).toBeNull();
+  });
+
   it('does not render the retired subscription-wallet card for legacy garages', () => {
     renderWithTheme(
       <GarageSubscriptionCard

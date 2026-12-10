@@ -47,24 +47,6 @@ export const GarageActiveCountCard = memo(function GarageActiveCountCard({
             {'السيارات بالداخل'}
           </span>
           <FlipNumber value={count} size="lg" displayDigits="arabic" />
-          {liveStatus === 'live' && (
-            <span
-              className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-emerald-50 dark:bg-emerald-900/40 px-2.5 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-400"
-              aria-label="مباشر"
-            >
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              {'مباشر'}
-            </span>
-          )}
-          {liveStatus === 'reconnecting' && (
-            <span
-              className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-amber-50 dark:bg-amber-900/40 px-2.5 py-0.5 text-[10px] font-bold text-amber-600 dark:text-amber-400"
-              aria-label="إعادة اتصال"
-            >
-              <span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse" />
-              {'جاري إعادة الاتصال'}
-            </span>
-          )}
         </div>
       </div>
 
@@ -91,6 +73,28 @@ export const GarageActiveCountCard = memo(function GarageActiveCountCard({
             />
           </div>
         </div>
+        {/* Owner request 2026-12-10: the live pill moved out of the counter
+            area (it stretched the card) into the orange bar beside the car
+            icon. Translucent white keeps it readable on any shimmer color.
+            Positioned with transform-only centering — GPU contract holds. */}
+        {liveStatus === 'live' && (
+          <span
+            className="absolute end-3 top-1/2 -translate-y-1/2 z-20 inline-flex items-center gap-1.5 rounded-full bg-white/85 px-2.5 py-0.5 text-[10px] font-bold text-emerald-600"
+            aria-label="مباشر"
+          >
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+            {'مباشر'}
+          </span>
+        )}
+        {liveStatus === 'reconnecting' && (
+          <span
+            className="absolute end-3 top-1/2 -translate-y-1/2 z-20 inline-flex items-center gap-1.5 rounded-full bg-white/85 px-2.5 py-0.5 text-[10px] font-bold text-amber-600"
+            aria-label="جاري إعادة الاتصال"
+          >
+            <span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse" />
+            {'جاري إعادة الاتصال'}
+          </span>
+        )}
       </div>
     </div>
   );
