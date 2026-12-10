@@ -227,7 +227,7 @@ describe('useVehicleOperations confirmed feedback', () => {
     } as unknown as Vehicle;
     const deferred = createDeferred<any>();
     vi.mocked(vehicleService.deleteVehicle).mockReturnValue(deferred.promise);
-    const { result } = renderOperations(createGarage({ carsInside: 1 }));
+    const { result, showToast } = renderOperations(createGarage({ carsInside: 1 }));
 
     act(() => {
       result.current.setSelectedVehicle(insideVehicle);
@@ -242,6 +242,10 @@ describe('useVehicleOperations confirmed feedback', () => {
     expect(result.current.isLoading).toBe(true);
     expect(soundManager.play).not.toHaveBeenCalledWith('checkOut');
     expect(result.current.selectedVehicle).toEqual(insideVehicle);
+    // Owner bug report 2026-12-10: the delete flow must not fire a progress
+    // toast — the inline loading strip is the single progress indicator, so
+    // the screen never shows two "working on it" messages for one operation.
+    expect(showToast).not.toHaveBeenCalled();
 
     await act(async () => {
       deferred.resolve(true);
