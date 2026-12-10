@@ -13,7 +13,7 @@
   # which triggers connect-src (not font-src). fonts.gstatic.com is on a
   # different domain than *.googleapis.com, so it wasn't covered by the
   # existing connect-src wildcard.
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' https://*.firebaseio.com https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firebasestorage.googleapis.com https://apis.google.com https://*.googleapis.com https://fonts.gstatic.com https://fonts.googleapis.com wss://*.firebaseio.com wss://rq.tarekhamada875.workers.dev https://rq.tarekhamada875.workers.dev; frame-src https://*.firebaseapp.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; manifest-src 'self'; worker-src 'self' blob:
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' https://fonts.gstatic.com https://fonts.googleapis.com wss://rq.tarekhamada875.workers.dev https://rq.tarekhamada875.workers.dev; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; manifest-src 'self'; worker-src 'self' blob:
 
 # HTML must never be cached (PWA shell) — override the immutable cache rule below.
 /index.html

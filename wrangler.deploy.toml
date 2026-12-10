@@ -26,9 +26,9 @@ ENVIRONMENT = "production"
 WORKER_VERSION = "1.0.1-d1-cutover"
 # Phase 5 PR 10 (2/2) — the flip (2026-12-08): every route now has a tested D1
 # door, the fresh-start import verified the PIN/settings lockboxes, and the
-# nightly cron has D1 sweeps. Rollback = flip this back to 'firestore' and
-# redeploy (worker-rollback.yml); Firestore is frozen, untouched since the
-# fresh-start dump.
+# nightly cron has D1 sweeps. Rollback = worker-rollback.yml redeploys the
+# last verified artifact by commit SHA (see docs/RELEASES.md); there is no
+# Firestore code path anymore; DATA_BACKEND stays "d1".
 DATA_BACKEND = "d1"
 
 # D1 binding (Phase 5 PR 10): the production rq database, created at cutover

@@ -33,9 +33,7 @@
     <link rel="manifest" href="/manifest.json" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link rel="apple-touch-icon" href="/icon.svg" />
-    <link rel="preconnect" href="https://identitytoolkit.googleapis.com" />
-    <link rel="preconnect" href="https://securetoken.googleapis.com" />
-    <!-- PERF (2026-12-04): the Firestore preconnects (firestore.googleapis.com,
+    <!-- PERF (2026-12-04): the Firestore preconnects (the REST host,
          and the older firebaseio.com one before it) were removed — since PRs
          #933/#934/#936 the browser does ZERO Firestore I/O: the Worker's Admin
          SDK is the only data path, firestore.rules deny all direct client
