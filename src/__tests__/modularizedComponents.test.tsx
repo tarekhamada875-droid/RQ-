@@ -239,6 +239,10 @@ describe('Modularized Garage Dashboard Components Integrity', () => {
     // The rolling track is decorative — the message stays readable for AT.
     expect(indicator.querySelector('.credit-warning-odo')).toHaveAttribute('aria-hidden', 'true');
     expect(indicator.querySelector('.credit-warning-track')).toHaveClass('credit-warning-track');
+    // Owner request 2026-12-10: while the warning is up, the card grows
+    // taller so the number clears the board — and the visible label is gone.
+    expect(indicator.closest('.credit-warning-active')).not.toBeNull();
+    expect(screen.queryByText('إجمالي الرصيد')).toBeNull();
 
     rerender(<ThemeProvider><GarageSubscriptionCard garage={{ ...lowCreditGarage, credits: 10 } as any} /></ThemeProvider>);
     expect(screen.getByTestId('low-credit-indicator')).toHaveClass('credit-warning-critical');

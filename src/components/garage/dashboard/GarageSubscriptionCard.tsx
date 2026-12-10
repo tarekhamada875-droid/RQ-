@@ -43,7 +43,7 @@ export const GarageSubscriptionCard = memo(({ garage }: GarageSubscriptionCardPr
 
   return (
     <div className="flex gap-4 shrink-0 w-full select-none" id="persistent_balance_card">
-      <div className={`flex-1 rounded-[1.75rem] border flex flex-col items-center justify-center text-center relative overflow-hidden bg-[#faf9f6] dark:bg-slate-900 elev-panel ${showDebitFeedback ? 'border-rose-400' : isCriticalCredit ? 'border-rose-500 dark:border-rose-400' : isLowCredit ? 'border-amber-400 dark:border-amber-500' : 'border-slate-200 dark:border-slate-800'}`}>
+      <div className={`flex-1 rounded-[1.75rem] border flex flex-col items-center justify-center text-center relative overflow-hidden bg-[#faf9f6] dark:bg-slate-900 elev-panel ${isLowCredit ? 'credit-warning-active' : ''} ${showDebitFeedback ? 'border-rose-400' : isCriticalCredit ? 'border-rose-500 dark:border-rose-400' : isLowCredit ? 'border-amber-400 dark:border-amber-500' : 'border-slate-200 dark:border-slate-800'}`}>
         {isLowCredit && (
           <div
             role="status"
@@ -71,11 +71,6 @@ export const GarageSubscriptionCard = memo(({ garage }: GarageSubscriptionCardPr
             </span>
           </div>
         )}
-        {/* Visual grammar (G2): the giant number gets its visible
-            label — previously إجمالي الرصيد existed only for screen readers. */}
-        <span className="relative z-10 text-xs md:text-sm font-bold text-slate-500 dark:text-slate-400 mb-1">
-          {'إجمالي الرصيد'}
-        </span>
         <div className={`relative z-10 py-1 text-4xl md:text-7xl font-black font-mono tabular-nums ${showDebitFeedback ? 'text-rose-600 dark:text-rose-400' : 'text-slate-900 dark:text-slate-100'}`} aria-live="polite">
           {formatArabicDigits(formatNumberEn(totalCredits))}
         </div>

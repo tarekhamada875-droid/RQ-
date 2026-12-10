@@ -373,6 +373,14 @@ input[type="number"]::-webkit-outer-spin-button {
    bounce and lands on «اشحن الآن», the urging beat. White text on red, exact
    px from the proven lab. Transform-only keyframes; the loop is seamless
    because the last item repeats the first. */
+/* Owner request (2026-12-10): the visible «إجمالي الرصيد» label is gone, so
+   when the warning board mounts the card grows taller instead — the number
+   clears the 14px + 26px board with breathing room. Static padding, no
+   animation: the growth is a one-frame layout change on state flip. */
+.credit-warning-active {
+  padding-top: 3.25rem;
+  padding-bottom: 0.5rem;
+}
 .credit-warning-board {
   position: absolute;
   top: 0.875rem;
