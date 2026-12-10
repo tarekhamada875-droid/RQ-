@@ -145,7 +145,7 @@ changes. Three PRs, all guarded by contract tests:
   capped 140ms — report stat tiles, grant rows); the long subscriber list uses the IO-gated
   `Arrive` wrapper (one-shot IntersectionObserver per card, stagger-capped — evaluated and
   deliberately NOT applied app-wide: per-item IO during scroll costs more than it gives on
-  2017 CPUs, so only the one truly-scrollable list uses it)); every dialog springs in via the
+  2017 CPUs, so only the one truly-scrollable list uses it); every dialog springs in via the
   single `ModalShell` choke point (150ms `cubic-bezier(0.34, 1.3, 0.64, 1)` scale3d overshoot
   + backdrop fade) with no JS spring loop; FlipNumber digits roll up into their tiles on change
   (130ms, wrapper carries the animation so the span's static offset never conflicts).
