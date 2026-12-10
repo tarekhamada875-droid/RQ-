@@ -15,6 +15,22 @@
 # Fix (2026-12-05): enablePullRequestAutoMerge requires the token to hold
 # contents: write as well — with contents: read only, GitHub rejects the
 # mutation with "Resource not accessible by integration".
+#
+# Fix (2026-12-10, owner request "make it solid forever"): the previous
+# "update BEHIND branches" step pushed a merge of main into the head branch
+# with the repo's GITHUB_TOKEN. GitHub never auto-runs workflows triggered
+# by a GITHUB_TOKEN push — the re-run Production Gate sat in
+# "action_required" until a human approved it, and because Production Gate
+# is the required check, the PR blocked forever on a check that would never
+# report (the #1056 stall). Bots must NEVER push to pull request branches.
+# A BEHIND PR now gets a visible comment instead of an invisible push:
+# with "require branches to be up to date" disabled in branch protection,
+# BEHIND PRs merge as soon as their own checks are green; if that
+# requirement is ever re-enabled, the comment points at the exact button to
+# press instead of stalling silently. Correctness of a stale-base merge is
+# still enforced AFTER merge: Production Gate on main verifies the actual
+# merge commit and only that verified artifact deploys
+# (deploy-after-merge.yml), with worker-rollback.yml as the escape hatch.
 
 name: Enable auto-merge for main PRs
 
@@ -40,17 +56,24 @@ jobs:
         run: |
           gh pr merge "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --auto --squash
 
-      # Refinement (2026-12-05, owner-approved): native auto-merge silently
-      # stalls when the head branch is BEHIND main — the PR stays open with
-      # green checks and "This branch has no conflicts" until someone notices.
-      # One API call detects that state and updates the branch (a merge of
-      # main into the head branch), which unblocks the queue immediately.
-      - name: Update BEHIND branches so auto-merge can complete
+      # A bot push here would re-create the action_required stall (see the
+      # header). BEHIND is handled visibly instead: one comment, deduped by
+      # marker, explaining the state and the one-click fix.
+      - name: Flag BEHIND branches instead of pushing to them
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           STATE=$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json mergeStateStatus --jq .mergeStateStatus)
-          if [ "$STATE" = "BEHIND" ]; then
-            gh pr update-branch "$PR_NUMBER" --repo "$GITHUB_REPOSITORY"
+          if [ "$STATE" != "BEHIND" ]; then
+            exit 0
           fi
+          if gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json comments --jq '.comments[].body' | grep -q '<!--behind-branch-flag-->'; then
+            exit 0
+          fi
+          BODY=$(printf '%s\n%s\n%s\n%s' \
+            '<!--behind-branch-flag-->' \
+            '📊 هذه اللوحة أبطأ من main — الدمج التلقائي سيتم فور أن تخضر فحوصاتها.' \
+            '' \
+            'This branch is behind main. Auto-merge will complete as soon as its own checks pass. If it stays open with green checks, press the **Update branch** button on the PR — bots can no longer do it automatically, because GitHub refuses to run CI for bot pushes.')
+          gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body "$BODY"
