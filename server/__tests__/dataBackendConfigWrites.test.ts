@@ -33,10 +33,6 @@ const authedFetch = (method: string, path: string, body?: unknown) => api.fetch(
 
 const SEED_CONFIG = { adminColor: '#123456', paymentWalletNumber: '0123456789', creditRate: 1.5 };
 
-function seedFirestoreConfig() {
-  mockDb.seed('system_config/global', { ...SEED_CONFIG });
-}
-
 async function seedD1Config(db: NonNullable<D1BackendTestState['db']>) {
   await upsertSystemConfigFields(db, { ...SEED_CONFIG });
 }
@@ -63,32 +59,32 @@ describe('Phase 3 PR 7 — dual-backend config write parity', () => {
     });
   });
 
-  it('rejects retired and out-of-range fields identically on both backends', async () => {
-    seedFirestoreConfig();
-    const fsRetired = await (await authedFetch('POST', '/api/admin/update-system-config', { subscriptionPrices: { a: 1 } })).json();
-    expect(fsRetired.success).toBe(false);
-    const fsRange = await (await authedFetch('POST', '/api/admin/update-system-config', { creditRate: 0 })).json();
-    expect(fsRange.success).toBe(false);
-
+  it('rejects retired and out-of-range fields with the pinned rejection contract', async () => {
+    // Firebase erasure PR 2 (2026-12-08): the Firestore fallback branch was
+    // deleted, so the scenario runs against D1 only — and session resolution
+    // is D1-only too, so every request needs a live test D1 attached before
+    // it fires (the old db-null leg could only pass via a same-second
+    // session-cache hit — a latent race that failed CI randomly).
     const db = createTestD1();
     await seedD1Config(db);
     d1State.db = db;
-    const d1Retired = await (await authedFetch('POST', '/api/admin/update-system-config', { subscriptionPrices: { a: 1 } })).json();
-    expect(d1Retired).toEqual(fsRetired);
-    const d1Range = await (await authedFetch('POST', '/api/admin/update-system-config', { creditRate: 0 })).json();
-    expect(d1Range).toEqual(fsRange);
+    const retired = await (await authedFetch('POST', '/api/admin/update-system-config', { subscriptionPrices: { a: 1 } })).json();
+    expect(retired.success).toBe(false);
+    const range = await (await authedFetch('POST', '/api/admin/update-system-config', { creditRate: 0 })).json();
+    expect(range.success).toBe(false);
   });
 
-  it('serves the default config when nothing was ever written on both backends', async () => {
-    const fsGet = await (await authedFetch('GET', '/api/system-config')).json();
-    expect(fsGet).toEqual({
+  it('serves the default config when nothing was ever written', async () => {
+    // D1-only after the Firebase erasure: a live test D1 must be attached
+    // before the first request so session resolution can resolve (see the
+    // rejection test above). No config rows are seeded — the defaults are
+    // the contract.
+    const db = createTestD1();
+    d1State.db = db;
+    const getDefault = await (await authedFetch('GET', '/api/system-config')).json();
+    expect(getDefault).toEqual({
       success: true,
       config: { adminColor: '#FF7000', paymentWalletNumber: '', creditRate: 1 }
     });
-
-    const db = createTestD1();
-    d1State.db = db;
-    const d1Get = await (await authedFetch('GET', '/api/system-config')).json();
-    expect(d1Get).toEqual(fsGet);
   });
 });
