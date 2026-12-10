@@ -17,6 +17,7 @@ import { DELEGATE_DOC_SPEC, GARAGE_DOC_SPEC, rowToDoc } from '../docShape';
 import {
   hashPinWithUniqueSalt,
   computeLookupHash,
+  computePinFastHash,
   verifyDocMatch,
   verifyPinMatch,
 } from '../../pinCrypto';
@@ -57,17 +58,25 @@ async function retirePin(db: D1Db, lookupHash: string, lastEntityId: string, las
  * D1 counterpart of saveEntityPinInTransaction — assigns (or rotates) the PIN
  * for one entity. Throws the SAME error strings as the Firestore version so
  * the route error handlers stay identical.
+ *
+ * pinFastSecret (optional): when a server secret is provided, the fast-PIN
+ * fingerprint (B1, HMAC-SHA256 keyed by the secret) is stored next to the
+ * scrypt hash so /api/auth/verify-pin can skip both scrypt computations. The
+ * UPDATE branch always overwrites pinFastHash — a re-set PIN must never leave
+ * the PREVIOUS fingerprint behind, or the old PIN would keep logging in.
  */
 export async function saveEntityPinD1(
   db: D1Db,
   collName: string,
   docId: string,
-  cleanInputPin: string
+  cleanInputPin: string,
+  pinFastSecret?: string | null
 ): Promise<void> {
   if (!cleanInputPin || !docId) return;
   const now = Date.now();
   const newScrypt = hashPinWithUniqueSalt(cleanInputPin);
   const lookupHash = computeLookupHash(cleanInputPin);
+  const pinFastHash = pinFastSecret ? computePinFastHash(cleanInputPin, pinFastSecret) : null;
   const pinDocId = collName === 'admin_settings' ? 'auth_pin' : docId;
 
   const privateRow = await getPrivatePinRow(db, pinDocId);
@@ -109,15 +118,16 @@ export async function saveEntityPinD1(
   ).bind(lookupHash, lookupHash, collName, pinDocId, now).run();
 
   await db.prepare(
-    `INSERT INTO private_pins (id, pin, pinLookupHash, entityType, entityId, updatedAt)
-     VALUES (?, ?, ?, ?, ?, ?)
+    `INSERT INTO private_pins (id, pin, pinLookupHash, pinFastHash, entityType, entityId, updatedAt)
+     VALUES (?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (id) DO UPDATE SET
        pin = excluded.pin,
        pinLookupHash = excluded.pinLookupHash,
+       pinFastHash = excluded.pinFastHash,
        entityType = excluded.entityType,
        entityId = excluded.entityId,
        updatedAt = excluded.updatedAt`
-  ).bind(pinDocId, newScrypt, lookupHash, collName, pinDocId, now).run();
+  ).bind(pinDocId, newScrypt, lookupHash, pinFastHash, collName, pinDocId, now).run();
 }
 
 /**
@@ -167,6 +177,61 @@ export async function queryAccountWherePinD1(
     }
   }
   return matches;
+}
+
+/**
+ * Fast-path counterpart of queryAccountWherePinD1 (B1, 2026-12-10): candidates
+ * are found by the secret-keyed fingerprint column (indexed) instead of the
+ * scrypt lookup hash, so no scrypt runs at all on this path. SQLite equality
+ * on the indexed 256-bit HMAC IS the verification — an input that did not
+ * produce this exact fingerprint cannot appear in the result set. Same return
+ * shape and cap as the legacy query so the route layer stays identical.
+ */
+export async function queryAccountWherePinFastD1(
+  db: D1Db,
+  collName: string,
+  fastHash: string
+): Promise<Array<{ id: string; data: Row }>> {
+  if (!fastHash) return [];
+  const spec = collName === 'garages' ? GARAGE_DOC_SPEC : DELEGATE_DOC_SPEC;
+  const result = await db.prepare(
+    'SELECT * FROM private_pins WHERE entityType = ? AND pinFastHash = ? LIMIT 5'
+  ).bind(collName, fastHash).all();
+  const matches: Array<{ id: string; data: Row }> = [];
+  const seenIds = new Set<string>();
+  for (const privDoc of (result.results || []) as Row[]) {
+    const entityId = privDoc.entityId ? String(privDoc.entityId) : String(privDoc.id);
+    if (seenIds.has(entityId)) continue;
+    seenIds.add(entityId);
+    const entityResult = await db.prepare(`SELECT * FROM ${collName} WHERE id = ?`).bind(entityId).all();
+    const entityRow = (entityResult.results || [])[0] as Row | undefined;
+    if (entityRow) {
+      matches.push({ id: entityId, data: { id: entityId, ...rowToDoc(entityRow, spec) } });
+    }
+  }
+  return matches;
+}
+
+/**
+ * One-time upgrade-on-login (B1): a legacy row that just logged in through the
+ * scrypt path gains its fingerprint for free — the NEXT login for this
+ * account skips both scrypt computations. Keyed by the row's pinLookupHash,
+ * which the legacy path already computed, so the upgrade costs no extra CPU.
+ * Fingerprint rotation (new SESSION_TOKEN_SECRET) self-heals the same way.
+ */
+export async function setPinFastHashByLookupHashD1(
+  db: D1Db,
+  lookupHash: string,
+  fastHash: string
+): Promise<void> {
+  if (!lookupHash || !fastHash) return;
+  await runStmt(
+    db,
+    'UPDATE private_pins SET pinFastHash = ?, updatedAt = ? WHERE pinLookupHash = ?',
+    fastHash,
+    Date.now(),
+    lookupHash
+  );
 }
 
 /** D1 counterpart of checkPinAvailabilityAcrossAll — same order and shape. */

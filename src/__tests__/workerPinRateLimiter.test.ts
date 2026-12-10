@@ -301,12 +301,17 @@ describe('Worker PIN rate limiter', () => {
 
         expect(outcome.response.status).toBe(200);
         expect(await outcome.response.json()).toMatchObject({ success: true, role: 'admin', sessionClaimed: true });
-        expect(backgroundTasks).toHaveLength(1);
+        // B1 (2026-12-10): the seeded admin PIN row carries no fingerprint, so
+        // the claim ALSO queues the upgrade-on-login task next to the deferred
+        // limiter reset. Both stay off the response path.
+        expect(backgroundTasks).toHaveLength(2);
 
         const timingCall = infoSpy.mock.calls.find(([message]) => message === '[Worker Auth] verify-pin timing');
         expect(timingCall).toBeDefined();
         const timing = JSON.stringify(timingCall?.[1] || {});
         expect(timing).toContain('"resetDeferred":true');
+        expect(timing).toContain('"fastPath":false');
+        expect(timing).toContain('"fastHashUpgradeDeferred":true');
         expect(timing).toContain('"sessionClaimMs"');
         expect(timing).not.toContain(ADMIN_PIN);
         expect(timing).not.toContain('synthetic-delayed-reset-session');

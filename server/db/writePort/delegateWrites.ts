@@ -19,6 +19,8 @@ export interface CreateDelegateArgs {
   name: string;
   phone: string;
   pin: string;
+  /** B1 (2026-12-10): server secret used to fingerprint the PIN for fast login. */
+  pinFastSecret?: string | null;
   actorUid?: string | null;
   idempotencyKey?: string | null;
   requestFingerprint?: string | null;
@@ -95,7 +97,7 @@ export async function createDelegateDoor(db: D1Db, args: CreateDelegateArgs): Pr
   }
 
   const delId = newEntityId();
-  await saveEntityPinD1(db, 'delegates', delId, args.pin);
+  await saveEntityPinD1(db, 'delegates', delId, args.pin, args.pinFastSecret);
   await insertDelegate(db, {
     id: delId,
     name: args.name,
@@ -120,13 +122,13 @@ export type UpdateDelegateOutcome =
 
 export async function updateDelegateDoor(
   db: D1Db,
-  args: { id: string; name?: string; phone?: string; pin?: string | null }
+  args: { id: string; name?: string; phone?: string; pin?: string | null; pinFastSecret?: string | null }
 ): Promise<UpdateDelegateOutcome> {
   const existing = await firstRow(db, 'SELECT id FROM delegates WHERE id = ?', args.id);
   if (!existing) return { status: 'not-found' };
   if (args.pin) {
     try {
-      await saveEntityPinD1(db, 'delegates', args.id, args.pin);
+      await saveEntityPinD1(db, 'delegates', args.id, args.pin, args.pinFastSecret);
     } catch (e: any) {
       if (e?.message === 'PIN_PREVIOUSLY_USED') return { status: 'pin-previously-used' };
       throw e;

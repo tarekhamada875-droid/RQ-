@@ -6,8 +6,15 @@
  */
 import type { WorkerApp } from '../cloudflareWorker';
 import { claimWorkerSessionD1 } from '../db/writePort/sessionWrites';
-import { getAdminPinD1, queryAccountWherePinD1 } from '../db/writePort/pinRepo';
-import { computeLookupHash } from '../pinCrypto';
+import {
+  getAdminPinD1,
+  getPrivatePinRow,
+  queryAccountWherePinD1,
+  queryAccountWherePinFastD1,
+  setPinFastHashByLookupHashD1,
+} from '../db/writePort/pinRepo';
+import type { Row } from '../db/repos/rows';
+import { computeLookupHash, computePinFastHash, verifyPinFastHashMatch } from '../pinCrypto';
 import { SESSION_TOKEN_TTL_MS, getSessionTokenSecret, mintSessionToken } from '../sessionTokens';
 import {
   requireWorkerAuth,
@@ -67,26 +74,53 @@ export function registerPinAuthRoutes(workerApp: WorkerApp): void {
         { name: 'delegates', role: 'delegate' }
       ];
       const pinLookupStartedAt = Date.now();
-      const precomputedHash = computeLookupHash(normalizedPin);
       // Firebase erasure PR 2 batch 9 (2026-12-08): D1 is the only backend.
       const d1 = c.env.DB;
       if (!d1) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
-      const [adminPinStored, ...collectionResults] = await Promise.all([
-        getAdminPinD1(d1),
-        ...collectionsToCheck.map((collection) => queryAccountWherePinD1(d1, collection.name, normalizedPin, precomputedHash))
-      ]);
+
+      // B1 fast path (2026-12-10): match on the secret-keyed fingerprint
+      // first — an indexed lookup that runs no scrypt at all. Rows without a
+      // fingerprint (legacy rows, or every row after a SESSION_TOKEN_SECRET
+      // rotation) fall through to the scrypt path below and gain their
+      // fingerprint back on that successful login (upgrade-on-login).
+      const fastSecret = getSessionTokenSecret(c.env);
+      const fastHash = fastSecret ? computePinFastHash(normalizedPin, fastSecret) : '';
+      let adminFastRow: Row | null = null;
+      let fastCollectionResults: Array<Array<{ id: string; data: Row }>> = [];
+      if (fastHash) {
+        [adminFastRow, ...fastCollectionResults] = await Promise.all([
+          getPrivatePinRow(d1, 'auth_pin'),
+          ...collectionsToCheck.map((collection) => queryAccountWherePinFastD1(d1, collection.name, fastHash))
+        ]);
+      }
+      const adminFastMatch = Boolean(
+        fastHash && fastSecret
+        && verifyPinFastHashMatch(normalizedPin, adminFastRow?.pinFastHash, fastSecret)
+      );
+      const fastMatch = adminFastMatch || fastCollectionResults.some((results) => results.length > 0);
+
+      let precomputedHash: string | undefined;
+      let adminPinStored = '';
+      let collectionResults: Array<Array<{ id: string; data: Row }>> = [];
+      if (!fastMatch) {
+        precomputedHash = computeLookupHash(normalizedPin);
+        [adminPinStored, ...collectionResults] = await Promise.all([
+          getAdminPinD1(d1),
+          ...collectionsToCheck.map((collection) => queryAccountWherePinD1(d1, collection.name, normalizedPin, precomputedHash))
+        ]);
+      }
       const pinLookupMs = Date.now() - pinLookupStartedAt;
 
       const matchResolutionStartedAt = Date.now();
       const matches: Array<{ role: 'admin' | 'delegate' | 'garage'; id: string; account?: any }> = [];
-      const adminCheck = verifyPinMatch(normalizedPin, adminPinStored);
-      if (adminCheck.matches) {
+      const adminMatched = fastMatch ? adminFastMatch : verifyPinMatch(normalizedPin, adminPinStored).matches;
+      if (adminMatched) {
         matches.push({ role: 'admin', id: 'admin' });
       }
-
+      const activeCollectionResults = fastMatch ? fastCollectionResults : collectionResults;
       for (let index = 0; index < collectionsToCheck.length; index += 1) {
         const collection = collectionsToCheck[index];
-        for (const docSnap of collectionResults[index] || []) {
+        for (const docSnap of activeCollectionResults[index] || []) {
           const account = { ...(docSnap as any).data };
           delete account.pin;
           delete account.ownerPin;
@@ -111,7 +145,7 @@ export function registerPinAuthRoutes(workerApp: WorkerApp): void {
       const now = new Date();
       let sessionToken: string | undefined;
       let sessionTokenExpiresAt: number | undefined;
-      const tokenSecret = getSessionTokenSecret(c.env);
+      const tokenSecret = fastSecret;
       if (tokenSecret) {
         try {
           const minted = await mintSessionToken(
@@ -174,17 +208,43 @@ export function registerPinAuthRoutes(workerApp: WorkerApp): void {
         await limiterResetPromise;
       }
 
+      // B1 upgrade-on-login: a legacy row that logged in through the scrypt
+      // path gains its fingerprint for free — the NEXT login for this account
+      // skips both scrypt computations. The lookup hash was already computed
+      // on the legacy path, so the upgrade costs no extra CPU. Fire-and-forget
+      // like the limiter reset: a failed upgrade only means one more slow
+      // login, never a broken one.
+      let fastHashUpgradeDeferred = false;
+      if (!fastMatch && fastHash && precomputedHash) {
+        const upgradePromise = setPinFastHashByLookupHashD1(d1, precomputedHash, fastHash)
+          .catch((upgradeError: any) => {
+            console.error('[Worker Auth] pin fast-hash upgrade failed:', upgradeError?.message || 'unknown');
+          });
+        if (typeof executionContext?.waitUntil === 'function') {
+          try {
+            executionContext.waitUntil(upgradePromise);
+            fastHashUpgradeDeferred = true;
+          } catch {
+            await upgradePromise;
+          }
+        } else {
+          await upgradePromise;
+        }
+      }
+
       console.info('[Worker Auth] verify-pin timing', {
         correlationId,
         outcome: 'success',
         role: match.role,
+        fastPath: fastMatch,
         authMs,
         rateLimitMs,
         pinLookupMs,
         matchResolutionMs,
         sessionClaimMs,
         totalMs: Date.now() - routeStartedAt,
-        resetDeferred
+        resetDeferred,
+        fastHashUpgradeDeferred
       });
 
       return c.json({

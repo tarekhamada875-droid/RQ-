@@ -7,6 +7,7 @@
 import { requireWorkerAuth } from '../sessionInfrastructure';
 import { ValidationError, validateNewPin } from '../validation';
 import { checkPinAvailabilityAcrossAllD1, saveEntityPinD1 } from '../db/writePort/pinRepo';
+import { getSessionTokenSecret } from '../sessionTokens';
 import { checkWorkerPinRateLimit } from '../workerPinRateLimiter';
 import { canUpdateEntityPin } from '../domain/authorization';
 import type { WorkerApp } from '../cloudflareWorker';
@@ -61,7 +62,9 @@ export function registerPeoplePinRoutes(app: WorkerApp): void {
           takenBy: { name: user?.role === 'admin' ? (pinCheckD1.name || '') : '', role: pinCheckD1.role }
         }, 400);
       }
-      await saveEntityPinD1(d1, entityType, entityId, normNewPin);
+      // B1 (2026-12-10): fingerprint the new PIN at set time so its next
+      // login takes the fast path immediately.
+      await saveEntityPinD1(d1, entityType, entityId, normNewPin, getSessionTokenSecret(c.env));
       // The D1 entities carry no pin columns — only the updatedAt bump applies.
       await d1.prepare(`UPDATE ${entityType} SET updatedAt = ? WHERE id = ?`).bind(Date.now(), entityId).run();
       return c.json({ success: true });

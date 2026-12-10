@@ -113,6 +113,46 @@ export function computeLookupHash(cleanPinStr: string): string {
   return memoizeLookupHash(cacheKeyFor(cleanPinStr), () => crypto.scryptSync(cleanPinStr, PIN_LOOKUP_SALT, 32).toString('hex'));
 }
 
+// ── Fast-PIN fingerprint (owner-approved B1, 2026-12-10) ───────────────────
+//
+// The login path costs ~2x scryptSync(N=16384) per attempt on a cold isolate
+// (~200ms CPU): once for the lookup hash and once for the unique-salt
+// verification. This fingerprint replaces BOTH at login time: it is a plain
+// HMAC-SHA256 over the PIN, keyed by the server secret — microseconds of CPU.
+//
+// SECURITY MODEL (owner decision): a 5-digit PIN has 100,000 combinations, so
+// the real brute-force defense is the DO rate limiter (5/min/IP), not scrypt.
+// What the fingerprint changes is which artifacts are useful after a breach:
+// an attacker with ONLY the DB cannot build a PIN table from pinFastHash
+// values (they are secret-keyed), and pinFastHash never replaces the scrypt
+// hash, which stays as the slow-verified credential. An attacker with the DB
+// AND the session-token secret can brute-force offline — the same classes of
+// attacker can already forge session tokens directly, so this adds no new
+// worst-case capability. Domain separation ('rq:pin-fast-hash:v1') keeps the
+// fast hash from colliding with any other HMAC use of the same secret.
+//
+// The secret is the existing SESSION_TOKEN_SECRET (guaranteed by the deploy
+// pipeline). Rotating it invalidates every stored fingerprint at once — the
+// login flow degrades to the scrypt path and re-fingerprints on the next
+// successful login (upgrade-on-login), so rotation never locks anyone out.
+const PIN_FAST_HASH_DOMAIN = 'rq:pin-fast-hash:v1';
+
+export function computePinFastHash(cleanPinStr: string, secret: string): string {
+  if (!cleanPinStr || !secret) return '';
+  return crypto
+    .createHmac('sha256', secret)
+    .update(`${PIN_FAST_HASH_DOMAIN}:${cleanPinStr}`)
+    .digest('hex');
+}
+
+export function verifyPinFastHashMatch(inputCleanPin: string, storedFastHash: any, secret: string): boolean {
+  if (!inputCleanPin || !secret || storedFastHash === undefined || storedFastHash === null) return false;
+  const strVal = String(storedFastHash);
+  // Only 64-hex-char values are fingerprints; anything else is legacy data.
+  if (!/^[0-9a-f]{64}$/i.test(strVal)) return false;
+  return safeCompare(computePinFastHash(inputCleanPin, secret), strVal);
+}
+
 function safeCompare(a: string, b: string): boolean {
   if (!a || !b) return false;
   const bufA = Buffer.from(a.toLowerCase());
