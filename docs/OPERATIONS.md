@@ -49,8 +49,8 @@ Run this the day the free plan starts pinching — the capacity math above says 
 
 1. **Upgrade the project to Blaze** (Firebase console → Usage and billing → Upgrade). Reads/writes keep working; you start paying per operation beyond the free quota. Set a budget alert first (Monitoring → Budget alerts) so a runaway loop emails you instead of a card.
 2. **Enable the two TTL policies** (deletes become quota-free and the nightly sweep becomes a backstop):
-  `gcloud firestore fields ttls update expiresAt --collection-group=idempotency_records --enable-ttl`
-  `gcloud firestore fields ttls update expireAt --collection-group=activity_logs --enable-ttl`
+   `gcloud firestore fields ttls update expiresAt --collection-group=idempotency_records --enable-ttl`
+   `gcloud firestore fields ttls update expireAt --collection-group=activity_logs --enable-ttl`
 3. **Raise the cleanup budget** in `wrangler.deploy.toml` env (`CLEANUP_DELETE_BUDGET_PER_RUN`, e.g. `1200` → `12000` → 60,000 deletes/day) and redeploy the Worker so a backlog drains faster.
 4. **Verify within a day**: the `[Worker Cleanup]` log line shows no `CAP REACHED`; Firestore usage graphs show the TTL deletions — none of this changes what phones download.
 
@@ -145,7 +145,7 @@ changes. Three PRs, all guarded by contract tests:
   capped 140ms — report stat tiles, grant rows); the long subscriber list uses the IO-gated
   `Arrive` wrapper (one-shot IntersectionObserver per card, stagger-capped — evaluated and
   deliberately NOT applied app-wide: per-item IO during scroll costs more than it gives on
-  2017 CPUs, so only the one truly-scrollable list uses it); every dialog springs in via the
+  2017 CPUs, so only the one truly-scrollable list uses it)); every dialog springs in via the
   single `ModalShell` choke point (150ms `cubic-bezier(0.34, 1.3, 0.64, 1)` scale3d overshoot
   + backdrop fade) with no JS spring loop; FlipNumber digits roll up into their tiles on change
   (130ms, wrapper carries the animation so the span's static offset never conflicts).
