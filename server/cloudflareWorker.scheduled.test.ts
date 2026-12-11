@@ -21,8 +21,8 @@ afterEach(() => {
 describe('nightly maintenance cron', () => {
   it('is a no-op in-window when no D1 backend is bound (Firebase erasure)', async () => {
     // Before the Firebase erasure, the cron fell back to the Firestore growth
-    // cleanup when DATA_BACKEND was not 'd1'. That fallback is deleted — the
-    // project is committed to D1. With no D1 binding, the cron does nothing.
+    // cleanup. That fallback is deleted — the project is committed to D1.
+    // With no D1 binding, the cron does nothing.
     const waitUntil = vi.fn();
     const inWindow = new Date(Date.UTC(2026, 0, 15, 2, 2));
 
@@ -34,7 +34,7 @@ describe('nightly maintenance cron', () => {
   it('does nothing when the pinned time is outside the cleanup window', async () => {
     const waitUntil = vi.fn();
     // Pinned to Cairo 13:30 — far outside the 04:00-04:04 cleanup window.
-    await scheduled({}, { DATA_BACKEND: 'd1', DB: createTestD1() }, { waitUntil }, new Date(Date.UTC(2026, 0, 15, 11, 30)));
+    await scheduled({}, { DB: createTestD1() }, { waitUntil }, new Date(Date.UTC(2026, 0, 15, 11, 30)));
 
     expect(waitUntil).not.toHaveBeenCalled();
   });
@@ -44,10 +44,10 @@ describe('nightly maintenance cron', () => {
     const inWindow = new Date(Date.UTC(2026, 0, 15, 2, 2));
 
     // Resolving the waitUntil promise must not throw even if cleanup rejects.
-    await expect(scheduled({}, { DATA_BACKEND: 'd1', DB: createTestD1() }, { waitUntil }, inWindow)).resolves.toBeUndefined();
+    await expect(scheduled({}, { DB: createTestD1() }, { waitUntil }, inWindow)).resolves.toBeUndefined();
   });
 
-  it('sweeps expired D1 sessions and drains their index rows under DATA_BACKEND=d1', async () => {
+  it('sweeps expired D1 sessions and drains their index rows', async () => {
     const db = createTestD1();
     const now = Date.now();
     await upsertSession(db, { role: 'delegate', uid: 'live-uid', sessionId: 'live-sess', entityId: 'del-1', isActive: true, lastActive: now, updatedAt: now });
@@ -57,7 +57,7 @@ describe('nightly maintenance cron', () => {
 
     const waitUntil = vi.fn((promise: Promise<unknown>) => promise);
     const inWindow = new Date(Date.UTC(2026, 0, 15, 2, 2));
-    await scheduled({}, { DATA_BACKEND: 'd1', DB: db }, { waitUntil }, inWindow);
+    await scheduled({}, { DB: db }, { waitUntil }, inWindow);
 
     expect(waitUntil).toHaveBeenCalledTimes(1);
     await (waitUntil.mock.calls[0]?.[0] as Promise<unknown>);
@@ -67,7 +67,7 @@ describe('nightly maintenance cron', () => {
     expect((await getSessionIndex(db, hashSessionId('live-uid:live-sess')))! .isActive).toBe(true);
   });
 
-  it('drains expired idempotency records and activity logs under DATA_BACKEND=d1', async () => {
+  it('drains expired idempotency records and activity logs', async () => {
     const db = createTestD1();
     const now = Date.now();
     const expiredId = idempotencyRecordId('expired-key', '/api/x');
@@ -89,7 +89,7 @@ describe('nightly maintenance cron', () => {
 
     const waitUntil = vi.fn((promise: Promise<unknown>) => promise);
     const inWindow = new Date(Date.UTC(2026, 0, 15, 2, 2));
-    await scheduled({}, { DATA_BACKEND: 'd1', DB: db }, { waitUntil }, inWindow);
+    await scheduled({}, { DB: db }, { waitUntil }, inWindow);
 
     expect(waitUntil).toHaveBeenCalledTimes(1);
     await (waitUntil.mock.calls[0]?.[0] as Promise<unknown>);
@@ -105,7 +105,7 @@ describe('nightly maintenance cron', () => {
     await upsertSession(db, { role: 'delegate', uid: 'stale-uid', sessionId: 'stale-sess', entityId: 'del-1', isActive: true, lastActive: now - 25 * 60 * 60 * 1000, updatedAt: now });
 
     const waitUntil = vi.fn();
-    await scheduled({}, { DATA_BACKEND: 'd1', DB: db }, { waitUntil }, new Date(Date.UTC(2026, 0, 15, 11, 30)));
+    await scheduled({}, { DB: db }, { waitUntil }, new Date(Date.UTC(2026, 0, 15, 11, 30)));
 
     expect(waitUntil).not.toHaveBeenCalled();
     expect((await getSession(db, 'delegate', 'stale-uid', 'stale-sess'))!.isActive).toBe(true);
