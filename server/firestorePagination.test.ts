@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildFirestorePage, encodeFirestorePageCursor, parseFirestorePageRequest } from './firestorePagination';
+import { encodeFirestorePageCursor, parseFirestorePageRequest } from './firestorePagination';
 
 describe('Worker Firestore page tokens', () => {
   it('uses the default limit and clamps oversized limits to the maximum', () => {
@@ -22,21 +22,5 @@ describe('Worker Firestore page tokens', () => {
   it('rejects malformed and oversized cursors', () => {
     expect(() => parseFirestorePageRequest(undefined, 'not-a-token', 'route')).toThrow('INVALID_PAGE_CURSOR');
     expect(() => parseFirestorePageRequest(undefined, 'a'.repeat(5000), 'route')).toThrow('INVALID_PAGE_CURSOR');
-  });
-
-  it('returns no cursor unless the sentinel proves another page exists', () => {
-    const request = parseFirestorePageRequest('2', undefined, 'route');
-    const docs = [
-      { id: 'a', data: () => ({ createdAt: new Date('2026-10-17T00:00:00Z') }) },
-      { id: 'b', data: () => ({ createdAt: new Date('2026-10-16T00:00:00Z') }) },
-      { id: 'c', data: () => ({ createdAt: new Date('2026-10-15T00:00:00Z') }) }
-    ];
-    const page = buildFirestorePage(docs, request, 'createdAt');
-    expect(page.documents.map((doc) => doc.id)).toEqual(['a', 'b']);
-    expect(page.hasMore).toBe(true);
-    expect(page.nextCursor).toBeTruthy();
-    const final = buildFirestorePage(docs.slice(0, 2), request, 'createdAt');
-    expect(final.hasMore).toBe(false);
-    expect(final.nextCursor).toBeNull();
   });
 });

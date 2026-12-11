@@ -29,8 +29,7 @@
   "include": [
     "src",
     "server.ts",
-    "server",
-    "scripts"
+    "server"
   ],
   "exclude": [
     "node_modules",

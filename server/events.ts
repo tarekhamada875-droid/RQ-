@@ -1,5 +1,3 @@
-import crypto from 'crypto';
-import { getTraceContext } from './operationTrace';
 import { parseMoneyAmount } from './money';
 import { creditGrantPayloadRule } from './domain/prepaidCreditLedger';
 
@@ -116,40 +114,4 @@ export function validateEventParams(params: CreateEventParams): void {
       throw new Error('INVALID_CREDIT_GRANT_PAYMENT_PAYLOAD');
     }
   }
-}
-
-/**
- * The money-note event ledger.
- *
- * Owner decision 2026-11-30 (D5): the movement diary is gone — check-in and
- * check-out no longer record vehicle_entered/vehicle_exited events, and the
- * diary type leaves this union. What remains are the few money-related notes
- * that are part of the books: deletions (admin corrections), subscriber
- * lifecycle, delegate settlements, commissions and credit-grant/request
- * payments.
- */
-export function recordDomainEventInTransaction(t: any, adminDb: any, params: CreateEventParams): DomainEvent {
-  validateEventParams(params);
-  const timestamp = new Date();
-  const eventId = `evt_${Date.now()}_${crypto.randomBytes(6).toString('hex')}`;
-  const trace = getTraceContext();
-  const event: DomainEvent = {
-    eventId,
-    schemaVersion: 1,
-    garageId: params.garageId,
-    aggregateType: params.aggregateType,
-    aggregateId: params.aggregateId,
-    eventType: params.eventType,
-    occurredAt: timestamp.toISOString(),
-    recordedAt: timestamp.toISOString(),
-    actorUid: params.actorUid || 'system',
-    actorRole: params.actorRole || 'unknown',
-    ...(params.idempotencyKey ? { idempotencyKey: params.idempotencyKey } : {}),
-    ...(params.correlationId || trace?.correlationId ? { correlationId: params.correlationId || trace?.correlationId } : {}),
-    ...(params.operationId || trace?.operationId ? { operationId: params.operationId || trace?.operationId } : {}),
-    payload: redactSensitive(params.payload) as EventPayload
-  };
-  const eventPath = params.eventCollectionPath || `garages/${params.garageId}/events`;
-  t.set(adminDb.doc(`${eventPath}/${eventId}`), event);
-  return event;
 }

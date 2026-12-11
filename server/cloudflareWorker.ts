@@ -2,7 +2,6 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { isGrowthCleanupWindow } from './growthCleanup';
 import { withTraceContext } from './operationTrace';
-import { buildFirestorePage, firestorePageStartAfter, parseFirestorePageRequest } from './firestorePagination';
 import { registerReadRoutes } from './readRoutes';
 import { registerVehicleRoutes } from './vehicleRoutes';
 import { registerSubscriberRoutes } from './subscriberRoutes';
@@ -35,13 +34,6 @@ export interface WorkerUser {
   garageId?: string | null;
   entityId?: string;
   displayName?: string;
-}
-
-export async function readWorkerFirestorePage(query: any, collection: any, pageRequest: ReturnType<typeof parseFirestorePageRequest>, orderField = 'createdAt') {
-  const orderedQuery = query.orderBy(orderField, 'desc').orderBy('__name__', 'desc');
-  const afterCursor = firestorePageStartAfter(orderedQuery, collection, pageRequest.cursor);
-  const snapshot = await afterCursor.limit(pageRequest.pageSize + 1).get();
-  return buildFirestorePage(snapshot.docs, pageRequest, orderField);
 }
 
 const workerApp = new Hono<{

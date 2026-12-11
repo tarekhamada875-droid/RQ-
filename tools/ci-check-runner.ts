@@ -4,8 +4,7 @@ import path from 'node:path';
 
 const activeWorkerSources = [
   'server/cloudflareWorker.ts',
-  'server/backendOperatorToken.ts',
-  'server/firebaseWorkerAdmin.ts'
+  'server/backendOperatorToken.ts'
 ];
 
 export interface CiCheckFailure {
