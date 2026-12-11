@@ -307,8 +307,6 @@ describe('MP-1 read-ledger harness — founding-shape per-flow read counts', () 
         status: null,
         totalCommissionEarned: 0,
         totalRechargedAmount: 1000 * d,
-        currentSessionId: null,
-        activeSessionIds: [],
         createdAt: now,
         updatedAt: now
       });

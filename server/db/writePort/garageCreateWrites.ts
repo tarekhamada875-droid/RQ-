@@ -52,7 +52,6 @@ export interface CreateGarageDoorArgs {
   referredByGarageName?: string | null;
   idempotencyKey?: string | null;
   requestFingerprint?: string | null;
-  delegateQuotaDateKey?: string | null;
   cairoDayStartMs?: number | null;
   cairoNextDayStartMs?: number | null;
 }
@@ -77,7 +76,7 @@ export async function createGarageDoor(db: D1Db, args: CreateGarageDoorArgs): Pr
     claimId = claim.id;
   }
 
-  if (args.callerRole === 'delegate' && args.delegateEntityId && args.delegateQuotaDateKey) {
+  if (args.callerRole === 'delegate' && args.delegateEntityId && args.cairoDayStartMs !== null && args.cairoNextDayStartMs !== null) {
     const quotaRow = await db.prepare(
       'SELECT COUNT(*) AS n FROM garages WHERE createdByDelegateId = ? AND createdAt >= ? AND createdAt < ?'
     ).bind(args.delegateEntityId, args.cairoDayStartMs, args.cairoNextDayStartMs).first();
@@ -141,25 +140,12 @@ export async function createGarageDoor(db: D1Db, args: CreateGarageDoorArgs): Pr
   // NULL — zero them so reads see the same numbers.
   await runStmt(
     db,
-    `UPDATE garages SET carsInside = 0, carsInsideCount = 0, todayCount = 0, todayRevenue = 0,
-       totalRevenue = 0, totalAdminRevenue = 0, totalVehiclesOut = 0, totalGaragesReferredCount = 0,
+    `UPDATE garages SET carsInside = 0, todayCount = 0, todayRevenue = 0,
+       totalRevenue = 0, totalAdminRevenue = 0, totalVehiclesOut = 0,
        isLocked = 0, isDeleting = 0
      WHERE id = ?`,
     garageId
   );
-
-  if (args.callerRole === 'delegate' && args.delegateEntityId && args.delegateQuotaDateKey) {
-    await runStmt(
-      db,
-      `INSERT INTO delegate_garage_creation_quota_locks (id, delegateId, dateKey, createdAt)
-       VALUES (?, ?, ?, ?)
-       ON CONFLICT (id) DO UPDATE SET delegateId = excluded.delegateId, dateKey = excluded.dateKey, createdAt = excluded.createdAt`,
-      `${encodeURIComponent(args.delegateEntityId)}_${args.delegateQuotaDateKey}`,
-      args.delegateEntityId,
-      args.delegateQuotaDateKey,
-      nowMs
-    );
-  }
 
   if (isTrial) {
     const trialTransition = grantTrialCredits({

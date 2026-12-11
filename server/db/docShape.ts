@@ -29,13 +29,13 @@ export interface TableDocSpec {
 export const GARAGE_DOC_SPEC: TableDocSpec = {
   timestamps: ['balanceExpiry', 'lastRateChangeDate', 'lastCreditGrantAt', 'firstPaidCreditGrantAt', 'firstQualifyingGrantAt', 'lastCommissionGrantAt', 'deletionStartedAt', 'createdAt', 'updatedAt'],
   booleans: ['hasMonthlySubscribers', 'isTrial', 'isLocked', 'isSuspended', 'isMaintenanceMode', 'isDeleting'],
-  jsonSpread: ['activeSessionIdsJson', 'extraJson']
+  jsonSpread: ['extraJson']
 };
 
 export const DELEGATE_DOC_SPEC: TableDocSpec = {
   timestamps: ['lastSettledAt', 'createdAt', 'updatedAt'],
   booleans: [],
-  jsonSpread: ['activeSessionIdsJson', 'extraJson']
+  jsonSpread: ['extraJson']
 };
 
 export const VEHICLE_DOC_SPEC: TableDocSpec = {

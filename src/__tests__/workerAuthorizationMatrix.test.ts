@@ -49,9 +49,7 @@ async function call(path: string, token: string, init: RequestInit = {}) {
     const entityPath = `${roleDetails.collection}/${roleDetails.documentId}`;
     const currentEntity = mockDb.records.get(entityPath) || {};
     mockDb.seed(entityPath, {
-      ...currentEntity,
-      activeSessionIds: [...new Set([...(currentEntity.activeSessionIds || []), sessionId])],
-      currentSessionId: sessionId
+      ...currentEntity
     });
     if (d1State.db) {
       // Under the D1 backend the auth middleware resolves sessions from the

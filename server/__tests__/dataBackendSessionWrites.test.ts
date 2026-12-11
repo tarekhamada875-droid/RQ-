@@ -121,8 +121,11 @@ describe('Phase 3 PR 7 — session lifecycle (D1-only after batch 9)', () => {
     expect(await fetchJson('POST', '/api/admin/update-pin', 'valid-admin-token', { currentPin: ADMIN_PIN, newPin: NEW_ADMIN_PIN })).toEqual({ success: true });
     expect(await fetchJson('POST', '/api/auth/verify-admin-pin', 'valid-admin-token', { pin: NEW_ADMIN_PIN })).toEqual({ valid: true });
     expect(await fetchJson('POST', '/api/auth/verify-admin-pin', 'valid-admin-token', { pin: ADMIN_PIN })).toEqual({ valid: false });
-    const settingsRow = await db.prepare("SELECT pin FROM admin_settings WHERE id = 'auth_pin'").first();
-    expect(settingsRow?.pin ?? null).toBeNull();
+    // The admin_settings row exists as the auth_pin existence marker; the PIN
+    // itself lives in private_pins. PR E (2026-12-12) dropped the legacy
+    // pin columns from admin_settings.
+    const settingsRow = await db.prepare("SELECT id FROM admin_settings WHERE id = 'auth_pin'").first();
+    expect(settingsRow?.id).toBe('auth_pin');
   });
 
   it('answers PIN availability from D1 (the only backend)', async () => {

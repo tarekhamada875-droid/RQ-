@@ -85,8 +85,6 @@ describe('CF8 — Cloudflare Worker Garage Management & Final Hardening Routes',
       .bind(garageId, 'subscriber-1', 'TEST-SUBSCRIBER').run();
     await db.prepare('INSERT INTO activity_logs (id, garageId, actionType, timestamp) VALUES (?, ?, ?, ?)')
       .bind('old-garage-log', garageId, 'old', 1700000000000).run();
-    await db.prepare('INSERT INTO recharge_requests (id, garageId) VALUES (?, ?)')
-      .bind('garage-request', garageId).run();
     const now = Date.now();
     await db.prepare(
       'INSERT INTO sessions (role, uid, sessionId, entityId, isActive, lastActive, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
@@ -263,7 +261,6 @@ describe('CF8 — Cloudflare Worker Garage Management & Final Hardening Routes',
     expect(await countRows(db, 'SELECT id FROM garages WHERE id = ?', testGarageId)).toBe(0);
     expect(await countRows(db, 'SELECT id FROM vehicles WHERE garageId = ?', testGarageId)).toBe(0);
     expect(await countRows(db, 'SELECT id FROM subscribers WHERE garageId = ?', testGarageId)).toBe(0);
-    expect(await countRows(db, 'SELECT id FROM recharge_requests WHERE garageId = ?', testGarageId)).toBe(0);
     expect(await countRows(db, "SELECT sessionId FROM sessions WHERE role = 'garage' AND entityId = ?", testGarageId)).toBe(0);
     expect(await countRows(db, "SELECT id FROM private_pins WHERE id = 'garage-pin'")).toBe(0);
     expect(await countRows(db, 'SELECT id FROM pin_reservations WHERE entityId = ?', testGarageId)).toBe(0);
@@ -338,7 +335,7 @@ describe('CF8 — Cloudflare Worker Garage Management & Final Hardening Routes',
       headers: { Authorization: 'Bearer valid-admin-token' }
     }), envWithD1());
     expect(await completedStatus.json()).toMatchObject({
-      success: true, garageId: testGarageId, status: 'completed', phase: 'complete', processedRecords: 9, retryable: false
+      success: true, garageId: testGarageId, status: 'completed', phase: 'complete', processedRecords: 8, retryable: false
     });
 
     const deniedStatus = await api.fetch(new Request(`http://localhost/api/garages/delete-status?garageId=${testGarageId}`, {
@@ -447,7 +444,7 @@ describe('CF8 — Cloudflare Worker Garage Management & Final Hardening Routes',
     const retryBody = await retried.json() as any;
     expect(retryBody.processedRecords).toBe(200);
     const completed = await completeDeletion(testGarageId, retryBody.jobToken);
-    expect(completed).toMatchObject({ success: true, status: 'completed', processedRecords: 407 });
+    expect(completed).toMatchObject({ success: true, status: 'completed', processedRecords: 406 });
     expect(await countRows(db, 'SELECT id FROM garages WHERE id = ?', testGarageId)).toBe(0);
     expect(await countRows(db, 'SELECT id FROM garages WHERE id = ?', 'other-garage')).toBe(1);
     expect(await countRows(db, "SELECT id FROM activity_logs WHERE garageId = ? AND actionType = 'garage_delete'", testGarageId)).toBe(1);

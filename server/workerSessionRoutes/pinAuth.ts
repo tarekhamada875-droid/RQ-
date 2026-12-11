@@ -125,7 +125,6 @@ export function registerPinAuthRoutes(workerApp: WorkerApp): void {
           delete account.pin;
           delete account.ownerPin;
           delete account.adminPin;
-          delete account.pinLookupHash;
           matches.push({ role: collection.role, id: docSnap.id, account: { id: docSnap.id, ...account } });
         }
       }

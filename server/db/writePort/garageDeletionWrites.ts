@@ -199,8 +199,6 @@ const SWEEP_TARGETS: ReadonlyArray<{ table: string; where: string; keyColumns?: 
   { table: 'maintained_summary', where: 'garageId = ?', keyColumns: ['garageId', 'docId'] },
   { table: 'activity_logs', where: 'garageId = ?' },
   { table: 'credit_ledger', where: 'garageId = ?' },
-  { table: 'recharge_requests', where: 'garageId = ?' },
-  { table: 'payment_reference_markers', where: 'garageId = ?' },
   { table: 'sessions', where: "role = 'garage' AND entityId = ?", keyColumns: ['role', 'uid', 'sessionId'] },
   { table: 'private_pins', where: "entityId = ? AND entityType = 'garages'" },
   { table: 'pin_reservations', where: "entityId = ? AND entityType = 'garages'" }

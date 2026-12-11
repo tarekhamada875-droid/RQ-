@@ -145,12 +145,12 @@ describe('CF4 — Cloudflare Worker Read-Heavy Business Routes', () => {
     const T0 = new Date('2026-10-01').getTime();
     await insertDelegate(db, {
       id: 'del-1', name: 'Delegate One', phone: '01011112222', status: 'active',
-      createdAt: T0, updatedAt: T0, activeSessionIds: null,
+      createdAt: T0, updatedAt: T0,
       extra: { pinHash: 'hash' }
     });
     await insertDelegate(db, {
       id: 'del-2', name: 'Delegate Two', phone: '01099998888', status: 'active',
-      createdAt: T0 + 86_400_000, updatedAt: T0 + 86_400_000, activeSessionIds: null,
+      createdAt: T0 + 86_400_000, updatedAt: T0 + 86_400_000,
       extra: { pinHash: 'hash' }
     });
     d1State.db = db;

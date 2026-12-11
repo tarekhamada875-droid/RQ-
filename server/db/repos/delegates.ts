@@ -52,16 +52,14 @@ export async function insertDelegate(db: D1Db, delegate: {
   totalCommissionEarned?: number | null;
   totalRechargedAmount?: number | null;
   lastSettledAt?: number | null;
-  currentSessionId?: string | null;
-  activeSessionIds?: string[] | null;
   createdAt?: number | null;
   updatedAt?: number | null;
   extra?: Row | null;
 }): Promise<void> {
   await db.prepare(
     `INSERT INTO delegates (id, name, phone, status, totalCommissionEarned, totalRechargedAmount,
-       lastSettledAt, currentSessionId, activeSessionIdsJson, createdAt, updatedAt, extraJson)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+       lastSettledAt, createdAt, updatedAt, extraJson)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).bind(
     delegate.id,
     delegate.name ?? null,
@@ -70,8 +68,6 @@ export async function insertDelegate(db: D1Db, delegate: {
     delegate.totalCommissionEarned ?? null,
     delegate.totalRechargedAmount ?? null,
     delegate.lastSettledAt ?? null,
-    delegate.currentSessionId ?? null,
-    delegate.activeSessionIds ? JSON.stringify(delegate.activeSessionIds) : null,
     delegate.createdAt ?? null,
     delegate.updatedAt ?? null,
     delegate.extra ? JSON.stringify(delegate.extra) : null

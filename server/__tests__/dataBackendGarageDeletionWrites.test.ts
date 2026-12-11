@@ -54,7 +54,6 @@ async function seedD1(db: NonNullable<D1BackendTestState['db']>) {
   await db.prepare('INSERT INTO events (garageId, id) VALUES (?, ?)').bind('g1', 'event-1').run();
   await db.prepare('INSERT INTO activity_logs (id, garageId, actionType, timestamp) VALUES (?, ?, ?, ?)').bind('log-old', 'g1', 'old', 1700000000000).run();
   await db.prepare('INSERT INTO credit_ledger (id, garageId, kind, amount) VALUES (?, ?, ?, ?)').bind('led-1', 'g1', 'admin_entered_grant', 600).run();
-  await db.prepare('INSERT INTO recharge_requests (id, garageId) VALUES (?, ?)').bind('req-1', 'g1').run();
   const now = Date.now();
   await db.prepare(
     'INSERT INTO sessions (role, uid, sessionId, entityId, isActive, lastActive, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
@@ -111,7 +110,6 @@ describe('Phase 3 PR 8 — garage deletion flow (D1)', () => {
     expect(await count('SELECT id FROM vehicles WHERE garageId = ?', 'g1')).toBe(0);
     expect(await count('SELECT id FROM subscribers WHERE garageId = ?', 'g1')).toBe(0);
     expect(await count('SELECT id FROM events WHERE garageId = ?', 'g1')).toBe(0);
-    expect(await count('SELECT id FROM recharge_requests WHERE garageId = ?', 'g1')).toBe(0);
     expect(await count('SELECT id FROM credit_ledger WHERE garageId = ?', 'g1')).toBe(0);
     expect(await count("SELECT sessionId FROM sessions WHERE role = 'garage' AND entityId = ?", 'g1')).toBe(0);
     expect(await count('SELECT id FROM pin_reservations WHERE entityId = ?', 'g1')).toBe(0);

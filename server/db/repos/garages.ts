@@ -26,7 +26,6 @@ export interface GarageRecord {
   dailyCapacity: number | null;
   credits: number;
   carsInside: number;
-  carsInsideCount: number;
   todayCount: number;
   todayRevenue: number;
   totalRevenue: number;
@@ -42,8 +41,6 @@ export interface GarageRecord {
   deletionStartedAt: number | null;
   deletionStartedBy: string | null;
   isDeleting: boolean;
-  currentSessionId: string | null;
-  activeSessionIds: string[] | null;
   createdAt: number | null;
   updatedAt: number | null;
   extra: Row | null;
@@ -65,7 +62,6 @@ function toGarageRecord(row: Row): GarageRecord {
     dailyCapacity: row.dailyCapacity === null || row.dailyCapacity === undefined ? null : Number(row.dailyCapacity),
     credits: decodeNumber(row, 'credits'),
     carsInside: decodeNumber(row, 'carsInside'),
-    carsInsideCount: decodeNumber(row, 'carsInsideCount'),
     todayCount: decodeNumber(row, 'todayCount'),
     todayRevenue: row.todayRevenue === null || row.todayRevenue === undefined ? 0 : Number(row.todayRevenue),
     totalRevenue: row.totalRevenue === null || row.totalRevenue === undefined ? 0 : Number(row.totalRevenue),
@@ -81,8 +77,6 @@ function toGarageRecord(row: Row): GarageRecord {
     deletionStartedAt: decodeEpochMs(row, 'deletionStartedAt'),
     deletionStartedBy: decodeString(row, 'deletionStartedBy'),
     isDeleting: decodeBool(row, 'isDeleting'),
-    currentSessionId: decodeString(row, 'currentSessionId'),
-    activeSessionIds: decodeJson<string[]>(row, 'activeSessionIdsJson'),
     createdAt: decodeEpochMs(row, 'createdAt'),
     updatedAt: decodeEpochMs(row, 'updatedAt'),
     extra: decodeJson<Row>(row, 'extraJson'),
@@ -132,8 +126,6 @@ export async function insertGarage(db: D1Db, garage: {
   referredByGarageId?: string | null;
   referredByGarageName?: string | null;
   balanceExpiry?: number | null;
-  currentSessionId?: string | null;
-  activeSessionIds?: string[] | null;
   createdAt?: number | null;
   updatedAt?: number | null;
   extra?: Row | null;
@@ -144,8 +136,8 @@ export async function insertGarage(db: D1Db, garage: {
       hasMonthlySubscribers, isTrial, dailyCapacity, credits, creditRateOverride, ownerName,
       assignedDelegateId, createdByDelegateId, createdByDelegateName, referrerId, referrerName,
       referredByGarageId, referredByGarageName, balanceExpiry,
-      currentSessionId, activeSessionIdsJson, createdAt, updatedAt, extraJson
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      createdAt, updatedAt, extraJson
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).bind(
     garage.id,
     garage.name ?? null,
@@ -169,8 +161,6 @@ export async function insertGarage(db: D1Db, garage: {
     garage.referredByGarageId ?? null,
     garage.referredByGarageName ?? null,
     garage.balanceExpiry ?? null,
-    garage.currentSessionId ?? null,
-    encodeJson(garage.activeSessionIds),
     garage.createdAt ?? null,
     garage.updatedAt ?? null,
     encodeJson(garage.extra)

@@ -23,8 +23,6 @@ export interface SessionRecord {
   isActive: boolean;
   lastActive: number | null;
   sessionTokenExpiresAt: number | null;
-  currentSessionId: string | null;
-  activeSessionIds: string[] | null;
   createdAt: number | null;
   updatedAt: number | null;
   extra: Row | null;
@@ -56,8 +54,6 @@ function toSessionRecord(row: Row): SessionRecord {
     isActive: decodeBool(row, 'isActive'),
     lastActive: decodeEpochMs(row, 'lastActive'),
     sessionTokenExpiresAt: decodeEpochMs(row, 'sessionTokenExpiresAt'),
-    currentSessionId: decodeString(row, 'currentSessionId'),
-    activeSessionIds: decodeJson<string[]>(row, 'activeSessionIdsJson'),
     createdAt: decodeEpochMs(row, 'createdAt'),
     updatedAt: decodeEpochMs(row, 'updatedAt'),
     extra: decodeJson<Row>(row, 'extraJson')
@@ -105,16 +101,14 @@ export async function upsertSession(db: D1Db, session: {
   isActive?: boolean;
   lastActive?: number | null;
   sessionTokenExpiresAt?: number | null;
-  currentSessionId?: string | null;
-  activeSessionIds?: string[] | null;
   createdAt?: number | null;
   updatedAt?: number | null;
   extra?: Row | null;
 }): Promise<void> {
   await db.prepare(
     `INSERT INTO sessions (role, uid, sessionId, entityId, garageId, displayName, isActive, lastActive,
-       sessionTokenExpiresAt, currentSessionId, activeSessionIdsJson, createdAt, updatedAt, extraJson)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       sessionTokenExpiresAt, createdAt, updatedAt, extraJson)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (role, uid, sessionId) DO UPDATE SET
        entityId = excluded.entityId,
        garageId = excluded.garageId,
@@ -122,8 +116,6 @@ export async function upsertSession(db: D1Db, session: {
        isActive = excluded.isActive,
        lastActive = excluded.lastActive,
        sessionTokenExpiresAt = excluded.sessionTokenExpiresAt,
-       currentSessionId = excluded.currentSessionId,
-       activeSessionIdsJson = excluded.activeSessionIdsJson,
        updatedAt = excluded.updatedAt,
        extraJson = excluded.extraJson`
   ).bind(
@@ -136,8 +128,6 @@ export async function upsertSession(db: D1Db, session: {
     encodeBool(session.isActive ?? true),
     session.lastActive ?? null,
     session.sessionTokenExpiresAt ?? null,
-    session.currentSessionId ?? null,
-    session.activeSessionIds ? JSON.stringify(session.activeSessionIds) : null,
     session.createdAt ?? null,
     session.updatedAt ?? null,
     session.extra ? JSON.stringify(session.extra) : null

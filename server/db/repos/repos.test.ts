@@ -46,13 +46,12 @@ async function seedGarage(overrides: Record<string, unknown> = {}) {
 
 describe('garages repo', () => {
   it('round-trips a garage with boolean/JSON decoding', async () => {
-    await seedGarage({ isTrial: true, activeSessionIds: ['s1', 's2'] });
+    await seedGarage({ isTrial: true });
     const garage = await garages.getGarage(db, 'g1');
     expect(garage).not.toBeNull();
     expect(garage!.credits).toBe(5);
     expect(garage!.isTrial).toBe(true);
     expect(garage!.hasMonthlySubscribers).toBe(false);
-    expect(garage!.activeSessionIds).toEqual(['s1', 's2']);
     expect(garage!.createdAt).toBe(NOW);
   });
 

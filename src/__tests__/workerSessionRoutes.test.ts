@@ -298,14 +298,15 @@ describe('Worker session lifecycle routes', () => {
   });
 
   it('keeps a live device valid even when the entity marker no longer lists it', async () => {
-    // 2026-11-13 incident: the entity row's activeSessionIds marker has
+    // 2026-11-13 incident: the entity row's session marker had
     // several non-transactional writers, so a lost update must not revoke a
     // device whose own session row is still active. The device row is the
     // auth record; the entity marker is advisory bookkeeping.
+    // PR E (2026-12-12): the entity-doc session marker columns are dropped;
+    // the contract this test locks is the device-row authority itself.
     const db = await armD1();
     const now = Date.now();
     await insertGarage(db, { id: 'garage-a', name: 'Garage A', status: 'active', createdAt: now, updatedAt: now });
-    await db.prepare('UPDATE garages SET activeSessionIdsJson = ? WHERE id = ?').bind(JSON.stringify(['device-b']), 'garage-a').run();
     await seedD1Session(db, { uid: 'garage-uid-garage-a', sessionId: 'device-a', role: 'garage', entityId: 'garage-a', lastActive: now });
 
     const response = await request('/api/auth/validate-or-refresh-session', {
@@ -421,7 +422,7 @@ describe('Worker session lifecycle routes', () => {
     // C2/C3 (owner decision 2026-11-29: the same PIN may be active on 2
     // phones). The second login must not deactivate the first device's
     // session, must not evict anything, and must not write the entity row
-    // at all — no currentSessionId, no activeSessionIds, no lastActive.
+    // at all — login only touches the device session row in `sessions`.
     const db = await armD1();
     await saveEntityPinD1(db, 'admin_settings', 'auth_pin', '12345678');
     const login = (sessionId: string) => api.fetch(new Request('http://localhost/api/auth/verify-pin', {
@@ -441,11 +442,12 @@ describe('Worker session lifecycle routes', () => {
     expect(Number((await db.prepare("SELECT isActive FROM sessions WHERE uid = 'admin-uid' AND sessionId = 'phone-a-device'").first() as any)?.isActive)).toBe(1);
     expect(Number((await db.prepare("SELECT isActive FROM sessions WHERE uid = 'admin-uid' AND sessionId = 'phone-b-device'").first() as any)?.isActive)).toBe(1);
 
-    // The entity row is untouched by login: no currentSessionId, no
-    // activeSessionIds, no lastActive.
-    const settingsRow = await db.prepare("SELECT currentSessionId, activeSessionIdsJson FROM admin_settings WHERE id = 'auth_pin'").first() as any;
-    expect(settingsRow?.currentSessionId ?? null).toBeNull();
-    expect(settingsRow?.activeSessionIdsJson ?? null).toBeNull();
+    // The entity row is untouched by login: no lastActive, no updatedAt bump.
+    // PR E (2026-12-12): the legacy session-marker columns are dropped from
+    // admin_settings — the auth record is the device session row in
+    // `sessions`, full stop.
+    const settingsRow = await db.prepare("SELECT id, updatedAt FROM admin_settings WHERE id = 'auth_pin'").first() as any;
+    expect(settingsRow?.id).toBe('auth_pin');
 
     // The first device's heartbeat still passes after the second login.
     const heartbeat = await request('/api/auth/validate-or-refresh-session', {

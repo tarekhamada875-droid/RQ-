@@ -4,14 +4,12 @@ import crypto from 'node:crypto';
  * Session summary + one-way hashing helpers.
  *
  * C2 (owner decision 2026-11-29: one PIN may be live on several devices):
- * the entity-doc session markers (currentSessionId / activeSessionIds) and
- * their whole claim/evict machinery are retired — nothing reads or writes
- * them anymore. The device session doc is the authentication record
- * (device-doc authority, 2026-11-13 incident); the root session doc carries
- * the per-uid isActive/lastActive/sessionId that the firestore.rules 24h
- * freshness gate reads; the admin sessions screen lists device docs via
- * toSessionSummary. Legacy marker fields may still exist on stored docs;
- * they are residue and are never refreshed.
+ * the entity-doc session-marker columns and their whole claim/evict
+ * machinery are retired — nothing reads or writes them anymore. PR E
+ * (2026-12-12) dropped the columns from the schema. The device session row
+ * in `sessions` is the authentication record (device-doc authority,
+ * 2026-11-13 incident); the admin sessions screen lists device docs via
+ * toSessionSummary.
  */
 
 export type SessionSummary = Readonly<{

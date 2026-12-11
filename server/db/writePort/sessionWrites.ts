@@ -233,13 +233,14 @@ export async function sweepExpiredSessionsD1(
 }
 
 /**
- * Mirror of the admin-PIN change's legacy clearing write on
- * admin_settings/auth_pin ({pin: null, pinLookupHash: null}).
+ * Guarantee the admin_settings/auth_pin row exists. The admin PIN itself
+ * lives in private_pins (entityType='admin_settings', entityId='auth_pin');
+ * this row is the existence marker the auth middleware joins against.
  */
 export async function clearAdminSettingsPinD1(db: D1Db, now = Date.now()): Promise<void> {
   await db.prepare(
-    `INSERT INTO admin_settings (id, pin, pinLookupHash, updatedAt) VALUES ('auth_pin', NULL, NULL, ?)
-     ON CONFLICT (id) DO UPDATE SET pin = NULL, pinLookupHash = NULL, updatedAt = excluded.updatedAt`
+    `INSERT INTO admin_settings (id, updatedAt) VALUES ('auth_pin', ?)
+     ON CONFLICT (id) DO NOTHING`
   ).bind(now).run();
 }
 
