@@ -5,6 +5,7 @@ import {
   matchesExpectedVersion,
   type HealthBody
 } from './release-smoke-contract';
+import { runLoginSmoke } from './release-smoke-login';
 
 const baseUrl = (process.env.SMOKE_BASE_URL || '').replace(/\/+$/, '');
 const expectedVersion = (process.env.SMOKE_EXPECTED_VERSION || '').trim();
@@ -12,12 +13,20 @@ const expectedCommitSha = (process.env.SMOKE_EXPECTED_COMMIT_SHA || '').trim();
 const frontendUrl = (process.env.SMOKE_FRONTEND_URL || baseUrl).replace(/\/+$/, '');
 const maxAttempts = Math.max(1, Number.parseInt(process.env.SMOKE_MAX_ATTEMPTS || '12', 10) || 12);
 const retryDelayMs = Math.max(1000, Number.parseInt(process.env.SMOKE_RETRY_DELAY_MS || '10000', 10) || 10000);
+const adminPin = (process.env.SMOKE_ADMIN_PIN || '').trim();
 
 const sleep = (delayMs: number) => new Promise((resolve) => setTimeout(resolve, delayMs));
 
 if (!baseUrl) {
   console.log('[SKIP] SMOKE_BASE_URL is not configured; live smoke check was not requested.');
   process.exit(0);
+}
+
+// ITEM 2 (PR G): fail closed if the login smoke cannot run. The #1064 outage
+// happened because a check could silently not run — no skip path here.
+if (!adminPin) {
+  console.error('[FAIL] SMOKE_ADMIN_PIN is not configured — post-deploy login smoke cannot run');
+  process.exit(1);
 }
 
 if (expectedCommitSha && !isGitCommitSha(expectedCommitSha)) {
@@ -91,3 +100,26 @@ if (!isSuccessfulHttpStatus(frontendResponse.status)) {
 }
 
 console.log(`[PASS] Live backend ${baseUrl} and frontend ${frontendUrl} are healthy (version ${body.version}, commit SHA ${String(body.commitSha ?? 'unreported')}).`);
+
+// ── Post-deploy login smoke (PR G) ────────────────────────────────────
+// The health/version/commit checks above prove the Worker is up and serving
+// the right build. They do NOT prove login works. This step runs a REAL PIN
+// login against the live Worker and fails the gate if it doesn't — the
+// tripwire that would have caught the fast-PIN outage (PR #1064).
+const loginResult = await runLoginSmoke({
+  baseUrl,
+  adminPin,
+  retryDelayMs,
+  maxNetworkRetries: 3
+});
+
+for (const warning of loginResult.warnings) {
+  console.warn(`[WARN] ${warning}`);
+}
+
+if (!loginResult.ok) {
+  console.error(`[FAIL] ${loginResult.failReason ?? 'post-deploy login smoke failed'}`);
+  process.exit(1);
+}
+
+console.log('[PASS] Post-deploy login smoke: real PIN login succeeded against the live Worker.');
