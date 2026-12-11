@@ -225,10 +225,21 @@ export async function deactivateExpiredSessions(db: D1Db, idleExpiryMs: number, 
   );
 }
 
+/**
+ * Retention period for deactivated session_index rows before hard deletion.
+ * This is cleanup retention (how long to keep tombstone rows for debugging),
+ * NOT session lifetime. Session lifetime is SESSION_IDLE_EXPIRY_MS (24h idle
+ * expiry enforced by the auth middleware). These are different concepts:
+ * a session deactivated by explicit revoke/logout is kept in session_index
+ * for this retention window so the deactivate → delete lifecycle is
+ * observable, then hard-deleted to bound table growth.
+ */
+const DEACTIVATED_INDEX_RETENTION_MS = 24 * 60 * 60 * 1000;
+
 export async function deleteExpiredSessionIndex(db: D1Db, now = Date.now()): Promise<number> {
   return runStmt(
     db,
     'DELETE FROM session_index WHERE isActive = 0 AND lastActive IS NOT NULL AND lastActive <= ?',
-    now - 24 * 60 * 60 * 1000
+    now - DEACTIVATED_INDEX_RETENTION_MS
   );
 }
