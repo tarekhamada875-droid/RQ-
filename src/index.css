@@ -71,14 +71,9 @@
   input[inputmode="numeric"],
   input[inputmode="decimal"],
   input[inputmode="tel"],
-  input[data-numeric="true"],
-  .numeric-input {
-    direction: ltr !important;
-    text-align: left !important;
-  }
 
   /* Arabic prose fields use RTL; numeric fields are explicitly excluded. */
-  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="number"]):not([inputmode="numeric"]):not([inputmode="decimal"]):not([inputmode="tel"]):not([data-numeric="true"]):not(.numeric-input),
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="number"]):not([inputmode="numeric"]):not([inputmode="decimal"]):not([inputmode="tel"]),
   textarea,
   select,
   [contenteditable="true"] {
@@ -262,15 +257,6 @@ input[type="number"]::-webkit-outer-spin-button {
 }
 .dark .border-slate-200 {
   border-color: #424345 !important; /* Standard high-contrast borders for inputs and buttons */
-}
-.dark .divide-slate-50 > :not([hidden]) ~ :not([hidden]) {
-  border-color: #303133 !important; /* High-contrast subtle divider */
-}
-.dark .divide-slate-800 > :not([hidden]) ~ :not([hidden]) {
-  border-color: #303133 !important; /* High-contrast subtle divider */
-}
-.dark .divide-slate-700 > :not([hidden]) ~ :not([hidden]) {
-  border-color: #3f4042 !important; /* Stronger divider definition */
 }
 
 /* Keep transparent borders absolutely transparent */
