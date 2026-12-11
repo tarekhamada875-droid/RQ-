@@ -84,12 +84,12 @@ export const listenerTracker = new ListenerTracker();
 // import.meta.env. Same pattern as authDiagnosticLogger.ts.
 if (import.meta.env?.VITE_RQ_USE_EMULATORS === 'true' && typeof window !== 'undefined') {
   const diagnosticWindow = window as Window & {
-    __RQ_FIRESTORE_LISTENER_DIAGNOSTICS__?: () => {
+    __RQ_LISTENER_DIAGNOSTICS__?: () => {
       telemetry: ReturnType<ListenerTracker['getTelemetrySnapshot']>;
       activeListenersByKey: Record<string, number>;
     };
   };
-  diagnosticWindow.__RQ_FIRESTORE_LISTENER_DIAGNOSTICS__ = () => ({
+  diagnosticWindow.__RQ_LISTENER_DIAGNOSTICS__ = () => ({
     telemetry: listenerTracker.getTelemetrySnapshot(),
     activeListenersByKey: listenerTracker.getActiveListenersMap(),
   });
