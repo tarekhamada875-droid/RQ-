@@ -1,5 +1,5 @@
 import { apiFetch } from '../api/apiClient';
-import { handleFirestoreError, OperationType } from '../utils/serviceErrors';
+import { handleServiceError, OperationType } from '../utils/serviceErrors';
 import { generateIdempotencyKey } from '../types/apiContracts';
 import type { Subscriber } from '../types';
 import type { SubscriberPageCursor, SubscriberPageInfo, SubscriberPage } from './adminServiceTypes';
@@ -17,7 +17,7 @@ export const adminSubscriberService = {
       .then((page) => {
         if (!cancelled) callback(page.subscribers, { lastDoc: page.lastDoc, hasMore: page.hasMore });
       })
-      .catch((err) => handleFirestoreError(err, OperationType.LIST, `garages/${garageId}/subscribers`));
+      .catch((err) => handleServiceError(err, OperationType.LIST, `garages/${garageId}/subscribers`));
 
     return () => {
       cancelled = true;
@@ -38,7 +38,7 @@ export const adminSubscriberService = {
       });
       return res.id;
     } catch (error) {
-      handleFirestoreError(error, OperationType.CREATE, `garages/${garageId}/subscribers`);
+      handleServiceError(error, OperationType.CREATE, `garages/${garageId}/subscribers`);
       throw error;
     }
   },
@@ -52,7 +52,7 @@ export const adminSubscriberService = {
       });
       return true;
     } catch (error) {
-      handleFirestoreError(error, OperationType.UPDATE, `garages/${garageId}/subscribers/${subscriberId}/renew`);
+      handleServiceError(error, OperationType.UPDATE, `garages/${garageId}/subscribers/${subscriberId}/renew`);
       throw error;
     }
   },
@@ -65,7 +65,7 @@ export const adminSubscriberService = {
         body: { garageId, subscriberId, subscriberData, idempotencyKey: generateIdempotencyKey('subscriber_update') }
       });
     } catch (error) {
-      handleFirestoreError(error, OperationType.UPDATE, `garages/${garageId}/subscribers`);
+      handleServiceError(error, OperationType.UPDATE, `garages/${garageId}/subscribers`);
       throw error;
     }
   },
@@ -78,7 +78,7 @@ export const adminSubscriberService = {
         body: { garageId, subscriberId, idempotencyKey: generateIdempotencyKey('subscriber_delete') }
       });
     } catch (error) {
-      handleFirestoreError(error, OperationType.DELETE, `garages/${garageId}/subscribers`);
+      handleServiceError(error, OperationType.DELETE, `garages/${garageId}/subscribers`);
       throw error;
     }
   },
