@@ -49,7 +49,7 @@ describe('Garage Creation PIN Availability & Validation', () => {
         if (body.pin === '88888' || body.pin === '11223') {
           return {
             ok: false,
-            status: 400,
+            status: 409,
             json: async () => ({
               success: false,
               error: 'PIN_ALREADY_TAKEN',

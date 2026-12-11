@@ -144,13 +144,13 @@ app.post('/api/garages/create', requireWorkerAuth, enforceWorkerFinancialRateLim
           success: false,
           error: 'PIN_ALREADY_TAKEN',
           takenBy: { name: outcome.takenBy.name || '', role: outcome.takenBy.role }
-        }, 400);
+        }, 409);
       case 'name-taken':
         throw new Error('GARAGE_NAME_TAKEN');
       case 'phone-taken':
         throw new Error('GARAGE_PHONE_TAKEN');
       case 'pin-previously-used':
-        throw new Error('PIN_PREVIOUSLY_USED');
+        return c.json({ success: false, error: 'PIN_PREVIOUSLY_USED' }, 409);
       case 'created':
         return c.json(outcome.resultData);
     }

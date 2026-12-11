@@ -52,7 +52,7 @@ app.post('/api/delegates/create', requireWorkerAuth, withAdmin(async (c) => {
         success: false,
         error: 'PIN_ALREADY_TAKEN',
         takenBy: { name: pinCheck.name || '', role: pinCheck.role }
-      }, 400);
+      }, 409);
     }
     const outcome = await createDelegateDoor(c.env.DB, {
       name: normName.trim(),
@@ -103,7 +103,7 @@ app.post('/api/delegates/update', requireWorkerAuth, async (c) => {
       // Firebase erasure PR 2 batch 6 (2026-12-08): D1-only pin availability check.
       if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
       const pinCheck = await checkPinAvailabilityAcrossAllD1(c.env.DB, normalizedPin, delegateId);
-      if (pinCheck.taken) return c.json({ success: false, error: 'PIN_ALREADY_TAKEN' }, 409);
+      if (pinCheck.taken) return c.json({ success: false, error: 'PIN_ALREADY_TAKEN', takenBy: { name: pinCheck.name || '', role: pinCheck.role } }, 409);
     }
 
     const updates: Record<string, any> = { updatedAt: new Date() };
@@ -121,7 +121,7 @@ app.post('/api/delegates/update', requireWorkerAuth, async (c) => {
       pinFastSecret: getSessionTokenSecret(c.env)
     });
     if (outcome.status === 'not-found') return c.json({ success: false, error: 'DELEGATE_NOT_FOUND' }, 404);
-    if (outcome.status === 'pin-previously-used') return c.json({ success: false, error: 'PIN_PREVIOUSLY_USED' }, 500);
+    if (outcome.status === 'pin-previously-used') return c.json({ success: false, error: 'PIN_PREVIOUSLY_USED' }, 409);
     return c.json({ success: true });
   } catch (e: any) {
     console.error('[Worker Delegate] Error in update:', e);

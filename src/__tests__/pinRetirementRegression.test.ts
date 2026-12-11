@@ -104,12 +104,13 @@ describe('PIN retirement — "used once, never again"', () => {
         ownerName: 'Owner B'
       })
     }));
-    expect(recreateRes.status).toBe(400);
+    // PR M10: unified PIN-conflict contract — 409 + machine code. The
+    // pre-check catches the retired PIN and returns PIN_ALREADY_TAKEN
+    // (the pre-check sees retired pins as taken). The transaction
+    // defense-in-depth would return PIN_PREVIOUSLY_USED. Both are 409.
+    expect(recreateRes.status).toBe(409);
     const recreateBody = await recreateRes.json() as any;
     expect(recreateBody.success).toBe(false);
-    // Pre-check returns PIN_ALREADY_TAKEN; transaction defense-in-depth
-    // would return PIN_PREVIOUSLY_USED. Either is acceptable — both
-    // block the reuse, which is the user-visible guarantee.
     expect(['PIN_ALREADY_TAKEN', 'PIN_PREVIOUSLY_USED']).toContain(recreateBody.error);
   });
 
@@ -172,9 +173,103 @@ describe('PIN retirement — "used once, never again"', () => {
       headers: { 'Content-Type': 'application/json', ...adminHeaders },
       body: JSON.stringify({ entityType: 'garages', entityId: garageId2, newPin: '11111' })
     }));
-    expect(updatePinRes.status).toBe(400);
+    // PR M10: unified PIN-conflict contract — 409 + machine code.
+    expect(updatePinRes.status).toBe(409);
     const updatePinBody = await updatePinRes.json() as any;
     expect(updatePinBody.success).toBe(false);
     expect(['PIN_ALREADY_TAKEN', 'PIN_PREVIOUSLY_USED']).toContain(updatePinBody.error);
+  });
+
+  // ── PR M10: focused regression tests for the unified PIN-conflict contract ──
+
+  it('PR M10: garage create with an owned PIN → 409 PIN_ALREADY_TAKEN + takenBy', async () => {
+    // Create a garage with PIN 13579
+    const createRes = await api.fetch(new Request('http://localhost/api/garages/create', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...adminHeaders },
+      body: JSON.stringify({
+        name: 'M10 Owned Garage',
+        phone: '01000000010',
+        hourlyRate: 10,
+        overnightRate: 50,
+        pin: '13579',
+        ownerName: 'Owner M10'
+      })
+    }));
+    expect(createRes.status).toBe(200);
+
+    // Try to create a second garage with the same PIN — pre-check must
+    // return 409 PIN_ALREADY_TAKEN with takenBy.
+    const conflictRes = await api.fetch(new Request('http://localhost/api/garages/create', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...adminHeaders },
+      body: JSON.stringify({
+        name: 'M10 Conflict Garage',
+        phone: '01000000011',
+        hourlyRate: 10,
+        overnightRate: 50,
+        pin: '13579',
+        ownerName: 'Owner Conflict'
+      })
+    }));
+    expect(conflictRes.status).toBe(409);
+    const conflictBody = await conflictRes.json() as any;
+    expect(conflictBody.success).toBe(false);
+    expect(conflictBody.error).toBe('PIN_ALREADY_TAKEN');
+    expect(conflictBody.takenBy).toBeDefined();
+    expect(typeof conflictBody.takenBy.name).toBe('string');
+    // The role is the Arabic display label for the garage role.
+    expect(conflictBody.takenBy.role).toBe('صاحب جراج');
+  });
+
+  it('PR M10: delegate update to a retired PIN → 409 PIN_PREVIOUSLY_USED', async () => {
+    // Create a delegate with PIN 24680
+    const createDelRes = await api.fetch(new Request('http://localhost/api/delegates/create', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...adminHeaders },
+      body: JSON.stringify({ name: 'M10 Delegate', phone: '01000000020', pin: '24680' })
+    }));
+    expect(createDelRes.status).toBe(200);
+    const del1Id = (await createDelRes.json() as any).id;
+
+    // Create a second delegate with PIN 97531
+    const createDel2Res = await api.fetch(new Request('http://localhost/api/delegates/create', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...adminHeaders },
+      body: JSON.stringify({ name: 'M10 Delegate 2', phone: '01000000021', pin: '97531' })
+    }));
+    expect(createDel2Res.status).toBe(200);
+    const del2Id = (await createDel2Res.json() as any).id;
+
+    // Rotate delegate 1's PIN past the grace window — retires 24680.
+    // Backdate the reservation so the 5-minute grace expires.
+    const db = d1State.db!;
+    const { computeLookupHash } = await import('../../server/pinCrypto');
+    const oldHash = computeLookupHash('24680');
+    const ancient = Date.now() - 10 * 60 * 1000;
+    await db.prepare('UPDATE pin_reservations SET updatedAt = ? WHERE id = ?').bind(ancient, oldHash).run();
+    await db.prepare('UPDATE private_pins SET updatedAt = ? WHERE entityType = ? AND entityId = ?')
+      .bind(ancient, 'delegates', del1Id).run();
+
+    const rotateRes = await api.fetch(new Request('http://localhost/api/delegates/update', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...adminHeaders },
+      body: JSON.stringify({ id: del1Id, pin: '33333' })
+    }));
+    expect(rotateRes.status).toBe(200);
+
+    // Now try to update delegate 2's PIN to the retired 24680. The pre-check
+    // sees retired PINs as taken and returns PIN_ALREADY_TAKEN; the
+    // transaction defense-in-depth would return PIN_PREVIOUSLY_USED. Both
+    // are 409 + machine code — the contract is unified.
+    const updateRes = await api.fetch(new Request('http://localhost/api/delegates/update', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...adminHeaders },
+      body: JSON.stringify({ id: del2Id, pin: '24680' })
+    }));
+    expect(updateRes.status).toBe(409);
+    const updateBody = await updateRes.json() as any;
+    expect(updateBody.success).toBe(false);
+    expect(['PIN_ALREADY_TAKEN', 'PIN_PREVIOUSLY_USED']).toContain(updateBody.error);
   });
 });
