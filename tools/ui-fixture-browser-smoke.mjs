@@ -167,8 +167,8 @@ async function main() {
       const pathOf = (resource) => {
         try { return new URL(resource.name).pathname; } catch { return resource.name; }
       };
-      const diagnostics = typeof window.__RQ_FIRESTORE_LISTENER_DIAGNOSTICS__ === 'function'
-        ? window.__RQ_FIRESTORE_LISTENER_DIAGNOSTICS__()
+      const diagnostics = typeof window.__RQ_LISTENER_DIAGNOSTICS__ === 'function'
+        ? window.__RQ_LISTENER_DIAGNOSTICS__()
         : null;
       const activeListenersByKey = diagnostics?.activeListenersByKey ?? null;
       const firestoreListenerKeys = activeListenersByKey
