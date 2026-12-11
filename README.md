@@ -5,7 +5,7 @@ RQ is an Arabic-only garage-management PWA for vehicle entry/exit, garage custom
 ## Architecture
 
 ```text
-Cloudflare Pages frontend -> Cloudflare Worker API (Hono) -> Firebase Authentication + Firestore
+Cloudflare Pages frontend -> Cloudflare Worker API (Hono) -> Cloudflare D1 (SQLite)
 ```
 
 The Worker owns authentication, authorization, garage scope, financial decisions, transactions, idempotency, and audit records. The browser must not approve payments, mutate balances, or decide authority from stale state.
@@ -21,9 +21,9 @@ npm ci
 npm run dev
 ```
 
-The backend is Cloudflare Workers only. `npm run dev` starts the Vite frontend; on localhost it proxies `/api` to `http://127.0.0.1:8787`. For local API work and the E2E browser smoke, run the dev-only emulator harness (`npm run dev:api`): it executes the real Worker route graph under Node against the Firebase Auth + Firestore emulators and is never deployed. `npm run dev:worker` instead serves the production-built Worker bundle under wrangler (real Firebase only).
+The backend is Cloudflare Workers only. `npm run dev` starts the Vite frontend; on localhost it proxies `/api` to `http://127.0.0.1:8787`. For local API work and the E2E browser smoke, run the dev-only local API harness (`npm run dev:api`): it executes the real Worker route graph under Node against a local in-memory D1 (better-sqlite3) and is never deployed. `npm run dev:worker` instead serves the production-built Worker bundle under wrangler.
 
-The API's behavior is exercised continuously by the test suite (`npm run test`), which runs the real Worker route graph against an in-memory Firestore mock.
+The API's behavior is exercised continuously by the test suite (`npm run test`), which runs the real Worker route graph against a local D1 test harness (better-sqlite3 in-memory).
 
 Full local validation (clean install, tests, rules, typecheck, production build, artifact smoke, and maintainability):
 

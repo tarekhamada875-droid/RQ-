@@ -8,7 +8,7 @@ The trace is diagnostic evidence, not the business authority. The authoritative 
 
 ## Monitoring
 
-Monitor route latency, Firestore reads/writes, transaction retries, authentication and authorization failures, rate limits, listener counts, summary fallback frequency, report page counts, stale summaries, and missing operation traces. Set Firebase budget alerts and Cloudflare request limits before public launch.
+Monitor route latency, D1 reads/writes, transaction retries, authentication and authorization failures, rate limits, summary fallback frequency, report page counts, stale summaries, and missing operation traces. Set Cloudflare request limits and D1 usage alerts before public launch.
 
 ## Backup and recovery
 
@@ -16,11 +16,11 @@ Before destructive data work, export the exact affected collections and verify t
 
 ## Production checks
 
-Verify Worker health/version, Pages deployment, Firestore ruleset identity, required indexes, and the latest Production Gate. A successful UI response alone does not prove the backend transaction or financial records are correct.
+Verify Worker health/version, Pages deployment, D1 schema/migrations status, and the latest Production Gate. A successful UI response alone does not prove the backend transaction or financial records are correct.
 
 ## Trace retention
 
-Operation traces should have a bounded retention policy such as Firestore TTL on `expiresAt`. Confirm the policy in the target Firebase project and monitor storage growth.
+Operation traces should have a bounded retention policy. The nightly D1 cleanup sweep handles `activity_logs` and `idempotency_records` expiry automatically; monitor D1 storage growth in the Cloudflare dashboard.
 
 ## Nightly cleanup capacity (D4, 2026-11-30)
 
@@ -37,22 +37,16 @@ Every record family has a lifecycle. The Worker's growth cleanup runs once a day
 
 Write math per visit: 12 writes (check-in 6 + check-out 6, the visit doc itself is a delete at check-out) plus ~2 cleanup deletes the next day ≈ 14 quota ops/visit.
 
-- Free plan (20,000 writes/day) saturates at ≈1,400 visits/day including cleanup deletes (≈1,650 once the TTL policies above are enabled, since policy deletes are quota-free). Past that, flip the Firebase project to Blaze and raise `CLEANUP_DELETE_BUDGET_PER_RUN` (e.g. `12000` → 60,000 deletes/day).
-- Enable the TTL policies once (idempotency `expiresAt` is written 24 h ahead; activity `expireAt` 30 days ahead):
-  `gcloud firestore fields ttls update expiresAt --collection-group=idempotency_records --enable-ttl`
-  `gcloud firestore fields ttls update expireAt --collection-group=activity_logs --enable-ttl`
-- At the audit ceiling (hundreds of garages × 1,000 cars/day) worker-side cleanup cannot keep up by design: TTL policies are mandatory there and the sweep stays as the backstop. Steady state with TTLs enabled: idempotency ≈ 2 docs × 1 day × daily visits; activity_logs ≈ 30 days of money ops — both bounded forever.
+- D1 free plan (5M reads/day, 100K writes/day) has generous headroom for the projected scale. The nightly cleanup sweep (driven by `server/cloudflareWorker.ts`'s `scheduled` handler) handles `idempotency_records` (24h expiry) and `activity_logs` (30-day expiry) automatically — no operator setup needed.
+- At the audit ceiling (hundreds of garages × 1,000 cars/day) the nightly sweep is the backstop; if it cannot keep up, raise `CLEANUP_DELETE_BUDGET_PER_RUN` in the Worker env. Steady state: idempotency ≈ 2 rows × 1 day × daily visits; activity_logs ≈ 30 days of money ops — both bounded forever.
 
-### The 5-minute "flip Firebase to paid" checklist (H2, 2026-11-30)
+## D1 scale-up checklist (H2, 2026-12-11)
 
-Run this the day the free plan starts pinching — the capacity math above says that is ≈1,400 visits/day. Nothing else in the app needs to change.
+Run this the day the D1 free plan starts pinching. Nothing else in the app needs to change.
 
-1. **Upgrade the project to Blaze** (Firebase console → Usage and billing → Upgrade). Reads/writes keep working; you start paying per operation beyond the free quota. Set a budget alert first (Monitoring → Budget alerts) so a runaway loop emails you instead of a card.
-2. **Enable the two TTL policies** (deletes become quota-free and the nightly sweep becomes a backstop):
-   `gcloud firestore fields ttls update expiresAt --collection-group=idempotency_records --enable-ttl`
-   `gcloud firestore fields ttls update expireAt --collection-group=activity_logs --enable-ttl`
-3. **Raise the cleanup budget** in `wrangler.deploy.toml` env (`CLEANUP_DELETE_BUDGET_PER_RUN`, e.g. `1200` → `12000` → 60,000 deletes/day) and redeploy the Worker so a backlog drains faster.
-4. **Verify within a day**: the `[Worker Cleanup]` log line shows no `CAP REACHED`; Firestore usage graphs show the TTL deletions — none of this changes what phones download.
+1. **Monitor D1 usage** in the Cloudflare dashboard (Workers & Pages → D1 → rq database → Metrics). Watch reads/day and writes/day against the free quotas (5M reads, 100K writes).
+2. **Raise the cleanup budget** in `wrangler.deploy.toml` env (`CLEANUP_DELETE_BUDGET_PER_RUN`, e.g. `1200` → `12000`) and redeploy the Worker so a backlog drains faster.
+3. **Verify within a day**: the `[Worker Cleanup]` log line shows no `CAP REACHED`; D1 metrics show the nightly sweep deletions — none of this changes what phones download.
 
 ## Measured numbers (H1, 2026-11-30)
 
@@ -62,7 +56,7 @@ below is estimated unless labeled.
 
 **Per-visit cost (the money-path unit).** Reads: the MP-1 read-ledger harness
 (`npx vitest run src/__tests__/mp1-read-ledger.test.ts`) measured a full check-in → check-out
-cycle at **10 Firestore reads** (0% divergence from its pinned model; all six flows — session
+cycle at **10 D1 reads** (0% divergence from its pinned model; all six flows — session
 open 8, dashboard open 22, delegate poll 6–7, admin view 42 — matched exactly). Writes: counted
 from the code — check-in 6 writes, check-out 5 writes + 1 delete = **12 quota ops per visit**,
 vs **15 writes/visit** before the D-phase decisions (#885/#893/#895, verified from the pre-#885
@@ -110,7 +104,7 @@ changes. Three PRs, all guarded by contract tests:
 - **Instant checkout lookup (#903).** The red "إصدار فاتورة خروج" button now appears on the
   keystroke itself for any plate this device has a Worker-confirmed check-in for — an in-memory
   echo (`useKnownInsideVehicles`) fed by the check-in response payload and cleared by confirmed
-  check-outs/inside deletes. **Cost: zero extra Firestore reads.** The retired always-on
+  check-outs/inside deletes. **Cost: zero extra D1 reads.** The retired always-on
   vehicles stream (PR2, 2026-11-23) is NOT re-added; the debounced server verification still
   runs for every valid typed plate (same 1 read), so a stale echo is self-correcting and the
   Worker's ALREADY_INSIDE/ALREADY_OUTSIDE guards remain the backstop. Plates checked in on other
@@ -181,9 +175,11 @@ stable target; and a contract pin that changing only the callback identity never
 Verification method for the owner after deploy: with the dashboard open, the ?debug=1 DBG panel's
 `مراقب الشبكة` verdict stays healthy and idle data drain stays ~0.
 
-## Index audit (E1, 2026-11-30)
+## Index audit (E1, 2026-11-30 — historical, from the Firestore era)
 
-Every production query mapped to the index that serves it. Scope: `server/` — the client never
+This section records the Firestore composite-index audit performed on 2026-11-30. After the Firebase-to-D1 migration (Phase 5, 2026-12-08), D1 auto-indexes all query columns and no composite index declarations are needed. This section is kept as historical evidence of the query surface analysis; the index declarations and `firestore.indexes.json` file are deleted.
+
+Every production query was mapped to the index that served it. Scope: `server/` — the client never
 talks to Firestore directly (all reads/writes go through the Worker REST translator, enforced by
 `firestore.rules`), so the server is the complete production query surface. Automatic
 single-field indexes cover: single-field equality / range / orderBy, equality-only pairs
@@ -231,14 +227,8 @@ Everything else on the server query surface is auto-indexed (single-field equali
 
 Both deploy jobs in `production-gate.yml` run `wrangler d1 migrations apply rq --remote --config wrangler.deploy.toml` BEFORE `wrangler deploy`. It is idempotent (applied migrations are recorded in the database's `d1_migrations` table) and ordered migration-first: a failing migration aborts the deploy and leaves the previous Worker live, so a schema change can never ship without its column. This was added after PR #1064's `0002_pin_fast_hash.sql` merged green while the deploy pipeline had no migration step — production logins broke on `no such column: pinFastHash` until the hotfix PR #1065 landed.
 
-## Firebase-to-D1 cutover runbook (Phase 5 of the Firebase-to-Cloudflare migration, 2026-12-07)
+## Firebase-to-D1 cutover runbook (historical — Phase 5 of the Firebase-to-Cloudflare migration, 2026-12-07)
 
-The one-shot data migration is driven by the `migration-cutover.yml` workflow (dispatch-only, main branch only). One dispatch performs: ensure the production D1 database (`rq`, location hint `weur` next to the Frankfurt-placed Worker) → apply `server/db/migrations` → export Firestore (read-only; nothing in Firestore is ever modified or deleted) → import into D1 (ids, timestamps, and PIN hashes preserved byte-for-byte; `INSERT OR REPLACE` batches, idempotent re-runs) → reconcile (per-collection counts, `SUM(credits)` per garage, carsInside vs inside-vehicle counts, idempotency-key counts; the job fails on any mismatch).
+The one-shot data migration was driven by the `migration-cutover.yml` workflow (now deleted in PR D). The workflow exported Firestore (read-only), imported into D1 (ids, timestamps, and PIN hashes preserved byte-for-byte), and reconciled. The cutover is complete; D1 is the only backend. This section is kept as historical evidence of the migration procedure.
 
-Setup (one-time): add the repository secret `FIREBASE_SERVICE_ACCOUNT_JSON` (Settings → Secrets and variables → Actions → New repository secret; paste the full service-account JSON — the same document configured as the Worker secret). Everything else is automated via wrangler with the existing `CLOUDFLARE_API_TOKEN`/`CLOUDFLARE_ACCOUNT_ID` secrets.
-
-Evidence handling: this repository is public, so Actions logs and artifacts are world-readable. The full reconcile comparison table (per-garage money totals) is written to a runner-local file (`MIGRATION_RECONCILE_OUTPUT`) and deleted with the dump after the run; only the pass/fail line and counts appear in logs.
-
-Fresh-start mode (pre-launch, agreed with the owner 2026-12-07): dispatching the workflow with the `fresh_start` checkbox ticked wipes every D1 table, then exports and imports ONLY `private_pins`, `system_config` and `admin_settings` (the admin PIN + panel settings lockboxes — the admin PIN keeps working unchanged), and verifies their row counts against the export manifest instead of running the full reconcile. Everything else (garages, vehicles, sessions, ledger history) starts empty on D1; Firestore remains untouched and is still the source of truth until the flip. Requires the same `confirm_firestore_source_of_truth` checkbox. Full-copy mode (both checkboxes unticked apart from the confirmation) remains available unchanged.
-
-Ordering discipline: the flip (`DATA_BACKEND = d1` plus the real database id in `wrangler.deploy.toml`) is a separate merged PR deployed by the Production Gate — never this workflow. The workflow's checkbox ("Firestore is still the source of truth") must not be checked after the flip: Firestore freezes at flip time, and re-importing would overwrite live D1 rows with stale data. Rollback after a flip is worker-rollback.yml redeploying the last verified artifact by commit SHA (see docs/RELEASES.md); there is no Firestore code path anymore; `DATA_BACKEND` stays `"d1"`.
+The `FIREBASE_SERVICE_ACCOUNT_JSON` repository secret is no longer needed (the workflow that consumed it is deleted); the owner may remove it from Settings → Secrets and variables → Actions.

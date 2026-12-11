@@ -11,9 +11,9 @@ npm run ci:check
 git diff --check
 ```
 
-`npm run ci:check` performs the clean install, typecheck, full test suite, Firestore rules emulator tests, production build, Worker-artifact smoke test, maintainability checks, and artifact verification. Do not rerun those steps individually unless diagnosing a failure. GitHub’s required Production Gate remains the final merge gate.
+`npm run ci:check` performs the clean install, typecheck, full test suite (against the local D1 test harness), production build, Worker-artifact smoke test, maintainability checks, and artifact verification. Do not rerun those steps individually unless diagnosing a failure. GitHub’s required Production Gate remains the final merge gate.
 
-Use emulator and synthetic fixture workflows for local tests. Review the diff for unintended UI, data, rules, or deployment changes.
+Use synthetic fixture workflows for local tests. Review the diff for unintended UI, data, or deployment changes.
 
 ## Merge and deployment
 
