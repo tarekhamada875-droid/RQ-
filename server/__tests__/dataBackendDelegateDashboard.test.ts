@@ -1,11 +1,11 @@
 /**
- * Phase 3 completion — dual-backend parity for the delegate dashboard
+ * Phase 3 completion — delegate dashboard (D1-only after Firebase erasure).
  * (financialRoutes Handler 7: GET /api/delegates/dashboard and
  * GET /api/delegate/commission-earnings).
  *
- * The same scenario is seeded against Firestore (MockFirestore) and D1
- * (TestD1), then the same requests run through the same app instance with
- * only DATA_BACKEND/DB differing. Responses must be identical.
+ * Firebase erasure PR 2 (2026-12-08): the Firestore fallback branches were
+ * deleted, so the scenarios run against D1 only. The pinned values are the
+ * ones the deleted fs legs used to produce.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { MockFirestore, installDefaultWorkerTestSessionHeaders } from '../workerTestFirestore';
@@ -73,7 +73,7 @@ async function seedD1(db: NonNullable<D1BackendTestState['db']>) {
   }
 }
 
-describe('Phase 3 completion — dual-backend delegate dashboard parity', () => {
+describe('Phase 3 completion — delegate dashboard (D1-only)', () => {
   beforeEach(() => {
     mockDb.clear();
     d1State.db = null;

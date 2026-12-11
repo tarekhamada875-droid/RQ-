@@ -18,7 +18,6 @@ import type { D1TestDatabase } from './db/testD1';
 // Extracted modules (split from this file in the round-18 refactor).
 import { requireWorkerAuth, SESSION_IDLE_EXPIRY_MS } from './sessionInfrastructure';
 import { registerSessionRoutes } from './workerSessionRoutes';
-import { resolveDataBackend } from './dataBackend';
 import { consumeFinancialRateLimit } from './db/repos/rateLimits';
 import { sweepExpiredSessionsD1 } from './db/writePort/sessionWrites';
 import { runNightlyTtlCleanupD1 } from './db/writePort/ttlCleanupWrites';
@@ -93,7 +92,7 @@ export async function enforceWorkerFinancialRateLimit(c: any, next: () => Promis
   const environment = String(c.env?.ENVIRONMENT || 'production').trim() || 'production';
   const actorKey = user?.uid || c.req.header('cf-connecting-ip') || c.req.header('x-forwarded-for') || 'unknown';
   const key = environment === 'production' ? actorKey : `${environment}:${actorKey}`;
-  const d1 = resolveDataBackend(c.env) === 'd1' ? c.env?.DB : null;
+  const d1 = c.env?.DB ?? null;
 
   // Fail-open: no D1 binding means the limiter can't run. Let the request
   // through rather than blocking money ops (the old Firestore-based limiter
@@ -127,9 +126,9 @@ export async function enforceWorkerFinancialRateLimit(c: any, next: () => Promis
 
 // 1. Per-request middleware: CORS origin config only.
 // Firebase erasure PR 1 (2026-12-08): the initializeFirebaseAdmin(c.env) call
-// that lived here was deleted. With DATA_BACKEND=d1, no route touches adminDb,
-// so the lazy init never fires. The Firestore rollback path (DATA_BACKEND=
-// firestore) is removed — the project is committed to D1.
+// that lived here was deleted. No route touches adminDb, so the lazy init
+// never fires. The Firestore rollback path is removed — the project is
+// committed to D1.
 workerApp.use('*', async (c, next) => {
   if (c.env) {
     configuredAllowedOrigins = c.env.ALLOWED_ORIGINS || '';
@@ -312,14 +311,14 @@ export { workerApp };
 // the D1 session-expiry sweep and TTL cleanup depend on it.
 //
 // Firebase erasure PR 1 (2026-12-08): the Firestore growth-cleanup fallback
-// that lived here was deleted. The project is committed to D1
-// (DATA_BACKEND=d1); if D1 is not bound the cron is a no-op. The old
-// Firestore path (runGrowthCleanupOncePerDay) is dead code — growthCleanup.ts
-// and its Firestore calls will be deleted in PR 2 of the Firebase erasure.
-export async function scheduled(_event: unknown, env: { CLEANUP_DELETE_BUDGET_PER_RUN?: string; DATA_BACKEND?: string; DB?: unknown }, ctx: { waitUntil: (p: Promise<unknown>) => void }, now: Date = new Date()) {
+// that lived here was deleted. The project is committed to D1; if D1 is not
+// bound the cron is a no-op. The old Firestore path
+// (runGrowthCleanupOncePerDay) is dead code — growthCleanup.ts and its
+// Firestore calls will be deleted in PR 2 of the Firebase erasure.
+export async function scheduled(_event: unknown, env: { CLEANUP_DELETE_BUDGET_PER_RUN?: string; DB?: unknown }, ctx: { waitUntil: (p: Promise<unknown>) => void }, now: Date = new Date()) {
   if (!isGrowthCleanupWindow(now)) return;
 
-  const d1 = resolveDataBackend(env) === 'd1' ? env.DB : null;
+  const d1 = env.DB;
   if (!d1) return; // No D1 binding — cron is a no-op (D1 is the only backend).
 
   // D1 sweeps: expired sessions flip inactive, then the nightly index

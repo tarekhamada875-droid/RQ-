@@ -23,9 +23,8 @@ const port = Number(process.env.PORT) || 8787;
 const MAX_REQUEST_BODY_BYTES = 1_048_576; // same 1 MiB limit the production Worker enforces
 
 // Firebase erasure PR 2 batch 9: verify-pin and the session lifecycle routes
-// are D1-only, so the harness needs a local D1. Session/data routes that still
-// branch on resolveDataBackend stay on the Firestore emulator (DATA_BACKEND is
-// deliberately NOT set here); only the unconditional D1 routes read this DB.
+// are D1-only, so the harness needs a local D1. The harness D1 is the only
+// backend; no env var gates anything.
 const localD1 = createTestD1();
 
 async function seedLocalD1(): Promise<void> {

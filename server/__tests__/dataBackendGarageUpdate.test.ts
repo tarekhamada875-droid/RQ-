@@ -21,9 +21,8 @@ installDefaultWorkerTestSessionHeaders(api as any, mockDb, {
 });
 installD1BackendEnv(api as any, d1State);
 
-// Auth is D1-only since batch 11, so the Firestore leg still needs a DB
-// binding for the session lookup — without DATA_BACKEND, so the route body
-// keeps the legacy door.
+// Auth is D1-only since batch 11, so every route needs a DB binding for the
+// session lookup.
 const workerEnv = () => ({
   BACKEND_OPERATOR_TOKEN: 'test-operator-token-32-chars-long!!',
   DB: authState.db

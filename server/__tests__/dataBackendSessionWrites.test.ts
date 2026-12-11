@@ -125,13 +125,11 @@ describe('Phase 3 PR 7 — session lifecycle (D1-only after batch 9)', () => {
     expect(settingsRow?.pin ?? null).toBeNull();
   });
 
-  it('answers PIN availability from D1 only when DATA_BACKEND=d1', async () => {
+  it('answers PIN availability from D1 (the only backend)', async () => {
     // 2026-12-08 prod incident regression: the check-pin-availability route
     // read a non-D1 backend unconditionally, so every admin garage creation
-    // died with SERVER_ERROR before the create request fired. The parity
-    // test above could not catch it because both backends were seeded with
-    // the SAME pins — here pins are seeded selectively, so only the
-    // active backend's answer can pass.
+    // died with SERVER_ERROR before the create request fired. Here pins are
+    // seeded selectively, so only the active backend's answer can pass.
     const db = createTestD1();
     await seedD1Pins(db);
     await db.prepare('INSERT INTO delegates (id, name, phone, status, updatedAt) VALUES (?, ?, ?, ?, ?)')
@@ -139,11 +137,11 @@ describe('Phase 3 PR 7 — session lifecycle (D1-only after batch 9)', () => {
     await saveEntityPinD1(db, 'delegates', 'del-d1-only', '88888');
     d1State.db = db;
 
-    // Taken ONLY in Firestore — D1 mode must not see it.
+    // Not seeded in D1 — the route must not see it.
     expect(await fetchJson('POST', '/api/auth/check-pin-availability', 'valid-admin-token', { pin: '77777' })).toEqual({ taken: false });
-    // Taken ONLY in D1 — D1 mode must see it.
+    // Seeded in D1 — the route must see it.
     expect(await fetchJson('POST', '/api/auth/check-pin-availability', 'valid-admin-token', { pin: '88888' })).toEqual({ taken: true });
-    // Shared seed still resolves identically on the active backend.
+    // Shared seed still resolves on the active backend.
     expect(await fetchJson('POST', '/api/auth/check-pin-availability', 'valid-admin-token', { pin: DELEGATE_PIN })).toEqual({ taken: true });
   });
 

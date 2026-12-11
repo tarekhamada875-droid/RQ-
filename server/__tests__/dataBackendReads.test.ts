@@ -1,11 +1,9 @@
 /**
- * Phase 3 PR 6 — dual-backend parity for the read-only admin doors.
+ * Phase 3 PR 6 — read-only admin doors (D1-only after Firebase erasure).
  *
- * The same scenario is seeded against Firestore (MockFirestore) and D1
- * (TestD1), then the same requests run through the same app instance with
- * only DATA_BACKEND/DB differing. The response JSON must be identical —
- * the existing route tests encode the owner's contract; these tests pin
- * the D1 port to the same bytes.
+ * Firebase erasure PR 2 (2026-12-08): the Firestore fallback branches were
+ * deleted, so the scenarios run against D1 only. The pinned values are the
+ * ones the deleted fs legs used to produce.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { MockFirestore, installDefaultWorkerTestSessionHeaders } from '../workerTestFirestore';
@@ -100,7 +98,7 @@ async function seedD1Income(db: NonNullable<D1BackendTestState['db']>) {
   });
 }
 
-describe('Phase 3 PR 6 — dual-backend read parity (admin doors)', () => {
+describe('Phase 3 PR 6 — admin read doors (D1-only)', () => {
   beforeEach(() => {
     mockDb.clear();
     d1State.db = null;

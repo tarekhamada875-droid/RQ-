@@ -63,7 +63,6 @@ export async function bumpSystemConfigCacheVersion(ns: PinRateLimiterNamespace):
  * D1-only fresh read (Firebase erasure: Firestore fallback deleted).
  */
 async function buildConfigBody(env?: {
-  DATA_BACKEND?: string;
   DB?: unknown;
 }): Promise<{ success: true; config: Record<string, any> }> {
   // Firebase erasure PR 2 batch 10 (2026-12-08): D1 is the only backend.
