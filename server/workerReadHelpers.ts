@@ -1,10 +1,9 @@
-export function sanitizeDelegateDoc<T extends Record<string, any>>(data: T): Omit<T, 'pin' | 'ownerPin' | 'adminPin' | 'pinHash' | 'pinLookupHash'> {
+export function sanitizeDelegateDoc<T extends Record<string, any>>(data: T): Omit<T, 'pin' | 'ownerPin' | 'adminPin' | 'pinHash'> {
   const sanitized = { ...data };
   delete sanitized.pin;
   delete sanitized.ownerPin;
   delete sanitized.adminPin;
   delete sanitized.pinHash;
-  delete sanitized.pinLookupHash;
   return sanitized;
 }
 

@@ -89,7 +89,6 @@ app.post('/api/garages/create', requireWorkerAuth, enforceWorkerFinancialRateLim
       });
     }
 
-    let delegateQuotaDateKeyD1: string | null = null;
     let cairoDayStartMsD1: number | null = null;
     let cairoNextDayStartMsD1: number | null = null;
     if (callerRole === 'delegate' && delegateEntityId) {
@@ -100,8 +99,7 @@ app.post('/api/garages/create', requireWorkerAuth, enforceWorkerFinancialRateLim
         if (part.type !== 'literal') acc[part.type] = part.value;
         return acc;
       }, {});
-      delegateQuotaDateKeyD1 = `${cairoParts.year}-${cairoParts.month}-${cairoParts.day}`;
-      const bounds = getCairoDayBounds(delegateQuotaDateKeyD1);
+      const bounds = getCairoDayBounds(`${cairoParts.year}-${cairoParts.month}-${cairoParts.day}`);
       cairoDayStartMsD1 = bounds.start.getTime();
       cairoNextDayStartMsD1 = bounds.end.getTime();
     }
@@ -131,7 +129,6 @@ app.post('/api/garages/create', requireWorkerAuth, enforceWorkerFinancialRateLim
       referredByGarageName: referredByGarageName ?? null,
       idempotencyKey,
       requestFingerprint: requestFingerprint ?? null,
-      delegateQuotaDateKey: delegateQuotaDateKeyD1,
       cairoDayStartMs: cairoDayStartMsD1,
       cairoNextDayStartMs: cairoNextDayStartMsD1
     });

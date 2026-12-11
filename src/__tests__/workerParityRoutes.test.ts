@@ -54,13 +54,11 @@ describe('Worker Route Parity Suite', () => {
   describe('0. Delegate dashboard replacement', () => {
     it('serves the scoped dashboard through Hono without exposing PIN fields', async () => {
       // Firebase erasure PR 2 (2026-12-08): the dashboard routes are D1-only.
-      // The retired recharge_requests section no longer exists.
       const db = createTestD1();
       const now = Date.now();
       await insertDelegate(db, {
         id: 'delegate-a', name: 'Delegate A', phone: '01000000000', status: null,
         totalCommissionEarned: 0, totalRechargedAmount: 0,
-        currentSessionId: 'test-active-delegate', activeSessionIds: ['test-active-delegate'],
         createdAt: now, updatedAt: now
       });
       await insertGarage(db, {

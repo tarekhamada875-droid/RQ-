@@ -79,7 +79,6 @@ export interface Garage {
   referredByGarageId?: string | null; // ID of referring garage
   referredByGarageName?: string | null; // Name of referring garage
   referrerId?: string | null; // ID of referring delegate
-  totalGaragesReferredCount?: number; // Total count of garages referred
   shimmerColor?: string;
   activePlates?: Record<string, any>;
   carsInside?: number;

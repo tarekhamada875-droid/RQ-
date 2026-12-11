@@ -40,9 +40,8 @@ describe('CF7 — Cloudflare Worker Financial, Recharge & Reporting Routes', () 
 
   it('pages delegate garages only and rejects unknown sections without querying them', async () => {
     // Firebase erasure PR 2 (2026-12-08): the dashboard routes are D1-only.
-    // The recharge_requests section no longer exists, so the unknown-section
-    // guard is the remaining contract; the fs query-count spy went away with
-    // the fs backend.
+    // The unknown-section guard is the remaining contract; the fs query-count
+    // spy went away with the fs backend.
     const db = createTestD1();
     await insertDelegate(db, {
       id: 'delegate-uid', name: 'Paginated Delegate', phone: '01000000009', status: null,

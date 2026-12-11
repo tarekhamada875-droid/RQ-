@@ -533,9 +533,7 @@ export function installDefaultWorkerTestSessionHeaders(
         lastActive: new Date()
       });
       db.setVirtualDocument(entityPath, {
-        ...existingEntity,
-        activeSessionIds: [...new Set([...(existingEntity.activeSessionIds || []), principal.sessionId])],
-        currentSessionId: existingEntity.currentSessionId || principal.sessionId
+        ...existingEntity
       });
     }
 

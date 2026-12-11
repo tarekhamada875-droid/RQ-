@@ -48,7 +48,6 @@ const G1_OVERRIDES = {
   totalVehiclesOut: 44,
   createdAt: T0,
   updatedAt: T0 + 1000,
-  activeSessionIds: ['s1', 's2'],
   badge: 'gold'
 };
 
@@ -61,7 +60,6 @@ async function seedD1All(db: NonNullable<D1BackendTestState['db']>) {
     hourlyRate: G1_OVERRIDES.hourlyRate,
     billingModel: G1_OVERRIDES.billingModel,
     status: G1_OVERRIDES.status,
-    activeSessionIds: G1_OVERRIDES.activeSessionIds,
     createdAt: T0,
     updatedAt: T0 + 1000,
     extra: { badge: 'gold' }

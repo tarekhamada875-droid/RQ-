@@ -42,12 +42,11 @@ interface DelegateSeed {
   createdAt: number;
   note: string;
   pinHash?: string;
-  activeSessionIds?: string[];
 }
 
 const DELEGATE_SEEDS: DelegateSeed[] = [
   { id: 'del-1', name: ' delegate newest ', phone: '01000000001', status: 'active', createdAt: T0 + 4000, note: 'newest', pinHash: 'secret-hash-1' },
-  { id: 'del-2', name: 'delegate two', phone: '01000000002', status: 'active', createdAt: T0 + 3000, note: 'two', activeSessionIds: ['s1', 's2'] },
+  { id: 'del-2', name: 'delegate two', phone: '01000000002', status: 'active', createdAt: T0 + 3000, note: 'two' },
   { id: 'del-3', name: 'delegate three', phone: '01000000003', status: 'suspended', createdAt: T0 + 2000, note: 'three' },
   { id: 'del-4', name: 'delegate four', phone: '01000000004', status: 'active', createdAt: T0 + 1000, note: 'four' },
   { id: 'del-5', name: 'delegate oldest', phone: '01000000005', status: 'active', createdAt: T0, note: 'oldest' }
@@ -62,7 +61,6 @@ async function seedD1Delegates(db: NonNullable<D1BackendTestState['db']>) {
       status: d.status,
       createdAt: d.createdAt,
       updatedAt: d.createdAt,
-      activeSessionIds: d.activeSessionIds ?? null,
       extra: { note: d.note, ...(d.pinHash ? { pinHash: d.pinHash } : {}) }
     });
   }
@@ -117,7 +115,6 @@ describe('Phase 3 PR 6 — admin read doors (D1-only)', () => {
       expect(d1Page1.delegates).toHaveLength(2);
       expect(d1Page1.delegates.map((d: any) => d.id)).toEqual(['del-1', 'del-2']);
       expect(d1Page1.delegates[0].pinHash).toBeUndefined();
-      expect(d1Page1.delegates[1].activeSessionIds).toEqual(['s1', 's2']);
       expect(d1Page1.hasMore).toBe(true);
       expect(d1Page1.nextCursor).toBeTruthy();
 

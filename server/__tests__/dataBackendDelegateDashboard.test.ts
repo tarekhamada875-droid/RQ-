@@ -34,8 +34,6 @@ const DELEGATE_OVERRIDES = {
   phone: '01000000001',
   totalCommissionEarned: 0,
   totalRechargedAmount: 0,
-  currentSessionId: 'test-active-delegate',
-  activeSessionIds: ['test-active-delegate'],
   createdAt: new Date(T0),
   updatedAt: new Date(T0)
 };
@@ -55,8 +53,6 @@ async function seedD1(db: NonNullable<D1BackendTestState['db']>) {
     status: null,
     totalCommissionEarned: 0,
     totalRechargedAmount: 0,
-    currentSessionId: DELEGATE_OVERRIDES.currentSessionId,
-    activeSessionIds: DELEGATE_OVERRIDES.activeSessionIds,
     createdAt: T0,
     updatedAt: T0
   });
