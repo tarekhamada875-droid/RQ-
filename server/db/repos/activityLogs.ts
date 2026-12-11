@@ -80,20 +80,6 @@ export async function countActivityLogs(db: D1Db, garageId: string): Promise<num
 
 // ── Read-port helpers (Phase 3 PR 6) — return Firestore doc shapes ──────────
 
-export async function countActivityLogsInRange(
-  db: D1Db,
-  garageId: string,
-  startMs: number,
-  endMs: number
-): Promise<number> {
-  const row = await firstRow(
-    db,
-    'SELECT COUNT(*) AS n FROM activity_logs WHERE garageId = ? AND timestamp >= ? AND timestamp < ?',
-    garageId, startMs, endMs
-  );
-  return row ? Number(row.n) : 0;
-}
-
 export interface ActivityLogsPage {
   docs: Array<Row & { id: string }>;
   hasMore: boolean;

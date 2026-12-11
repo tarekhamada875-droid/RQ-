@@ -80,6 +80,33 @@ describe('BFF daily report reads — Worker-served day counts and day logs', () 
     });
   });
 
+  it('PR H: day-counts returns exact counts for 5 days (including empty days) in a single scan', async () => {
+    // PR H regression: the single-scan + in-memory bucketing must produce
+    // the exact same counts map as the old per-day COUNT loop, including
+    // for days with zero activity and days at the edges of the range.
+    await seedLogsForDay('2026-12-01', 5);
+    await seedLogsForDay('2026-12-03', 12);
+    await seedLogsForDay('2026-12-05', 1);
+    // 2026-12-02 and 2026-12-04 have zero activity — they must still appear
+    // in the result with count 0.
+    await seedLogsForDay('2026-12-03', 3, 'another-garage', 'other-2026-12-03');
+
+    const days = encodeURIComponent('2026-12-01,2026-12-02,2026-12-03,2026-12-04,2026-12-05');
+    const res = await api.fetch(new Request(`http://localhost/api/garages/${garageId}/reports/day-counts?days=${days}`, {
+      headers: { 'Authorization': 'Bearer valid-admin-token' }
+    }), workerEnv);
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.success).toBe(true);
+    expect(body.data.counts).toEqual({
+      '2026-12-01': 5,
+      '2026-12-02': 0,
+      '2026-12-03': 12,
+      '2026-12-04': 0,
+      '2026-12-05': 1,
+    });
+  });
+
   it('GET /api/garages/:id/reports/day-logs (latest) returns the newest 200 of that garage and day only', async () => {
     await seedLogsForDay('2026-11-10', 45);
     await seedLogsForDay('2026-11-09', 10);
