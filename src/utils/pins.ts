@@ -2,8 +2,9 @@
  * PIN generation and display helpers (client-side).
  *
  * The server is authoritative for PIN hashing and verification
- * (server/pinCrypto.ts and server/pinRepository.ts). These helpers handle
- * client-side generation and display formatting only.
+ * (server/pinCrypto.ts; the D1 write contracts live in
+ * server/db/writePort/pinRepo.ts). These helpers handle client-side
+ * generation and display formatting only.
  */
 
 export const NEW_PIN_LENGTH = 5;

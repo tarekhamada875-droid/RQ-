@@ -12,8 +12,8 @@
  *     routes use D1's claimWorkerSessionD1 / revokeWorkerSessionD1 / touchWorker-
  *     SessionD1).
  *   - sessionIndexPath was deleted (only used by the deleted index helpers).
- *   - All pinRepository imports were removed (dead code — route handlers use
- *     the D1 pin repo directly).
+ *   - The legacy Firestore pin-repo imports were removed (dead code — route
+ *     handlers use the D1 pin repo in server/db/writePort/pinRepo.ts directly).
  */
 import type { WorkerUser } from './cloudflareWorker';
 import { getSessionTokenSecret, looksLikeSessionToken, verifySessionToken, type SessionTokenClaims } from './sessionTokens';

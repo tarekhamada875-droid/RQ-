@@ -3,8 +3,8 @@
  * /update and /delete routes (Phase 3 PR 7).
  *
  * Same contracts as server/delegateRoutes.ts: PIN collision and retirement
- * rules from server/pinRepository.ts, admin-summary counter delta from
- * server/workerMaintenance.ts, idempotency claim from
+ * rules from server/db/writePort/pinRepo.ts, admin-summary counter delta
+ * from server/workerMaintenance.ts, idempotency claim from
  * server/db/repos/idempotency.ts. D1 has no interactive transactions, so
  * the guarded writes run as sequential statements and the idempotency claim
  * (INSERT-ON-CONFLICT) is the duplicate guard.

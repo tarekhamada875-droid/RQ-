@@ -3,11 +3,10 @@
  *
  * Composes with installDefaultWorkerTestSessionHeaders (since PR 7 the
  * session fixtures are seeded into BOTH stores — Firestore virtual docs and
- * D1 rows — so the auth middleware resolves sessions from the active
- * backend): this wrapper injects the backend flag and the TestD1 instance
- * into the request env ONLY while `state.db` is set — when it is null the
- * request runs the default Firestore path. That lets one test file drive
- * the same scenario against both backends and compare responses.
+ * D1 rows — so the auth middleware resolves sessions from D1): this wrapper
+ * injects the TestD1 instance into the request env ONLY while `state.db` is
+ * set — when it is null the request runs without a D1 binding. That lets one
+ * test file drive the same scenario against D1 and compare responses.
  */
 import type { TestD1 } from './db/testD1';
 
