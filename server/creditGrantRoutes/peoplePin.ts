@@ -60,7 +60,7 @@ export function registerPeoplePinRoutes(app: WorkerApp): void {
           success: false,
           error: 'PIN_ALREADY_TAKEN',
           takenBy: { name: user?.role === 'admin' ? (pinCheckD1.name || '') : '', role: pinCheckD1.role }
-        }, 400);
+        }, 409);
       }
       // B1 (2026-12-10): fingerprint the new PIN at set time so its next
       // login takes the fast path immediately.
@@ -77,6 +77,13 @@ export function registerPeoplePinRoutes(app: WorkerApp): void {
       console.error('[Worker People] Error in update-pin:', e);
       if (e instanceof ValidationError) {
         return c.json({ success: false, error: `INVALID_NEW_PIN: ${e.message}` }, e.statusCode as any);
+      }
+      // PR M10: unified PIN-conflict contract — both events return 409 with
+      // the machine code, never a raw 500. saveEntityPinD1 throws
+      // 'PIN_PREVIOUSLY_USED' when the PIN is in retired_pins (defense-in-
+      // depth behind the pre-check above).
+      if (e?.message === 'PIN_PREVIOUSLY_USED') {
+        return c.json({ success: false, error: 'PIN_PREVIOUSLY_USED' }, 409);
       }
       return c.json({ success: false, error: e?.message || 'SERVER_ERROR' }, 500);
     }

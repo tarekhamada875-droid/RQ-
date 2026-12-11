@@ -64,11 +64,15 @@ export function mapDomainErrorToStatus(err: any): { statusCode: number; code: st
   if (errMsg.includes('INSUFFICIENT_BALANCE')) {
     return { statusCode: 409, code: 'CONFLICT', message: 'رصيد الجراج غير كافٍ لإتمام العملية' };
   }
+  // PR M10 (unified PIN-conflict contract): both PIN conflict events map to
+  // 409 with the machine code as `message` (never Arabic text in the error
+  // field). Routes handle these explicitly; this is the defense-in-depth
+  // fallback for any throw path that still reaches here.
   if (errMsg.includes('PIN_ALREADY_TAKEN')) {
-    return { statusCode: 409, code: 'CONFLICT', message: 'رمز PIN مستخدم بالفعل، يرجى اختيار رمز آخر' };
+    return { statusCode: 409, code: 'PIN_ALREADY_TAKEN', message: 'PIN_ALREADY_TAKEN' };
   }
   if (errMsg.includes('PIN_PREVIOUSLY_USED')) {
-    return { statusCode: 409, code: 'CONFLICT', message: 'هذا الرمز مستخدم سابقًا ولا يمكن إعادة استخدامه. يرجى اختيار رمز آخر.' };
+    return { statusCode: 409, code: 'PIN_PREVIOUSLY_USED', message: 'PIN_PREVIOUSLY_USED' };
   }
   if (errMsg.includes('SUBSCRIBER_ALREADY_EXISTS')) {
     return { statusCode: 409, code: 'CONFLICT', message: 'هذا المشترك مسجل بالفعل' };

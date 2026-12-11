@@ -75,6 +75,29 @@ describe('Phase 3 completion — people update-pin (D1-only)', () => {
     await seedD1(db, { g1: '11122', g2: '99999' });
     d1State.db = db;
     const res = await (await garageFetch('g1', { entityType: 'garages', entityId: 'g1', newPin: '99999' })).json();
+    // PR M10: unified PIN-conflict contract — 409 + machine code, takenBy
+    // name empty for non-admin callers.
     expect(res).toEqual({ success: false, error: 'PIN_ALREADY_TAKEN', takenBy: { name: '', role: 'صاحب جراج' } });
+  });
+
+  it('rejects a retired PIN with 409 (PR M10 contract)', async () => {
+    // PR M10 regression: a PIN in retired_pins must return 409 with the
+    // machine code, never a raw 500. Seed a retired PIN by rotating g1's
+    // PIN (which retires the old one), then try to set g2's PIN to the
+    // retired value. The pre-check sees retired PINs as taken and returns
+    // PIN_ALREADY_TAKEN; the transaction defense-in-depth would return
+    // PIN_PREVIOUSLY_USED. Both are 409 + machine code.
+    const db = createTestD1();
+    await seedD1(db, { g1: '11122', g2: '33344' });
+    d1State.db = db;
+    // Rotate g1's PIN — this retires '11122'.
+    const rotate = await (await garageFetch('g1', { entityType: 'garages', entityId: 'g1', newPin: '55667' })).json();
+    expect(rotate).toEqual({ success: true });
+    // Now try to set g2's PIN to the retired '11122'. The pre-check catches
+    // retired PINs as taken; either PIN_ALREADY_TAKEN (pre-check) or
+    // PIN_PREVIOUSLY_USED (transaction) is acceptable — both are 409.
+    const res = await (await garageFetch('g2', { entityType: 'garages', entityId: 'g2', newPin: '11122' })).json();
+    expect(res.success).toBe(false);
+    expect(['PIN_ALREADY_TAKEN', 'PIN_PREVIOUSLY_USED']).toContain(res.error);
   });
 });

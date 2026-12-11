@@ -85,7 +85,7 @@ export function registerAdminPinRoutes(workerApp: WorkerApp): void {
       const probeLimit = await checkWorkerPinRateLimit(c.env?.PIN_RATE_LIMITER, c.get('user')?.uid || '', clientIp, normalizedNewPin);
       if (probeLimit.allowed === false) return c.json({ success: false, error: 'RATE_LIMIT_EXCEEDED', resetAt: probeLimit.resetAt }, 429);
       const pinCheck = await checkPinAvailabilityAcrossAllD1(d1, normalizedNewPin, 'auth_pin');
-      if (pinCheck.taken) return c.json({ success: false, error: 'PIN_ALREADY_TAKEN', takenBy: { name: pinCheck.name || '', role: pinCheck.role } }, 400);
+      if (pinCheck.taken) return c.json({ success: false, error: 'PIN_ALREADY_TAKEN', takenBy: { name: pinCheck.name || '', role: pinCheck.role } }, 409);
       // B1 (2026-12-10): fingerprint the new PIN at set time so its next
       // login takes the fast path immediately.
       await saveEntityPinD1(d1, 'admin_settings', 'auth_pin', normalizedNewPin, getSessionTokenSecret(c.env));
@@ -93,6 +93,11 @@ export function registerAdminPinRoutes(workerApp: WorkerApp): void {
       return c.json({ success: true });
     } catch (error: any) {
       console.error('[Worker Admin] Error updating PIN:', error?.message || 'unknown');
+      // PR M10: unified PIN-conflict contract — saveEntityPinD1 throws
+      // 'PIN_PREVIOUSLY_USED' when the new admin PIN is in retired_pins.
+      if (error?.message === 'PIN_PREVIOUSLY_USED') {
+        return c.json({ success: false, error: 'PIN_PREVIOUSLY_USED' }, 409);
+      }
       return c.json({ success: false, error: error?.message || 'SERVER_ERROR' }, 400);
     }
     })(c);

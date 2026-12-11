@@ -72,9 +72,8 @@ describe('POST /api/people/update-pin — probe guard (audit 2026-11-21)', () =>
 
     const response = await handler(buildContext({ role: 'garage', uid: 'u1', entityId: 'garage-1' }, { DB: { fake: true } }));
 
-    // Taken → 400 (returned before any session-kick sweep, which the minimal
-    // firebaseAdmin mock here does not implement).
-    expect(response.status).toBe(400);
+    // PR M10: unified PIN-conflict contract — 409 + machine code.
+    expect(response.status).toBe(409);
     // The limiter was never consulted (no binding) — the probe falls through
     // to availability with a loud warning in the logs.
     expect(checkWorkerPinRateLimit).not.toHaveBeenCalled();
@@ -100,7 +99,7 @@ describe('POST /api/people/update-pin — probe guard (audit 2026-11-21)', () =>
 
     const response = await handler(buildContext({ role: 'garage', uid: 'u1', entityId: 'garage-1' }, { DB: { fake: true }, PIN_RATE_LIMITER: { fake: true } }));
 
-    expect(response.status).toBe(400);
+    expect(response.status).toBe(409);
     expect(response.data.error).toBe('PIN_ALREADY_TAKEN');
     expect(response.data.takenBy).toEqual({ name: '', role: 'garage' });
   });
@@ -112,7 +111,7 @@ describe('POST /api/people/update-pin — probe guard (audit 2026-11-21)', () =>
 
     const response = await handler(buildContext({ role: 'admin', uid: 'admin-1' }, { DB: { fake: true }, PIN_RATE_LIMITER: { fake: true } }));
 
-    expect(response.status).toBe(400);
+    expect(response.status).toBe(409);
     expect(response.data.takenBy).toEqual({ name: 'جراج حسن', role: 'garage' });
   });
 
