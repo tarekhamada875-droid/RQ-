@@ -21,7 +21,7 @@ export function installD1BackendEnv(api: { fetch: (...args: any[]) => any }, sta
     if (!(input instanceof Request)) return originalFetch(input, ...rest);
     const callerEnv = (rest[0] || {}) as Record<string, unknown>;
     if (!state.db) return originalFetch(input, ...rest);
-    const env = { ...callerEnv, DATA_BACKEND: 'd1', DB: state.db };
+    const env = { ...callerEnv, DB: state.db };
     return originalFetch(input, env, ...rest.slice(1));
   };
 }
