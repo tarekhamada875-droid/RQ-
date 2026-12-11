@@ -49,9 +49,11 @@ export function normalizePhone(raw: any): string {
 // attacker who reads a pinLookupHash could precompute rainbow tables over the
 // 100,000 5-digit PIN space. This is accepted because pinLookupHash values
 // live only in the server-only private_pins / pin_reservations / retired_pins
-// collections, which the deny-all firestore.rules hide from every client.
-// The credential itself (private_pins.pin) is a per-PIN uniquely-salted
-// scrypt hash and is not weakened by this salt.
+// D1 tables, are never logged, and are never returned by any route. The
+// browser has zero direct database access since the BFF boundary (PRs
+// #926–#934), so no client can ever read these values. The credential itself
+// (private_pins.pin) is a per-PIN uniquely-salted scrypt hash and is not
+// weakened by this salt.
 //
 // This value is the lookup index for every existing PIN — changing it would
 // silently break all PIN logins. Never change it.
@@ -117,19 +119,22 @@ export function computeLookupHash(cleanPinStr: string): string {
 //
 // The login path costs ~2x scryptSync(N=16384) per attempt on a cold isolate
 // (~200ms CPU): once for the lookup hash and once for the unique-salt
-// verification. This fingerprint replaces BOTH at login time: it is a plain
-// HMAC-SHA256 over the PIN, keyed by the server secret — microseconds of CPU.
+// verification. This fingerprint is an indexed lookup ACCELERATOR for login:
+// when it matches, both scrypt runs are skipped (microseconds of CPU via
+// HMAC-SHA256 keyed by the server secret). When it is missing, malformed, or
+// does not match, the login falls back to the full scrypt path — the scrypt
+// hash remains the credential of record and is still verified on that
+// fallback path.
 //
 // SECURITY MODEL (owner decision): a 5-digit PIN has 100,000 combinations, so
 // the real brute-force defense is the DO rate limiter (5/min/IP), not scrypt.
 // What the fingerprint changes is which artifacts are useful after a breach:
 // an attacker with ONLY the DB cannot build a PIN table from pinFastHash
-// values (they are secret-keyed), and pinFastHash never replaces the scrypt
-// hash, which stays as the slow-verified credential. An attacker with the DB
-// AND the session-token secret can brute-force offline — the same classes of
-// attacker can already forge session tokens directly, so this adds no new
-// worst-case capability. Domain separation ('rq:pin-fast-hash:v1') keeps the
-// fast hash from colliding with any other HMAC use of the same secret.
+// values (they are secret-keyed). An attacker with the DB AND the
+// session-token secret can brute-force offline — the same classes of attacker
+// can already forge session tokens directly, so this adds no new worst-case
+// capability. Domain separation ('rq:pin-fast-hash:v1') keeps the fast hash
+// from colliding with any other HMAC use of the same secret.
 //
 // The secret is the existing SESSION_TOKEN_SECRET (guaranteed by the deploy
 // pipeline). Rotating it invalidates every stored fingerprint at once — the
