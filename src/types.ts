@@ -4,17 +4,17 @@
  */
 
 /**
- * Union type for Firestore timestamp values as they arrive in the client.
+ * Union type for timestamp values as they arrive in the client.
  *
- * Firestore can deliver timestamps in several shapes depending on the SDK
- * version, whether the value was read via `onSnapshot` vs `getDoc`, and
- * whether it was serialized through the Worker API (which returns ISO strings).
+ * The value can arrive in several shapes depending on the SDK version,
+ * whether the value was read via `onSnapshot` vs `getDoc`, and whether it
+ * was serialized through the Worker API (which returns ISO strings).
  *
  * The runtime safety net is `safeDate()` in `utils/dates.ts` — it handles
  * all of these shapes and never throws. This type exists so TypeScript can
  * catch accidental field accesses on values that aren't actually timestamps.
  */
-export type FirestoreTimestamp =
+export type TimestampValue =
   | Date
   | { seconds: number; nanoseconds?: number }
   | { toDate: () => Date }
@@ -34,7 +34,7 @@ export interface Garage {
   ownerPin?: string;
   hourlyRate: number;
   overnightRate: number;
-  createdAt: FirestoreTimestamp;
+  createdAt: TimestampValue;
   billingModel?: 'subscription' | 'prepaid_credits';
   /** Single prepaid credit balance (paid + referral + trial merged as of 2026-10-29). */
   credits?: number;
@@ -54,7 +54,7 @@ export interface Garage {
   isLocked?: boolean;
   isSuspended?: boolean;
   lockReason?: string;
-  lastRateChangeDate?: FirestoreTimestamp;
+  lastRateChangeDate?: TimestampValue;
   totalAdminRevenue?: number;
   totalRevenue?: number;
   totalVehiclesOut?: number;
@@ -70,7 +70,7 @@ export interface Garage {
    * adminActivityService.getLatestCreditGrantLog when this timestamp
    * changes — see useCreditGrantNotification.
    */
-  lastCreditGrantAt?: FirestoreTimestamp;
+  lastCreditGrantAt?: TimestampValue;
   todayRevenue?: number;
   todayCount?: number;
   lastTransactionDate?: string; // YYYY-MM-DD
@@ -99,11 +99,11 @@ export interface Delegate {
   role: 'delegate';
   isActive?: boolean;
   garageCount?: number;
-  createdAt: FirestoreTimestamp;
+  createdAt: TimestampValue;
   /** Legacy-named Worker balance for unsettled delegate commission; not gross recharge sales. */
   totalRechargedAmount?: number;
   totalCommissionEarned?: number;
-  lastSettledAt?: FirestoreTimestamp;
+  lastSettledAt?: TimestampValue;
 }
 
 export interface ActivityLog {
@@ -113,7 +113,7 @@ export interface ActivityLog {
   staffName: string;
   actionType: 'check_in' | 'check_out' | 'recharge' | 'credit_grant' | 'delete_refund' | 'commission_earned' | 'credit_correction' | 'credit_referral_award' | 'garage_delete' | 'create';
   plateNumber: string;
-  timestamp: FirestoreTimestamp;
+  timestamp: TimestampValue;
   amount?: number;
   commission?: number;
   packageId?: string;
@@ -143,15 +143,15 @@ export interface Subscriber {
   startDate: string; // YYYY-MM-DD
   endDate: string; // YYYY-MM-DD
   garageId: string;
-  createdAt: FirestoreTimestamp;
+  createdAt: TimestampValue;
 }
 
 export interface Vehicle {
   id: string;
   plateNumber: string;
   plateNumberRaw: string;
-  entryTime: FirestoreTimestamp;
-  exitTime?: FirestoreTimestamp;
+  entryTime: TimestampValue;
+  exitTime?: TimestampValue;
   type: 'hourly' | 'overnight';
   garageId: string;
   status: 'inside' | 'outside';
@@ -176,5 +176,5 @@ export interface SystemConfig {
    * Applies to NEW grants only — past ledger entries are immutable.
    */
   creditRate?: number;
-  updatedAt?: FirestoreTimestamp;
+  updatedAt?: TimestampValue;
 }
