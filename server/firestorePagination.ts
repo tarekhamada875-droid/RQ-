@@ -125,24 +125,3 @@ export function encodeFirestorePageCursor(
     documentId
   }));
 }
-
-export function buildFirestorePage<T extends { id: string; data: () => Record<string, unknown> | undefined }>(
-  documents: T[],
-  request: FirestorePageRequest,
-  orderField: string
-): { documents: T[]; hasMore: boolean; nextCursor: string | null } {
-  const hasMore = documents.length > request.pageSize;
-  const pageDocuments = documents.slice(0, request.pageSize);
-  const lastDocument = pageDocuments[pageDocuments.length - 1];
-  const nextCursor = hasMore && lastDocument
-    ? encodeFirestorePageCursor(request.scope, orderField === '__name__' ? lastDocument.id : lastDocument.data()?.[orderField], lastDocument.id)
-    : null;
-  return { documents: pageDocuments, hasMore, nextCursor };
-}
-
-export function firestorePageStartAfter(query: any, collection: any, cursor: FirestorePageCursor | null, orderField = 'createdAt'): any {
-  if (!cursor) return query;
-  return orderField === '__name__'
-    ? query.startAfter(collection.doc(cursor.documentId))
-    : query.startAfter(cursor.orderValue, collection.doc(cursor.documentId));
-}

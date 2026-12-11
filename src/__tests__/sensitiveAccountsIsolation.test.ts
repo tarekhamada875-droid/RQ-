@@ -1,31 +1,6 @@
 import { describe, test, expect, beforeEach, vi } from 'vitest';
 import { adminService, authService } from '../services';
 
-vi.mock('firebase/functions', async () => {
-  const actual = await vi.importActual('firebase/functions');
-  return {
-    ...actual as any,
-    httpsCallable: vi.fn((_, name) => {
-      return async (data: any) => {
-        if (name === 'authenticateUser') {
-          if (data.input === '8899') {
-            return { data: { success: true, role: 'admin' } };
-          }
-          if (data.phone === '01000000000' && data.pin === '1234') {
-            return { data: { success: true, role: 'delegate', accountId: '123', account: { id: '123' } } };
-          }
-          return { data: { success: false, error: 'بيانات الدخول غير صحيحة' } };
-        }
-        if (name === 'checkPinAvailability') {
-           if (data.pin === '8899') return { data: { taken: true, role: 'مسؤول النظام (الآدمن الرئيسي)' } };
-           return { data: { taken: false } };
-        }
-        return { data: {} };
-      };
-    })
-  };
-});
-
 describe('v159 — Sensitive Accounts Isolation & Credentials Security', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
