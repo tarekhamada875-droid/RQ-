@@ -1,7 +1,8 @@
 /**
  * PIN repository — D1 access for private_pins / pin_reservations /
- * retired_pins (Phase 3 PR 7). Mirrors the Firestore semantics in
- * server/pinRepository.ts exactly:
+ * retired_pins (Phase 3 PR 7). The PIN write contracts (collision,
+ * retirement, grace, entity-deletion retirement) live here; the hashing
+ * and domain rules live in server/pinCrypto.ts.
  *
  *   * Active-PIN collision  -> Error('PIN_ALREADY_TAKEN')
  *   * Retired-PIN collision -> Error('PIN_PREVIOUSLY_USED')  (permanent)
