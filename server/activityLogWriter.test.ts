@@ -43,7 +43,7 @@ describe('activityLogWriter', () => {
       expect(entry.timestamp).toBe(timestamp);
     });
 
-    it('handles Timestamp-shaped timestamp objects (.toDate)', () => {
+    it('handles Firestore-Timestamp-shaped timestamp objects (.toDate)', () => {
       const date = new Date('2026-11-23T12:00:00Z');
       const fakeTimestampValue = { toDate: () => date };
       const entry = buildActivityLogEntry({
@@ -54,7 +54,7 @@ describe('activityLogWriter', () => {
       expect((entry.expireAt as Date).getTime()).toBe(date.getTime() + ACTIVITY_LOG_TTL_MS);
     });
 
-    it('handles Timestamp-shaped timestamp objects (.toMillis)', () => {
+    it('handles Firestore-Timestamp-shaped timestamp objects (.toMillis)', () => {
       const ms = new Date('2026-11-23T12:00:00Z').getTime();
       const fakeTimestampValue = { toMillis: () => ms };
       const entry = buildActivityLogEntry({
@@ -99,7 +99,7 @@ describe('activityLogWriter', () => {
       expect((entry.expireAt as Date).getTime()).toBe(ts.getTime() + ACTIVITY_LOG_TTL_MS);
     });
 
-    it('accepts Timestamp-shaped timestamps', () => {
+    it('accepts Firestore-Timestamp-shaped timestamps', () => {
       const ts = new Date('2026-11-23T12:00:00Z');
       const entry = buildActivityLogEntry({ garageId: 'g', timestamp: { toDate: () => ts } });
       expect((entry.expireAt as Date).getTime()).toBe(ts.getTime() + ACTIVITY_LOG_TTL_MS);

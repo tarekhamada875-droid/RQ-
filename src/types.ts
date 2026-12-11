@@ -4,11 +4,11 @@
  */
 
 /**
- * Union type for timestamp values as they arrive in the client.
+ * Union type for Firestore timestamp values as they arrive in the client.
  *
- * The value can arrive in several shapes depending on the SDK version,
- * whether the value was read via `onSnapshot` vs `getDoc`, and whether it
- * was serialized through the Worker API (which returns ISO strings).
+ * Firestore can deliver timestamps in several shapes depending on the SDK
+ * version, whether the value was read via `onSnapshot` vs `getDoc`, and
+ * whether it was serialized through the Worker API (which returns ISO strings).
  *
  * The runtime safety net is `safeDate()` in `utils/dates.ts` — it handles
  * all of these shapes and never throws. This type exists so TypeScript can
