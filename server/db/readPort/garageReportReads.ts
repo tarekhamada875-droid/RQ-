@@ -5,7 +5,7 @@
  */
 import type { D1Db, Row } from '../repos/rows';
 import { getDailyStatsDoc, listDailyStatsSince } from '../repos/dailyStats';
-import { countActivityLogsInRange, listActivityLogsInRange } from '../repos/activityLogs';
+import { listActivityLogsInRange } from '../repos/activityLogs';
 import { getCairoDayBounds } from '../../projections';
 import { encodeFirestorePageCursor } from '../../firestorePagination';
 
@@ -36,17 +36,57 @@ export async function monthlyRevenueDoor(
   return { garageId, totalRevenue, daysWithData };
 }
 
-/** GET /api/garages/:id/reports/day-counts — one COUNT per requested day. */
+/**
+ * GET /api/garages/:id/reports/day-counts — ONE indexed scan + in-memory
+ * bucketing (PR H, launch-freeze hardening). Request cost no longer grows
+ * with the number of days requested: a single query covers the full
+ * [minStart, maxEnd) span and JS buckets each timestamp into its day.
+ */
 export async function dayCountsDoor(
   db: D1Db,
   garageId: string,
   dateIds: string[]
 ): Promise<{ garageId: string; counts: Record<string, number> }> {
+  // Initialize every requested day to 0 so the result always contains all
+  // requested dateIds (same behavior as the old per-day COUNT loop).
   const counts: Record<string, number> = {};
   for (const dateId of dateIds) {
-    const { start, end } = getCairoDayBounds(dateId);
-    counts[dateId] = await countActivityLogsInRange(db, garageId, start.getTime(), end.getTime());
+    counts[dateId] = 0;
   }
+
+  // Compute the [start, end) bounds for each requested day once, and find
+  // the overall [minStart, maxEnd) scan range.
+  const dayBounds = dateIds.map((dateId) => {
+    const { start, end } = getCairoDayBounds(dateId);
+    return { dateId, startMs: start.getTime(), endMs: end.getTime() };
+  });
+  let minStart = Infinity;
+  let maxEnd = -Infinity;
+  for (const b of dayBounds) {
+    if (b.startMs < minStart) minStart = b.startMs;
+    if (b.endMs > maxEnd) maxEnd = b.endMs;
+  }
+
+  // Single indexed scan over (garageId, timestamp) — selects ONLY the
+  // timestamp column so the scan stays light regardless of payload size.
+  const result = await db.prepare(
+    'SELECT timestamp FROM activity_logs WHERE garageId = ? AND timestamp >= ? AND timestamp < ?'
+  ).bind(garageId, minStart, maxEnd).all();
+  const rows = (result.results || []) as Array<{ timestamp: number }>;
+
+  // Bucket each timestamp into its day. Rows are guaranteed to fall inside
+  // exactly one day's [start, end) bounds because Cairo days are contiguous
+  // and non-overlapping.
+  for (const row of rows) {
+    const ts = Number(row.timestamp);
+    for (const b of dayBounds) {
+      if (ts >= b.startMs && ts < b.endMs) {
+        counts[b.dateId] += 1;
+        break;
+      }
+    }
+  }
+
   return { garageId, counts };
 }
 
