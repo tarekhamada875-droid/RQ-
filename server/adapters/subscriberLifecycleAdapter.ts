@@ -72,7 +72,7 @@ export function updateRequestToCommand(
   };
 }
 
-export function transitionToFirestoreUpdate(
+export function transitionToSubscriberUpdate(
   transition: SubscriberTransition,
 ): SubscriberUpdateFields {
   if (transition.kind !== 'updated' || !transition.state) {
@@ -87,4 +87,3 @@ export function transitionToFirestoreUpdate(
     ...(notes !== undefined ? { notes } : {}),
   };
 }
-
