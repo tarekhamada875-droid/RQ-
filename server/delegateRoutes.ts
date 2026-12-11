@@ -13,6 +13,9 @@ import { createRequestFingerprint } from './idempotencyKeys';
 import { canManageDelegates } from './domain/authorization';
 import { normalizePhone } from './pinCrypto';
 import { getSessionTokenSecret } from './sessionTokens';
+
+/** Retired delegate body fields — rejected before any write. Shared by create and update. */
+const RETIRED_DELEGATE_FIELDS = ['commissionRate', 'commissions', 'balance', 'totalEarned'] as const;
 import { withAdmin, withErrorHandler } from './routes/combinators';
 
 export function registerDelegateRoutes(app: WorkerApp): void {
@@ -21,7 +24,7 @@ app.post('/api/delegates/create', requireWorkerAuth, withAdmin(async (c) => {
   try {
     const user = c.get('user');
     const body = await c.req.json().catch(() => ({} as Record<string, any>));
-    const retiredField = ['commissionRate', 'commissions', 'balance', 'totalEarned']
+    const retiredField = RETIRED_DELEGATE_FIELDS
       .find((field) => body[field] !== undefined);
     if (retiredField) {
       return c.json({ success: false, error: 'RETIRED_DELEGATE_FIELD', field: retiredField }, 400);
@@ -83,7 +86,7 @@ app.post('/api/delegates/update', requireWorkerAuth, async (c) => {
     const { id, name, phone, pin } = body;
     if (!id) return c.json({ success: false, error: 'INVALID_REQUEST' }, 400);
     const delegateId = validateId(id, 'id', true);
-    const retiredField = ['commissionRate', 'commissions', 'balance', 'totalEarned']
+    const retiredField = RETIRED_DELEGATE_FIELDS
       .find((field) => body[field] !== undefined);
     if (retiredField) {
       return c.json({ success: false, error: 'RETIRED_DELEGATE_FIELD', field: retiredField }, 400);
