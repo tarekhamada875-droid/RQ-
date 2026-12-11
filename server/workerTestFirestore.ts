@@ -1,12 +1,11 @@
 // Test-only Firestore double backing the Worker route-graph suite
 // (src/__tests__/cloudflareWorker*.test.ts, worker*.test.ts, and the
-// server/*.integration.test.ts files). It stands in for the real
-// firebase-admin SDK behind server/firebaseAdmin via vi.mock, so it lives in
-// server/ — the browser app (src/) has zero Firestore access since the BFF
-// migration (PRs #926-#934) and must never import this file. Its surface is
-// deliberately limited to what production routes actually use; add a feature
-// here only when a route starts using it, keeping it in sync with
-// firebaseWorkerAdmin's REST surface (contract-tested).
+// server/*.integration.test.ts files). It is the test-only Firestore double
+// for the Worker route-graph suite; D1 state comes from workerTestD1. It
+// lives in server/ — the browser app (src/) has zero Firestore access since
+// the BFF migration (PRs #926-#934) and must never import this file. Its
+// surface is deliberately limited to what production routes actually use;
+// add a feature here only when a route starts using it.
 import { mintSessionToken } from './sessionTokens';
 import { hashSessionId } from './auth/sessionMarkers';
 import { upsertSession, upsertSessionIndex } from './db/repos/sessions';
@@ -30,11 +29,10 @@ export class MockDocumentSnapshot {
 //
 // The real firebase-admin SDK's FieldValue.increment(n) returns a
 // NumericIncrementTransform instance (with an `operand` property). The
-// worker-side firebaseWorkerAdmin.ts's FieldValue.increment(n) returns
-// the sentinel {__op:'increment', value:n}. Both shapes are recognized
-// here so the mock works for both dev (real SDK) and the alias-target's
-// shape (which never reaches the mock in tests, but is recognized for
-// defensive symmetry).
+// worker's REST surface used the sentinel {__op:'increment', value:n}.
+// Both shapes are recognized here so the mock works for both dev (real SDK)
+// and the legacy REST-translator shape (which never reaches the mock in
+// tests, but is recognized for defensive symmetry).
 //
 // Before this helper, the mock persisted the transform object as a
 // literal map — so isUsableMaintainedSummary got NaN and the O(1)
