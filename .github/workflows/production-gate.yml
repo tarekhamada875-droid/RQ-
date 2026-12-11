@@ -356,6 +356,7 @@ jobs:
           SMOKE_EXPECTED_COMMIT_SHA: ${{ inputs.deploy_sha || github.sha }}
           SMOKE_MAX_ATTEMPTS: 60
           SMOKE_RETRY_DELAY_MS: 10000
+          SMOKE_ADMIN_PIN: ${{ secrets.SMOKE_ADMIN_PIN }}
         run: >-
           npx --yes
           --package=wrangler@4.147.0
@@ -490,6 +491,7 @@ jobs:
           SMOKE_EXPECTED_COMMIT_SHA: ${{ inputs.deploy_sha }}
           SMOKE_MAX_ATTEMPTS: 60
           SMOKE_RETRY_DELAY_MS: 10000
+          SMOKE_ADMIN_PIN: ${{ secrets.SMOKE_ADMIN_PIN }}
         run: >-
           npx --yes
           --package=wrangler@4.147.0

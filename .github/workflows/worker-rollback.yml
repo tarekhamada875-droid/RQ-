@@ -132,6 +132,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           TARGET_SHA: ${{ steps.source.outputs.target_sha }}
           WORKER_VERSION: ${{ steps.release.outputs.worker_version }}
+          SMOKE_ADMIN_PIN: ${{ secrets.SMOKE_ADMIN_PIN }}
         run: >-
           npx --yes
           --package=wrangler@4.147.0
