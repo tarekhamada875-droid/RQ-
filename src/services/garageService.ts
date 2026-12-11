@@ -1,4 +1,4 @@
-import { handleFirestoreError, OperationType } from '../utils/serviceErrors';
+import { handleServiceError, OperationType } from '../utils/serviceErrors';
 import { apiFetch, ApiError } from '../api/apiClient';
 import type { Garage } from '../types';
 import { validateGarageCreation } from '../domain/garage/validation';
@@ -59,7 +59,7 @@ export const garageService = {
       return { garages: page.garages, lastDoc: page.nextCursor, hasMore: page.hasMore };
     } catch (error) {
       console.warn('Failed to load admin garage page:', error);
-      handleFirestoreError(error, OperationType.LIST, 'garages/admin-page');
+      handleServiceError(error, OperationType.LIST, 'garages/admin-page');
       throw error;
     }
   },
@@ -194,7 +194,7 @@ export const garageService = {
         });
       }
     } catch (error) {
-      handleFirestoreError(error, OperationType.UPDATE, `garages/${id}`);
+      handleServiceError(error, OperationType.UPDATE, `garages/${id}`);
       throw error;
     }
   },
@@ -211,7 +211,7 @@ export const garageService = {
       });
       return data.count ?? 0;
     } catch (error) {
-      handleFirestoreError(error, OperationType.UPDATE, `garages/${garageId}/carsInside`);
+      handleServiceError(error, OperationType.UPDATE, `garages/${garageId}/carsInside`);
       throw error;
     }
   },
@@ -224,7 +224,7 @@ export const garageService = {
       return (data.garage as Garage) ?? null;
     } catch (error) {
       if (error instanceof ApiError && error.status === 404) return null;
-      handleFirestoreError(error, OperationType.GET, `garages/${id}`);
+      handleServiceError(error, OperationType.GET, `garages/${id}`);
       throw error;
     }
   },
