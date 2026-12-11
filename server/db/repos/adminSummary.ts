@@ -44,10 +44,6 @@ export async function updateAdminSummary(db: D1Db, id: string, fields: Row): Pro
   ).bind(id, JSON.stringify(extra), ...params).run();
 }
 
-export async function countGarages(db: D1Db): Promise<number> {
-  const row = await firstRow(db, 'SELECT COUNT(*) AS n FROM garages');
-  return row ? Number(row.n) : 0;
-}
 
 /** Test/seed helper: write an explicit summary row (no merge) — replaces any existing row, like mockDb.seed. */
 export async function insertAdminSummary(db: D1Db, fields: Row, id = 'global'): Promise<void> {

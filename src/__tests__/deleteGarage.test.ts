@@ -8,7 +8,7 @@ import { garageDeletionService } from '../services';
 import { deleteGarageWithRecovery, garageDeletionFailureMessage } from '../services/garageDeletionService';
 
 vi.mock('../utils/serviceErrors', () => ({
-  handleFirestoreError: vi.fn((err) => { throw err; }),
+  handleServiceError: vi.fn((err) => { throw err; }),
   OperationType: { DELETE: 'delete' }
 }));
 

@@ -1,4 +1,4 @@
-import { handleFirestoreError, OperationType } from '../utils/serviceErrors';
+import { handleServiceError, OperationType } from '../utils/serviceErrors';
 import { apiFetch } from '../api/apiClient';
 import type { Delegate, Garage } from '../types';
 
@@ -104,7 +104,7 @@ export const delegateService = {
         body: { id }
       });
     } catch (error) {
-      handleFirestoreError(error, OperationType.DELETE, `delegates/${id}`);
+      handleServiceError(error, OperationType.DELETE, `delegates/${id}`);
       throw error;
     }
   },
@@ -121,7 +121,7 @@ export const delegateService = {
       );
       return { delegates: page.delegates, lastDoc: page.nextCursor, hasMore: page.hasMore };
     } catch (error) {
-      handleFirestoreError(error, OperationType.LIST, 'delegates/admin-page');
+      handleServiceError(error, OperationType.LIST, 'delegates/admin-page');
       throw error;
     }
   },
@@ -141,7 +141,7 @@ export const delegateService = {
       if (error.message === 'PIN_ALREADY_TAKEN' || error.message === 'PIN_PREVIOUSLY_USED') {
         throw new Error('الرمز مستخدم بالفعل', { cause: error });
       }
-      handleFirestoreError(error, OperationType.UPDATE, `delegates/${id}`);
+      handleServiceError(error, OperationType.UPDATE, `delegates/${id}`);
       throw error;
     }
   },
@@ -154,7 +154,7 @@ export const delegateService = {
         body: { id, idempotencyKey }
       });
     } catch (error: any) {
-      handleFirestoreError(error, OperationType.UPDATE, `delegates/${id}`);
+      handleServiceError(error, OperationType.UPDATE, `delegates/${id}`);
       throw error;
     }
   },

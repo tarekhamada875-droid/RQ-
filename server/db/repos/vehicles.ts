@@ -70,10 +70,6 @@ export async function queryVehiclesByStatus(db: D1Db, garageId: string, status: 
   return (result.results || []).map(toVehicleRecord);
 }
 
-export async function queryAllVehiclesInGarage(db: D1Db, garageId: string): Promise<VehicleRecord[]> {
-  const result = await db.prepare('SELECT * FROM vehicles WHERE garageId = ?').bind(garageId).all();
-  return (result.results || []).map(toVehicleRecord);
-}
 
 /**
  * Upsert mirroring Firestore's `set(..., { merge: true })` on the vehicle

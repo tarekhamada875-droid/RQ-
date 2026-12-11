@@ -4,7 +4,7 @@ import { mapDomainErrorToStatus } from './routes/helpers';
 import {
   addRequestToCommand,
   subscriberDocumentToState,
-  transitionToFirestoreUpdate,
+  transitionToSubscriberUpdate,
   updateRequestToCommand,
 } from './adapters/subscriberLifecycleAdapter';
 import {
@@ -81,14 +81,14 @@ describe('production subscriber route characterization', () => {
     const result = decideSubscriberUpdate(currentState, command);
     expect(result).toMatchObject({ ok: true, value: { kind: 'updated' } });
     if (!result.ok) throw new Error('expected update decision');
-    expect(transitionToFirestoreUpdate(result.value)).toEqual({
+    expect(transitionToSubscriberUpdate(result.value)).toEqual({
       startDate: '2026-09-01',
       endDate: '2026-09-30',
       ownerName: 'New owner',
       phone: '01000000000',
       notes: 'existing note',
     });
-    expect(transitionToFirestoreUpdate(result.value)).not.toHaveProperty('ignored');
+    expect(transitionToSubscriberUpdate(result.value)).not.toHaveProperty('ignored');
   });
 
   it('preserves immutable plate and deletion contracts', () => {

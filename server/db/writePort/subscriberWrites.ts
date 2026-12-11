@@ -20,7 +20,7 @@ import {
 } from '../../domain/subscriberLifecycle';
 import { debitSubscriberRenewal, materializeCreditLedgerEntry } from '../../domain/prepaidCreditLedger';
 import {
-  addRequestToCommand, subscriberDocumentToState, transitionToFirestoreUpdate, updateRequestToCommand,
+  addRequestToCommand, subscriberDocumentToState, transitionToSubscriberUpdate, updateRequestToCommand,
 } from '../../adapters/subscriberLifecycleAdapter';
 import { validatePlate, validateDateRange } from '../../validation';
 import { getCairoDateKey } from '../../projections';
@@ -370,7 +370,7 @@ export async function updateSubscriberDoor(
   const decision = decideSubscriberUpdate(currentState, updateRequestToCommand(mergedData, currentState, dates));
   if (decision.ok === false) throw new Error(decision.error);
 
-  const update = transitionToFirestoreUpdate(decision.value);
+  const update = transitionToSubscriberUpdate(decision.value);
   const { columns, extra } = splitSubscriberFields(update as unknown as Row);
   if (Object.keys(extra).length > 0) {
     const existingExtra = (subscriberRow.extraJson ? JSON.parse(String(subscriberRow.extraJson)) : {}) as Row;

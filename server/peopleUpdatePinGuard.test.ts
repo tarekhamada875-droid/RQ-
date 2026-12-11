@@ -19,11 +19,12 @@ vi.mock('./db/writePort/pinRepo', () => ({
 }));
 vi.mock('./workerPinRateLimiter', () => ({
   checkWorkerPinRateLimit: vi.fn(),
+  resetWorkerPinRateLimit: vi.fn(),
 }));
 
 import { registerCreditGrantRoutes } from './creditGrantRoutes';
-import { checkPinAvailabilityAcrossAllD1 } from './db/writePort/pinRepo';
-import { checkWorkerPinRateLimit } from './workerPinRateLimiter';
+import { checkPinAvailabilityAcrossAllD1, saveEntityPinD1 } from './db/writePort/pinRepo';
+import { checkWorkerPinRateLimit, resetWorkerPinRateLimit } from './workerPinRateLimiter';
 
 afterEach(() => vi.clearAllMocks());
 
@@ -113,5 +114,22 @@ describe('POST /api/people/update-pin — probe guard (audit 2026-11-21)', () =>
 
     expect(response.status).toBe(400);
     expect(response.data.takenBy).toEqual({ name: 'جراج حسن', role: 'garage' });
+  });
+
+  it('resets the PIN rate limiter on success so the next attempt is not throttled', async () => {
+    const handler = createHarness();
+    vi.mocked(checkWorkerPinRateLimit).mockResolvedValue({ allowed: true });
+    vi.mocked(checkPinAvailabilityAcrossAllD1).mockResolvedValue({ taken: false });
+    vi.mocked(saveEntityPinD1).mockResolvedValue(undefined);
+    vi.mocked(resetWorkerPinRateLimit).mockResolvedValue(undefined);
+
+    const fakeDb = { prepare: () => ({ bind: () => ({ run: async () => undefined }) }) };
+    const response = await handler(buildContext({ role: 'admin', uid: 'admin-1' }, { DB: fakeDb, PIN_RATE_LIMITER: { fake: true }, SESSION_TOKEN_SECRET: 'test-secret-0123456789abcdef' }));
+
+    expect(response.status).toBe(200);
+    expect(response.data).toEqual({ success: true });
+    // The limiter must have been reset on the success path.
+    expect(resetWorkerPinRateLimit).toHaveBeenCalledTimes(1);
+    expect(resetWorkerPinRateLimit).toHaveBeenCalledWith({ fake: true }, 'admin-1', '203.0.113.9', '54321');
   });
 });

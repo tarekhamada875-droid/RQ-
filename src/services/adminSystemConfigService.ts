@@ -1,4 +1,4 @@
-import { handleFirestoreError, OperationType } from '../utils/serviceErrors';
+import { handleServiceError, OperationType } from '../utils/serviceErrors';
 import { getDeviceSessionUser } from './deviceSession';
 import { apiCall } from '../api/apiCall';
 import { listenerTracker } from '../utils/listenerTracker';
@@ -67,7 +67,7 @@ export const adminSystemConfigService = {
       }
       return data?.cacheSync === 'ok' || data?.cacheSync === 'not_configured' ? data.cacheSync : 'failed';
     } catch (error) {
-      handleFirestoreError(error, OperationType.UPDATE, 'system_config/global');
+      handleServiceError(error, OperationType.UPDATE, 'system_config/global');
       throw error;
     }
   },

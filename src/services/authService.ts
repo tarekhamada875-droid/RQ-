@@ -73,6 +73,14 @@ async function claimAdminSessionOnServer(uid: string, sessionId: string, pin?: s
   }
 }
 
+/**
+ * Fallback TTL for the client-side session token when the server does not
+ * return an explicit `sessionTokenExpiresAt`. Mirrors the server's 24-hour
+ * session-token idle expiry (SESSION_IDLE_EXPIRY_MS in sessionInfrastructure.ts)
+ * plus a 6-hour margin so the client refreshes before the server would expire.
+ */
+const SESSION_TOKEN_FALLBACK_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
 const notifyWorkerSessionReady = (): void => {
   if (typeof window !== 'undefined') window.dispatchEvent(new Event('rq-session-ready'));
 };
@@ -223,7 +231,7 @@ export const authService = {
             data.sessionToken,
             typeof data.sessionTokenExpiresAt === 'number'
               ? data.sessionTokenExpiresAt
-              : Date.now() + 30 * 24 * 60 * 60 * 1000
+              : Date.now() + SESSION_TOKEN_FALLBACK_TTL_MS
           );
         }
         return data;

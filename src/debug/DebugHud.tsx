@@ -80,12 +80,6 @@ export function DebugHud({ enabled = false }: { enabled?: boolean }) {
           {net && (
             <div className="mb-2 rounded-lg bg-slate-800/80 p-2 text-[11px] leading-5" dir="rtl">
               <p className="font-bold text-slate-200">مراقب الشبكة (آخر دقيقة)</p>
-              <p className={net.stormSuspected ? 'text-rose-300' : 'text-slate-300'}>{net.verdict}</p>
-              <p className="text-slate-400 tabular-nums">
-                قناة Firestore: {net.firestoreChannel.count60s} دورة مكتملة ·
-                أطول اتصال {Math.round(net.firestoreChannel.maxDurationMs60s / 1000)}s ·
-                إجمالي منذ الفتح {net.firestoreChannel.totalSinceBoot}
-              </p>
               <p className="text-slate-400 tabular-nums">
                 Worker API: {net.apiRequests60s} طلب · أخرى: {net.otherRequests60s}
               </p>

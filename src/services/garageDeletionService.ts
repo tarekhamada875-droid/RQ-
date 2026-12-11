@@ -1,5 +1,5 @@
 import { apiFetch } from '../api/apiClient';
-import { handleFirestoreError, OperationType } from '../utils/serviceErrors';
+import { handleServiceError, OperationType } from '../utils/serviceErrors';
 
 export type GarageDeletionProgress = {
   phase: 'preparing' | 'deleting' | 'finalizing' | 'complete' | 'failed';
@@ -133,7 +133,7 @@ export const garageDeletionService = {
 
       throw new Error('GARAGE_DELETION_STILL_RUNNING');
     } catch (error) {
-      handleFirestoreError(error, OperationType.DELETE, `garages/${id}`);
+      handleServiceError(error, OperationType.DELETE, `garages/${id}`);
       throw error;
     }
   }

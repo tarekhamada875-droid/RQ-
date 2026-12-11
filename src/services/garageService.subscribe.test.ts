@@ -12,7 +12,7 @@ vi.mock('../api/apiClient', async (importOriginal) => {
 });
 
 vi.mock('../utils/serviceErrors', () => ({
-  handleFirestoreError: vi.fn((error) => { throw error; }),
+  handleServiceError: vi.fn((error) => { throw error; }),
   OperationType: { GET: 'get', LIST: 'list' },
 }));
 

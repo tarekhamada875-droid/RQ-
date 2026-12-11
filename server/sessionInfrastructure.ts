@@ -18,7 +18,7 @@
 import type { WorkerUser } from './cloudflareWorker';
 import { getSessionTokenSecret, looksLikeSessionToken, verifySessionToken, type SessionTokenClaims } from './sessionTokens';
 import { isValidBackendOperatorToken } from './backendOperatorToken';
-import { cleanPin, normalizePhone, verifyPinMatch, verifyDocMatch } from './pinCrypto';
+import { cleanPin, verifyPinMatch } from './pinCrypto';
 import { isNewPinFormat, validateNewPin, isValidSessionId } from './validation';
 import { hashSessionId, toSessionSummary } from './auth/sessionMarkers';
 import { canInvalidateAllSessions } from './domain/authorization';
@@ -174,17 +174,13 @@ export const requireWorkerAuth: WorkerAuthMiddleware = async function requireWor
 
 // Re-export helpers used by the route handlers
 export {
-  resolveWorkerSessionUser,
   workerSessionDefinition,
-  WORKER_SESSION_DEFINITIONS,
 };
 
 // Re-export all imports that the route handlers also need
 export {
   cleanPin,
-  normalizePhone,
   verifyPinMatch,
-  verifyDocMatch,
   isValidSessionId,
   isNewPinFormat,
   validateNewPin,
