@@ -14,13 +14,13 @@ export enum OperationType {
   WRITE = 'write',
 }
 
-export function handleFirestoreError(error: unknown, operationType: OperationType, path: string | null) {
+export function handleServiceError(error: unknown, operationType: OperationType, path: string | null) {
   const errorMessage = error instanceof Error ? error.message : String(error);
   const safeErrInfo = {
     error: errorMessage,
     operationType,
     path
   };
-  console.error('Firestore Operation Error:', safeErrInfo);
+  console.error('Service Operation Error:', safeErrInfo);
   throw new Error(`خطأ في عملية قاعدة البيانات (${operationType}): ${errorMessage}`);
 }
