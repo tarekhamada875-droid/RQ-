@@ -60,7 +60,7 @@ describe('POST /api/people/update-pin — probe guard (audit 2026-11-21)', () =>
     const response = await handler(buildContext({ role: 'garage', uid: 'u1', entityId: 'garage-1' }, { DB: { fake: true }, PIN_RATE_LIMITER: { fake: true } }));
 
     expect(response.status).toBe(503);
-    expect(response.data.error).toBe('RATE_LIMIT_UNAVAILABLE');
+    expect(response.data.error).toBe('RATE_LIMITER_UNAVAILABLE');
     expect(checkPinAvailabilityAcrossAllD1).not.toHaveBeenCalled();
   });
 

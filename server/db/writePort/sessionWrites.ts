@@ -162,6 +162,11 @@ export async function revokeWorkerSessionD1(
 /**
  * Heartbeat touch (validate-or-refresh): device row {lastActive, isActive}
  * + index {isActive: true, lastActive}.
+ *
+ * The `isActive = 1` guard in the WHERE clause makes touching a revoked
+ * session a full no-op (0 changes): a heartbeat that races a revoke cannot
+ * resurrect the device row, and the index update is skipped because
+ * `changes === 0`. Mirrors `touchSession`'s documented contract.
  */
 export async function touchWorkerSessionD1(
   db: D1Db,
@@ -170,12 +175,14 @@ export async function touchWorkerSessionD1(
   sessionId: string,
   lastActive = Date.now()
 ): Promise<void> {
-  await runStmt(
+  const changes = await runStmt(
     db,
-    'UPDATE sessions SET lastActive = ?, isActive = 1, updatedAt = ? WHERE role = ? AND uid = ? AND sessionId = ?',
+    'UPDATE sessions SET lastActive = ?, updatedAt = ? WHERE role = ? AND uid = ? AND sessionId = ? AND isActive = 1',
     lastActive, lastActive, role, uid, sessionId
   );
-  await updateWorkerSessionIndexD1(db, uid, sessionId, { isActive: true, lastActive });
+  if (changes > 0) {
+    await updateWorkerSessionIndexD1(db, uid, sessionId, { isActive: true, lastActive });
+  }
 }
 
 /** Device-session list for one uid+role (the caller's own devices). */

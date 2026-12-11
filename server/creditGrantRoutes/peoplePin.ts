@@ -38,7 +38,7 @@ export function registerPeoplePinRoutes(app: WorkerApp): void {
           );
         } catch (limiterError: any) {
           console.error('[Worker People] PIN rate limiter failed for update-pin:', limiterError?.message || limiterError);
-          return c.json({ success: false, error: 'RATE_LIMIT_UNAVAILABLE' }, 503);
+          return c.json({ success: false, error: 'RATE_LIMITER_UNAVAILABLE' }, 503);
         }
       }
       if (pinProbeLimit && pinProbeLimit.allowed === false) {
