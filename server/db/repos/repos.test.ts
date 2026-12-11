@@ -20,6 +20,7 @@ import * as idempotency from './idempotency';
 import * as sessions from './sessions';
 import * as creditLedger from './creditLedger';
 import * as activityLogs from './activityLogs';
+import { touchWorkerSessionD1, revokeWorkerSessionD1, sessionIndexId } from '../writePort/sessionWrites';
 
 let db: TestD1;
 
@@ -329,6 +330,66 @@ describe('sessions repo', () => {
     expect(index!.isActive).toBe(true);
     await sessions.upsertSessionIndex(db, { id: 'idx-1', isActive: false, lastActive: NOW + 1 });
     expect((await sessions.getSessionIndex(db, 'idx-1'))!.isActive).toBe(false);
+  });
+});
+
+describe('writePort touchWorkerSessionD1 (heartbeat resurrect guard)', () => {
+  const session = {
+    role: 'garage',
+    uid: 'u1',
+    sessionId: 'dev-1',
+    entityId: 'g1',
+    garageId: 'g1',
+    displayName: 'Garage One',
+    isActive: true,
+    lastActive: NOW,
+    sessionTokenExpiresAt: NOW + 86_400_000
+  };
+
+  it('does not resurrect a revoked session (sessions row stays isActive=0, session_index stays inactive)', async () => {
+    await sessions.upsertSession(db, session);
+    const indexId = sessionIndexId('u1', 'dev-1');
+    await sessions.upsertSessionIndex(db, {
+      id: indexId, uid: 'u1', sessionHash: indexId, role: 'garage',
+      entityCollection: 'garages', entityId: 'g1', lastActive: NOW
+    });
+
+    // Revoke the session — this flips both the device row and the index to inactive.
+    await revokeWorkerSessionD1(db, 'garage', 'u1', 'dev-1');
+    expect((await sessions.getSession(db, 'garage', 'u1', 'dev-1'))!.isActive).toBe(false);
+    expect((await sessions.getSessionIndex(db, indexId))!.isActive).toBe(false);
+
+    // A heartbeat that races the revoke must be a full no-op.
+    await touchWorkerSessionD1(db, 'garage', 'u1', 'dev-1', NOW + 5000);
+
+    // The device row must stay revoked.
+    const deviceRow = await sessions.getSession(db, 'garage', 'u1', 'dev-1');
+    expect(deviceRow!.isActive).toBe(false);
+    // The lastActive must NOT have been bumped by the touch.
+    expect(deviceRow!.lastActive).toBe(NOW);
+
+    // The session_index must also stay inactive.
+    const indexRow = await sessions.getSessionIndex(db, indexId);
+    expect(indexRow!.isActive).toBe(false);
+  });
+
+  it('still bumps lastActive and reactivates the index for an active session (happy path)', async () => {
+    await sessions.upsertSession(db, session);
+    const indexId = sessionIndexId('u1', 'dev-1');
+    await sessions.upsertSessionIndex(db, {
+      id: indexId, uid: 'u1', sessionHash: indexId, role: 'garage',
+      entityCollection: 'garages', entityId: 'g1', lastActive: NOW
+    });
+
+    await touchWorkerSessionD1(db, 'garage', 'u1', 'dev-1', NOW + 5000);
+
+    const deviceRow = await sessions.getSession(db, 'garage', 'u1', 'dev-1');
+    expect(deviceRow!.isActive).toBe(true);
+    expect(deviceRow!.lastActive).toBe(NOW + 5000);
+
+    const indexRow = await sessions.getSessionIndex(db, indexId);
+    expect(indexRow!.isActive).toBe(true);
+    expect(indexRow!.lastActive).toBe(NOW + 5000);
   });
 });
 
