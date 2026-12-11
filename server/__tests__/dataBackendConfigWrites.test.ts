@@ -1,11 +1,9 @@
 /**
- * Phase 3 PR 7 — dual-backend parity for the system-config write route.
+ * Phase 3 PR 7 — system-config write route (D1-only after Firebase erasure).
  *
- * The same scenario is seeded against Firestore (MockFirestore) and D1
- * (TestD1), then the same requests run through the same app instance with
- * only DATA_BACKEND/DB differing. The response JSON must be identical —
- * the existing route tests encode the owner's contract; these tests pin
- * the D1 port to the same bytes.
+ * Firebase erasure PR 2 (2026-12-08): the Firestore fallback branch was
+ * deleted, so the scenario runs against D1 only. The pinned response
+ * bytes below are the ones the deleted fs leg used to produce.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { MockFirestore, installDefaultWorkerTestSessionHeaders } from '../workerTestFirestore';
@@ -37,7 +35,7 @@ async function seedD1Config(db: NonNullable<D1BackendTestState['db']>) {
   await upsertSystemConfigFields(db, { ...SEED_CONFIG });
 }
 
-describe('Phase 3 PR 7 — dual-backend config write parity', () => {
+describe('Phase 3 PR 7 — config write (D1-only)', () => {
   beforeEach(() => {
     mockDb.clear();
     d1State.db = null;
