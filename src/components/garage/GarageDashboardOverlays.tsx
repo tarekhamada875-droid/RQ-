@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { AlertTriangle } from "lucide-react";
 import { SubscribersView } from "./SubscribersView";
 import { CreditGrantHistoryView } from "./CreditGrantHistoryView";
+import { InviteOverlayView } from "./dashboard/InviteOverlayView";
 import { lazyWithRetry } from "../../utils/lazyWithRetry";
 import { DelayedFallback, ModalSuspenseBackdrop, PageSkeleton } from "../layout/LoadingFallbacks";
 import type { ActivityLog, Garage } from "../../types";
@@ -19,11 +20,13 @@ interface GarageDashboardOverlaysProps {
   isCreditGrantHistoryOpen: boolean;
   subscriberPage: SharedSubscriberPage | null;
   isReportsOpen: boolean;
+  isInviteOpen: boolean;
   showTermsModal: boolean;
   showToast: (msg: string, type?: 'success' | 'error' | 'info') => void;
   onCloseSubscribers: () => void;
   onCloseCreditGrantHistory: () => void;
   onCloseReports: () => void;
+  onCloseInvite: () => void;
   onCloseTerms: () => void;
   isCreditGrantNotificationOpen: boolean;
   creditGrantLog: ActivityLog | null;
@@ -37,11 +40,13 @@ export const GarageDashboardOverlays = ({
   isCreditGrantHistoryOpen,
   subscriberPage,
   isReportsOpen,
+  isInviteOpen,
   showTermsModal,
   showToast,
   onCloseSubscribers,
   onCloseCreditGrantHistory,
   onCloseReports,
+  onCloseInvite,
   onCloseTerms,
   isCreditGrantNotificationOpen,
   creditGrantLog,
@@ -79,6 +84,9 @@ export const GarageDashboardOverlays = ({
             showToast={showToast}
           />
         </Suspense>
+      )}
+      {isInviteOpen && (
+        <InviteOverlayView garage={garage} onClose={onCloseInvite} />
       )}
       {showTermsModal && (
         <Suspense fallback={<DelayedFallback><ModalSuspenseBackdrop /></DelayedFallback>}>
