@@ -460,6 +460,13 @@ input[type="number"]::-webkit-outer-spin-button {
   pointer-events: none;
   z-index: 0;
 }
+@keyframes receipt-ring-fill {
+  from { stroke-dashoffset: 1; }
+  to   { stroke-dashoffset: 0; }
+}
+.receipt-ring-overlay rect {
+  animation: receipt-ring-fill 10s linear forwards;
+}
 
 /* Receipt v2 arm states — owner pick 2 "\u0627\u0644\u0646\u0645\u0648\u0651" (2026-12-05):
    the ARMED button visibly grows with a one-shot pop and a pulsing halo
@@ -1208,6 +1215,7 @@ input[type="number"]::-webkit-outer-spin-button {
   .receipt-halo-o::after,
   .receipt-halo-r::after { display: none; }
   .receipt-armable { transition: none; }
+  .receipt-ring-overlay rect { animation-duration: 0.01ms; }
   .arrive-pending { opacity: 1; }
   .toast-stamp-life-bar { animation: none; transform: scaleX(1); }
 }
