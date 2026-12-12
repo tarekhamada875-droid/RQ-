@@ -177,7 +177,7 @@ describe('Phase 3 PR 6 — garage-scoped read doors (D1-only)', () => {
     expect(miss.error).toBe('DASHBOARD_SUMMARY_NOT_READY');
   });
 
-  it('report doors: today-stats, monthly-revenue, day-counts, day-logs all work', async () => {
+  it('report doors: today-stats and monthly-revenue work', async () => {
     const db = createTestD1();
     await seedD1All(db);
     d1State.db = db;
@@ -185,15 +185,6 @@ describe('Phase 3 PR 6 — garage-scoped read doors (D1-only)', () => {
     expect(today.success).toBe(true);
     const monthly = await (await adminGet('/api/garages/g1/reports/monthly-revenue')).json();
     expect(monthly.success).toBe(true);
-    const yesterday = getCairoDateKey(new Date(getCairoDayBounds(TODAY).start.getTime() - 86400000));
-    const counts = await (await adminGet(`/api/garages/g1/reports/day-counts?days=${TODAY},${yesterday}`)).json();
-    expect(counts.success).toBe(true);
-    const latest = await (await adminGet('/api/garages/g1/reports/day-logs?dateId=' + TODAY)).json();
-    expect(latest.success).toBe(true);
-    const all1 = await (await adminGet(`/api/garages/g1/reports/day-logs?dateId=${TODAY}&mode=all&limit=2`)).json();
-    expect(all1.success).toBe(true);
-    const all2 = await (await adminGet(`/api/garages/g1/reports/day-logs?dateId=${TODAY}&mode=all&limit=2&cursor=${all1.data.nextCursor}`)).json();
-    expect(all2.success).toBe(true);
   });
 
   it('subscriber doors: pages, by-plate (hit and miss), credit-grant-logs/latest', async () => {

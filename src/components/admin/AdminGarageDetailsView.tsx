@@ -11,7 +11,8 @@ import {
   Trash2,
   MoreVertical,
   Wallet,
-  Settings
+  Settings,
+  History
 } from 'lucide-react';
 import { Garage } from '../../types';
 import { useAdminGarageDetailsActions } from '../../hooks/useAdminGarageDetailsActions';
@@ -24,6 +25,7 @@ import { AdminGarageModals } from './garage-details/AdminGarageModals';
 import { AdminGarageMaintenanceSection } from './garage-details/AdminGarageMaintenanceSection';
 import { AdminCreditGrantPanel } from './AdminCreditGrantPanel';
 import { AdminGarageCreditRateSection } from './AdminGarageCreditRateSection';
+import { CreditGrantHistoryView } from '../garage/CreditGrantHistoryView';
 
 interface AdminGarageDetailsViewProps {
   selectedGarageForDetails: Garage;
@@ -48,10 +50,12 @@ export const AdminGarageDetailsView = memo(({
   const [showMenu, setShowMenu] = useState(false);
   const [isZone3Open, setIsZone3Open] = useState(false);
   const [showEditGaragePinModal, setShowEditGaragePinModal] = useState(false);
+  const [showCreditHistory, setShowCreditHistory] = useState(false);
 
   // ── Back-handler registrations ──────────────────────────────────────
   useBackHandler(() => { setShowEditGaragePinModal(false); return true; }, showEditGaragePinModal);
   useBackHandler(() => { setShowMenu(false); return true; }, showMenu);
+  useBackHandler(() => { setShowCreditHistory(false); return true; }, showCreditHistory);
 
   // ── Actions + business state (extracted to hook) ─────────────────────
   const { showToast } = useToast();
@@ -175,6 +179,22 @@ export const AdminGarageDetailsView = memo(({
             garage={selectedGarageForDetails}
             onToggleMonthlySubscribers={actions.handleToggleMonthlySubscribers}
           />
+
+          {/* PR J: tamper-proof credit history — the same view the garage
+              dashboard has, reused directly. Opens as a full-screen overlay
+              via the existing CreditGrantHistoryView component, which fetches
+              through adminBillingService.getGarageCreditLedger →
+              GET /api/garages/:id/credit-ledger (authorizes admin at line 61
+              of server/creditGrantRoutes/creditReads.ts). */}
+          <button
+            type="button"
+            onClick={() => setShowCreditHistory(true)}
+            className="w-full flex items-center gap-3 px-5 py-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl text-sm font-bold text-slate-700 dark:text-slate-300"
+          >
+            <History className="w-5 h-5 text-amber-600 dark:text-amber-400" />
+            <span>سجل شحن الرصيد</span>
+            <ChevronRight className="w-4 h-4 text-slate-400 dark:text-slate-600 mr-auto rotate-180" />
+          </button>
         </section>
 
         {/* Zone 3: Operations & pricing */}
@@ -219,6 +239,17 @@ export const AdminGarageDetailsView = memo(({
         isUpdatingGaragePin={actions.isUpdatingGaragePin}
         onSaveGaragePin={actions.handleSaveGaragePin}
       />
+
+      {/* PR J: credit history overlay — reuses the garage dashboard's
+          CreditGrantHistoryView directly (same component, same service,
+          same endpoint). */}
+      {showCreditHistory && (
+        <CreditGrantHistoryView
+          garage={selectedGarageForDetails}
+          onClose={() => setShowCreditHistory(false)}
+          showToast={showToast}
+        />
+      )}
     </div>
   );
 });

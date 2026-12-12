@@ -12,11 +12,9 @@
  *
  * Measures:
  *   - Write latency p50/p95/max on day 1 vs day 14.
- *   - Read latency for a typical garage report (day-counts + vehicles list) on
- *     day 1 vs day 14.
+ *   - Read latency for a typical garage report (today-stats + monthly-revenue
+ *     + vehicles list) on day 1 vs day 14.
  *   - D1 row counts per table at day 1, day 7, day 14 (storage flat).
- *   - A 31-day window read (DAY_COUNTS_MAX_DAYS worst case) timed at day 1
- *     and day 14.
  *
  * Usage: npx tsx tools/soak-harness.ts
  *
@@ -32,7 +30,7 @@ import { readFileSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { insertGarage } from '../server/db/repos/garages';
 import { checkInVehicleDoor, checkOutVehicleDoor } from '../server/db/writePort/vehicleWrites';
-import { dayCountsDoor } from '../server/db/readPort/garageReportReads';
+import { monthlyRevenueDoor, todayStatsDoor } from '../server/db/readPort/garageReportReads';
 import { queryVehiclesByStatus } from '../server/db/repos/vehicles';
 import { deleteExpiredActivityLogs } from '../server/db/repos/activityLogs';
 import { deleteExpiredIdempotencyRecords } from '../server/db/repos/idempotency';
@@ -233,35 +231,26 @@ async function main() {
 
     // Measure reads on day 1, day 7, and day 14.
     if (day === 0 || day === 6 || day === DAY_COUNT - 1) {
-      const dayCountsStart = performance.now();
-      const dateIds: string[] = [];
-      for (let d = 0; d <= day; d += 1) {
-        dateIds.push(getCairoDateKey(new Date(BASE_TIME + d * DAY_MS)));
-      }
-      await dayCountsDoor(db, 'garage-0', dateIds);
-      const dayCountsMs = performance.now() - dayCountsStart;
+      // PR J: dayCountsDoor was deleted with the daily-report screen.
+      // The soak now measures today-stats + monthly-revenue (the surviving
+      // report reads) plus the vehicles list.
+      const todayStatsStart = performance.now();
+      await todayStatsDoor(db, 'garage-0', getCairoDateKey(new Date(dayStart)));
+      const todayStatsMs = performance.now() - todayStatsStart;
+
+      const monthlyStart = performance.now();
+      await monthlyRevenueDoor(db, 'garage-0', getCairoDateKey(new Date(BASE_TIME)));
+      const monthlyMs = performance.now() - monthlyStart;
 
       const vehiclesStart = performance.now();
       await queryVehiclesByStatus(db, 'garage-0', 'inside');
       const vehiclesMs = performance.now() - vehiclesStart;
 
-      // 31-day window read (DAY_COUNTS_MAX_DAYS worst case) — only on day 1 and day 14
-      let window31Ms = 0;
-      if (day === 0 || day === DAY_COUNT - 1) {
-        const windowStart = performance.now();
-        const windowDateIds: string[] = [];
-        for (let d = 0; d < 31; d += 1) {
-          windowDateIds.push(getCairoDateKey(new Date(BASE_TIME + d * DAY_MS)));
-        }
-        await dayCountsDoor(db, 'garage-0', windowDateIds);
-        window31Ms = performance.now() - windowStart;
-      }
-
       readLatencies.push({
         day: day + 1,
-        dayCounts: dayCountsMs,
+        dayCounts: todayStatsMs + monthlyMs,
         vehiclesList: vehiclesMs,
-        window31: window31Ms
+        window31: 0
       });
     }
 
@@ -301,9 +290,8 @@ async function main() {
   const d1 = readLatencies.find(r => r.day === 1);
   const d7 = readLatencies.find(r => r.day === 7);
   const d14 = readLatencies.find(r => r.day === 14);
-  console.log(`| day-counts (garage-0) | ${d1?.dayCounts.toFixed(3) ?? '—'} | ${d7?.dayCounts.toFixed(3) ?? '—'} | ${d14?.dayCounts.toFixed(3) ?? '—'} |`);
+  console.log(`| today-stats + monthly-revenue (garage-0) | ${d1?.dayCounts.toFixed(3) ?? '—'} | ${d7?.dayCounts.toFixed(3) ?? '—'} | ${d14?.dayCounts.toFixed(3) ?? '—'} |`);
   console.log(`| vehicles list (garage-0) | ${d1?.vehiclesList.toFixed(3) ?? '—'} | ${d7?.vehiclesList.toFixed(3) ?? '—'} | ${d14?.vehiclesList.toFixed(3) ?? '—'} |`);
-  console.log(`| 31-day window read | ${d1?.window31.toFixed(3) ?? '—'} | — | ${d14?.window31.toFixed(3) ?? '—'} |`);
 
   // Row counts table
   console.log('\nRow counts — day 1 vs day 7 vs day 14:');
