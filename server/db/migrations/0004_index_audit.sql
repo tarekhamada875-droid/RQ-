@@ -1,0 +1,20 @@
+-- Index audit fix (PR I, 2026-12-12). The EXPLAIN QUERY PLAN audit found
+-- three growing-table SCANs on session_index, all filtering on
+-- (isActive, lastActive):
+--   1. DELETE FROM session_index WHERE isActive = 0 AND lastActive IS NOT NULL AND lastActive <= ?
+--      (deleteExpiredSessionIndex — nightly cron retention delete)
+--   2. UPDATE session_index SET isActive = 0, updatedAt = ? WHERE isActive = 1 AND lastActive IS NOT NULL AND lastActive <= ?
+--      (deactivateExpiredSessionIndex — nightly cron deactivation sweep)
+--   3. UPDATE session_index SET isActive = 0, updatedAt = ? WHERE isActive = 1
+--      (invalidateAllSessions — admin fleet-wide session invalidation)
+--
+-- The existing idx_session_index_updatedAt(on updatedAt) does not serve these
+-- queries. This composite index on (isActive, lastActive) serves all three:
+-- the equality predicate on isActive narrows to the active/inactive partition,
+-- then the range predicate on lastActive picks the expired rows.
+--
+-- session_index is a GROWING table (one row per device session, created on
+-- every login). Without this index the nightly cron scans every row to find
+-- the handful that expired — O(N) where N grows with users × devices × days.
+-- With the index the cron seeks the expired partition directly — O(expired).
+CREATE INDEX IF NOT EXISTS idx_session_index_active_lastActive ON session_index(isActive, lastActive);
