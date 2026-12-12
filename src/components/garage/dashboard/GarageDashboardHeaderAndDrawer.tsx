@@ -27,6 +27,7 @@ interface GarageDashboardHeaderAndDrawerProps {
   hasNewCreditGrant: boolean;
   onNavigateOverlay: (overlay: string) => void;
   onLogout: () => void;
+  liveStatus?: 'connecting' | 'live' | 'reconnecting';
 }
 
 export const GarageDashboardHeaderAndDrawer = memo(({
@@ -38,6 +39,7 @@ export const GarageDashboardHeaderAndDrawer = memo(({
   hasNewCreditGrant,
   onNavigateOverlay,
   onLogout,
+  liveStatus,
 }: GarageDashboardHeaderAndDrawerProps) => {
   return (
     <>
@@ -47,12 +49,33 @@ export const GarageDashboardHeaderAndDrawer = memo(({
       {!isInputFocused && (
         <header className="relative bg-[#faf9f6] dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 py-1 z-40 w-full shrink-0">
           <div className="max-w-4xl mx-auto flex justify-between items-center w-full">
-            <div className="flex items-center">
+            <div className="flex items-center gap-1.5">
               <div className="h-7 px-2.5 bg-slate-900 dark:bg-slate-800 border border-slate-900 dark:border-slate-800 text-white rounded-lg flex items-center justify-center font-black text-xs select-none">
                 <span className="text-slate-100 dark:text-slate-200">
                   {garage?.name}
                 </span>
               </div>
+              {/* PR N: live-status pill moved here from GarageActiveCountCard.
+                  Sized text-[10px] py-0.5 with no vertical margins so the
+                  slim header height does not grow by even 1px. */}
+              {liveStatus === 'live' && (
+                <span
+                  className="inline-flex items-center gap-1 rounded-full bg-white/85 px-2 py-0.5 text-[10px] font-bold text-emerald-600"
+                  aria-label="مباشر"
+                >
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                  {'مباشر'}
+                </span>
+              )}
+              {liveStatus === 'reconnecting' && (
+                <span
+                  className="inline-flex items-center gap-1 rounded-full bg-white/85 px-2 py-0.5 text-[10px] font-bold text-amber-600"
+                  aria-label="جاري إعادة الاتصال"
+                >
+                  <span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse" />
+                  {'جاري إعادة الاتصال'}
+                </span>
+              )}
             </div>
 
             <div className="flex items-center gap-2">

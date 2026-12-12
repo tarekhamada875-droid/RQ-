@@ -27,14 +27,11 @@ interface GarageActiveCountCardProps {
   count: number;
   /** Shimmer/accent color for the orange bar — usually garage.shimmerColor. */
   shimmerColor: string;
-  /** Tier 2 live-room connection state — drives the small live pill. */
-  liveStatus?: 'connecting' | 'live' | 'reconnecting';
 }
 
 export const GarageActiveCountCard = memo(function GarageActiveCountCard({
   count,
   shimmerColor,
-  liveStatus,
 }: GarageActiveCountCardProps) {
   return (
     <div className="self-contained bg-[#faf9f6] dark:bg-slate-900 border border-slate-150 dark:border-slate-800 rounded-[2rem] overflow-hidden flex flex-col items-center pt-4 md:pt-10 [@media(max-height:500px)]:pt-2 w-full relative shrink-0 elev-panel">
@@ -73,28 +70,6 @@ export const GarageActiveCountCard = memo(function GarageActiveCountCard({
             />
           </div>
         </div>
-        {/* Owner request 2026-12-10: the live pill moved out of the counter
-            area (it stretched the card) into the orange bar beside the car
-            icon. Translucent white keeps it readable on any shimmer color.
-            Positioned with transform-only centering — GPU contract holds. */}
-        {liveStatus === 'live' && (
-          <span
-            className="absolute end-3 top-1/2 -translate-y-1/2 z-20 inline-flex items-center gap-1.5 rounded-full bg-white/85 px-2.5 py-0.5 text-[10px] font-bold text-emerald-600"
-            aria-label="مباشر"
-          >
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-            {'مباشر'}
-          </span>
-        )}
-        {liveStatus === 'reconnecting' && (
-          <span
-            className="absolute end-3 top-1/2 -translate-y-1/2 z-20 inline-flex items-center gap-1.5 rounded-full bg-white/85 px-2.5 py-0.5 text-[10px] font-bold text-amber-600"
-            aria-label="جاري إعادة الاتصال"
-          >
-            <span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse" />
-            {'جاري إعادة الاتصال'}
-          </span>
-        )}
       </div>
     </div>
   );
