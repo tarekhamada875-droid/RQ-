@@ -227,7 +227,7 @@ export const fetchAllIncomeRows = async (
   }
 };
 
-/** Same download pattern as GarageDailyReportModal (Blob + temp link). */
+/** Download a CSV string as a file (Blob + temp link). */
 export const downloadIncomeCsv = (csv: string, filename: string): void => {
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);

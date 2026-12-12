@@ -41,8 +41,6 @@ const workerApp = new Hono<{
     ALLOWED_ORIGINS?: string;
     BACKEND_OPERATOR_TOKEN?: string;
     SESSION_TOKEN_SECRET?: string;
-    SPIKE_DIAGNOSTIC_TOKEN?: string;
-    SPIKE_ENVIRONMENT_ALLOWLIST?: string;
     WORKER_VERSION?: string;
     WORKER_COMMIT_SHA?: string;
     PIN_RATE_LIMITER?: PinRateLimiterNamespace;

@@ -32,14 +32,13 @@ type AdminTab =
   | 'overview' | 'garages' | 'packages' | 'people' | 'delegates'
   | 'requests' | 'trial_leads' | 'admin-pin'
   | 'catalog_settings' | 'active_sessions' | 'wallet_settings'
-  | 'credit_rate_settings' | 'daily_garage_reports' | 'income';
+  | 'credit_rate_settings' | 'income';
 
 const SUB_TABS_RETURNING_TO_CATALOG: ReadonlySet<AdminTab> = new Set([
   'admin-pin',
   'active_sessions',
   'wallet_settings',
   'credit_rate_settings',
-  'daily_garage_reports',
   'income',
 ]);
 

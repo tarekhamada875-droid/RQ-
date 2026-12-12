@@ -13,7 +13,6 @@ import {
   ShieldCheck,
   Wallet,
   Coins,
-  CalendarDays,
   Banknote
 } from 'lucide-react';
 
@@ -28,7 +27,6 @@ const AdminPinSettingsView = React.lazy(() => import('./AdminPinSettingsView').t
 const AdminActiveSessionsView = React.lazy(() => import('./AdminActiveSessionsView').then(m => ({ default: m.AdminActiveSessionsView })));
 const AdminWalletSettingsView = React.lazy(() => import('./AdminWalletSettingsView').then(m => ({ default: m.AdminWalletSettingsView })));
 const AdminCreditRateSettingsView = React.lazy(() => import('./AdminCreditRateSettingsView').then(m => ({ default: m.AdminCreditRateSettingsView })));
-const AdminDailyGarageReportsView = React.lazy(() => import('./AdminDailyGarageReportsView').then(m => ({ default: m.AdminDailyGarageReportsView })));
 const AdminIncomeView = React.lazy(() => import('./AdminIncomeView').then(m => ({ default: m.AdminIncomeView })));
 
 // UX-C: loading fallback shown while a lazy tab chunk is fetching. Static
@@ -163,12 +161,12 @@ export const AdminNavigationAndViews: React.FC<AdminNavigationAndViewsProps> = (
               type="button"
               onClick={() => setActiveTab('catalog_settings')}
               className={`flex shrink-0 snap-start items-center justify-center sm:flex-1 gap-2.5 px-4 py-2.5 rounded-xl font-black text-xs cursor-pointer ${
-                  activeTab === 'catalog_settings' || activeTab === 'admin-pin' || activeTab === 'active_sessions' || activeTab === 'wallet_settings' || activeTab === 'credit_rate_settings' || activeTab === 'daily_garage_reports' || activeTab === 'income'
+                  activeTab === 'catalog_settings' || activeTab === 'admin-pin' || activeTab === 'active_sessions' || activeTab === 'wallet_settings' || activeTab === 'credit_rate_settings' || activeTab === 'income'
                   ? 'bg-slate-900 dark:bg-amber-400 text-amber-400 dark:text-slate-950 '
                   : 'text-slate-500 '
               }`}
             >
-              <SettingsIcon className={`w-4 h-4 ${(activeTab === 'catalog_settings' || activeTab === 'admin-pin' || activeTab === 'active_sessions' || activeTab === 'wallet_settings' || activeTab === 'credit_rate_settings' || activeTab === 'daily_garage_reports' || activeTab === 'income') ? 'text-current' : 'text-sky-500'}`} />
+              <SettingsIcon className={`w-4 h-4 ${(activeTab === 'catalog_settings' || activeTab === 'admin-pin' || activeTab === 'active_sessions' || activeTab === 'wallet_settings' || activeTab === 'credit_rate_settings' || activeTab === 'income') ? 'text-current' : 'text-sky-500'}`} />
               <span>{'الإعدادات'}</span>
             </button>
           </div>
@@ -266,23 +264,6 @@ export const AdminNavigationAndViews: React.FC<AdminNavigationAndViewsProps> = (
               </div>
             </div>
 
-            {/* Daily Garage Reports */}
-            <div
-              onClick={() => setActiveTab('daily_garage_reports')}
-              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 rounded-2xl cursor-pointer flex flex-col justify-between h-36 group "
-            >
-              <div className="flex items-center justify-between">
-                <h3 className="font-black text-slate-900 dark:text-white text-base">تقارير الجراجات اليومية</h3>
-                <div className="w-11 h-11 rounded-xl bg-sky-500 text-white flex items-center justify-center shrink-0">
-                  <CalendarDays className="w-5 h-5" />
-                </div>
-              </div>
-              <div className="flex items-center justify-between text-xs text-slate-400 font-bold">
-                <span>عرض ما حدث في أي جراج في يوم محدد</span>
-                <ChevronRight className={`w-4 h-4 text-slate-400 rotate-180`} />
-              </div>
-            </div>
-
             {/* Income — owner feature 2026-11-23: lifetime money-in + history */}
             <div
               onClick={() => setActiveTab('income')}
@@ -338,8 +319,6 @@ export const AdminNavigationAndViews: React.FC<AdminNavigationAndViewsProps> = (
         <AdminWalletSettingsView onBack={() => setActiveTab('catalog_settings')} />
       ) : activeTab === 'credit_rate_settings' ? (
         <AdminCreditRateSettingsView onBack={() => setActiveTab('catalog_settings')} />
-      ) : activeTab === 'daily_garage_reports' ? (
-        <AdminDailyGarageReportsView onBack={() => setActiveTab('catalog_settings')} />
       ) : activeTab === 'income' ? (
         <AdminIncomeView onBack={() => setActiveTab('catalog_settings')} showToast={showToast} />
       ) : activeTab === 'admin-pin' ? (
