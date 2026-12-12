@@ -269,9 +269,13 @@ describe('Modularized Garage Dashboard Components Integrity', () => {
     const items = indicator.querySelectorAll('.credit-warning-item');
     expect(items).toHaveLength(3);
     expect(items[0].textContent).toContain('رصيدك بيخلص');
-    expect(items[1].textContent).toContain('رصيدك بيخلاص');
+    expect(items[1].textContent).toContain('رصيدك بيخلص');
     expect(items[2].textContent).toContain('رصيدك بيخلص');
     expect(items[0].textContent).toEqual(items[2].textContent);
+    // Guard: all 3 credit-warning-item tracks must contain the exact same text
+    // (prevents the ticker typo from returning).
+    expect(items[0].textContent).toEqual(items[1].textContent);
+    expect(items[1].textContent).toEqual(items[2].textContent);
     // The rolling track is decorative — the message stays readable for AT.
     expect(indicator.querySelector('.credit-warning-odo')).toHaveAttribute('aria-hidden', 'true');
     expect(indicator.querySelector('.credit-warning-track')).toHaveClass('credit-warning-track');
