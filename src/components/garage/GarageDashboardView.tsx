@@ -193,6 +193,7 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
         hasNewCreditGrant={hasNewCreditGrant}
         onNavigateOverlay={handleNavigateOverlay}
         onLogout={onLogout}
+        liveStatus={garageLiveStatus}
       />
 
       <main
@@ -239,7 +240,6 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
           <GarageActiveCountCard
             count={garage?.carsInside || 0}
             shimmerColor={shimmerColor}
-            liveStatus={garageLiveStatus}
           />
         )}
       </main>
