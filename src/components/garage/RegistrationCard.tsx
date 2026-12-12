@@ -199,24 +199,6 @@ export const RegistrationCard = memo(({
   const [insideVehicleForPlate, setInsideVehicleForPlate] = useState<Vehicle | null>(null);
   const lookupGenerationRef = useRef(0);
 
-  // PR O: exclusive armed state — exactly one armed action across the whole
-  // list at any moment. Arming any action on any receipt replaces the previous
-  // armed action instantly. Cleared on confirm, cancel, 10s timeout, list change.
-  const [armedAction, setArmedAction] = useState<null | 'checkout' | 'delete'>(null);
-
-  const handleArmStart = useCallback((action: 'checkout' | 'delete') => {
-    setArmedAction(action);
-  }, []);
-
-  const handleArmCancel = useCallback(() => {
-    setArmedAction(null);
-  }, []);
-
-  // Clear armed state when the receipt changes (different plate typed).
-  useEffect(() => {
-    setArmedAction(null);
-  }, [insideVehicleForPlate?.id]);
-
   // PERF (owner plan 2026-12-01, instant zero-delay checkout lookup):
   // O(1) Map keyed by the normalized plate raw (the vehicle doc ID). Built
   // with useMemo and rebuilt only when the echo list itself changes (a
@@ -677,9 +659,6 @@ export const RegistrationCard = memo(({
                 isLoading={isLoading}
                 loadingType={loadingType}
                 coolDownMs={receiptCoolDownMs}
-                armedAction={armedAction}
-                onArmStart={handleArmStart}
-                onArmCancel={handleArmCancel}
               />
             ) : (isInputFocused || (newPlateNumber && isPlateValidMemo)) ? (
                   <div className="overflow-hidden">

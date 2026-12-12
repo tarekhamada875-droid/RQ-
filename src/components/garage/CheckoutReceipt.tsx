@@ -1,4 +1,4 @@
-import { memo, useRef, useState, useEffect } from 'react';
+import { memo, useRef, useState, useEffect, type PointerEvent as ReactPointerEvent } from 'react';
 import { LogOut, Trash2 } from 'lucide-react';
 import { Spinner } from '../ui/Spinner';
 import { safeDate, formatEntryTimeParts, AR_DAY } from '../../utils/dates';
@@ -22,27 +22,31 @@ interface CheckoutReceiptProps {
    *  For this long after the receipt mounts the action row swallows all
    *  taps (visually muted while doing so). 0 disables it (tests). */
   coolDownMs?: number;
-  /** PR O: parent-controlled exclusive armed state. Exactly one action
-   *  across the whole inside-vehicles list can be armed at any moment. */
-  armedAction?: null | 'checkout' | 'delete';
-  onArmStart?: (action: 'checkout' | 'delete') => void;
-  onArmCancel?: () => void;
 }
+
+export const HOLDING_LABEL = '\u0627\u0633\u062a\u0645\u0631 \u0628\u0627\u0644\u0636\u063a\u0637\u2026';
+export const HOLD_CHECKOUT_ARIA = '\u0627\u0636\u063a\u0637 \u0645\u0637\u0648\u0651\u0644\u0627\u064b \u0663 \u062b\u0648\u0627\u0646\u064d \u0644\u0644\u062e\u0631\u0648\u062c';
+export const HOLD_DELETE_ARIA = '\u0627\u0636\u063a\u0637 \u0645\u0637\u0648\u0651\u0644\u0627\u064b \u0665 \u062b\u0648\u0627\u0646\u064d \u0644\u062d\u0630\u0641 \u0627\u0644\u0633\u064a\u0627\u0631\u0629';
 
 const DEFAULT_TAP_COOL_DOWN_MS = 700;
 
-const ARMED_LABEL = '\u0627\u0636\u063a\u0637 \u062a\u0627\u0646\u064a \u0644\u0644\u062a\u0623\u0643\u064a\u062f';
 const BASE_LABEL = '\u062e\u0631\u0648\u062c';
-const DELETE_ARMED_LABEL = '\u062a\u0623\u0643\u064a\u062f \u0627\u0644\u062d\u0630\u0641';
+
+// PR O3 (owner design 2026-12-12): hold-to-confirm durations. One
+// continuous press fires the action — checkout 3s, delete 5s (extra
+// safety for the irreversible one).
+const HOLD_CONFIRM_CHECKOUT_MS = 3000;
+const HOLD_CONFIRM_DELETE_MS = 5000;
 
 /**
  * CheckoutReceipt — the in-place checkout ticket.
  *
- * PR O (2026-12-12, "الخَتم" redesign): the candy-stripe crawl is gone;
- * arming the checkout button fills an SVG ring around it over the 10s
- * armed window (stroke-dashoffset transition — GPU contract holds).
- * The arm state is parent-controlled (exclusive: one armed action
- * list-wide at any moment). The green confirm seal is untouched.
+ * PR O3 (2026-12-12, owner live redesign): hold-to-confirm. One continuous
+ * press fires the action — checkout 3s, delete 5s. No arm state, no
+ * double-tap, nothing to double-trigger. The SVG ring overlay (PR O/O2)
+ * is the visible countdown of the hold: it fills only while the finger is
+ * down (CSS keyframes run on insertion; lifting the finger unmounts it).
+ * The green confirm seal is untouched.
  */
 export const CheckoutReceipt = memo(function CheckoutReceipt({
   vehicle,
@@ -52,9 +56,6 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
   isLoading,
   loadingType,
   coolDownMs = DEFAULT_TAP_COOL_DOWN_MS,
-  armedAction = null,
-  onArmStart,
-  onArmCancel,
 }: CheckoutReceiptProps) {
   const now = useServerTimeNow();
   const entryDate = vehicle.entryTime ? safeDate(vehicle.entryTime) : now;
@@ -63,10 +64,12 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
 
   const [stamped, setStamped] = useState(false);
   const [cooling, setCooling] = useState(coolDownMs > 0);
-  const armTimerRef = useRef<NodeJS.Timeout | null>(null);
-
-  const isArmedCheckout = armedAction === 'checkout';
-  const isArmedDelete = armedAction === 'delete';
+  // PR O3: which action's button the finger is currently pressing
+  // (null = none). Lifting the finger early cancels everything.
+  const [holding, setHolding] = useState<null | 'checkout' | 'delete'>(null);
+  const holdTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const isHoldingCheckout = holding === 'checkout';
+  const isHoldingDelete = holding === 'delete';
 
   useEffect(() => {
     if (coolDownMs <= 0) return;
@@ -74,40 +77,36 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
     return () => clearTimeout(t);
   }, [coolDownMs]);
 
-  // PR O: 10s auto-revert timer for the armed window — calls onArmCancel
-  // when it fires so the parent clears the exclusive armed state.
-  useEffect(() => {
-    if (armedAction && onArmCancel) {
-      armTimerRef.current = setTimeout(() => onArmCancel(), 10000);
-      return () => {
-        if (armTimerRef.current) clearTimeout(armTimerRef.current);
-      };
-    }
-  }, [armedAction, onArmCancel]);
-
   useEffect(() => () => {
-    if (armTimerRef.current) clearTimeout(armTimerRef.current);
+    if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
   }, []);
 
-  const handleCheckout = () => {
+  // PR O3: hold-to-confirm. pointerdown starts the hold (and the ring
+  // fill); the timer fires the action exactly once at full duration;
+  // pointerup/leave/cancel clears it. preventDefault suppresses the
+  // long-press text-selection / context-menu behaviors on touch devices.
+  const startHold = (action: 'checkout' | 'delete', e: ReactPointerEvent) => {
     if (cooling || isLoading || stamped) return;
-    if (!isArmedCheckout) {
-      onArmStart?.('checkout');
-      return;
-    }
-    setStamped(true);
-    onConfirm(vehicle);
+    if (action === 'delete' && !canDelete) return;
+    e.preventDefault();
+    if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
+    setHolding(action);
+    holdTimerRef.current = setTimeout(() => {
+      holdTimerRef.current = null;
+      setHolding(null);
+      if (action === 'checkout') {
+        setStamped(true);
+        onConfirm(vehicle);
+      } else {
+        onDelete(vehicle);
+      }
+    }, action === 'checkout' ? HOLD_CONFIRM_CHECKOUT_MS : HOLD_CONFIRM_DELETE_MS);
   };
 
-  // Deletion is irreversible and now legal at any age — it gets the same
-  // two-step arm as checkout so a mistap can never erase a visit.
-  const handleDelete = () => {
-    if (cooling || isLoading || stamped || !canDelete) return;
-    if (!isArmedDelete) {
-      onArmStart?.('delete');
-      return;
-    }
-    onDelete(vehicle);
+  const cancelHold = () => {
+    if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
+    holdTimerRef.current = null;
+    setHolding(null);
   };
 
   const computedCost = calculateCost(vehicle, garage, now);
@@ -188,32 +187,59 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
         aria-disabled={cooling}
       >
         <button
-          onClick={handleDelete}
+          onPointerDown={(e) => startHold('delete', e)}
+          onPointerUp={cancelHold}
+          onPointerLeave={cancelHold}
+          onPointerCancel={cancelHold}
+          onContextMenu={(e) => e.preventDefault()}
           disabled={isLoading || !canDelete}
-          aria-label={'حذف العربية (دخول غلط)'}
-          className={`receipt-armable tactile-press touch-manipulation ${isFreeGraceExit ? 'flex-1 min-h-[64px]' : 'flex-[0.8_1_0%] min-h-[52px]'} rounded-xl font-black flex flex-col items-center justify-center gap-1 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${isArmedDelete ? 'receipt-pop receipt-halo-r bg-red-700 text-white' : `bg-slate-900 dark:bg-slate-700 text-white${isArmedCheckout ? ' receipt-dim' : ''}`}`}
+          aria-label={isHoldingDelete ? HOLDING_LABEL : HOLD_DELETE_ARIA}
+          className={`receipt-armable tactile-press touch-manipulation relative overflow-hidden ${isFreeGraceExit ? 'flex-1 min-h-[64px]' : 'flex-[0.8_1_0%] min-h-[52px]'} rounded-xl font-black flex flex-col items-center justify-center gap-1 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed bg-slate-900 dark:bg-slate-700 text-white`}
         >
-          {isLoading && loadingType === 'delete' ? (
-            <Spinner className="!text-white" />
-          ) : (
-            <Trash2 className="w-5 h-5" />
+          {isHoldingDelete && (
+            <svg
+              className="receipt-ring-overlay receipt-ring-overlay--delete"
+              viewBox="0 0 100 100"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            >
+              <rect
+                x="2" y="2" width="96" height="96" rx="12"
+                fill="none"
+                stroke="#dc2626"
+                strokeWidth="3"
+                pathLength="1"
+                strokeDasharray={1}
+                vectorEffect="non-scaling-stroke"
+              />
+            </svg>
           )}
-          <span className="text-[10px] leading-tight text-center">{isArmedDelete ? DELETE_ARMED_LABEL : 'حذف'}</span>
+          {isLoading && loadingType === 'delete' ? (
+            <Spinner className="!text-white relative z-[1]" />
+          ) : (
+            <Trash2 className="w-5 h-5 relative z-[1]" />
+          )}
+          <span className="text-[10px] leading-tight text-center relative z-[1]">{isHoldingDelete ? HOLDING_LABEL : 'حذف'}</span>
         </button>
         {!isFreeGraceExit && (
         <button
-          onClick={handleCheckout}
+          onPointerDown={(e) => startHold('checkout', e)}
+          onPointerUp={cancelHold}
+          onPointerLeave={cancelHold}
+          onPointerCancel={cancelHold}
+          onContextMenu={(e) => e.preventDefault()}
           disabled={isLoading}
-          aria-label={isArmedCheckout ? `تأكيد خروج السيارة ${vehicle.plateNumber}` : 'بدء تأكيد خروج السيارة'}
-          className={`receipt-armable tactile-press touch-manipulation relative overflow-hidden flex-1 min-h-[64px] rounded-xl text-white font-black flex items-center justify-center cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${isArmedCheckout ? 'receipt-pop receipt-halo-o bg-gradient-to-b from-slate-700 to-slate-900' : `bg-amber-500${isArmedDelete ? ' receipt-dim' : ''}`}`}
+          aria-label={isHoldingCheckout ? HOLDING_LABEL : HOLD_CHECKOUT_ARIA}
+          className="receipt-armable tactile-press touch-manipulation relative overflow-hidden flex-1 min-h-[64px] rounded-xl text-white font-black flex items-center justify-center cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed bg-amber-500"
         >
-          {/* PR O: SVG ring overlay — fills around the button over the 10s
-              armed window. stroke-dashoffset transition (GPU contract: not
-              in the forbidden property list). pathLength="1" so dasharray
-              is 1, offset goes 1 → 0. */}
-          {isArmedCheckout && (
+          {/* PR O3: the ring IS the hold progress. It mounts on pointerdown
+              (CSS keyframes run on insertion — the PR O2 lesson) and
+              unmounts on release, resetting the fill. stroke-dashoffset is
+              GPU-contract legal. pathLength="1" so dasharray is 1, offset
+              goes 1 → 0. */}
+          {isHoldingCheckout && (
             <svg
-              className="receipt-ring-overlay"
+              className="receipt-ring-overlay receipt-ring-overlay--checkout"
               viewBox="0 0 100 100"
               preserveAspectRatio="none"
               aria-hidden="true"
@@ -235,8 +261,8 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
             ) : (
               <LogOut className="w-6 h-6 stroke-[3] text-white" />
             )}
-            <span className={isArmedCheckout ? 'text-[10.5px] leading-tight text-center' : 'text-base'}>
-              {isLoading && loadingType === 'checkout' ? '' : isArmedCheckout ? ARMED_LABEL : BASE_LABEL}
+            <span className={isHoldingCheckout ? 'text-[10.5px] leading-tight text-center' : 'text-base'}>
+              {isLoading && loadingType === 'checkout' ? '' : isHoldingCheckout ? HOLDING_LABEL : BASE_LABEL}
             </span>
           </span>
         </button>

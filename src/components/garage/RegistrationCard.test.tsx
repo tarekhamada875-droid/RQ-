@@ -2,6 +2,7 @@ import { createRef, memo } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RegistrationCard } from './RegistrationCard';
+import { HOLD_CHECKOUT_ARIA, HOLD_DELETE_ARIA } from './CheckoutReceipt';
 import type { Vehicle } from '../../types';
 
 vi.mock('../../utils/ThemeContext', () => ({
@@ -54,14 +55,12 @@ const INSIDE_VEHICLE: Vehicle = {
   status: 'inside',
 } as any;
 
-// CheckoutReceipt strings (in-place receipt, owner pick C 2026-12-05).
-// Receipt v2 (owner pick 13): one checkout button — first tap arms it
-// (بدء تأكيد خروج السيارة), second tap confirms (تأكيد خروج السيارة <plate>).
-const RECEIPT_ARROW = '\u0628\u062f\u0621 \u062a\u0623\u0643\u064a\u062f \u062e\u0631\u0648\u062c \u0627\u0644\u0633\u064a\u0627\u0631\u0629';
-const RECEIPT_CONFIRM_RE = /\u062a\u0623\u0643\u064a\u062f \u062e\u0631\u0648\u062c \u0627\u0644\u0633\u064a\u0627\u0631\u0629/;
-// Armed state only — anchored so it cannot match the unarmed
-// "\u0628\u062f\u0621 \u062a\u0623\u0643\u064a\u062f \u062e\u0631\u0648\u062c \u0627\u0644\u0633\u064a\u0627\u0631\u0629" label.
-const RECEIPT_ARMED_RE = /^\u062a\u0623\u0643\u064a\u062f \u062e\u0631\u0648\u062c/;
+// CheckoutReceipt strings (in-place receipt). PR O3 (2026-12-12):
+// hold-to-confirm — one continuous press, no arm state. The aria labels
+// are imported from the component so tests can never drift from the
+// real strings.
+const RECEIPT_ARROW = HOLD_CHECKOUT_ARIA;
+const DELETE_BTN = HOLD_DELETE_ARIA;
 
 // Echo row as the Worker check-in response records it (id = normalized raw).
 const ECHO_VEHICLE: Vehicle = {
@@ -210,14 +209,16 @@ describe('RegistrationCard already-inside mode (server lookup, PR2 2026-11-23)',
     // The lookup hit the server exactly once with the normalized plate.
     expect(serviceMocks.getVehicleDocOnce).toHaveBeenCalledWith('garage-accessibility-test', '\u06335');
 
-    // Two-step confirm gesture, same as the old modal: tap an arrow,
-    // then the grown confirm button.
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: RECEIPT_ARROW }));
+    // PR O3: hold-to-confirm — press and KEEP pressing 3s. No double-tap.
+    const checkoutBtn = screen.getByRole('button', { name: RECEIPT_ARROW });
+    vi.useFakeTimers();
+    act(() => {
+      fireEvent.pointerDown(checkoutBtn);
     });
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: RECEIPT_CONFIRM_RE }));
+    act(() => {
+      vi.advanceTimersByTime(3000);
     });
+    vi.useRealTimers();
     expect(onConfirmCheckOut).toHaveBeenCalledWith(INSIDE_VEHICLE);
     expect(getPlateText()).toBe('');
   });
@@ -239,7 +240,7 @@ describe('RegistrationCard already-inside mode (server lookup, PR2 2026-11-23)',
     typePlateSa5();
 
     // The delete exit is present…
-    expect(await screen.findByRole('button', { name: '\u062d\u0630\u0641 \u0627\u0644\u0639\u0631\u0628\u064a\u0629 (\u062f\u062e\u0648\u0644 \u063a\u0644\u0637)' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: DELETE_BTN })).toBeInTheDocument();
     // …but no checkout button exists to mistap at a 0 price.
     expect(screen.queryByRole('button', { name: RECEIPT_ARROW })).toBeNull();
     expect(screen.queryByText('\u062e\u0631\u0648\u062c')).toBeNull();
@@ -333,14 +334,16 @@ describe('RegistrationCard instant echo checkout (owner perf plan 2026-12-01)', 
     // The server agrees \u2014 the receipt persists (now backed by the real doc).
     expect(screen.getByRole('button', { name: RECEIPT_ARROW })).toBeInTheDocument();
 
-    // The checkout intent goes through the two-step gesture and carries
+    // The checkout intent goes through the hold gesture (3s) and carries
     // the authoritative vehicle doc.
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: RECEIPT_ARROW }));
+    vi.useFakeTimers();
+    act(() => {
+      fireEvent.pointerDown(screen.getByRole('button', { name: RECEIPT_ARROW }));
     });
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: RECEIPT_CONFIRM_RE }));
+    act(() => {
+      vi.advanceTimersByTime(3000);
     });
+    vi.useRealTimers();
     expect(onConfirmCheckOut).toHaveBeenCalledWith(INSIDE_VEHICLE);
   });
 
@@ -354,18 +357,25 @@ describe('RegistrationCard instant echo checkout (owner perf plan 2026-12-01)', 
     typePlateSa5();
     await screen.findByRole('button', { name: RECEIPT_ARROW });
 
-    // Reflex tap the instant the receipt appears \u2014 swallowed, not armed.
+    // Reflex press the instant the receipt appears \u2014 swallowed by the
+    // 700ms tap-guard: no hold starts, no ring, nothing fires.
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: RECEIPT_ARROW }));
+      fireEvent.pointerDown(screen.getByRole('button', { name: RECEIPT_ARROW }));
     });
-    expect(screen.queryByRole('button', { name: RECEIPT_ARMED_RE })).toBeNull();
+    expect(document.querySelector('.receipt-ring-overlay')).toBeNull();
 
-    // After the guard lifts, the same tap arms the button (two-step).
+    // After the guard lifts, a press STARTS a hold (ring appears)\u2026
     await new Promise((resolve) => setTimeout(resolve, 800));
+    const checkoutBtn = screen.getByRole('button', { name: RECEIPT_ARROW });
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: RECEIPT_ARROW }));
+      fireEvent.pointerDown(checkoutBtn);
     });
-    expect(screen.getByRole('button', { name: RECEIPT_ARMED_RE })).toBeInTheDocument();
+    expect(document.querySelector('.receipt-ring-overlay--checkout')).not.toBeNull();
+    // \u2026but lifting the finger cancels it \u2014 no accidental checkout.
+    await act(async () => {
+      fireEvent.pointerUp(checkoutBtn);
+    });
+    expect(document.querySelector('.receipt-ring-overlay')).toBeNull();
     expect(onConfirmCheckOut).not.toHaveBeenCalled();
   });
 
@@ -557,12 +567,12 @@ describe('RegistrationCard fly-to-plate slots (owner spec 2026-12-02)', () => {
     });
   });
 
-  // ── PR O: exclusive armed state + no stripes ──────────────────────────
-  describe('PR O — exclusive armed state (one-armed-at-a-time)', () => {
+  // ── PR O3: hold-to-confirm (one continuous press, no arm state) ──────
+  describe('PR O3 — hold-to-confirm (owner live redesign 2026-12-12)', () => {
     const INSIDE_A: Vehicle = {
-      id: 'س5',
-      plateNumber: 'س 5',
-      plateNumberRaw: 'س5',
+      id: '\u06335',
+      plateNumber: '\u0633 5',
+      plateNumberRaw: '\u06335',
       entryTime: '2026-11-30T18:00:00.000Z' as any,
       type: 'hourly',
       garageId: 'garage-accessibility-test',
@@ -571,120 +581,112 @@ describe('RegistrationCard fly-to-plate slots (owner spec 2026-12-02)', () => {
       enteredByRole: 'garage',
     } as any;
 
-    const INSIDE_B: Vehicle = {
-      id: 'م7',
-      plateNumber: 'م 7',
-      plateNumberRaw: 'م7',
-      entryTime: '2026-11-30T19:00:00.000Z' as any,
-      type: 'hourly',
-      garageId: 'garage-accessibility-test',
-      status: 'inside',
-      enteredByEntityId: 'garage-accessibility-test',
-      enteredByRole: 'garage',
-    } as any;
-
-    beforeEach(() => {
-      vi.stubGlobal('ResizeObserver', class {
-        observe() {}
-        unobserve() {}
-        disconnect() {}
-      });
-      serviceMocks.getVehicleDocOnce.mockResolvedValue(null);
-    });
-
     afterEach(() => {
-      vi.unstubAllGlobals();
+      vi.useRealTimers();
     });
 
-    it('arming checkout on car B disarms car A (exclusive armed state)', async () => {
-      // Start with car A inside.
-      renderRegistrationCard({
-        isInputFocused: true,
-        knownInsideVehicles: [INSIDE_A, INSIDE_B],
-        receiptCoolDownMs: 0,
-      });
-
-      // Type plate A → receipt A appears.
-      typePlateSa5();
-      await screen.findByRole('button', { name: RECEIPT_ARROW });
-
-      // Arm checkout on A.
-      await act(async () => {
-        fireEvent.click(screen.getByRole('button', { name: RECEIPT_ARROW }));
-      });
-      expect(screen.getByRole('button', { name: RECEIPT_ARMED_RE })).toBeInTheDocument();
-
-      // Now type plate B → receipt B replaces A. The armed state from A
-      // was cleared (the receipt's vehicle.id changed → useEffect clears).
-      fireEvent.click(screen.getByRole('button', { name: 'حذف آخر حرف' }));
-      // Wait for the receipt to disappear (the old vehicle is gone).
-      await waitFor(() => {
-        expect(screen.queryByRole('button', { name: RECEIPT_ARMED_RE })).toBeNull();
-      });
-    });
-
-    it('arming delete on the same receipt disarms checkout (action switch)', async () => {
+    const renderInsideReceipt = () =>
       renderRegistrationCard({
         isInputFocused: true,
         knownInsideVehicles: [INSIDE_A],
         receiptCoolDownMs: 0,
+        onConfirmCheckOut: vi.fn(),
+        onDeleteVehicle: vi.fn(),
       });
 
+    it('holding checkout for the full 3s fires the checkout exactly once', async () => {
+      const { props } = renderInsideReceipt();
       typePlateSa5();
-      await screen.findByRole('button', { name: RECEIPT_ARROW });
+      const btn = await screen.findByRole('button', { name: RECEIPT_ARROW });
+      const confirmSpy = props.onConfirmCheckOut as ReturnType<typeof vi.fn>;
 
-      // Arm checkout.
-      await act(async () => {
-        fireEvent.click(screen.getByRole('button', { name: RECEIPT_ARROW }));
+      vi.useFakeTimers();
+      act(() => {
+        fireEvent.pointerDown(btn);
       });
-      expect(screen.getByRole('button', { name: RECEIPT_ARMED_RE })).toBeInTheDocument();
-
-      // Arm delete — checkout must disarm.
-      await act(async () => {
-        fireEvent.click(screen.getByRole('button', { name: 'حذف العربية (دخول غلط)' }));
+      // Mid-hold: nothing fired, the ring overlay is up.
+      act(() => {
+        vi.advanceTimersByTime(2999);
       });
-
-      // Checkout button is no longer armed (back to RECEIPT_ARROW).
-      expect(screen.getByRole('button', { name: RECEIPT_ARROW })).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: RECEIPT_ARMED_RE })).toBeNull();
-      // Delete button shows the armed label.
-      expect(screen.getByText(DELETE_ARMED_LABEL_TEST)).toBeInTheDocument();
+      expect(confirmSpy).not.toHaveBeenCalled();
+      expect(document.querySelector('.receipt-ring-overlay--checkout')).not.toBeNull();
+      // The final millisecond completes the hold \u2192 exactly one confirm.
+      act(() => {
+        vi.advanceTimersByTime(1);
+      });
+      expect(confirmSpy).toHaveBeenCalledTimes(1);
+      expect(confirmSpy).toHaveBeenCalledWith(INSIDE_A);
+      vi.useRealTimers();
     });
 
-    it('renders NO .receipt-stripes, shows ring overlay when armed, removes it when disarmed (PR O/O2)', async () => {
-      renderRegistrationCard({
-        isInputFocused: true,
-        knownInsideVehicles: [INSIDE_A],
-        receiptCoolDownMs: 0,
-      });
-
+    it('releasing the finger early cancels: nothing fires, ring resets', async () => {
+      const { props } = renderInsideReceipt();
       typePlateSa5();
-      await screen.findByRole('button', { name: RECEIPT_ARROW });
+      const btn = await screen.findByRole('button', { name: RECEIPT_ARROW });
+      const confirmSpy = props.onConfirmCheckOut as ReturnType<typeof vi.fn>;
 
-      // No stripes ever.
-      expect(document.querySelector('.receipt-stripes')).toBeNull();
-
-      // Arm checkout → ring overlay appears with the fill animation.
-      await act(async () => {
-        fireEvent.click(screen.getByRole('button', { name: RECEIPT_ARROW }));
+      vi.useFakeTimers();
+      act(() => {
+        fireEvent.pointerDown(btn);
       });
-
-      const ringRect = document.querySelector('.receipt-ring-overlay rect');
-      expect(ringRect).not.toBeNull();
-      expect(ringRect?.getAttribute('pathLength')).toBe('1');
-      expect(ringRect?.getAttribute('stroke')).toBe('#d97706');
-      expect(ringRect?.getAttribute('vector-effect')).toBe('non-scaling-stroke');
-      // No inline transition remains on the rect (PR O2 fix).
-      expect(ringRect?.getAttribute('style')).toBeNull();
-
-      // Arm delete → ring overlay removed (checkout disarmed).
-      await act(async () => {
-        fireEvent.click(screen.getByRole('button', { name: 'حذف العربية (دخول غلط)' }));
+      act(() => {
+        vi.advanceTimersByTime(1000);
       });
-
+      act(() => {
+        fireEvent.pointerUp(btn);
+      });
       expect(document.querySelector('.receipt-ring-overlay')).toBeNull();
+      // Even a full extra hold after release must never fire.
+      act(() => {
+        vi.advanceTimersByTime(5000);
+      });
+      expect(confirmSpy).not.toHaveBeenCalled();
+      vi.useRealTimers();
+    });
+
+    it('delete requires the full 5s hold; an early release never fires it', async () => {
+      const { props } = renderInsideReceipt();
+      typePlateSa5();
+      const btn = await screen.findByRole('button', { name: DELETE_BTN });
+      const deleteSpy = props.onDeleteVehicle as ReturnType<typeof vi.fn>;
+
+      vi.useFakeTimers();
+      // Early release at 2s \u2014 nothing fires, ring resets.
+      act(() => {
+        fireEvent.pointerDown(btn);
+      });
+      act(() => {
+        vi.advanceTimersByTime(2000);
+      });
+      act(() => {
+        fireEvent.pointerUp(btn);
+      });
+      expect(document.querySelector('.receipt-ring-overlay')).toBeNull();
+      // Full 5s hold \u2014 fires exactly once.
+      act(() => {
+        fireEvent.pointerDown(btn);
+      });
+      act(() => {
+        vi.advanceTimersByTime(4999);
+      });
+      expect(deleteSpy).not.toHaveBeenCalled();
+      expect(document.querySelector('.receipt-ring-overlay--delete')).not.toBeNull();
+      act(() => {
+        vi.advanceTimersByTime(1);
+      });
+      expect(deleteSpy).toHaveBeenCalledTimes(1);
+      vi.useRealTimers();
+    });
+
+    it('renders NO .receipt-stripes and NO two-tap arm labels (both retired)', async () => {
+      renderInsideReceipt();
+      typePlateSa5();
+      await screen.findByRole('button', { name: RECEIPT_ARROW });
+
+      expect(document.querySelector('.receipt-stripes')).toBeNull();
+      // The retired two-tap arm labels must exist nowhere.
+      expect(screen.queryByText('\u0627\u0636\u063a\u0637 \u062a\u0627\u0646\u064a \u0644\u0644\u062a\u0623\u0643\u064a\u062f')).toBeNull();
+      expect(screen.queryByText('\u062a\u0623\u0643\u064a\u062f \u0627\u0644\u062d\u0630\u0641')).toBeNull();
     });
   });
 });
-
-const DELETE_ARMED_LABEL_TEST = '\u062a\u0623\u0643\u064a\u062f \u0627\u0644\u062d\u0630\u0641';
