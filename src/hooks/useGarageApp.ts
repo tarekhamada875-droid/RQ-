@@ -15,6 +15,34 @@ import { useGarageSync } from './useGarageSync';
 const CURRENT_VERSION = '1.0.7';
 
 /**
+ * Hash → view mapping (PR O4).
+ *
+ * Extracted as a pure function so the branch ORDER is regression-tested:
+ * `#/invite-status` must be checked BEFORE `#/invite` — `startsWith('#/invite')`
+ * otherwise captures `#/invite-status` too, and the invite-STATUS link
+ * rendered the invite FORM instead of the status page.
+ *
+ * (Owner-reported 2026-12-12: `#/invite?ref=…` opened the PIN page. The
+ * deployed bundle's routing was verified intact via chunk fingerprints —
+ * the symptom on the owner's device was a stale service-worker shell
+ * predating the invite feature. This ordering fix hardens the live
+ * routing for the invite-status path.
+ */
+export function viewFromHash(rawHash: string): 'admin_login' | 'invite' | 'invite_status' | null {
+  const hash = (rawHash || '').toLowerCase();
+  if (hash === '#/admin' || hash === '#admin' || hash === '#/admin_login') {
+    return 'admin_login';
+  }
+  if (hash.startsWith('#/invite-status')) {
+    return 'invite_status';
+  }
+  if (hash.startsWith('#/invite')) {
+    return 'invite';
+  }
+  return null;
+}
+
+/**
  * Composition root for the app's shared state.
  *
  * Wires together the four sub-hooks (session, sync, vehicle ops, admin
@@ -55,14 +83,8 @@ export function useGarageApp() {
   // Hash Navigation Support
   useEffect(() => {
     const handleHash = () => {
-      const hash = (window.location.hash || '').toLowerCase();
-      if (hash === '#/admin' || hash === '#admin' || hash === '#/admin_login') {
-        setView('admin_login');
-      } else if (hash.startsWith('#/invite')) {
-        setView('invite');
-      } else if (hash.startsWith('#/invite-status')) {
-        setView('invite_status');
-      }
+      const next = viewFromHash(window.location.hash);
+      if (next) setView(next);
     };
     handleHash();
     window.addEventListener('hashchange', handleHash);
