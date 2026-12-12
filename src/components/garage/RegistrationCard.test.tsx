@@ -651,7 +651,7 @@ describe('RegistrationCard fly-to-plate slots (owner spec 2026-12-02)', () => {
       expect(screen.getByText(DELETE_ARMED_LABEL_TEST)).toBeInTheDocument();
     });
 
-    it('renders NO .receipt-stripes element inside the checkout button (PR O)', async () => {
+    it('renders NO .receipt-stripes, shows ring overlay when armed, removes it when disarmed (PR O/O2)', async () => {
       renderRegistrationCard({
         isInputFocused: true,
         knownInsideVehicles: [INSIDE_A],
@@ -661,7 +661,28 @@ describe('RegistrationCard fly-to-plate slots (owner spec 2026-12-02)', () => {
       typePlateSa5();
       await screen.findByRole('button', { name: RECEIPT_ARROW });
 
+      // No stripes ever.
       expect(document.querySelector('.receipt-stripes')).toBeNull();
+
+      // Arm checkout → ring overlay appears with the fill animation.
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: RECEIPT_ARROW }));
+      });
+
+      const ringRect = document.querySelector('.receipt-ring-overlay rect');
+      expect(ringRect).not.toBeNull();
+      expect(ringRect?.getAttribute('pathLength')).toBe('1');
+      expect(ringRect?.getAttribute('stroke')).toBe('#d97706');
+      expect(ringRect?.getAttribute('vector-effect')).toBe('non-scaling-stroke');
+      // No inline transition remains on the rect (PR O2 fix).
+      expect(ringRect?.getAttribute('style')).toBeNull();
+
+      // Arm delete → ring overlay removed (checkout disarmed).
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'حذف العربية (دخول غلط)' }));
+      });
+
+      expect(document.querySelector('.receipt-ring-overlay')).toBeNull();
     });
   });
 });

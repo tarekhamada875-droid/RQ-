@@ -224,11 +224,8 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
                 stroke="#d97706"
                 strokeWidth="3"
                 pathLength="1"
-                style={{
-                  strokeDasharray: 1,
-                  strokeDashoffset: 0,
-                  transition: 'stroke-dashoffset 10s linear',
-                }}
+                strokeDasharray={1}
+                vectorEffect="non-scaling-stroke"
               />
             </svg>
           )}
