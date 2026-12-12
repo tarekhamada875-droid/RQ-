@@ -22,6 +22,11 @@ interface CheckoutReceiptProps {
    *  For this long after the receipt mounts the action row swallows all
    *  taps (visually muted while doing so). 0 disables it (tests). */
   coolDownMs?: number;
+  /** PR O: parent-controlled exclusive armed state. Exactly one action
+   *  across the whole inside-vehicles list can be armed at any moment. */
+  armedAction?: null | 'checkout' | 'delete';
+  onArmStart?: (action: 'checkout' | 'delete') => void;
+  onArmCancel?: () => void;
 }
 
 const DEFAULT_TAP_COOL_DOWN_MS = 700;
@@ -33,35 +38,11 @@ const DELETE_ARMED_LABEL = '\u062a\u0623\u0643\u064a\u062f \u0627\u0644\u062d\u0
 /**
  * CheckoutReceipt — the in-place checkout ticket.
  *
- * Owner design pick 13 (2026-12-05, "الشرائط الزاحفة"): giant sun-readable
- * price with the currency to its left and the duration as a highlighted
- * green pill.
- * Owner layout pick "الرف المنفصل" (2026-12-05): the actions leave the receipt
- * paper entirely — they stand as a slim detached rail on the LEFT side
- * (RTL), delete on TOP and checkout UNDERNEATH, so the dangerous action is
- * farthest from the typing finger and the paper stays clean. Checkout
- * Owner meta pick ٤ (2026-12-05): the arrival time becomes a tiny
- * cash-receipt header line above the price and the duration pill stands
- * alone, centered, under the price — no more two-element row fighting
- * over the narrowed paper.
- * Checkout keeps the brand-orange candy stripes crawling inside it. Confirming
- * slams a green seal across the whole receipt ("✓ تم الخروج").
- *
- * Business rules (delete-anytime / cost-grace), enforced identically server-side:
- *  - deletion is allowed at ANY age after check-in (owner rule 2026-12-05,
- *    the old 5-minute window is gone) and erases the visit as if the car
- *    never existed; entrant-only; the Worker enforces the same and
- *    deletion never returns credit.
- *  - while the visit is inside the FREE cost-grace window the price is
- *    definitionally 0 (owner report 2026-12-05): the checkout button does
- *    not appear at all — the delete button stands alone and IS the way
- *    out, erasing the mistaken entry as if it never existed. Checkout
- *    reappears live the moment the grace window passes and the price
- *    goes positive. Subscribers always keep checkout (their price panel
- *    reads مشترك شهري, never a bare 0).
- *  - cost preview mirrors the Worker via calculateCost.
- *  - both actions are two-step (tap → armed → tap again, 10s auto-revert)
- *    so neither checkout nor an irreversible delete can happen by accident.
+ * PR O (2026-12-12, "الخَتم" redesign): the candy-stripe crawl is gone;
+ * arming the checkout button fills an SVG ring around it over the 10s
+ * armed window (stroke-dashoffset transition — GPU contract holds).
+ * The arm state is parent-controlled (exclusive: one armed action
+ * list-wide at any moment). The green confirm seal is untouched.
  */
 export const CheckoutReceipt = memo(function CheckoutReceipt({
   vehicle,
@@ -71,18 +52,21 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
   isLoading,
   loadingType,
   coolDownMs = DEFAULT_TAP_COOL_DOWN_MS,
+  armedAction = null,
+  onArmStart,
+  onArmCancel,
 }: CheckoutReceiptProps) {
   const now = useServerTimeNow();
   const entryDate = vehicle.entryTime ? safeDate(vehicle.entryTime) : now;
   const diffMs = Math.max(0, now.getTime() - entryDate.getTime());
   const canDelete = vehicle.enteredByEntityId === garage.id && vehicle.enteredByRole === 'garage';
 
-  const [armed, setArmed] = useState(false);
-  const [deleteArmed, setDeleteArmed] = useState(false);
   const [stamped, setStamped] = useState(false);
   const [cooling, setCooling] = useState(coolDownMs > 0);
-  const timerRef = useRef<NodeJS.Timeout | null>(null);
-  const deleteTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const armTimerRef = useRef<NodeJS.Timeout | null>(null);
+
+  const isArmedCheckout = armedAction === 'checkout';
+  const isArmedDelete = armedAction === 'delete';
 
   useEffect(() => {
     if (coolDownMs <= 0) return;
@@ -90,20 +74,27 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
     return () => clearTimeout(t);
   }, [coolDownMs]);
 
+  // PR O: 10s auto-revert timer for the armed window — calls onArmCancel
+  // when it fires so the parent clears the exclusive armed state.
+  useEffect(() => {
+    if (armedAction && onArmCancel) {
+      armTimerRef.current = setTimeout(() => onArmCancel(), 10000);
+      return () => {
+        if (armTimerRef.current) clearTimeout(armTimerRef.current);
+      };
+    }
+  }, [armedAction, onArmCancel]);
+
   useEffect(() => () => {
-    if (timerRef.current) clearTimeout(timerRef.current);
-    if (deleteTimerRef.current) clearTimeout(deleteTimerRef.current);
+    if (armTimerRef.current) clearTimeout(armTimerRef.current);
   }, []);
 
   const handleCheckout = () => {
     if (cooling || isLoading || stamped) return;
-    if (!armed) {
-      if (timerRef.current) clearTimeout(timerRef.current);
-      setArmed(true);
-      timerRef.current = setTimeout(() => setArmed(false), 10000);
+    if (!isArmedCheckout) {
+      onArmStart?.('checkout');
       return;
     }
-    if (timerRef.current) clearTimeout(timerRef.current);
     setStamped(true);
     onConfirm(vehicle);
   };
@@ -112,13 +103,10 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
   // two-step arm as checkout so a mistap can never erase a visit.
   const handleDelete = () => {
     if (cooling || isLoading || stamped || !canDelete) return;
-    if (!deleteArmed) {
-      if (deleteTimerRef.current) clearTimeout(deleteTimerRef.current);
-      setDeleteArmed(true);
-      deleteTimerRef.current = setTimeout(() => setDeleteArmed(false), 10000);
+    if (!isArmedDelete) {
+      onArmStart?.('delete');
       return;
     }
-    if (deleteTimerRef.current) clearTimeout(deleteTimerRef.current);
     onDelete(vehicle);
   };
 
@@ -203,31 +191,55 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
           onClick={handleDelete}
           disabled={isLoading || !canDelete}
           aria-label={'حذف العربية (دخول غلط)'}
-          className={`receipt-armable tactile-press touch-manipulation ${isFreeGraceExit ? 'flex-1 min-h-[64px]' : 'flex-[0.8_1_0%] min-h-[52px]'} rounded-xl font-black flex flex-col items-center justify-center gap-1 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${deleteArmed ? 'receipt-pop receipt-halo-r bg-red-700 text-white' : `bg-slate-900 dark:bg-slate-700 text-white${armed ? ' receipt-dim' : ''}`}`}
+          className={`receipt-armable tactile-press touch-manipulation ${isFreeGraceExit ? 'flex-1 min-h-[64px]' : 'flex-[0.8_1_0%] min-h-[52px]'} rounded-xl font-black flex flex-col items-center justify-center gap-1 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${isArmedDelete ? 'receipt-pop receipt-halo-r bg-red-700 text-white' : `bg-slate-900 dark:bg-slate-700 text-white${isArmedCheckout ? ' receipt-dim' : ''}`}`}
         >
           {isLoading && loadingType === 'delete' ? (
             <Spinner className="!text-white" />
           ) : (
             <Trash2 className="w-5 h-5" />
           )}
-          <span className="text-[10px] leading-tight text-center">{deleteArmed ? DELETE_ARMED_LABEL : 'حذف'}</span>
+          <span className="text-[10px] leading-tight text-center">{isArmedDelete ? DELETE_ARMED_LABEL : 'حذف'}</span>
         </button>
         {!isFreeGraceExit && (
         <button
           onClick={handleCheckout}
           disabled={isLoading}
-          aria-label={armed ? `تأكيد خروج السيارة ${vehicle.plateNumber}` : 'بدء تأكيد خروج السيارة'}
-          className={`receipt-armable tactile-press touch-manipulation relative overflow-hidden flex-1 min-h-[64px] rounded-xl text-white font-black flex items-center justify-center cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${armed ? 'receipt-pop receipt-halo-o bg-gradient-to-b from-slate-700 to-slate-900' : `bg-amber-500${deleteArmed ? ' receipt-dim' : ''}`}`}
+          aria-label={isArmedCheckout ? `تأكيد خروج السيارة ${vehicle.plateNumber}` : 'بدء تأكيد خروج السيارة'}
+          className={`receipt-armable tactile-press touch-manipulation relative overflow-hidden flex-1 min-h-[64px] rounded-xl text-white font-black flex items-center justify-center cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${isArmedCheckout ? 'receipt-pop receipt-halo-o bg-gradient-to-b from-slate-700 to-slate-900' : `bg-amber-500${isArmedDelete ? ' receipt-dim' : ''}`}`}
         >
-          <span className="receipt-stripes" aria-hidden="true" />
+          {/* PR O: SVG ring overlay — fills around the button over the 10s
+              armed window. stroke-dashoffset transition (GPU contract: not
+              in the forbidden property list). pathLength="1" so dasharray
+              is 1, offset goes 1 → 0. */}
+          {isArmedCheckout && (
+            <svg
+              className="receipt-ring-overlay"
+              viewBox="0 0 100 100"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            >
+              <rect
+                x="2" y="2" width="96" height="96" rx="12"
+                fill="none"
+                stroke="#d97706"
+                strokeWidth="3"
+                pathLength="1"
+                style={{
+                  strokeDasharray: 1,
+                  strokeDashoffset: 0,
+                  transition: 'stroke-dashoffset 10s linear',
+                }}
+              />
+            </svg>
+          )}
           <span className="relative z-[1] flex flex-col items-center justify-center gap-1 px-0.5">
             {isLoading && loadingType === 'checkout' ? (
               <Spinner className="!text-white" />
             ) : (
               <LogOut className="w-6 h-6 stroke-[3] text-white" />
             )}
-            <span className={armed ? 'text-[10.5px] leading-tight text-center' : 'text-base'}>
-              {isLoading && loadingType === 'checkout' ? '' : armed ? ARMED_LABEL : BASE_LABEL}
+            <span className={isArmedCheckout ? 'text-[10.5px] leading-tight text-center' : 'text-base'}>
+              {isLoading && loadingType === 'checkout' ? '' : isArmedCheckout ? ARMED_LABEL : BASE_LABEL}
             </span>
           </span>
         </button>

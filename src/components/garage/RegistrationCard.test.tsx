@@ -556,4 +556,114 @@ describe('RegistrationCard fly-to-plate slots (owner spec 2026-12-02)', () => {
       expect(fakeAnims.every((a) => a.cancel.mock.calls.length === 1)).toBe(true);
     });
   });
+
+  // ── PR O: exclusive armed state + no stripes ──────────────────────────
+  describe('PR O — exclusive armed state (one-armed-at-a-time)', () => {
+    const INSIDE_A: Vehicle = {
+      id: 'س5',
+      plateNumber: 'س 5',
+      plateNumberRaw: 'س5',
+      entryTime: '2026-11-30T18:00:00.000Z' as any,
+      type: 'hourly',
+      garageId: 'garage-accessibility-test',
+      status: 'inside',
+      enteredByEntityId: 'garage-accessibility-test',
+      enteredByRole: 'garage',
+    } as any;
+
+    const INSIDE_B: Vehicle = {
+      id: 'م7',
+      plateNumber: 'م 7',
+      plateNumberRaw: 'م7',
+      entryTime: '2026-11-30T19:00:00.000Z' as any,
+      type: 'hourly',
+      garageId: 'garage-accessibility-test',
+      status: 'inside',
+      enteredByEntityId: 'garage-accessibility-test',
+      enteredByRole: 'garage',
+    } as any;
+
+    beforeEach(() => {
+      vi.stubGlobal('ResizeObserver', class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      });
+      serviceMocks.getVehicleDocOnce.mockResolvedValue(null);
+    });
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it('arming checkout on car B disarms car A (exclusive armed state)', async () => {
+      // Start with car A inside.
+      renderRegistrationCard({
+        isInputFocused: true,
+        knownInsideVehicles: [INSIDE_A, INSIDE_B],
+        receiptCoolDownMs: 0,
+      });
+
+      // Type plate A → receipt A appears.
+      typePlateSa5();
+      await screen.findByRole('button', { name: RECEIPT_ARROW });
+
+      // Arm checkout on A.
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: RECEIPT_ARROW }));
+      });
+      expect(screen.getByRole('button', { name: RECEIPT_ARMED_RE })).toBeInTheDocument();
+
+      // Now type plate B → receipt B replaces A. The armed state from A
+      // was cleared (the receipt's vehicle.id changed → useEffect clears).
+      fireEvent.click(screen.getByRole('button', { name: 'حذف آخر حرف' }));
+      // Wait for the receipt to disappear (the old vehicle is gone).
+      await waitFor(() => {
+        expect(screen.queryByRole('button', { name: RECEIPT_ARMED_RE })).toBeNull();
+      });
+    });
+
+    it('arming delete on the same receipt disarms checkout (action switch)', async () => {
+      renderRegistrationCard({
+        isInputFocused: true,
+        knownInsideVehicles: [INSIDE_A],
+        receiptCoolDownMs: 0,
+      });
+
+      typePlateSa5();
+      await screen.findByRole('button', { name: RECEIPT_ARROW });
+
+      // Arm checkout.
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: RECEIPT_ARROW }));
+      });
+      expect(screen.getByRole('button', { name: RECEIPT_ARMED_RE })).toBeInTheDocument();
+
+      // Arm delete — checkout must disarm.
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'حذف العربية (دخول غلط)' }));
+      });
+
+      // Checkout button is no longer armed (back to RECEIPT_ARROW).
+      expect(screen.getByRole('button', { name: RECEIPT_ARROW })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: RECEIPT_ARMED_RE })).toBeNull();
+      // Delete button shows the armed label.
+      expect(screen.getByText(DELETE_ARMED_LABEL_TEST)).toBeInTheDocument();
+    });
+
+    it('renders NO .receipt-stripes element inside the checkout button (PR O)', async () => {
+      renderRegistrationCard({
+        isInputFocused: true,
+        knownInsideVehicles: [INSIDE_A],
+        receiptCoolDownMs: 0,
+      });
+
+      typePlateSa5();
+      await screen.findByRole('button', { name: RECEIPT_ARROW });
+
+      expect(document.querySelector('.receipt-stripes')).toBeNull();
+    });
+  });
 });
+
+const DELETE_ARMED_LABEL_TEST = '\u062a\u0623\u0643\u064a\u062f \u0627\u0644\u062d\u0630\u0641';

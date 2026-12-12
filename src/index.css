@@ -447,25 +447,18 @@ input[type="number"]::-webkit-outer-spin-button {
   to { opacity: 1; transform: translate3d(0, 0, 0) scale3d(1, 1, 1); }
 }
 
-/* Receipt v2 — owner pick 13 "الشرائط الزاحفة" (2026-12-05): brand-orange
-   candy stripes crawling inside the checkout button. The stripe pattern is a
-   STATIC repeating gradient; only the layer's transform animates (compositor
-   property), shifted by exactly one horizontal pattern period (28px / sin45)
-   per cycle so the loop is seamless. */
-.receipt-stripes {
+/* PR O (2026-12-12, "الخَتم" redesign): the candy-stripe crawl was deleted.
+   The checkout button now uses an SVG ring overlay (stroke-dashoffset
+   transition — GPU contract holds) that fills around it over the 10s
+   armed window. The ring overlay is pointer-events-none and positioned
+   absolutely inside the button. */
+.receipt-ring-overlay {
   position: absolute;
-  top: 0;
-  bottom: 0;
-  right: -30px;
-  width: calc(100% + 60px);
-  background: repeating-linear-gradient(45deg, rgba(255, 112, 0, 0.35) 0 14px, transparent 14px 28px);
-  animation: receipt-stripes-crawl 1.5s linear infinite;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   pointer-events: none;
-}
-
-@keyframes receipt-stripes-crawl {
-  from { transform: translate3d(0, 0, 0); }
-  to { transform: translate3d(-39.6px, 0, 0); }
+  z-index: 0;
 }
 
 /* Receipt v2 arm states — owner pick 2 "\u0627\u0644\u0646\u0645\u0648\u0651" (2026-12-05):
@@ -1200,7 +1193,6 @@ input[type="number"]::-webkit-outer-spin-button {
   .screen-arrive,
   .screen-slide,
   .checkout-receipt-in,
-  .receipt-stripes,
   .receipt-stamped,
   .receipt-pop,
   .receipt-dim,
