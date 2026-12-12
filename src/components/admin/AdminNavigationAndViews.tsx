@@ -3,6 +3,7 @@ import { Garage, Delegate } from '../../types';
 import type { DelegateCreditRequest } from '../../services/delegateService';
 import { useAdmin } from '../../hooks/adminContext';
 import { DelayedFallback } from '../layout/LoadingFallbacks';
+import { InviteShareButton } from '../public/InviteShareButton';
 import {
   Car,
   Users,
@@ -279,6 +280,11 @@ export const AdminNavigationAndViews: React.FC<AdminNavigationAndViewsProps> = (
                 <span>إجمالي وسجل الفلس اللي الجراجات دفعته</span>
                 <ChevronRight className={`w-4 h-4 text-slate-400 rotate-180`} />
               </div>
+            </div>
+
+            {/* PR K: admin invite button — no ref (admin's own link) */}
+            <div className="flex justify-center pt-2 pb-4">
+              <InviteShareButton garageId={null} variant="solid" />
             </div>
 
             {/* System Config Sync (perf plan 2026-11-21): moved OUT of the

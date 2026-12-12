@@ -26,6 +26,7 @@ import { GarageActiveCountCard } from "./dashboard/GarageActiveCountCard";
 import { useGarageDashboardLiveData } from "../../hooks/useGarageDashboardLiveData";
 import { getCairoDateKey } from "../../domain/garage/businessDay";
 import type { Garage } from "../../types";
+import { InviteShareButton } from "../public/InviteShareButton";
 
 type ToastType = 'success' | 'error' | 'info';
 
@@ -238,6 +239,10 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
             shimmerColor={shimmerColor}
             liveStatus={garageLiveStatus}
           />
+        )}
+        {/* PR K: invite share button — opens WhatsApp with the invite link */}
+        {!isInputFocused && (
+          <InviteShareButton garageId={garage.id} />
         )}
       </main>
 

@@ -279,26 +279,6 @@ export const AdminAddGarageModal: React.FC<AdminAddGarageModalProps> = ({
               </div>
             </div>
 
-            {/* Section 4: Referral (optional) */}
-            <div className="space-y-1.5">
-              <label htmlFor="admin-add-garage-referrer" className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
-                {'الجراج المُرشِّح (اختياري)'}
-              </label>
-              <select
-                name="referredByGarageId"
-                id="admin-add-garage-referrer"
-                className="w-full p-3.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white font-bold outline-none focus:border-amber-500 dark:focus:border-amber-500 "
-                dir="rtl"
-              >
-                <option value="">{'بدون ترشيح / مباشر'}</option>
-                {allGarages.filter(g => g.status !== 'pending').map(g => (
-                  <option key={g.id} value={g.id}>
-                    {g.name} ({g.phone || 'بدون هاتف'})
-                  </option>
-                ))}
-              </select>
-            </div>
-
             {/* Submit */}
             <button
               type="submit"

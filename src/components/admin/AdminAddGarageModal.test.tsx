@@ -23,7 +23,7 @@ const makeProps = () => ({
 });
 
 describe('AdminAddGarageModal accessible names', () => {
-  it('associates all five visible fields with their labels and shows trial info banner', () => {
+  it('associates all visible fields with their labels and shows trial info banner', () => {
     const { container } = render(<AdminAddGarageModal {...makeProps()} />);
 
     const controls = [
@@ -32,11 +32,10 @@ describe('AdminAddGarageModal accessible names', () => {
       screen.getByRole('textbox', { name: 'سعر المبيت' }),
       screen.getByRole('textbox', { name: 'رقم الموبايل (اختياري)' }),
       screen.getByRole('textbox', { name: 'رمز الدخول' }),
-      screen.getByRole('combobox', { name: 'الجراج المُرشِّح (اختياري)' }),
     ];
 
-    // 4 label-associated fields (name, phone, pin, referrer) + 2 aria-labeled (hourly, overnight)
-    expect(container.querySelectorAll('label[for^="admin-add-garage-"]')).toHaveLength(4);
+    // 3 label-associated fields (name, phone, pin) + 2 aria-labeled (hourly, overnight)
+    expect(container.querySelectorAll('label[for^="admin-add-garage-"]')).toHaveLength(3);
     controls.forEach((control) => expect(control).toHaveAccessibleName());
 
     // Trial credits are now automatic — no toggle, just an info banner
@@ -47,6 +46,9 @@ describe('AdminAddGarageModal accessible names', () => {
     const hiddenInput = container.querySelector('input[type="hidden"][name="isTrial"]') as HTMLInputElement;
     expect(hiddenInput).toBeTruthy();
     expect(hiddenInput.value).toBe('true');
+
+    // PR K: the referral dropdown is gone
+    expect(screen.queryByRole('combobox', { name: 'الجراج المُرشِّح (اختياري)' })).toBeNull();
   });
 
   it('names every button and keeps close and safe-PIN generation callbacks intact', () => {
