@@ -9,6 +9,8 @@ import { useGarageData } from '../../hooks/garageDataContext';
 import { useVehicleOps } from '../../hooks/vehicleOpsContext';
 import { useAdminMutations } from '../../hooks/adminMutationsContext';
 import { logDiagnostic } from '../../utils/authDiagnosticLogger';
+import { InviteLanding } from '../public/InviteLanding';
+import { InviteStatus } from '../public/InviteStatus';
 
 const AdminDashboardLazy = lazyWithRetry(() => import('../admin/AdminDashboard').then(m => ({ default: m.AdminDashboard })));
 const DelegateDashboardLazy = lazyWithRetry(() => import('../delegate/DelegateDashboardView').then(m => ({ default: m.DelegateDashboardView })));
@@ -67,6 +69,9 @@ export function AppRoutes() {
     onRetryDelegateDashboard: retryDelegateDashboard,
     onLoadMoreDelegateGarages: loadMoreDelegateGarages,
   }), [delegatePagination, delegateListsLoading, delegateListsError, delegateDashboardLoading, delegateDashboardError, retryDelegateDashboard, loadMoreDelegateGarages]);
+
+  if (view === 'invite') return <ErrorBoundary><InviteLanding /></ErrorBoundary>;
+  if (view === 'invite_status') return <ErrorBoundary><InviteStatus /></ErrorBoundary>;
 
   if (view === 'login' || view === 'admin_login') return <LoginView loginPhone={loginPhone} setLoginPhone={setLoginPhone} handleGarageLogin={handleGarageLogin} isLoading={isLoading || !isAuthReady} closeKeyboard={closeKeyboard} />;
 

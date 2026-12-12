@@ -50,7 +50,7 @@ export function useGarageApp() {
   }, []);
 
   const [isLandscapeMobile, setIsLandscapeMobile] = useState(false);
-  const [view, setView] = useLocalStorageState<'login' | 'garage' | 'admin_login' | 'admin_dashboard' | 'admin_garage_details' | 'admin_delegate_details' | 'delegate_dashboard'>('app_view', 'login');
+  const [view, setView] = useLocalStorageState<'login' | 'garage' | 'admin_login' | 'admin_dashboard' | 'admin_garage_details' | 'admin_delegate_details' | 'delegate_dashboard' | 'invite' | 'invite_status'>('app_view', 'login');
 
   // Hash Navigation Support
   useEffect(() => {
@@ -58,6 +58,10 @@ export function useGarageApp() {
       const hash = (window.location.hash || '').toLowerCase();
       if (hash === '#/admin' || hash === '#admin' || hash === '#/admin_login') {
         setView('admin_login');
+      } else if (hash.startsWith('#/invite')) {
+        setView('invite');
+      } else if (hash.startsWith('#/invite-status')) {
+        setView('invite_status');
       }
     };
     handleHash();
