@@ -58,7 +58,7 @@ export const GarageSubscriptionCard = memo(({ garage }: GarageSubscriptionCardPr
                 </div>
                 <div className="credit-warning-item">
                   <AlertTriangle className="h-3 w-3" aria-hidden="true" />
-                  <span>{isCriticalCredit ? 'آخر رصيد' : 'رصيدك بيخلاص'}</span>
+                  <span>{isCriticalCredit ? 'آخر رصيد' : 'رصيدك بيخلص'}</span>
                 </div>
                 <div className="credit-warning-item">
                   <AlertTriangle className="h-3 w-3" aria-hidden="true" />
@@ -67,7 +67,7 @@ export const GarageSubscriptionCard = memo(({ garage }: GarageSubscriptionCardPr
               </div>
             </div>
             <span className="sr-only">
-              {isCriticalCredit ? 'آخر رصيد' : 'رصيدك بيخلاص'}
+              {isCriticalCredit ? 'آخر رصيد' : 'رصيدك بيخلص'}
             </span>
           </div>
         )}
