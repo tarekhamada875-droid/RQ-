@@ -13,6 +13,7 @@ import {
   FileText,
   History,
   Menu,
+  UserPlus,
 } from 'lucide-react';
 import { Garage } from '../../../types';
 import { IconButton } from '../../ui/IconButton';
@@ -148,6 +149,18 @@ export const GarageDashboardHeaderAndDrawer = memo(({
                     {hasNewCreditGrant && (
                       <span className="px-2 py-0.5 rounded-md bg-amber-500 text-white text-xs font-black">جديد</span>
                     )}
+                  </button>
+
+                  <button
+                    onClick={() => onNavigateOverlay('invite')}
+                    className="w-full flex items-center justify-between p-2.5 bg-[#faf9f6] dark:bg-slate-900 text-slate-800 dark:text-slate-200 rounded-xl border-2 border-slate-200 dark:border-slate-800 outline-none cursor-pointer"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-8 h-8 rounded-lg bg-slate-900 dark:bg-amber-400 text-amber-400 dark:text-slate-950 flex items-center justify-center shrink-0 ">
+                        <UserPlus className="w-4 h-4 text-amber-400 dark:text-slate-950" />
+                      </div>
+                      <span className="font-bold text-sm">دعوة صاحب جراج</span>
+                    </div>
                   </button>
 
                   {garage?.hasMonthlySubscribers && (
