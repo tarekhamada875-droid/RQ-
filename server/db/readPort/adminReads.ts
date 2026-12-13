@@ -10,6 +10,7 @@ import type { D1Db } from '../repos/rows';
 import { listDelegatesPage } from '../repos/delegates';
 import { getAdminSummary, sumGarageTotalAdminRevenue, updateAdminSummary } from '../repos/adminSummary';
 import { listPaidGrantsPage, resolveGarageNames } from '../repos/creditLedger';
+import { eventsRetentionSummary, listEventsPageAscending, type EventsRetentionSummary } from '../repos/events';
 import { sanitizeDelegateDoc } from '../../workerReadHelpers';
 import { addMoneyRounded } from '../../money';
 import { encodeFirestorePageCursor } from '../../firestorePagination';
@@ -114,4 +115,32 @@ export async function incomeHistoryDoor(
     nextCursor = encodeFirestorePageCursor(scope, last.occurredAt, last.id);
   }
   return { rows, hasMore: page.hasMore, nextCursor };
+}
+
+export type EventsRetentionPayload = EventsRetentionSummary;
+
+export async function eventsRetentionDoor(db: D1Db): Promise<EventsRetentionPayload> {
+  return eventsRetentionSummary(db);
+}
+
+export interface EventsExportPayload {
+  rows: Array<Record<string, unknown>>;
+  hasMore: boolean;
+  nextCursor: string | null;
+}
+
+/** GET /api/admin/events/export — oldest-first archival pages of the money-note ledger. */
+export async function eventsExportDoor(
+  db: D1Db,
+  pageSize: number,
+  cursor: { createdAt: number; id: string } | null,
+  scope: string
+): Promise<EventsExportPayload> {
+  const page = await listEventsPageAscending(db, pageSize, cursor);
+  let nextCursor: string | null = null;
+  if (page.hasMore && page.docs.length > 0) {
+    const last = page.docs[page.docs.length - 1];
+    nextCursor = encodeFirestorePageCursor(scope, last.createdAt, last.id);
+  }
+  return { rows: page.docs as unknown as Array<Record<string, unknown>>, hasMore: page.hasMore, nextCursor };
 }
