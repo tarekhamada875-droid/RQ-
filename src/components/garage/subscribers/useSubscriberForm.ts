@@ -245,9 +245,9 @@ export function useSubscriberForm(
     }, (err: unknown) => {
       const errMsg = (err as { message?: string })?.message || String(err);
       if (errMsg.includes('INSUFFICIENT_PAID_CREDITS') || errMsg.includes('INSUFFICIENT_ELIGIBLE_CREDITS')) {
-        showToast('رصيدك خلص — تجديد الاشتراك يحتاج 1 رصيد مدفوع. يرجى شحن الرصيد أولاً', 'error');
+        showToast('رصيدك خلص — تجديد الاشتراك محتاج 1 رصيد مدفوع. اشحن الأول', 'error');
       } else {
-        showToast('حدث خطأ أثناء تجديد الاشتراك', 'error');
+        showToast('حصل خطأ في تجديد الاشتراك', 'error');
       }
     });
   };
@@ -255,7 +255,7 @@ export function useSubscriberForm(
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!plateNumber || !ownerName || !phone || !startDate || !endDate) {
-      showToast('يرجى إكمال جميع البيانات', 'error');
+      showToast('كمّل البيانات كلها الأول', 'error');
       return;
     }
 

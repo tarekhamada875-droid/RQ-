@@ -30,7 +30,7 @@ const STATUS_EXPIRED: SubscriberStatus = {
   color: 'bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 border-red-200 dark:border-red-900',
   isAlert: true,
   isExpired: true,
-  alertMessage: 'تنبيه: انتهى موعد الاشتراك الشهري لهذا المشترك. يرجى تجديد الاشتراك أو حذف البيانات نهائياً.',
+  alertMessage: 'تنبيه: اشتراك المشترك ده خلص. جدّده أو امسح بياناته نهائياً.',
 };
 
 const STATUS_EXPIRES_TODAY: SubscriberStatus = {

@@ -6,7 +6,6 @@ import type { GarageDeletionProgress } from '../services/garageDeletionService';
 import { authService, claimEntitySession, releaseEntitySession, EntityRole } from '../services/authService';
 import { safeDate } from '../utils/dates';
 import { normalizeDigits, normalizePhone } from '../utils/plates';
-import { APP_TEXT } from '../constants';
 
 import { logDiagnostic } from '../utils/authDiagnosticLogger';
 import { classifyAuthFailure } from '../utils/classifyAuthFailure';
@@ -280,7 +279,7 @@ showToast('تعذر تسجيل الدخول. يرجى المحاولة مرة أ
         const phone = normalizePhone((data.phone as string) || '');
         const existing = allGarages.find(g => (phone && g.phone === phone) || g.name === name);
         if (existing) {
-          showToast(APP_TEXT.ADMIN.DUPLICATE_ERROR, 'error');
+          showToast('هذا الجراج (الاسم أو الرقم) مسجل بالفعل', 'error');
           setIsLoading(false);
           return false;
         }
@@ -292,7 +291,7 @@ showToast('تعذر تسجيل الدخول. يرجى المحاولة مرة أ
         const phone = normalizePhone((data.phone as string) || '');
         const existing = allGarages.find(g => (phone && g.phone === phone) || g.name === name);
         if (existing) {
-          showToast(APP_TEXT.ADMIN.DUPLICATE_ERROR, 'error');
+          showToast('هذا الجراج (الاسم أو الرقم) مسجل بالفعل', 'error');
           setIsLoading(false);
           return false;
         }
@@ -310,7 +309,7 @@ showToast('تعذر تسجيل الدخول. يرجى المحاولة مرة أ
 
       if (result.success) {
         if (garageCreationAttemptRef.current?.idempotencyKey === idempotencyKey) garageCreationAttemptRef.current = null;
-        showToast(delegate ? 'تم إرسال طلب إنشاء الجراج بنجاح بانتظار موافقة الإدارة' : APP_TEXT.ADMIN.ADD_SUCCESS);
+        showToast(delegate ? 'تم إرسال طلب إنشاء الجراج بنجاح بانتظار موافقة الإدارة' : 'تمت إضافة الجراج بنجاح');
         form.reset();
         closeKeyboard();
         if (!delegate) void refreshAdminLists();
@@ -354,7 +353,7 @@ showToast('تعذر تسجيل الدخول. يرجى المحاولة مرة أ
       setShowDeleteConfirm(false);
       setSelectedGarageForDetails(null);
       setView('admin_dashboard');
-      showToast(APP_TEXT.ADMIN.DELETE_CONFIRM);
+      showToast('تم حذف الجراج بنجاح');
     } finally {
       setIsLoading(false);
       setGarageDeletionProgress(null);

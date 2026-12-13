@@ -134,7 +134,7 @@ export function useSubscriberList(
         activeGarageIdRef.current !== requestedGarageId
       )
         return;
-      showToast('تعذر تحميل المزيد من المشتركين. يرجى المحاولة مرة أخرى.', 'error');
+      showToast('معلش، المشتركين ما حملوش كلهم. جرّب تاني.', 'error');
     } finally {
       if (requestGeneration === subscriberRequestGenerationRef.current) {
         setIsLoadingMoreSubscribers(false);
