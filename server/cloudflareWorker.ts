@@ -10,6 +10,7 @@ import { registerGarageRoutes } from './garageRoutes';
 import { registerCreditRequestRoutes } from './creditRequestRoutes';
 import { registerAdminPendingQueues } from './adminPendingQueues';
 import { registerIncomeRoutes } from './incomeRoutes';
+import { registerAdminEventsRoutes } from './adminEventsRoutes';
 
 import { PinRateLimiterNamespace } from './workerPinRateLimiter';
 import { GarageLiveRoomNamespace } from './workerLiveRoom';
@@ -301,6 +302,9 @@ registerAdminPendingQueues(workerApp);
 
 // 12. Admin Income page (lifetime total + paged paid_grant history, on demand)
 registerIncomeRoutes(workerApp);
+
+// 13. Admin events-retention (size summary + archival export, on demand)
+registerAdminEventsRoutes(workerApp);
 
 export { workerApp };
 
