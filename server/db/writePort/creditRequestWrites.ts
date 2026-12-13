@@ -16,6 +16,7 @@ import { getGarageDoc } from '../repos/garages';
 import { getSystemConfigRow } from '../repos/systemConfig';
 import { incrementAdminSummaryDelta } from './delegateWrites';
 import { grantPaidCredits, materializeCreditLedgerEntry, awardReferralCredits } from '../../domain/prepaidCreditLedger';
+import { creditAmountForEgpPayment, effectiveCreditRate } from '../../domain/creditRateStorage';
 import { decideDelegateCommission, COMMISSION_AMOUNT_EGP } from '../../domain/delegateCommission';
 import { parseMoneyAmount, addMoneyRounded } from '../../money';
 import { buildActivityLogEntry, ACTIVITY_LOG_TTL_MS } from '../../activityLogWriter';
@@ -73,21 +74,16 @@ export async function queryAdminCreditRequestsD1(
   const previewGarageIds = [...new Set<string>(requests.map((r) => String(r.garageId || '')).filter(Boolean))];
   if (previewGarageIds.length) {
     const configRow = await getSystemConfigRow(db, 'global');
-    const globalRateRaw = configRow && configRow.creditRate !== null && configRow.creditRate !== undefined
-      ? Number(configRow.creditRate)
-      : NaN;
     for (const r of requests) {
       if (!r.garageId) continue;
       const garageRow = await firstRow(db, 'SELECT creditRateOverride FROM garages WHERE id = ?', r.garageId);
-      const overrideRaw = garageRow?.creditRateOverride !== null && garageRow?.creditRateOverride !== undefined
-        ? Number(garageRow.creditRateOverride)
-        : NaN;
-      const rate = (Number.isFinite(overrideRaw) && overrideRaw > 0)
-        ? overrideRaw
-        : (Number.isFinite(globalRateRaw) && globalRateRaw > 0 ? globalRateRaw : 1);
-      if (Number.isSafeInteger(r.amount) && r.amount > 0) {
-        const credits = Math.round(r.amount * rate);
-        if (Number.isSafeInteger(credits) && credits > 0) r.creditsPreview = credits;
+      // Audit finding 3: same resolution rule as the money paths. A corrupt
+      // override fails closed — the preview is simply omitted instead of
+      // silently computing with a different rate than a real grant would.
+      const rateResult = effectiveCreditRate(garageRow?.creditRateOverride, configRow?.creditRate);
+      if (rateResult.kind === 'ok') {
+        const credits = creditAmountForEgpPayment(Number(r.amount), rateResult.rate);
+        if (credits !== null) r.creditsPreview = credits;
       }
     }
   }
@@ -173,14 +169,10 @@ export async function approveCreditRequestDoor(db: D1Db, args: ApproveCreditRequ
   const currentBalance = Number(garageDoc.credits ?? 0);
 
   const configRow = await getSystemConfigRow(db, 'global');
-  const creditRate = Number(
-    garageDoc.creditRateOverride ?? (configRow?.creditRate !== null && configRow?.creditRate !== undefined ? configRow.creditRate : 1) ?? 1
-  );
-  if (!Number.isFinite(creditRate) || creditRate <= 0) {
-    throw new Error('INVALID_CREDIT_RATE_CONFIG');
-  }
-  const amount = Math.round(paymentAmountEgp * creditRate);
-  if (!Number.isSafeInteger(amount) || amount < 1) {
+  const rateResult = effectiveCreditRate(garageDoc.creditRateOverride, configRow?.creditRate);
+  if (rateResult.kind === 'invalid') throw new Error(rateResult.error);
+  const amount = creditAmountForEgpPayment(paymentAmountEgp, rateResult.rate);
+  if (amount === null) {
     throw new Error('CREDIT_AMOUNT_BELOW_MINIMUM');
   }
 

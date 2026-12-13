@@ -6,6 +6,8 @@ import { describe, expect, it } from 'vitest';
 
 import {
   CREDIT_RATE_STORAGE_DECIMALS,
+  creditAmountForEgpPayment,
+  effectiveCreditRate,
   roundCreditRateForStorage,
 } from './creditRateStorage';
 
@@ -48,5 +50,27 @@ describe('credit rate storage convention', () => {
       }
     }
     expect(checked).toBe(7 * 1_951);
+  });
+});
+
+describe('effectiveCreditRate — the single conversion rule (audit finding 3)', () => {
+  it('prefers a present override, then the global rate, then the legacy default 1', () => {
+    expect(effectiveCreditRate(2, 1.33)).toEqual({ kind: 'ok', rate: 2 });
+    expect(effectiveCreditRate(null, 1.33)).toEqual({ kind: 'ok', rate: 1.33 });
+    expect(effectiveCreditRate(undefined, undefined)).toEqual({ kind: 'ok', rate: 1 });
+  });
+
+  it('fails closed on a PRESENT-but-corrupt value instead of falling through it', () => {
+    expect(effectiveCreditRate(0, 1.33)).toEqual({ kind: 'invalid', error: 'INVALID_CREDIT_RATE_CONFIG' });
+    expect(effectiveCreditRate(-2, 1.33)).toEqual({ kind: 'invalid', error: 'INVALID_CREDIT_RATE_CONFIG' });
+    expect(effectiveCreditRate('abc', 1.33)).toEqual({ kind: 'invalid', error: 'INVALID_CREDIT_RATE_CONFIG' });
+    expect(effectiveCreditRate(null, 'garbage')).toEqual({ kind: 'invalid', error: 'INVALID_CREDIT_RATE_CONFIG' });
+  });
+
+  it('converts EGP to whole credits with the owner-accepted rounding', () => {
+    expect(creditAmountForEgpPayment(100, 1.33)).toBe(133);
+    expect(creditAmountForEgpPayment(100, 2)).toBe(200);
+    expect(creditAmountForEgpPayment(0, 2)).toBeNull();
+    expect(creditAmountForEgpPayment(-5, 2)).toBeNull();
   });
 });

@@ -15,6 +15,7 @@ import { insertActivityLog } from '../repos/activityLogs';
 import { insertDomainEventD1 } from '../repos/events';
 import { getGarageDoc } from '../repos/garages';
 import { canMutateGarageOwnedData } from '../../domain/authorization';
+import { creditAmountForEgpPayment, effectiveCreditRate } from '../../domain/creditRateStorage';
 import { getSystemConfigRow } from '../repos/systemConfig';
 import { incrementAdminSummaryDelta } from './delegateWrites';
 import { grantPaidCredits, materializeCreditLedgerEntry, awardReferralCredits, applyCorrection } from '../../domain/prepaidCreditLedger';
@@ -97,12 +98,11 @@ export async function grantCreditsDoor(
   // stays server-side round(EGP x rate) — it may grant up to 1 extra
   // credit, which the owner explicitly accepted.
   const configRow = await getSystemConfigRow(db, 'global');
-  const creditRate = Number(
-    garageDoc.creditRateOverride ?? (configRow?.creditRate !== null && configRow?.creditRate !== undefined ? configRow.creditRate : 1) ?? 1
-  );
-  if (!Number.isFinite(creditRate) || creditRate <= 0) return { status: 'rejected', error: 'INVALID_CREDIT_RATE_CONFIG' };
-  const amount = Math.round(args.paymentAmountEgp * creditRate);
-  if (!Number.isSafeInteger(amount) || amount < 1) return { status: 'rejected', error: 'CREDIT_AMOUNT_BELOW_MINIMUM' };
+  const rateResult = effectiveCreditRate(garageDoc.creditRateOverride, configRow?.creditRate);
+  if (rateResult.kind === 'invalid') return { status: 'rejected', error: rateResult.error };
+  const creditRate = rateResult.rate;
+  const amount = creditAmountForEgpPayment(args.paymentAmountEgp, creditRate);
+  if (amount === null) return { status: 'rejected', error: 'CREDIT_AMOUNT_BELOW_MINIMUM' };
 
   const transition = grantPaidCredits({
     balance: Number(garageDoc.credits ?? 0),
