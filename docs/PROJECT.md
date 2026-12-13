@@ -55,6 +55,7 @@ The following features have been removed from the product entirely:
 - Receipt price-edit (price override at checkout) — removed 2026-12-10 by owner order. The `price_override` action type is retired; do not rebuild it.
 - Receipt type-change (entry-type correction) — removed 2026-12-10 by owner order. The `entry_type_change` action type is retired; do not rebuild it.
 - The «اشحن الآن» command on the warning board — removed 2026-12-10 by owner order.
+- The entire invite feature (invite links, the public invite landing/status pages, the share buttons, `POST /api/invite/*` and `/api/admin/invite-requests/*` routes, and the `garage_requests` repo) — removed 2026-12-13 by owner order: no link-sending between people exists; new garages are created by Admin/Delegates only. The referral reward (10 credits on a referred garage's first qualifying paid grant) is NOT removed — it still fires from the `referredByGarageId` already recorded on garage documents. The `garage_requests` D1 table keeps its historical rows; code no longer reads or writes it.
 - The separate status strip — removed 2026-12-10 by owner order.
 - The warning-board seam (the visual/interaction boundary between the warning board and the main dashboard) — removed 2026-12-10 by owner order.
 

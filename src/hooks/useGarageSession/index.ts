@@ -32,17 +32,13 @@ import { useSessionWatchdog } from './sessionWatchdog';
 const isPublicSessionViewFn = isPublicSessionView;
 
 /**
- * Views that need NO session coordinator run: the two login views and the
- * two public invite views. The coordinator must never execute for these —
- * its no-role branch calls `setView('login')`, which clobbered the invite
- * view on every device (PR O5 root cause: every `#/invite?ref=…` link
- * landed on the PIN page).
+ * Views that need NO session coordinator run: the two login views. The
+ * coordinator must never execute for these — its no-role branch calls
+ * `setView('login')`, which would clobber them.
  */
 export function isPublicSessionView(view: string): boolean {
   return view === 'login'
-    || view === 'admin_login'
-    || view === 'invite'
-    || view === 'invite_status';
+    || view === 'admin_login';
 }
 
 interface UseGarageSessionProps {
@@ -95,13 +91,9 @@ export function useGarageSession({
   // the view but keyed by role/entity so navigating between admin tabs (all
   // admin_* views share role 'admin') does not restart the claim/heartbeat
   // effect — only a real role or entity change does.
-  // PR O5: invite views are PUBLIC — no session, no role, no coordinator.
-  // Before this fix the coordinator treated `view === 'invite'` as a
-  // protected view with no role (`scopeRole` fell through to null), ran the
-  // full coordinator, and its no-role branch called `setView('login')` —
-  // async, AFTER the hash handler had set view='invite'. Every invite link
-  // landed on the PIN page on every device. Extracted as a pure predicate
-  // so the public-view list is regression-tested.
+  // PR O5 precedent: public views are exempt from the coordinator. The
+  // invite views were removed by owner decision (2026-12-13); the predicate
+  // stays so a future public view cannot re-trigger the clobber class.
   const isPublicSessionView = isPublicSessionViewFn(view);
   const scopeRole: EntityRole | null = isPublicSessionView
     ? null
@@ -121,10 +113,8 @@ export function useGarageSession({
   // Authoritative Session & Coordinator
   useEffect(() => {
     if (isPublicSessionView) {
-      // Public views (login + invite): no session claim, no heartbeat, and
-      // above all NO setView('login') clobber — the coordinator's no-role
-      // branch used to fire after the hash handler and bounce #/invite to
-      // the PIN page (PR O5 root cause).
+      // Public views (login): no session claim, no heartbeat, and above all
+      // NO setView('login') clobber from the coordinator.
       setIsSessionReady(true);
       return;
     }
