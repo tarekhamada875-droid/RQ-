@@ -102,18 +102,10 @@ const digitCount = (s: string) => {
 // getCleanPlate output is letters+numbers only, so letters = length - digits.
 const letterCount = (s: string) => s.length - digitCount(s);
 // AUDIT (owner request 2026-12-02, low-RAM Android): the reduced-motion media
-// query used to be re-created on EVERY keystroke — a MediaQueryList allocation
-// plus a media evaluation per tap. It is now created once at module scope;
-// reading .matches from a cached MQL stays live (the browser re-evaluates it
-// for free), so a mid-session OS setting change is still respected while the
-// per-tap cost drops to a boolean read.
-const REDUCED_MOTION_QUERY =
-  typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-    ? window.matchMedia('(prefers-reduced-motion: reduce)')
-    : null;
+// Owner decision 2026-12-13: animations never follow the device's
+// reduced-motion setting. The only gate left is Web Animations API support.
 const supportsFlight = () =>
-  typeof HTMLElement !== 'undefined' && typeof HTMLElement.prototype.animate === 'function'
-  && !(REDUCED_MOTION_QUERY?.matches ?? false);
+  typeof HTMLElement !== 'undefined' && typeof HTMLElement.prototype.animate === 'function';
 
 export const RegistrationCard = memo(({
   isInputFocused,

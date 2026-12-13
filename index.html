@@ -77,9 +77,12 @@
       // Browser compatibility and theme initialization check
       (function() {
         try {
-          // Instantly set dark/light theme class to avoid flash on reload
+          // Instantly set dark/light theme class to avoid flash on reload.
+          // Owner decision 2026-12-13: the app never follows the device's
+          // prefers-color-scheme — the saved choice is the only input,
+          // and without one the app is light.
           var savedTheme = localStorage.getItem('theme');
-          var theme = savedTheme === 'dark' || savedTheme === 'light' ? savedTheme : (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+          var theme = savedTheme === 'dark' ? 'dark' : 'light';
           document.documentElement.classList.remove('dark', 'light');
           document.documentElement.classList.add(theme);
 
@@ -305,7 +308,6 @@
         .offline-brightness-fill { display: block; width: 62%; height: 100%; border-radius: 999px; background-color: #ff7000; }
         .offline-finger { position: absolute; top: 0; right: 72px; z-index: 40; pointer-events: none; opacity: 0; animation: offline-finger-move 4.8s ease-out infinite; will-change: transform, opacity; }
         .offline-nav { position: absolute; bottom: 0; left: 0; right: 0; height: 34px; flex-shrink: 0; display: flex; align-items: center; justify-content: space-around; background-color: #f1f5f9; border-top: 1px solid #e2e8f0; color: #475569; font-size: 13px; line-height: 1; z-index: 10; }
-        @media (prefers-reduced-motion: reduce) { .offline-chevrons, .offline-finger { display: none; } .offline-shade { animation: none; transform: translate3d(0,0,0); } .offline-qs-data-btn { animation: none; background-color: #22c55e; color: #ffffff; } .offline-data-badge { animation: none; opacity: 1; transform: none; } .offline-signal-x { animation: none; opacity: 0; } .offline-signal-check { animation: none; opacity: 1; } .offline-status-dot { animation: none; } }
       </style>
       <div class="offline-guide-root" role="alert">
         <h1 class="offline-guide-title">افتح بيانات الهاتف</h1>

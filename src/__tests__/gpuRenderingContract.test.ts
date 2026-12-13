@@ -126,8 +126,8 @@ describe('GPU-only rendering contract (owner perf plan 2026-12-01)', () => {
   // ── Physics feel pass (owner request 2026-12-01) ────────────────────
   // Mistral-grade arrival/spring motion ON the low-end-Android constraint:
   // compositor properties only, ≤180ms, fill-mode backwards (nothing
-  // lingers), reduced-motion honored, and the will-change quota (4, all
-  // offline-guide) untouched.
+  // lingers), no reduced-motion gate (owner decision 2026-12-13: animations
+  // always play), and the will-change quota (4, all offline-guide) untouched.
   it('defines the arrival physics as transform+opacity compositor animations', () => {
     expect(indexCss).toMatch(/\.screen-arrive\s*\{[^}]*animation:\s*arrive-in-kf\s+150ms\s+ease-out\s+backwards/);
     expect(indexCss).toMatch(/\.screen-slide\s*\{[^}]*animation:\s*screen-slide-kf\s+180ms\s+ease-out\s+backwards/);
@@ -161,15 +161,16 @@ describe('GPU-only rendering contract (owner perf plan 2026-12-01)', () => {
     for (const delay of delays) expect(delay).toBeLessThanOrEqual(140);
   });
 
-  it('gates the physics under prefers-reduced-motion (content stays visible)', () => {
-    // Scope to the Physics feel section — the offline guide has its own
-    // reduced-motion freeze earlier in the file.
-    const physicsCss = indexCss.slice(indexCss.indexOf('Physics feel'));
-    const block = physicsCss.match(/@media \(prefers-reduced-motion: reduce\)\s*\{[\s\S]*?\n\}/)?.[0] ?? '';
-    for (const cls of ['.screen-arrive', '.screen-slide', '.arrive-group > *', '.arrive-in', '.modal-arrive', '.backdrop-arrive', '.digit-roll-in']) {
-      expect(block).toContain(cls);
-    }
-    expect(block).toMatch(/\.arrive-pending\s*\{[^}]*opacity:\s*1/);
+  it('plays the physics unconditionally — no prefers-reduced-motion gate anywhere (owner decision 2026-12-13)', () => {
+    // The gating the physics section used to have was removed app-wide by
+    // owner decision 2026-12-13: animations never follow the device's
+    // reduced-motion setting. Prose comments may mention the decision; the
+    // assertion strips comments so only real CSS counts.
+    const cssWithoutComments = indexCss.replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(cssWithoutComments).not.toContain('prefers-reduced-motion');
+    // arrive-pending stays invisible only until its animation starts; with
+    // animations unconditionally playing it always resolves to visible.
+    expect(indexCss).toMatch(/\.arrive-pending\s*\{[^}]*opacity:\s*0/);
   });
 
   it('keeps the will-change quota: 4 offline-guide + 1 legacy debit arrow, none added', () => {

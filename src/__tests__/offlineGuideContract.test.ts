@@ -128,8 +128,8 @@ describe('offline guide contract (owner perf plan 2026-12-01)', () => {
     expect(indexHtml).not.toContain('box-shadow');
   });
 
-  it('freezes the loop under prefers-reduced-motion in both copies', () => {
-    expect(guideCss).toMatch(/@media \(prefers-reduced-motion: reduce\)/);
-    expect(indexHtml).toContain('@media (prefers-reduced-motion: reduce)');
+  it('plays the loop unconditionally — no prefers-reduced-motion gate in either copy (owner decision 2026-12-13)', () => {
+    expect(guideCss.replace(/\/\*[\s\S]*?\*\//g, '')).not.toContain('prefers-reduced-motion');
+    expect(indexHtml).not.toContain('@media (prefers-reduced-motion');
   });
 });

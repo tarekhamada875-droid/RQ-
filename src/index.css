@@ -349,10 +349,11 @@ input[type="number"]::-webkit-outer-spin-button {
 .credit-debit-arrow-thin.credit-debit-arrow-outer-left { animation-delay: 0.36s; }
 .credit-debit-arrow-thin.credit-debit-arrow-outer-right { animation-delay: 0.33s; }
 
-/* Owner decision (2026-11-16): the debit arrows ALWAYS play, regardless of
-   the device's reduced-motion / animation settings. Do not add a
-   prefers-reduced-motion gate here — the red balance/border state is the
-   non-motion cue, the falling arrows are the motion cue, and both run. */
+/* Owner decision (2026-11-16, extended app-wide 2026-12-13): animations
+   ALWAYS play, regardless of the device's reduced-motion / animation
+   settings. Do not add any prefers-reduced-motion gate anywhere — the red
+   balance/border state is the non-motion cue, the falling arrows are the
+   motion cue, and both run. */
 
 /* Owner pick (2026-12-09, lab variant 1 + owner tweak): the low-credit pill
    became a bright red odometer board — «رصيدك بيخلص» rolls with a settle-back
@@ -418,10 +419,6 @@ input[type="number"]::-webkit-outer-spin-button {
   66%, 90% { transform: translateY(-26px); }
   100% { transform: translateY(-52px); }
 }
-@media (prefers-reduced-motion: reduce) {
-  .credit-warning-track { animation: none; }
-}
-
 /* PERF (owner plan 2026-12-01): the red "إصدار فاتورة خروج" checkout banner
    mounts in with a GPU-only rise — transform/opacity compositor properties
    only (no top/left/width/height/margin/box-shadow animation), 120ms
@@ -615,10 +612,10 @@ input[type="number"]::-webkit-outer-spin-button {
    paper grain (inline SVG turbulence, static), red ink stamps with
    mix-blend multiply so the ink sits IN the paper. The paper stays cream in
    dark mode on purpose — a receipt under the office lamp.
-   Motion: the sheet prints out once on mount (gated by prefers-reduced-motion
-   like the other entrances), and the wallet-only seal re-presses every ~3.2s
-   (transform/opacity only, ungated like the credit-debit arrows — it is the
-   critical attention cue the owner asked for). The wallet number is set in
+   Motion: the sheet prints out once on mount, and the wallet-only seal
+   re-presses every ~3.2s (transform/opacity only). Animations always play —
+   no prefers-reduced-motion gate anywhere (owner decision 2026-12-13).
+   The wallet number is set in
    self-hosted Montserrat 900, nowrap, fluid clamp so it never wraps. */
 .receipt-wall-wrap {
   max-width: 28rem;
@@ -720,10 +717,6 @@ input[type="number"]::-webkit-outer-spin-button {
   82% { opacity: 0.75; transform: scale(1.02); }
   100% { opacity: 0; transform: scale(1.5); }
 }
-@media (prefers-reduced-motion: reduce) {
-  .receipt-wall-wrap { animation: none; }
-}
-
 /* ── Depth pass (owner request, 2026-12-04) ────────────────────────────────
    The receipt wall introduced soft elevation + defined edges, and the owner
    asked for the same physical feel across the UI — not a redesign, just
@@ -1111,31 +1104,17 @@ input[type="number"]::-webkit-outer-spin-button {
   z-index: 10;
 }
 
-/* Reduced motion: freeze the 4.8s loop into one static, still-informative
-   frame (shade open, data tile already green with its check badge, 4G shown
-   connected) instead of looping motion forever. Mirrored in index.html. */
-@media (prefers-reduced-motion: reduce) {
-  .offline-chevrons,
-  .offline-finger { display: none; }
-  .offline-shade { animation: none; transform: translate3d(0, 0, 0); }
-  .offline-qs-data-btn { animation: none; background-color: #22c55e; color: #ffffff; }
-  .offline-data-badge { animation: none; opacity: 1; transform: none; }
-  .offline-signal-x { animation: none; opacity: 0; }
-  .offline-signal-check { animation: none; opacity: 1; }
-  .offline-status-dot { animation: none; }
-}
-
 /* ── Physics feel (owner request 2026-12-01) ────────────────────────────
    The owner asked for Mistral-grade motion physics ON the 2017–2020
    Android constraint, not despite it. The rules that make fluid UI feel
    fluid are discipline, not horsepower, so everything here animates ONLY
    the compositor properties (transform / opacity), runs ≤180ms, uses
    fill-mode: backwards (the "to" keyframe equals the natural styles, so
-   no lingering layer or transform stays behind), and is disabled under
-   prefers-reduced-motion. No new dependencies, no will-change (the
-   app-wide quota of 4 belongs to the offline guide), no color changes.
-   (The debit arrows above keep their owner-granted always-play exemption;
-   this block does not touch them.) */
+   no lingering layer or transform stays behind). No new dependencies, no
+   will-change (the app-wide quota of 4 belongs to the offline guide), no
+   color changes. Animations always play — the prefers-reduced-motion gate
+   this section used to have was removed by owner decision 2026-12-13,
+   app-wide. */
 
 /* Shared arrival keyframes: content rises ~10px and fades in. */
 @keyframes arrive-in-kf {
@@ -1206,30 +1185,6 @@ input[type="number"]::-webkit-outer-spin-button {
   to { opacity: 1; transform: translate3d(0, 0, 0); }
 }
 .digit-roll-in { animation: digit-roll-in-kf 130ms ease-out backwards; }
-
-@media (prefers-reduced-motion: reduce) {
-  .screen-arrive,
-  .screen-slide,
-  .checkout-receipt-in,
-  .receipt-stamped,
-  .receipt-pop,
-  .receipt-dim,
-  .arrive-group > *,
-  .arrive-in,
-  .modal-arrive,
-  .backdrop-arrive,
-  .digit-roll-in,
-  .toast-stamp,
-  .toast-stamp-leaving {
-    animation: none;
-  }
-  .receipt-halo-o::after,
-  .receipt-halo-r::after { display: none; }
-  .receipt-armable { transition: none; }
-  .receipt-ring-overlay rect { animation-duration: 0.01ms; }
-  .arrive-pending { opacity: 1; }
-  .toast-stamp-life-bar { animation: none; transform: scaleX(1); }
-}
 
 /* Toast stamp (owner pick 2026-12-10, lab option ٤): white centered card
    with a big status circle and a draining lifeline that shows the 3s
