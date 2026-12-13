@@ -14,7 +14,7 @@
  * implementation) so a record exported from Firestore resolves to the same
  * id after import (migration PR 9).
  */
-import { firstRow, runStmt, type D1Db, type Row } from './rows';
+import { firstRow, runStmt, type D1Db, type D1PreparedStatement, type Row } from './rows';
 import { IDEMPOTENCY_TTL_MS, scopedIdempotencyId } from '../../idempotencyKeys';
 
 export type IdempotencyClaim =
@@ -93,10 +93,13 @@ export async function claimIdempotencyRecord(
 }
 
 /** Store the operation result on the claimed record (same id space). */
+export function saveIdempotencyResultStmt(db: D1Db, id: string, result: unknown): D1PreparedStatement {
+  return db.prepare('UPDATE idempotency_records SET resultJson = ? WHERE id = ?')
+    .bind(JSON.stringify(result ?? null), id);
+}
+
 export async function saveIdempotencyResult(db: D1Db, id: string, result: unknown): Promise<void> {
-  await db.prepare('UPDATE idempotency_records SET resultJson = ? WHERE id = ?')
-    .bind(JSON.stringify(result ?? null), id)
-    .run();
+  await saveIdempotencyResultStmt(db, id, result).run();
 }
 
 export async function deleteExpiredIdempotencyRecords(db: D1Db, now = Date.now()): Promise<number> {

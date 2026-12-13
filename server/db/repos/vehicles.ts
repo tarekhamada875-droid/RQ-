@@ -3,7 +3,7 @@
  * Vehicles are a garage subcollection: PK (garageId, id) where id is the
  * raw plate string — the same doc id Firestore uses today.
  */
-import { decodeBool, decodeEpochMs, decodeJson, decodeString, encodeBool, encodeEpochMs, encodeJson, firstRow, runStmt, type D1Db, type Row } from './rows';
+import { decodeBool, decodeEpochMs, decodeJson, decodeString, encodeBool, encodeEpochMs, encodeJson, firstRow, runStmt, type D1Db, type D1PreparedStatement, type Row } from './rows';
 import { VEHICLE_DOC_SPEC, rowToDoc } from '../docShape';
 
 export interface VehicleRecord {
@@ -112,8 +112,13 @@ export async function upsertVehicle(db: D1Db, garageId: string, vehicleId: strin
   ).bind(...columns.map((column) => converted[column])).run();
 }
 
+export function deleteVehicleStmt(db: D1Db, garageId: string, vehicleId: string): D1PreparedStatement {
+  return db.prepare('DELETE FROM vehicles WHERE garageId = ? AND id = ?').bind(garageId, vehicleId);
+}
+
 export async function deleteVehicle(db: D1Db, garageId: string, vehicleId: string): Promise<number> {
-  return runStmt(db, 'DELETE FROM vehicles WHERE garageId = ? AND id = ?', garageId, vehicleId);
+  const result = await deleteVehicleStmt(db, garageId, vehicleId).run();
+  return result.meta.changes ?? 0;
 }
 
 /**
