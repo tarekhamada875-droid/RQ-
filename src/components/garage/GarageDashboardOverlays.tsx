@@ -59,7 +59,7 @@ export const GarageDashboardOverlays = ({
             <h2 className="text-2xl font-black text-white mb-3">الجراج مغلق حالياً</h2>
             <div className="space-y-4 mb-8">
               <p className="text-base md:text-lg font-bold text-slate-400 dark:text-slate-300 leading-relaxed px-4">
-                {garage.lockReason || "تم تعليق الخدمة مؤقتاً، يرجى التواصل مع الإدارة."}
+                {garage.lockReason || "الخدمة متوقفة مؤقتاً — كلّم الإدارة."}
               </p>
             </div>
           </div>
