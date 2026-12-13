@@ -66,11 +66,6 @@ export async function lookupSubscriberByPlate(
   return byNumber ? toSubscriberRecord(byNumber) : null;
 }
 
-export async function listSubscribers(db: D1Db, garageId: string): Promise<SubscriberRecord[]> {
-  const result = await db.prepare('SELECT * FROM subscribers WHERE garageId = ? ORDER BY createdAt DESC').bind(garageId).all();
-  return (result.results || []).map(toSubscriberRecord);
-}
-
 export async function insertSubscriber(db: D1Db, subscriber: {
   garageId: string;
   id: string;
