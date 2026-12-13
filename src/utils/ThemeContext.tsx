@@ -16,9 +16,11 @@ const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [theme, setTheme] = useState<Theme>(() => {
     try {
-      const saved = localStorage.getItem('theme');
-      if (saved === 'light' || saved === 'dark') return saved;
-      return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      // Owner decision 2026-12-13: the app NEVER follows the device's
+      // prefers-color-scheme. The saved choice is the only input; without
+      // one the app is light. Dark mode is an admin/delegate opt-in only —
+      // the garage view is force-light regardless.
+      return localStorage.getItem('theme') === 'dark' ? 'dark' : 'light';
     } catch {
       return 'light';
     }

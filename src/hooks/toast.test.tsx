@@ -41,8 +41,10 @@ describe('toast stamp presentation (owner pick 2026-12-10, lab option ٤)', () =
     expect(alert).toHaveTextContent('تم تسجيل الخروج بنجاح');
     expect(alert.className).toContain('toast-stamp');
     expect(alert.querySelector('.toast-stamp-life-bar')).not.toBeNull();
-    // Success paints green — circle and lifeline share the same language.
-    expect(alert.querySelector('.toast-stamp-life-bar')?.className).toContain('bg-emerald-500');
+    // Success paints brand orange (amber ramp = the app's single accent;
+    // emerald was purged, owner decision 2026-12-13) — circle and lifeline
+    // share the same language.
+    expect(alert.querySelector('.toast-stamp-life-bar')?.className).toContain('bg-amber-500');
 
     // Lifetime: still visible at 2.9s, entering the exit at 3s, gone after it.
     act(() => { vi.advanceTimersByTime(2900); });

@@ -59,19 +59,19 @@ export const GarageDashboardHeaderAndDrawer = memo(({
                   slim header height does not grow by even 1px. */}
               {liveStatus === 'live' && (
                 <span
-                  className="inline-flex items-center gap-1 rounded-full bg-white/85 px-2 py-0.5 text-[10px] font-bold text-emerald-600"
+                  className="inline-flex items-center gap-1 rounded-full bg-white/85 px-2 py-0.5 text-[10px] font-bold text-amber-700"
                   aria-label="مباشر"
                 >
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                  <span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse" />
                   {'مباشر'}
                 </span>
               )}
               {liveStatus === 'reconnecting' && (
                 <span
-                  className="inline-flex items-center gap-1 rounded-full bg-white/85 px-2 py-0.5 text-[10px] font-bold text-amber-600"
+                  className="inline-flex items-center gap-1 rounded-full bg-white/85 px-2 py-0.5 text-[10px] font-bold text-slate-500"
                   aria-label="جاري إعادة الاتصال"
                 >
-                  <span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse" />
+                  <span className="h-1.5 w-1.5 rounded-full bg-slate-400 animate-pulse" />
                   {'جاري إعادة الاتصال'}
                 </span>
               )}

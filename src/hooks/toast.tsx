@@ -29,8 +29,8 @@ const TOAST_EXIT_MS = 260;
 
 const STAMP_STYLES: Record<ToastType, { circle: string; bar: string; icon: ReactNode }> = {
   success: {
-    circle: 'bg-emerald-100 text-emerald-600',
-    bar: 'bg-emerald-500',
+    circle: 'bg-amber-100 text-amber-700',
+    bar: 'bg-amber-500',
     icon: <Check className="w-6 h-6 stroke-[2.5]" />,
   },
   error: {
