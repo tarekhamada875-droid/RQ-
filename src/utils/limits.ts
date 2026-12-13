@@ -34,3 +34,6 @@ export const LOW_CREDIT_WARNING_THRESHOLD = 50;
 
 /** Rose critical-credit band on the balance card (see server/domain/limits.ts). */
 export const CRITICAL_CREDIT_THRESHOLD = 10;
+
+/** Rate-change cooldown mirrored from server/domain/limits.ts (30 days). */
+export const RATE_CHANGE_COOLDOWN_MS = 30 * 24 * 60 * 60 * 1000;
