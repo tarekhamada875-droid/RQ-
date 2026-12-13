@@ -6,7 +6,7 @@
  * ledger entry, and daily_stats / maintained summaries / the event ledger
  * are all written in the same logical step.
  */
-import { firstRow, runStmt, type D1Db, type Row } from '../repos/rows';
+import { firstRow, runStmt, type D1Db, type D1PreparedStatement, type Row } from '../repos/rows';
 import { SUBSCRIBER_DOC_SPEC, rowToDoc } from '../docShape';
 import { insertSubscriber, updateSubscriberFields, deleteSubscriber, lookupSubscriberByPlate } from '../repos/subscribers';
 import { claimIdempotencyRecord, saveIdempotencyResult } from '../repos/idempotency';
@@ -55,13 +55,13 @@ async function claimWrite(
 }
 
 /** Mirrors writeMaintainedGarageDailyDelta's FieldValue.increment upsert. */
-export async function bumpMaintainedGarageDailyDelta(
+export function bumpMaintainedGarageDailyDeltaStmt(
   db: D1Db,
   garageId: string,
   dateId: string,
   delta: Record<string, number>,
   now = Date.now()
-): Promise<void> {
+): D1PreparedStatement {
   const docId = `daily_${dateId}`;
   const deltaColumns = Object.keys(delta);
   const numeric = deltaColumns.map((column) => Number(delta[column] || 0));
@@ -71,19 +71,31 @@ export async function bumpMaintainedGarageDailyDelta(
     ...deltaColumns.map((column) => `${column} = COALESCE(${column}, 0) + excluded.${column}`),
     'updatedAt = excluded.updatedAt'
   ].join(', ');
-  await runStmt(
-    db,
-    `INSERT INTO maintained_summary (garageId, docId, schemaVersion, garageIdValue, dateId${deltaInsert}, updatedAt)
+  return db
+    .prepare(
+      `INSERT INTO maintained_summary (garageId, docId, schemaVersion, garageIdValue, dateId${deltaInsert}, updatedAt)
      VALUES (?, ?, ?, ?, ?${deltaValues}, ?)
-     ON CONFLICT (garageId, docId) DO UPDATE SET ${updateSets}`,
-    garageId,
-    docId,
-    MAINTAINED_SUMMARY_VERSION,
-    garageId,
-    dateId,
-    ...numeric,
-    now
-  );
+     ON CONFLICT (garageId, docId) DO UPDATE SET ${updateSets}`
+    )
+    .bind(
+      garageId,
+      docId,
+      MAINTAINED_SUMMARY_VERSION,
+      garageId,
+      dateId,
+      ...numeric,
+      now
+    );
+}
+
+export async function bumpMaintainedGarageDailyDelta(
+  db: D1Db,
+  garageId: string,
+  dateId: string,
+  delta: Record<string, number>,
+  now = Date.now()
+): Promise<void> {
+  await bumpMaintainedGarageDailyDeltaStmt(db, garageId, dateId, delta, now).run();
 }
 
 function throwDeletionFence(garageDoc: Row | null): void {

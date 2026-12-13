@@ -7,15 +7,15 @@
  * and daily_stats / maintained summaries / idempotency records are written
  * in the same logical step.
  */
-import { firstRow, runStmt, type D1Db, type Row } from '../repos/rows';
-import { getVehicleDoc, upsertVehicle, deleteVehicle } from '../repos/vehicles';
-import { getGarageDoc, debitCreditsGuarded, applyCheckInCounters, applyCheckOutCounters } from '../repos/garages';
+import { firstRow, runStmt, type D1Db, type D1PreparedStatement, type Row } from '../repos/rows';
+import { getVehicleDoc, upsertVehicle, deleteVehicle, deleteVehicleStmt } from '../repos/vehicles';
+import { getGarageDoc, debitCreditsGuarded, applyCheckInCounters, applyCheckOutCountersStmt } from '../repos/garages';
 import { lookupSubscriberByPlate } from '../repos/subscribers';
 import { insertLedgerEntry } from '../repos/creditLedger';
 import { insertActivityLog } from '../repos/activityLogs';
-import { claimIdempotencyRecord, saveIdempotencyResult } from '../repos/idempotency';
+import { claimIdempotencyRecord, saveIdempotencyResult, saveIdempotencyResultStmt } from '../repos/idempotency';
 import { MAINTAINED_SUMMARY_VERSION } from '../../workerMaintenance';
-import { bumpMaintainedGarageDailyDelta } from './subscriberWrites';
+import { bumpMaintainedGarageDailyDelta, bumpMaintainedGarageDailyDeltaStmt } from './subscriberWrites';
 import { garageDocumentToCheckInState, vehicleDocumentToCheckInState } from '../../adapters/vehicleCheckInAdapter';
 import { decideVehicleCheckIn } from '../../domain/vehicleCheckIn';
 import { decideVehicleCheckOut } from '../../domain/vehicleCheckOut';
@@ -41,13 +41,13 @@ function encodeMaintainedValue(value: unknown): unknown {
  * The maintained_summary/current counter bump with metadata — the D1
  * mirror of writeMaintainedGarageDelta (FieldValue.increment upsert).
  */
-async function bumpMaintainedGarageDelta(
+function bumpMaintainedGarageDeltaStmt(
   db: D1Db,
   garageId: string,
   delta: Record<string, number>,
   metadata: Record<string, unknown>,
   now = Date.now()
-): Promise<void> {
+): D1PreparedStatement {
   const metadataColumns = ['name', 'balanceExpiry', 'isTrial', 'dailyCapacity', 'hourlyRate'];
   const deltaColumns = Object.keys(delta);
   const deltaInsert = deltaColumns.length > 0 ? `, ${deltaColumns.join(', ')}` : '';
@@ -61,18 +61,28 @@ async function bumpMaintainedGarageDelta(
     ...deltaColumns.map((column) => Number(delta[column] || 0)),
     now
   ];
-  await runStmt(
-    db,
-    `INSERT INTO maintained_summary
+  return db
+    .prepare(
+      `INSERT INTO maintained_summary
        (garageId, docId, schemaVersion, garageIdValue, ${metadataColumns.join(', ')}${deltaInsert}, updatedAt)
      VALUES (?, ?, ?, ?, ${metadataColumns.map(() => '?').join(', ')}${deltaValues}, ?)
      ON CONFLICT (garageId, docId) DO UPDATE SET
        schemaVersion = excluded.schemaVersion,
        garageIdValue = COALESCE(excluded.garageIdValue, garageIdValue),
        ${metadataColumns.map((column) => `${column} = COALESCE(excluded.${column}, ${column})`).join(', ')}${deltaUpdate},
-       updatedAt = excluded.updatedAt`,
-    ...params
-  );
+       updatedAt = excluded.updatedAt`
+    )
+    .bind(...params);
+}
+
+async function bumpMaintainedGarageDelta(
+  db: D1Db,
+  garageId: string,
+  delta: Record<string, number>,
+  metadata: Record<string, unknown>,
+  now = Date.now()
+): Promise<void> {
+  await bumpMaintainedGarageDeltaStmt(db, garageId, delta, metadata, now).run();
 }
 
 export interface VehicleCheckInActor {
@@ -357,8 +367,6 @@ export async function checkOutVehicleDoor(
   if (decision.ok === false) return { status: 'rejected', error: decision.error };
   const { cost: finalDecisionCost, isNewDay } = decision.value;
 
-  await deleteVehicle(db, args.garageId, String(vehicleData.id));
-
   const updatedGarageState = {
     totalRevenue: addMoneyRounded(garageData.totalRevenue, finalDecisionCost),
     totalVehiclesOut: Number(garageData.totalVehiclesOut || 0) + 1,
@@ -367,63 +375,68 @@ export async function checkOutVehicleDoor(
     lastTransactionDate: today,
     carsInside: Math.max(0, Number(garageData.carsInside || 0) - 1)
   };
-  await applyCheckOutCounters(db, args.garageId, {
-    carsInsideDelta: -1,
-    todayRevenueDelta: finalDecisionCost,
-    totalRevenueDelta: finalDecisionCost,
-    totalAdminRevenueDelta: 0,
-    totalVehiclesOutDelta: 1,
-    today,
-    isNewDay
-  }, now);
   const resultData: Row = { cost: finalDecisionCost, ...updatedGarageState };
 
   const vehicleType = vehicleData.type || 'hourly';
-  if (!statsRow) {
-    await runStmt(
-      db,
-      `INSERT INTO daily_stats (garageId, dateId, count, limitValue, revenue, reportAggregateVersion, reportJson, createdAt)
-       VALUES (?, ?, 0, NULL, ?, 1, ?, ?)`,
-      args.garageId, today, finalDecisionCost,
-      JSON.stringify(applyCheckoutReportDelta(undefined, { type: vehicleType, amount: finalDecisionCost })),
-      now
-    );
-  } else {
-    const revenue = addMoneyRounded(statsRow.revenue, finalDecisionCost);
-    if (Number(statsRow.reportAggregateVersion) === 1) {
-      const report = applyCheckoutReportDelta(
-        statsRow.reportJson ? JSON.parse(String(statsRow.reportJson)) : undefined,
-        { type: vehicleType, amount: finalDecisionCost }
-      );
-      await runStmt(
-        db,
-        'UPDATE daily_stats SET revenue = ?, reportJson = ? WHERE garageId = ? AND dateId = ?',
-        revenue, JSON.stringify(report), args.garageId, today
-      );
-    } else {
-      await runStmt(
-        db,
-        'UPDATE daily_stats SET revenue = ? WHERE garageId = ? AND dateId = ?',
-        revenue, args.garageId, today
-      );
-    }
-  }
+  const dailyStatsStmt = !statsRow
+    ? db
+        .prepare(
+          `INSERT INTO daily_stats (garageId, dateId, count, limitValue, revenue, reportAggregateVersion, reportJson, createdAt)
+       VALUES (?, ?, 0, NULL, ?, 1, ?, ?)`
+        )
+        .bind(
+          args.garageId, today, finalDecisionCost,
+          JSON.stringify(applyCheckoutReportDelta(undefined, { type: vehicleType, amount: finalDecisionCost })),
+          now
+        )
+    : (() => {
+        const revenue = addMoneyRounded(statsRow.revenue, finalDecisionCost);
+        if (Number(statsRow.reportAggregateVersion) === 1) {
+          const report = applyCheckoutReportDelta(
+            statsRow.reportJson ? JSON.parse(String(statsRow.reportJson)) : undefined,
+            { type: vehicleType, amount: finalDecisionCost }
+          );
+          return db
+            .prepare('UPDATE daily_stats SET revenue = ?, reportJson = ? WHERE garageId = ? AND dateId = ?')
+            .bind(revenue, JSON.stringify(report), args.garageId, today);
+        }
+        return db
+          .prepare('UPDATE daily_stats SET revenue = ? WHERE garageId = ? AND dateId = ?')
+          .bind(revenue, args.garageId, today);
+      })();
 
-  await bumpMaintainedGarageDelta(db, args.garageId, { carsInside: -1 }, {
-    name: garageData.name || '',
-    balanceExpiry: garageData.balanceExpiry || null,
-    isTrial: Boolean(garageData.isTrial),
-    dailyCapacity: Number(garageData.dailyCapacity || 0),
-    hourlyRate: Number(garageData.hourlyRate || 0)
-  }, now);
-  await bumpMaintainedGarageDailyDelta(db, args.garageId, today, {
-    todayRevenue: finalDecisionCost,
-    todayExits: 1
-  }, now);
-
+  // Tail write set: every statement consumes only the reads/decision above,
+  // never another write's result, so the D1 batch (one atomic implicit
+  // transaction) replaces six sequential roundtrips. The idempotency claim
+  // and the read-validate-decide guards upstream are unchanged.
+  const tailStatements: D1PreparedStatement[] = [
+    deleteVehicleStmt(db, args.garageId, String(vehicleData.id)),
+    applyCheckOutCountersStmt(db, args.garageId, {
+      carsInsideDelta: -1,
+      todayRevenueDelta: finalDecisionCost,
+      totalRevenueDelta: finalDecisionCost,
+      totalAdminRevenueDelta: 0,
+      totalVehiclesOutDelta: 1,
+      today,
+      isNewDay
+    }, now),
+    dailyStatsStmt,
+    bumpMaintainedGarageDeltaStmt(db, args.garageId, { carsInside: -1 }, {
+      name: garageData.name || '',
+      balanceExpiry: garageData.balanceExpiry || null,
+      isTrial: Boolean(garageData.isTrial),
+      dailyCapacity: Number(garageData.dailyCapacity || 0),
+      hourlyRate: Number(garageData.hourlyRate || 0)
+    }, now),
+    bumpMaintainedGarageDailyDeltaStmt(db, args.garageId, today, {
+      todayRevenue: finalDecisionCost,
+      todayExits: 1
+    }, now)
+  ];
   if (claimId) {
-    await saveIdempotencyResult(db, claimId, resultData);
+    tailStatements.push(saveIdempotencyResultStmt(db, claimId, resultData));
   }
+  await db.batch(tailStatements);
   return { status: 'checked-out', resultData };
 }
 

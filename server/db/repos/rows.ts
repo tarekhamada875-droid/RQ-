@@ -15,6 +15,7 @@
 import type { D1TestDatabase } from '../testD1';
 
 export type D1Db = D1TestDatabase;
+export type { D1PreparedStatement } from '../testD1';
 export type Row = Record<string, unknown>;
 
 export function decodeBool(row: Row, column: string, fallback = false): boolean {
