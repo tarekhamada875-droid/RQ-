@@ -6,6 +6,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider, useToast } from './toast';
+import { soundManager } from '../utils/sounds';
 
 afterEach(() => {
   cleanup();
@@ -53,6 +54,24 @@ describe('toast stamp presentation (owner pick 2026-12-10, lab option ٤)', () =
     expect(screen.getByRole('alert').className).toContain('toast-stamp-leaving');
     act(() => { vi.advanceTimersByTime(300); });
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('plays the error sound on error toasts only (audit finding 8: red = sound)', () => {
+    vi.useFakeTimers();
+    const playSpy = vi.spyOn(soundManager, 'play').mockImplementation(() => {});
+    try {
+      const api = renderProbe();
+      act(() => { api.showToast('حصل خطأ', 'error'); });
+      expect(playSpy).toHaveBeenCalledWith('error');
+
+      playSpy.mockClear();
+      act(() => { api.showToast('تم', 'success'); });
+      act(() => { api.showToast('معلومة', 'info'); });
+      expect(playSpy).not.toHaveBeenCalled();
+    } finally {
+      playSpy.mockRestore();
+      vi.useRealTimers();
+    }
   });
 
   it('colors info blue and error red (the old toast showed both as amber/red chips)', () => {

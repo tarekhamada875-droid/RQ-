@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from 'react';
 import { Check, Info, X } from 'lucide-react';
+import { soundManager } from '../utils/sounds';
 
 const ToastContext = createContext<ToastContextValue | null>(null);
 
@@ -75,6 +76,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       clearTimeout(exitTimerRef.current);
       exitTimerRef.current = null;
     }
+    // Audit finding 8 (owner-approved 2026-12-13): every error toast is
+    // audible, not just the vehicle-operations failures. Success stays
+    // silent (check-in/out already play their own sounds) and info stays
+    // silent by design — one consistent rule: red = sound.
+    if (type === 'error') soundManager.play('error');
     setToast({ message, type, leaving: false });
     timerRef.current = setTimeout(() => {
       timerRef.current = null;
