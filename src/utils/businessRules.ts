@@ -1,4 +1,5 @@
 import { safeDate } from './dates';
+import { RATE_CHANGE_COOLDOWN_MS } from './limits';
 
 /**
  * Business-rule helpers that don't fit a more specific domain module.
@@ -19,12 +20,10 @@ export const canChangeGarageRates = (garage: any): { allowed: boolean; daysRemai
 
   const now = Date.now();
   const diffMs = now - lastChange.getTime();
-  const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
-
-  if (diffMs < thirtyDaysMs) {
-    const remainingMs = thirtyDaysMs - diffMs;
+  if (diffMs < RATE_CHANGE_COOLDOWN_MS) {
+    const remainingMs = RATE_CHANGE_COOLDOWN_MS - diffMs;
     const daysRemaining = Math.ceil(remainingMs / (24 * 60 * 60 * 1000));
-    const nextAllowedDate = new Date(lastChange.getTime() + thirtyDaysMs);
+    const nextAllowedDate = new Date(lastChange.getTime() + RATE_CHANGE_COOLDOWN_MS);
     return { allowed: false, daysRemaining: Math.max(1, daysRemaining), nextAllowedDate };
   }
 

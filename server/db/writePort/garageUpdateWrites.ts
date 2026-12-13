@@ -15,8 +15,8 @@ import { canMutateGarageOwnedData } from '../../domain/authorization';
 import { normalizeArabicNameKey } from '../../garageIdentity';
 import { grantTrialCredits, materializeCreditLedgerEntry } from '../../domain/prepaidCreditLedger';
 import { MAINTAINED_SUMMARY_VERSION } from '../../workerMaintenance';
+import { RATE_CHANGE_COOLDOWN_MS } from '../../domain/limits';
 
-const RATE_CHANGE_COOLDOWN_MS = 30 * 24 * 60 * 60 * 1000;
 
 export type UpdateGarageOutcome =
   | { status: 'not-found' }

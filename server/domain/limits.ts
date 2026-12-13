@@ -60,3 +60,11 @@ export const LOW_CREDIT_WARNING_THRESHOLD = 50;
  * directly above it.
  */
 export const CRITICAL_CREDIT_THRESHOLD = 10;
+
+/**
+ * Rate-change cooldown: garage hourly/overnight prices can be modified at
+ * most once every 30 days. Enforced by the garage-update write door; the
+ * client mirrors it for the admin UI's remaining-days preview
+ * (src/utils/businessRules.ts).
+ */
+export const RATE_CHANGE_COOLDOWN_MS = 30 * 24 * 60 * 60 * 1000;
