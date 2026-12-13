@@ -2,26 +2,12 @@ import { describe, it, expect } from 'vitest';
 import { viewFromHash } from '../hooks/useGarageApp';
 
 /**
- * PR O4 — hash routing regression tests.
+ * Hash routing regression tests.
  *
- * Branch-order bug: `hash.startsWith('#/invite')` was checked BEFORE
- * `#/invite-status`, so the invite-STATUS link (`#/invite-status?ref=…`)
- * matched the invite branch and rendered the invite FORM (InviteLanding)
- * instead of the status page (InviteStatus). The status check must win.
+ * The invite views were removed by owner decision (2026-12-13). Unknown
+ * hashes must map to null so they never clobber the active view.
  */
-describe('PR O4 — viewFromHash branch order', () => {
-  it('maps #/invite?ref=… to the invite form view', () => {
-    expect(viewFromHash('#/invite?ref=f51064a78fdd423d9274')).toBe('invite');
-  });
-
-  it('maps #/invite-status?ref=… to the invite STATUS view — not the form', () => {
-    expect(viewFromHash('#/invite-status?ref=f51064a78fdd423d9274')).toBe('invite_status');
-  });
-
-  it('maps #/invite-status (no query) to the invite STATUS view', () => {
-    expect(viewFromHash('#/invite-status')).toBe('invite_status');
-  });
-
+describe('viewFromHash mapping', () => {
   it('maps admin hashes to the admin login view', () => {
     expect(viewFromHash('#/admin')).toBe('admin_login');
     expect(viewFromHash('#admin')).toBe('admin_login');
@@ -34,8 +20,9 @@ describe('PR O4 — viewFromHash branch order', () => {
     expect(viewFromHash('#')).toBe(null);
   });
 
-  it('is case-insensitive (the hook lowercases the raw hash)', () => {
-    expect(viewFromHash('#/INVITE?ref=abc')).toBe('invite');
-    expect(viewFromHash('#/Invite-Status?ref=abc')).toBe('invite_status');
+  it('maps the removed invite hashes to null (feature retired)', () => {
+    expect(viewFromHash('#/invite?ref=abc')).toBe(null);
+    expect(viewFromHash('#/invite-status')).toBe(null);
+    expect(viewFromHash('#/INVITE?ref=abc')).toBe(null);
   });
 });

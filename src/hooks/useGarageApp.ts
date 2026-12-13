@@ -15,29 +15,16 @@ import { useGarageSync } from './useGarageSync';
 const CURRENT_VERSION = '1.0.7';
 
 /**
- * Hash → view mapping (PR O4).
+ * Hash → view mapping.
  *
- * Extracted as a pure function so the branch ORDER is regression-tested:
- * `#/invite-status` must be checked BEFORE `#/invite` — `startsWith('#/invite')`
- * otherwise captures `#/invite-status` too, and the invite-STATUS link
- * rendered the invite FORM instead of the status page.
- *
- * (Owner-reported 2026-12-12: `#/invite?ref=…` opened the PIN page. The
- * deployed bundle's routing was verified intact via chunk fingerprints —
- * the symptom on the owner's device was a stale service-worker shell
- * predating the invite feature. This ordering fix hardens the live
- * routing for the invite-status path.
+ * Extracted as a pure function so the mapping is regression-tested.
+ * The invite views were removed by owner decision (2026-12-13); unknown
+ * hashes fall through to null so they never clobber the active view.
  */
-export function viewFromHash(rawHash: string): 'admin_login' | 'invite' | 'invite_status' | null {
+export function viewFromHash(rawHash: string): 'admin_login' | null {
   const hash = (rawHash || '').toLowerCase();
   if (hash === '#/admin' || hash === '#admin' || hash === '#/admin_login') {
     return 'admin_login';
-  }
-  if (hash.startsWith('#/invite-status')) {
-    return 'invite_status';
-  }
-  if (hash.startsWith('#/invite')) {
-    return 'invite';
   }
   return null;
 }
@@ -78,7 +65,7 @@ export function useGarageApp() {
   }, []);
 
   const [isLandscapeMobile, setIsLandscapeMobile] = useState(false);
-  const [view, setView] = useLocalStorageState<'login' | 'garage' | 'admin_login' | 'admin_dashboard' | 'admin_garage_details' | 'admin_delegate_details' | 'delegate_dashboard' | 'invite' | 'invite_status'>('app_view', 'login');
+  const [view, setView] = useLocalStorageState<'login' | 'garage' | 'admin_login' | 'admin_dashboard' | 'admin_garage_details' | 'admin_delegate_details' | 'delegate_dashboard'>('app_view', 'login');
 
   // Hash Navigation Support
   useEffect(() => {

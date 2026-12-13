@@ -9,7 +9,6 @@ import { registerFinancialRoutes } from './financialRoutes';
 import { registerGarageRoutes } from './garageRoutes';
 import { registerCreditRequestRoutes } from './creditRequestRoutes';
 import { registerAdminPendingQueues } from './adminPendingQueues';
-import { registerInviteRoutes } from './inviteRoutes';
 import { registerIncomeRoutes } from './incomeRoutes';
 
 import { PinRateLimiterNamespace } from './workerPinRateLimiter';
@@ -302,10 +301,6 @@ registerAdminPendingQueues(workerApp);
 
 // 12. Admin Income page (lifetime total + paged paid_grant history, on demand)
 registerIncomeRoutes(workerApp);
-
-// 13. PR K — invite-a-garage-owner (issue #1080): public invite request +
-// status, garage-scoped referral visibility, admin approve/reject.
-registerInviteRoutes(workerApp);
 
 export { workerApp };
 

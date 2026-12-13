@@ -60,7 +60,6 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
   const [isCreditGrantHistoryOpen, setIsCreditGrantHistoryOpen] = useState(false);
   const [isReportsOpen, setIsReportsOpen] = useState(false);
   const [showTermsModal, setShowTermsModal] = useState(false);
-  const [isInviteOpen, setIsInviteOpen] = useState(false);
 
   // HABIT CHANGE (2026-11-23): the cars-inside list tab was retired. The
   // count card below is display-only — check-in and check-out both happen
@@ -144,14 +143,12 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
 
   useBackHandler(() => { setIsReportsOpen(false); return true; }, isReportsOpen);
   useBackHandler(() => { setIsCreditGrantHistoryOpen(false); return true; }, isCreditGrantHistoryOpen);
-  useBackHandler(() => { setIsInviteOpen(false); return true; }, isInviteOpen);
 
   const handleNavigateOverlay = (target: string) => {
     setIsMenuOpen(false);
     setShowSubscribers(target === "subscribers");
     setIsReportsOpen(target === "reports");
     setIsCreditGrantHistoryOpen(target === "history");
-    setIsInviteOpen(target === "invite");
 
     setShowTermsModal(target === "terms");
   };
@@ -252,7 +249,6 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
         isCreditGrantHistoryOpen={isCreditGrantHistoryOpen}
         subscriberPage={subscriberPage}
         isReportsOpen={isReportsOpen}
-        isInviteOpen={isInviteOpen}
         showTermsModal={showTermsModal}
         showToast={showToast}
         onCloseSubscribers={() => setShowSubscribers(false)}
@@ -261,7 +257,6 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
           clearNewCreditGrantBadge();
         }}
         onCloseReports={() => setIsReportsOpen(false)}
-        onCloseInvite={() => setIsInviteOpen(false)}
         onCloseTerms={() => setShowTermsModal(false)}
         isCreditGrantNotificationOpen={isCreditGrantNotificationOpen}
         creditGrantLog={latestCreditGrantLog}
