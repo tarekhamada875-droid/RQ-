@@ -34,8 +34,8 @@ describe('AdminAddGarageModal accessible names', () => {
       screen.getByRole('textbox', { name: 'رمز الدخول' }),
     ];
 
-    // 3 label-associated fields (name, phone, pin) + 2 aria-labeled (hourly, overnight)
-    expect(container.querySelectorAll('label[for^="admin-add-garage-"]')).toHaveLength(3);
+    // 5 label-associated fields: name, phone, pin + the ساعة/مبيت labels on the price boxes
+    expect(container.querySelectorAll('label[for^="admin-add-garage-"]')).toHaveLength(5);
     controls.forEach((control) => expect(control).toHaveAccessibleName());
 
     // Trial credits are now automatic — no toggle, just an info banner
