@@ -5,6 +5,8 @@ import { safeDate } from '../../utils/dates';
 import { adminBillingService } from '../../services/adminBillingService';
 import type { DelegateCreditRequest } from '../../services/delegateService';
 import { formatNumberEn } from '../../utils/money';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
+import { FastInput } from '../ui/FastInput';
 
 interface AdminRequestsViewProps {
   /** Server-authoritative pending garages (Worker /api/admin/pending-queues). */
@@ -65,6 +67,19 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
   const [processingCreditRequestAction, setProcessingCreditRequestAction] = useState<'approve' | 'reject' | null>(null);
   const [creditRequestError, setCreditRequestError] = useState<string | null>(null);
 
+  // One-tap irreversible actions get the shared confirm dialog first (audit
+  // 2026-12-14): rejecting a garage discards the delegate's work, approving
+  // credit adds money, rejecting credit discards the request (with an
+  // optional reason the delegate will read). Approval of a garage stays
+  // one-tap — it is the queue's primary action and fully reversible later
+  // via the garage's service lock.
+  type ConfirmTarget =
+    | { kind: 'garage-reject'; garage: Garage }
+    | { kind: 'credit-approve'; request: DelegateCreditRequest }
+    | { kind: 'credit-reject'; request: DelegateCreditRequest };
+  const [confirmTarget, setConfirmTarget] = useState<ConfirmTarget | null>(null);
+  const [rejectReason, setRejectReason] = useState('');
+
   // Post-action re-sync: approval/rejection must reflect immediately in the
   // server-authoritative queue (badge + view share the same source).
   const handleRetryQueues = useCallback(() => {
@@ -110,7 +125,11 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
     }
   };
 
-  const processCreditRequest = async (request: DelegateCreditRequest, action: 'approve' | 'reject') => {
+  const processCreditRequest = async (
+    request: DelegateCreditRequest,
+    action: 'approve' | 'reject',
+    rejectionReason?: string,
+  ) => {
     if (processingCreditRequestId) return;
     setProcessingCreditRequestId(request.id);
     setProcessingCreditRequestAction(action);
@@ -119,7 +138,7 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
       if (action === 'approve') {
         await adminBillingService.approveCreditRequest(request.id);
       } else {
-        await adminBillingService.rejectCreditRequest(request.id);
+        await adminBillingService.rejectCreditRequest(request.id, rejectionReason);
       }
       handleRetryQueues();
     } catch (error) {
@@ -131,6 +150,23 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
       setProcessingCreditRequestId(null);
       setProcessingCreditRequestAction(null);
     }
+  };
+
+  const openConfirm = (target: ConfirmTarget) => {
+    setRejectReason('');
+    setConfirmTarget(target);
+  };
+
+  const runConfirmedGarage = async (garage: Garage, action: 'approve' | 'reject') => {
+    setConfirmTarget(null);
+    await processGarage(garage, action);
+  };
+
+  const runConfirmedCredit = async (request: DelegateCreditRequest, action: 'approve' | 'reject') => {
+    const reason = action === 'reject' ? rejectReason.trim() : undefined;
+    setConfirmTarget(null);
+    setRejectReason('');
+    await processCreditRequest(request, action, reason);
   };
 
   return (
@@ -250,7 +286,7 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
                     </button>
                     <button
                       type="button"
-                      onClick={() => void processGarage(garage, 'reject')}
+                      onClick={() => openConfirm({ kind: 'garage-reject', garage })}
                       disabled={isProcessing}
                       className="flex cursor-pointer items-center justify-center gap-1.5 rounded-2xl border border-red-200 bg-red-50 px-5 py-3 text-xs font-black text-red-600 disabled:opacity-50 dark:border-red-900/40 dark:bg-red-950/30 dark:text-red-400 sm:text-sm"
                     >
@@ -305,7 +341,7 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
                   <div className="flex items-center gap-3 pt-2">
                     <button
                       type="button"
-                      onClick={() => void processCreditRequest(request, 'approve')}
+                      onClick={() => openConfirm({ kind: 'credit-approve', request })}
                       disabled={isProcessing}
                       className="flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-2xl bg-amber-600 py-3 text-xs font-black text-white shadow-sm disabled:opacity-50 sm:text-sm"
                     >
@@ -314,7 +350,7 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
                     </button>
                     <button
                       type="button"
-                      onClick={() => void processCreditRequest(request, 'reject')}
+                      onClick={() => openConfirm({ kind: 'credit-reject', request })}
                       disabled={isProcessing}
                       className="flex cursor-pointer items-center justify-center gap-1.5 rounded-2xl border border-red-200 bg-red-50 px-5 py-3 text-xs font-black text-red-600 disabled:opacity-50 dark:border-red-900/40 dark:bg-red-950/30 dark:text-red-400 sm:text-sm"
                     >
@@ -327,6 +363,76 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
             })()
           )}
         </div>
+      )}
+
+      {confirmTarget?.kind === 'garage-reject' && (
+        <ConfirmDialog
+          isOpen
+          tone="danger"
+          title="رفض طلب الجراج"
+          message={(
+            <>
+              سيتم رفض طلب تسجيل «{confirmTarget.garage.name}»
+              {confirmTarget.garage.ownerName ? ` (${confirmTarget.garage.ownerName})` : ''} نهائيًا.
+              سيتمكن صاحبه من التقديم مرة أخرى فقط.
+            </>
+          )}
+          confirmText="تأكيد الرفض"
+          onConfirm={() => runConfirmedGarage(confirmTarget.garage, 'reject')}
+          onCancel={() => setConfirmTarget(null)}
+        />
+      )}
+
+      {confirmTarget?.kind === 'credit-approve' && (
+        <ConfirmDialog
+          isOpen
+          tone="warning"
+          title="إضافة رصيد"
+          message={(
+            <>
+              سيتم إضافة{' '}
+              {typeof confirmTarget.request.creditsPreview === 'number' && confirmTarget.request.creditsPreview > 0
+                ? <span className="font-mono">{formatNumberEn(confirmTarget.request.creditsPreview)}</span>
+                : 'الرصيد'}{' '}
+              مقابل <span className="font-mono">{formatNumberEn(confirmTarget.request.amount)}</span> ج.م
+              {' '}لجراج «{confirmTarget.request.garageName || confirmTarget.request.garageId}».
+            </>
+          )}
+          confirmText="موافقة وإضافة الرصيد"
+          onConfirm={() => runConfirmedCredit(confirmTarget.request, 'approve')}
+          onCancel={() => setConfirmTarget(null)}
+        />
+      )}
+
+      {confirmTarget?.kind === 'credit-reject' && (
+        <ConfirmDialog
+          isOpen
+          tone="danger"
+          title="رفض طلب الرصيد"
+          message={(
+            <>
+              سيتم رفض طلب <span className="font-mono">{formatNumberEn(confirmTarget.request.amount)}</span> ج.م
+              {' '}لجراج «{confirmTarget.request.garageName || confirmTarget.request.garageId}».
+            </>
+          )}
+          confirmText="تأكيد الرفض"
+          onConfirm={() => runConfirmedCredit(confirmTarget.request, 'reject')}
+          onCancel={() => setConfirmTarget(null)}
+        >
+          <div className="space-y-1.5 text-right">
+            <label htmlFor="credit-reject-reason" className="block text-xs font-bold text-slate-500 dark:text-slate-400">
+              سبب الرفض (اختياري)
+            </label>
+            <FastInput
+              id="credit-reject-reason"
+              defaultValue={rejectReason}
+              onCommit={setRejectReason}
+              onLiveValue={setRejectReason}
+              placeholder="مثال: المبلغ غير مطابق للتحويل"
+              maxLength={200}
+            />
+          </div>
+        </ConfirmDialog>
       )}
     </div>
   );

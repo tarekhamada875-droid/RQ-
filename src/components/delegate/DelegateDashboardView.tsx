@@ -68,6 +68,7 @@ export const DelegateDashboardView = memo(({
   const [showCreditRequestModal, setShowCreditRequestModal] = useState(false);
   const [creditRequestGarage, setCreditRequestGarage] = useState<Garage | null>(null);
   const [creditRequestAmount, setCreditRequestAmount] = useState('');
+  const [creditRequestError, setCreditRequestError] = useState<string | null>(null);
   const { isLoading: submittingCreditRequest, run: runCreditRequestSubmit } = useAsyncAction();
 
   // ── Back-handler registrations ──────────────────────────────────────
@@ -165,6 +166,7 @@ export const DelegateDashboardView = memo(({
   const handleOpenCreditRequest = (garage: Garage) => {
     setCreditRequestGarage(garage);
     setCreditRequestAmount('');
+    setCreditRequestError(null);
     setShowCreditRequestModal(true);
   };
 
@@ -172,7 +174,13 @@ export const DelegateDashboardView = memo(({
     e.preventDefault();
     if (!creditRequestGarage || submittingCreditRequest) return;
     const amount = Number(creditRequestAmount.trim());
-    if (!Number.isSafeInteger(amount) || amount < CREDIT_AMOUNT_MIN_EGP || amount > CREDIT_AMOUNT_MAX_EGP) return;
+    // Audit 2026-12-14: an out-of-range amount used to die silently — the
+    // submit just returned and the delegate saw nothing. Say why it failed.
+    if (!Number.isSafeInteger(amount) || amount < CREDIT_AMOUNT_MIN_EGP || amount > CREDIT_AMOUNT_MAX_EGP) {
+      setCreditRequestError(`أدخل مبلغًا صحيحًا من ${CREDIT_AMOUNT_MIN_EGP} إلى ${formatNumberEn(CREDIT_AMOUNT_MAX_EGP)} ج.م`);
+      return;
+    }
+    setCreditRequestError(null);
     await runCreditRequestSubmit(async () => {
       await delegateService.createCreditRequest(creditRequestGarage.id, amount);
       await refreshCreditRequests();
@@ -415,9 +423,14 @@ export const DelegateDashboardView = memo(({
                       </div>
                     )}
                     {hasRejectedCreditRequest && (
-                      <div className="flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1.5 rounded-lg bg-rose-100 dark:bg-rose-950/40 text-rose-700 dark:text-rose-400">
-                        <XCircle className="w-3 h-3" />
-                        تم رفض طلب الرصيد
+                      <div className="flex flex-col gap-1 text-[11px] font-bold px-2.5 py-1.5 rounded-lg bg-rose-100 dark:bg-rose-950/40 text-rose-700 dark:text-rose-400">
+                        <span className="flex items-center gap-1.5">
+                          <XCircle className="w-3 h-3 shrink-0" />
+                          تم رفض طلب الرصيد ({latestRequest?.amount} ج.م)
+                        </span>
+                        {latestRequest?.rejectionReason && (
+                          <span className="font-bold">السبب: {latestRequest.rejectionReason}</span>
+                        )}
                       </div>
                     )}
 
@@ -527,6 +540,11 @@ export const DelegateDashboardView = memo(({
                   dir="ltr"
                   required
                 />
+                {creditRequestError && (
+                  <p role="alert" className="text-xs font-black text-rose-600 dark:text-rose-400">
+                    {creditRequestError}
+                  </p>
+                )}
               </div>
 
               <button

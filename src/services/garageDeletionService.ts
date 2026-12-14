@@ -6,6 +6,11 @@ export type GarageDeletionProgress = {
   processed: number;
   total?: number;
   percentage?: number;
+  /** Collections fully swept / total sweep targets — the honest progress
+   *  fraction for the admin delete bar (server-provided, present while the
+   *  job runs; absent on legacy responses, where the bar degrades to 0). */
+  sweepIndex?: number;
+  sweepTotal?: number;
 };
 
 type GarageDeletionStatus = {
@@ -110,6 +115,8 @@ export const garageDeletionService = {
           status: string;
           phase?: string;
           processedRecords?: number;
+          sweepIndex?: number;
+          sweepTotal?: number;
           errorCode?: string | null;
         }>('/api/garages/delete-step', {
           method: 'POST',
@@ -117,16 +124,23 @@ export const garageDeletionService = {
           timeoutMs: 15_000
         });
         const processed = Number(step.processedRecords) || 0;
+        const sweepIndex = Number.isFinite(Number(step.sweepIndex)) ? Math.max(0, Number(step.sweepIndex)) : undefined;
+        const sweepTotal = Number.isFinite(Number(step.sweepTotal)) ? Math.max(0, Number(step.sweepTotal)) : undefined;
         if (step.status === 'completed') {
-          onProgress?.({ processed, phase: 'complete' });
+          onProgress?.({ processed, phase: 'complete', sweepIndex: sweepTotal, sweepTotal });
           return;
         }
         if (step.status === 'failed' || step.status === 'stale') {
-          onProgress?.({ processed, phase: 'failed' });
+          onProgress?.({ processed, phase: 'failed', sweepIndex, sweepTotal });
           throw new Error(step.status === 'stale' ? 'GARAGE_DELETION_STALE' : (step.errorCode || 'GARAGE_DELETION_FAILED'));
         }
         if (step.status !== 'running') throw new Error('GARAGE_DELETION_STATUS_UNKNOWN');
-        onProgress?.({ processed, phase: step.phase === 'finalizing' ? 'finalizing' : 'deleting' });
+        onProgress?.({
+          processed,
+          phase: step.phase === 'finalizing' ? 'finalizing' : 'deleting',
+          sweepIndex,
+          sweepTotal
+        });
         if (Date.now() >= deadline) throw new Error('GARAGE_DELETION_STILL_RUNNING');
         await new Promise((resolve) => setTimeout(resolve, 150));
       } while (Date.now() < deadline);

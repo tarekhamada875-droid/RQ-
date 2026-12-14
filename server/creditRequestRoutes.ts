@@ -111,13 +111,17 @@ export function registerCreditRequestRoutes(app: WorkerApp): void {
     const requestId = validateId(c.req.param('id'), 'id', true);
     const callerUid = user.uid;
 
+    // Optional short reason shown to the delegate on his rejected badge.
+    const body = await c.req.json().catch(() => ({}));
+    const rejectionReason = typeof body?.reason === 'string' ? body.reason.trim().slice(0, 200) : '';
+
     // Firebase erasure PR 2 batch 8 (2026-12-08): the Firestore fallback
     // branch was deleted. D1 is the only backend.
     if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
     const preCheck = await c.env.DB.prepare('SELECT status FROM credit_requests WHERE id = ?').bind(requestId).first();
     if (!preCheck) return c.json({ success: false, error: 'CREDIT_REQUEST_NOT_FOUND' }, 404);
     if (preCheck.status !== 'pending') return c.json({ success: false, error: 'CREDIT_REQUEST_ALREADY_PROCESSED' }, 409);
-    await rejectCreditRequestDoor(c.env.DB, { requestId, callerUid });
+    await rejectCreditRequestDoor(c.env.DB, { requestId, callerUid, rejectionReason });
     return c.json({ success: true });
   }), 'CreditRequest'));
 }

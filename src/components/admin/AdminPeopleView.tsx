@@ -297,7 +297,7 @@ export const AdminPeopleView = memo(({
                   </div>
 
                   <div className="text-left font-mono">
-                    <span className="block text-[10px] text-slate-400 font-sans">الجراجات / المبيعات</span>
+                    <span className="block text-[10px] text-slate-400 font-sans">الجراجات / عمولة غير مصروفة</span>
                     <span className="text-xs font-black text-slate-900 dark:text-white">
                       {assignedGaragesCount} جراج • +{formatNumberEn(d.totalRechargedAmount)} ج.م
                     </span>

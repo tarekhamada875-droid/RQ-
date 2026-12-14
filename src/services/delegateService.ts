@@ -27,6 +27,8 @@ export interface DelegateCreditRequest {
    */
   creditsPreview?: number;
   status: 'pending' | 'approved' | 'rejected';
+  /** Optional note the admin typed when rejecting (audit 2026-12-14). */
+  rejectionReason?: string | null;
   createdAt: number;
   reviewedAt: number | null;
 }

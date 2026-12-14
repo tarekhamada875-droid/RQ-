@@ -3,6 +3,7 @@ import { Calculator, Loader2 } from 'lucide-react';
 import { garageService } from '../../../services';
 import { useToast } from '../../../hooks/toast';
 import { formatArabicDigits } from '../../../utils/plates';
+import { arabicCarsText } from '../../../utils/arabicPlurals';
 import type { Garage } from '../../../types';
 import { ConfirmDialog } from '../../ui/ConfirmDialog';
 
@@ -33,9 +34,7 @@ export function AdminGarageMaintenanceSection({
     try {
       const count = await garageService.recalculateCarsInside(garage.id);
       showToast(
-        '\u062a\u0645\u062a \u0625\u0639\u0627\u062f\u0629 \u0627\u0644\u062d\u0633\u0627\u0628 \u2014 \u0627\u0644\u0639\u062f\u062f \u0627\u0644\u0635\u062d\u064a\u062d: ' +
-          formatArabicDigits(count) +
-          ' \u0633\u064a\u0627\u0631\u0629',
+        'تمت إعادة الحساب — العدد الصحيح: ' + arabicCarsText(count),
         'success',
       );
       await onRefreshAdminLists?.();

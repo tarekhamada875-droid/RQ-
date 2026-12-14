@@ -177,6 +177,11 @@ export interface GarageDeletionStepResult {
   readonly phase: 'deleting' | 'finalizing' | 'complete';
   readonly processedRecords: number;
   readonly deletedThisStep: number;
+  /** Collections fully swept so far, and the total sweep list size — the
+   *  honest progress unit for the admin delete bar (row counts are unknown
+   *  without counting, so collections-swept is the real fraction). */
+  readonly sweepIndex?: number;
+  readonly sweepTotal?: number;
 }
 
 export interface GarageDeletionActor {
@@ -220,7 +225,9 @@ export async function processGarageDeletionStepDoor(
       status: 'completed',
       phase: 'complete',
       processedRecords: Math.max(0, Number(job.processedRecords) || 0),
-      deletedThisStep: 0
+      deletedThisStep: 0,
+      sweepIndex: SWEEP_TARGETS.length,
+      sweepTotal: SWEEP_TARGETS.length
     };
   }
   if (job.status !== 'running' || job.leaseToken !== claimToken) {
@@ -280,7 +287,9 @@ export async function processGarageDeletionStepDoor(
       status: 'running',
       phase: 'deleting',
       processedRecords: nextProcessedRecords,
-      deletedThisStep: rows.length
+      deletedThisStep: rows.length,
+      sweepIndex: collectionIndex + 1,
+      sweepTotal: SWEEP_TARGETS.length
     };
   }
 
@@ -292,7 +301,7 @@ export async function processGarageDeletionStepDoor(
        WHERE id = ?`,
       SWEEP_TARGETS.length, nowMs, nowMs + GARAGE_DELETE_LEASE_MS, garageId
     );
-    return { status: 'running', phase: 'finalizing', processedRecords, deletedThisStep: 0 };
+    return { status: 'running', phase: 'finalizing', processedRecords, deletedThisStep: 0, sweepIndex: SWEEP_TARGETS.length, sweepTotal: SWEEP_TARGETS.length };
   }
 
   const garageRow = await firstRow(db, 'SELECT * FROM garages WHERE id = ?', garageId);
@@ -349,5 +358,12 @@ export async function processGarageDeletionStepDoor(
     processedRecords, nowMs, JSON.stringify({ completedAt: nowMs, completedBy: actor.uid || null }), garageId
   );
 
-  return { status: 'completed', phase: 'complete', processedRecords, deletedThisStep: 0 };
+  return {
+    status: 'completed',
+    phase: 'complete',
+    processedRecords,
+    deletedThisStep: 0,
+    sweepIndex: SWEEP_TARGETS.length,
+    sweepTotal: SWEEP_TARGETS.length
+  };
 }
