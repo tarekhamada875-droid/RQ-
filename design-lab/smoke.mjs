@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const html = readFileSync(path.join(here, 'checkout-v8.html'), 'utf-8');
+const html = readFileSync(path.join(here, 'checkout-v9.html'), 'utf-8');
 
 const errors = [];
 const dom = new JSDOM(html, {
@@ -73,10 +73,11 @@ if (!$('.paper.armed')) errors.push('first tap did not arm the paper');
   await sleep(120);
   if (seal() !== 0) errors.push('mid slide deleted');
   dknob.dispatchEvent(new window.PointerEvent('pointerdown', { clientX: 250, clientY: 10, bubbles: true }));
-  dknob.dispatchEvent(new window.PointerEvent('pointermove', { clientX: -30, clientY: 10, bubbles: true }));
+  dknob.dispatchEvent(new window.PointerEvent('pointermove', { clientX: 100, clientY: 10, bubbles: true }));
+  dknob.dispatchEvent(new window.PointerEvent('pointerup', { clientX: 100, clientY: 10, bubbles: true }));
   await sleep(700);
   await sleep(150);
-  if (seal() !== 1) errors.push('full slide delete did not fire');
+  if (seal() !== 1) errors.push('lift past halfway did not delete');
   const t1d = $('.seal.show .t1');
   if (t1d && t1d.textContent !== '✓ اتمسحت') errors.push(`delete seal text wrong: ${t1d.textContent}`);
 
