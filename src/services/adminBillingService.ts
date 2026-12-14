@@ -73,9 +73,10 @@ export const adminBillingService = {
     });
   },
 
-  rejectCreditRequest: async (requestId: string): Promise<void> => {
+  rejectCreditRequest: async (requestId: string, rejectionReason?: string): Promise<void> => {
     await apiCall(`/api/admin/credit-requests/${encodeURIComponent(requestId)}/reject`, {
       method: 'POST',
+      body: rejectionReason ? { reason: rejectionReason } : {},
     });
   },
 };

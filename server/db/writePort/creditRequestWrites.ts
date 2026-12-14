@@ -31,9 +31,11 @@ export type CreditRequestListEntry = {
   status: string;
   createdAt: number;
   reviewedAt: number | null;
+  rejectionReason?: string | null;
 };
 
 function toListEntry(row: Row): CreditRequestListEntry {
+  const rejectionReason = typeof row.rejectionReason === 'string' ? row.rejectionReason : '';
   return {
     id: String(row.id),
     garageId: row.garageId === null || row.garageId === undefined ? null : String(row.garageId),
@@ -43,7 +45,8 @@ function toListEntry(row: Row): CreditRequestListEntry {
     amount: Number(row.amount || 0),
     status: row.status ? String(row.status) : 'pending',
     createdAt: Number(row.createdAt ?? Date.now()),
-    reviewedAt: row.reviewedAt === null || row.reviewedAt === undefined ? null : Number(row.reviewedAt)
+    reviewedAt: row.reviewedAt === null || row.reviewedAt === undefined ? null : Number(row.reviewedAt),
+    ...(rejectionReason ? { rejectionReason } : {})
   };
 }
 
@@ -426,16 +429,17 @@ export async function approveCreditRequestDoor(db: D1Db, args: ApproveCreditRequ
 
 export async function rejectCreditRequestDoor(
   db: D1Db,
-  args: { requestId: string; callerUid: string }
+  args: { requestId: string; callerUid: string; rejectionReason?: string }
 ): Promise<{ status: 'rejected' }> {
   const requestRow = await firstRow(db, 'SELECT * FROM credit_requests WHERE id = ?', args.requestId);
   if (!requestRow) throw new Error('CREDIT_REQUEST_NOT_FOUND');
   if (requestRow.status !== 'pending') throw new Error('CREDIT_REQUEST_ALREADY_PROCESSED');
   const nowMs = Date.now();
+  const reason = typeof args.rejectionReason === 'string' ? args.rejectionReason.trim().slice(0, 200) : '';
   await runStmt(
     db,
-    "UPDATE credit_requests SET status = 'rejected', reviewedAt = ?, reviewedBy = ? WHERE id = ?",
-    nowMs, args.callerUid, args.requestId
+    'UPDATE credit_requests SET status = ?, reviewedAt = ?, reviewedBy = ?, rejectionReason = ? WHERE id = ?',
+    'rejected', nowMs, args.callerUid, reason || null, args.requestId
   );
   await runStmt(db, 'DELETE FROM credit_request_locks WHERE id = ?', String(requestRow.garageId || ''));
   return { status: 'rejected' };

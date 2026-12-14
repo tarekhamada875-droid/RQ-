@@ -16,6 +16,11 @@ interface LoginViewProps {
   closeKeyboard: () => void;
 }
 
+// Server-side PINs are 5 digits (new format) or 8 (legacy credentials that
+// must keep working), so the keypad never needs more than 8. The old cap of
+// 10 let people type PINs no account could ever have.
+const MAX_PIN_LENGTH = 8;
+
 export const LoginView: React.FC<LoginViewProps> = memo(({
   loginPhone,
   setLoginPhone,
@@ -31,7 +36,7 @@ export const LoginView: React.FC<LoginViewProps> = memo(({
 
   const handleKeyPress = useCallback((key: string) => {
     if (isLoading) return;
-    if (cleanPin.length < 10) {
+    if (cleanPin.length < MAX_PIN_LENGTH) {
       setLoginPhone(cleanPin + key);
     }
   }, [isLoading, cleanPin, setLoginPhone]);
@@ -51,7 +56,7 @@ export const LoginView: React.FC<LoginViewProps> = memo(({
     const handleKeyDown = (e: KeyboardEvent) => {
       if (isLoading) return;
       if (e.key >= '0' && e.key <= '9') {
-        if (cleanPin.length < 10) {
+        if (cleanPin.length < MAX_PIN_LENGTH) {
           setLoginPhone(cleanPin + e.key);
         }
       } else if (e.key === 'Backspace') {
@@ -91,7 +96,7 @@ export const LoginView: React.FC<LoginViewProps> = memo(({
                     {deferredPin.length}
                   </span>
                   <span className="font-sans font-medium text-[10px] text-blue-100">
-                    {deferredPin.length === 1 ? 'رقم' : deferredPin.length === 2 ? 'رقمان' : deferredPin.length <= 10 ? 'أرقام' : 'رقم'}
+                    {deferredPin.length === 1 ? 'رقم' : deferredPin.length === 2 ? 'رقمان' : deferredPin.length <= MAX_PIN_LENGTH ? 'أرقام' : 'رقم'}
                   </span>
                 </div>
               ) : (
@@ -114,7 +119,7 @@ export const LoginView: React.FC<LoginViewProps> = memo(({
               )}
 
               {/* Blinking Cursor Indicator when active */}
-              {deferredPin.length > 0 && deferredPin.length < 10 && !isLoading && (
+              {deferredPin.length > 0 && deferredPin.length < MAX_PIN_LENGTH && !isLoading && (
                 <span className="inline-block w-1 h-7 sm:h-8 bg-[#0057b7] ml-1 rounded-full" />
               )}
             </div>

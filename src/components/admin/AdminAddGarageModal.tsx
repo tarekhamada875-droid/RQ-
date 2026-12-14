@@ -200,7 +200,8 @@ export const AdminAddGarageModal: React.FC<AdminAddGarageModalProps> = ({
             <div className="space-y-1.5">
               <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">{'التعريفة'}</span>
               <div className="grid grid-cols-2 gap-3">
-                <div>
+                <div className="space-y-1">
+                  <label htmlFor="admin-add-garage-hourly-rate" className="block text-center text-xs font-black text-slate-600 dark:text-slate-300">{'ساعة'}</label>
                   <FastInput
                     name="hourlyRate"
                     id="admin-add-garage-hourly-rate"
@@ -215,7 +216,8 @@ export const AdminAddGarageModal: React.FC<AdminAddGarageModalProps> = ({
                     className="w-full p-3.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 font-bold text-center focus:border-amber-500 dark:focus:border-amber-500 outline-none font-mono text-lg"
                   />
                 </div>
-                <div>
+                <div className="space-y-1">
+                  <label htmlFor="admin-add-garage-overnight-rate" className="block text-center text-xs font-black text-slate-600 dark:text-slate-300">{'مبيت'}</label>
                   <FastInput
                     name="overnightRate"
                     id="admin-add-garage-overnight-rate"

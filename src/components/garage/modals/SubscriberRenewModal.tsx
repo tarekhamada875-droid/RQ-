@@ -62,7 +62,7 @@ export const SubscriberRenewModal = memo(function SubscriberRenewModal({
         <div className="px-6 py-5 border-b border-slate-100 dark:border-slate-800 flex justify-between items-center bg-slate-50/50 dark:bg-slate-800/50">
           <div>
             <h3 className="text-lg font-black text-slate-900 dark:text-slate-100 tracking-tight">
-              تجديد الاشتراك الشهري
+              تجديد الاشتراك
             </h3>
           </div>
           <button
@@ -90,7 +90,7 @@ export const SubscriberRenewModal = memo(function SubscriberRenewModal({
             </div>
           </div>
 
-          <p className="text-xs font-black text-slate-400 dark:text-slate-500 uppercase tracking-wider pr-1">خيارات التوقيت والخصم المتاحة:</p>
+          <p className="text-xs font-black text-slate-400 dark:text-slate-500 uppercase tracking-wider pr-1">اختر مدة التجديد:</p>
 
           <div className="space-y-3">
             {RENEW_OPTIONS.map((opt) => {

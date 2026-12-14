@@ -3,6 +3,7 @@ import { Users, Plus, Search, ChevronRight, ChevronDown } from 'lucide-react';
 import { Garage, Subscriber } from '../../types';
 import { getCairoDateKey } from '../../domain/garage/businessDay';
 import { parseDateKey } from '../../utils/dates';
+import { arabicDaysAfter } from '../../utils/arabicPlurals';
 import { SubscriberModals } from './SubscriberModals';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 import type { SharedSubscriberPage } from '../../hooks/useGarageDashboardLiveData';
@@ -111,11 +112,11 @@ export const SubscribersView = memo(({ garage, onClose, showToast, subscriberPag
     else if (diffDays === 0) status = STATUS_EXPIRES_TODAY;
     else if (diffDays <= 3)
       status = {
-        label: `ينتهي بعد ${diffDays} أيام`,
+        label: `ينتهي بعد ${arabicDaysAfter(diffDays)}`,
         color: EXPIRING_COLOR,
         isAlert: true,
         isExpired: false,
-        alertMessage: `تنبيه: متبقي ${diffDays} أيام فقط على انتهاء الاشتراك الشهري.`,
+        alertMessage: `تنبيه: ينتهي الاشتراك الشهري بعد ${arabicDaysAfter(diffDays)}.`,
       };
     else status = STATUS_ACTIVE;
 
@@ -189,7 +190,7 @@ export const SubscribersView = memo(({ garage, onClose, showToast, subscriberPag
                 <Users className="w-8 h-8 text-slate-400 dark:text-slate-500" />
               </div>
               <p className="text-sm font-bold text-slate-900 dark:text-slate-100">{searchQuery ? 'لا توجد نتائج في القائمة المحمّلة' : 'لا يوجد مشتركون'}</p>
-              <p className="text-xs text-slate-500 mt-1">{searchQuery && hasMoreSubscribers ? 'حمّل المزيد للبحث في السجلات الأقدم' : 'اضغط على زر "مشترك جديد" لإضافة مشتركين'}</p>
+              <p className="text-xs text-slate-500 mt-1">{searchQuery && hasMoreSubscribers ? 'حمّل المزيد للبحث في السجلات الأقدم' : 'اضغط على زر "إضافة مشترك جديد" بالأعلى'}</p>
             </div>
           ) : (
             filteredSubscribers.map((subscriber: Subscriber, index: number) => (

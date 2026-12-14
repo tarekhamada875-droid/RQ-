@@ -37,7 +37,8 @@ describe('DeleteGarageConfirmModal', () => {
     const progressBar = screen.getByRole('progressbar');
     expect(progressBar).toBeInTheDocument();
     expect(progressBar).toHaveAttribute('aria-valuetext', '214 سجل تمت معالجته');
-    expect(progressBar).not.toHaveAttribute('aria-valuenow');
+    // No sweep position reported yet by the server → the bar honestly sits at 0%.
+    expect(progressBar).toHaveAttribute('aria-valuenow', '0');
 
     expect(screen.queryByText('نعم، حذف الجراج')).not.toBeInTheDocument();
     expect(screen.queryByText('إلغاء')).not.toBeInTheDocument();

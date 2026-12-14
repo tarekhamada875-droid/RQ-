@@ -31,7 +31,10 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
   menuRef,
 }) => {
   const handleBack = () => {
-    if (['admin-pin', 'active_sessions'].includes(activeTab)) {
+    // All settings tabs live under catalog_settings in the sidebar, so the
+    // header back must match the in-page back (wallet, credit-rate and
+    // income used to jump to 'garages' instead).
+    if (['admin-pin', 'active_sessions', 'wallet_settings', 'credit_rate_settings', 'income'].includes(activeTab)) {
       setActiveTab('catalog_settings');
     } else {
       setActiveTab('garages');
@@ -126,7 +129,7 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
                         setShowMenu(false);
                         onOpenAppearanceSettings();
                       }}
-                      className="w-full flex items-center justify-between p-2.5 bg-[#faf9f6] dark:bg-slate-900 text-slate-800 dark:text-slate-200 rounded-xl border-2 border-slate-150 dark:border-slate-800 outline-none cursor-pointer"
+                      className="w-full flex items-center justify-between p-2.5 bg-[#faf9f6] dark:bg-slate-900 text-slate-800 dark:text-slate-200 rounded-xl border-2 border-slate-200 dark:border-slate-800 outline-none cursor-pointer"
                     >
                       <div className="flex items-center gap-2.5">
                         <div className="w-8 h-8 rounded-lg bg-slate-900 dark:bg-amber-400 text-amber-400 dark:text-slate-950 flex items-center justify-center shrink-0 ">
@@ -148,7 +151,7 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
                         setShowMenu(false);
                         onOpenConfigSync();
                       }}
-                      className="w-full flex items-center justify-between p-2.5 bg-[#faf9f6] dark:bg-slate-900 text-slate-800 dark:text-slate-200 rounded-xl border-2 border-slate-150 dark:border-slate-800 outline-none cursor-pointer"
+                      className="w-full flex items-center justify-between p-2.5 bg-[#faf9f6] dark:bg-slate-900 text-slate-800 dark:text-slate-200 rounded-xl border-2 border-slate-200 dark:border-slate-800 outline-none cursor-pointer"
                     >
                       <div className="flex items-center gap-2.5">
                         <div className="w-8 h-8 rounded-lg bg-sky-600 text-white flex items-center justify-center shrink-0 ">
@@ -180,12 +183,15 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
         </div>
       </header>
 
-      {/* Fixed Quranic Verse */}
-      <div className="w-full text-center py-2.5 bg-slate-50/50 dark:bg-slate-900/30 border-b border-slate-200 dark:border-slate-800/80 hidden-on-print shrink-0 z-10">
-        <p className="text-[11px] sm:text-xs md:text-sm font-semibold text-amber-600 dark:text-amber-400 tracking-wide font-serif leading-tight dir-rtl">
-          « إِنَّا فَتَحْنَا لَكَ فَتْحًا مُبِينًا ۝ لِيَغْفِرَ لَكَ اللَّهُ مَا تَقَدَّمَ مِنْ ذَنْبِكَ وَمَا تَأَخَّرَ »
-        </p>
-      </div>
+      {/* Fixed Quranic Verse — the admin's home tab only. On settings and
+          money tabs it was pure repeated noise on every screen. */}
+      {activeTab === 'garages' && (
+        <div className="w-full text-center py-2.5 bg-slate-50/50 dark:bg-slate-900/30 border-b border-slate-200 dark:border-slate-800/80 hidden-on-print shrink-0 z-10">
+          <p className="text-[11px] sm:text-xs md:text-sm font-semibold text-amber-600 dark:text-amber-400 tracking-wide font-serif leading-tight dir-rtl">
+            « إِنَّا فَتَحْنَا لَكَ فَتْحًا مُبِينًا ۝ لِيَغْفِرَ لَكَ اللَّهُ مَا تَقَدَّمَ مِنْ ذَنْبِكَ وَمَا تَأَخَّرَ »
+          </p>
+        </div>
+      )}
     </>
   );
 };

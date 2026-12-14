@@ -27,7 +27,20 @@ export const DeleteGarageConfirmModal: React.FC<DeleteGarageConfirmModalProps> =
   progress,
   onConfirm,
   onCancel
-}) => (
+}) => {
+  // Real progress: the Worker reports how many of its sweep collections are
+  // fully deleted (sweepIndex/sweepTotal). Finalizing means every collection
+  // is swept — the bar reads full while the last bookkeeping finishes.
+  const sweepTotal = progress?.sweepTotal ?? 0;
+  const sweepIndex = progress?.sweepIndex ?? 0;
+  const fraction = progress?.phase === 'complete' || progress?.phase === 'finalizing'
+    ? 1
+    : sweepTotal > 0
+      ? Math.min(1, Math.max(0, sweepIndex / sweepTotal))
+      : 0;
+  const percent = Math.round(fraction * 100);
+
+  return (
   <ModalShell
     onClose={onCancel}
     closeOnBackdrop={!isLoading}
@@ -50,16 +63,20 @@ export const DeleteGarageConfirmModal: React.FC<DeleteGarageConfirmModalProps> =
           <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
             {progress?.processed ?? 0} سجل تم حذفه
           </span>
+          <span className="text-xs font-black font-mono text-slate-900 dark:text-white">{percent}%</span>
         </div>
         <div
           role="progressbar"
           aria-label="تقدم حذف الجراج"
           aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={percent}
           aria-valuetext={`${progress?.processed ?? 0} سجل تمت معالجته`}
           className="h-3 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800"
         >
           <div
-            className="h-full w-1/3 rounded-full bg-red-500"
+            className="h-full rounded-full bg-red-500 transition-[width] duration-300 ease-out"
+            style={{ width: `${fraction * 100}%` }}
           />
         </div>
       </div>
@@ -81,4 +98,5 @@ export const DeleteGarageConfirmModal: React.FC<DeleteGarageConfirmModalProps> =
       </div>
     )}
   </ModalShell>
-));
+  );
+});

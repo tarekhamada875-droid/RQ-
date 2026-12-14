@@ -1,5 +1,6 @@
 import { CheckCircle2, ChevronDown, Clock, Loader2, Settings } from 'lucide-react';
 import { FastInput } from '../ui/FastInput';
+import { arabicDaysAfter } from '../../utils/arabicPlurals';
 
 interface RateCheck {
   allowed: boolean;
@@ -113,7 +114,7 @@ export const AdminGarageSettingsSection = ({
                     <div className="p-3.5 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/60 rounded-xl flex items-center gap-2.5 text-amber-800 dark:text-amber-300 text-xs font-bold">
                       <Clock className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400" />
                       <span>
-                        {'تعديل التعريفة مقفل: مسموح بتعديل السعر مرة واحدة كل 30 يوماً. متبقي'} <strong className="font-mono text-amber-900 dark:text-amber-100 px-1">{rateCheck.daysRemaining}</strong> {'يوم للإتاحة القادمة.'}
+                        {'تعديل التعريفة مقفل: مسموح بتعديل السعر مرة واحدة كل 30 يوماً. الإتاحة القادمة بعد'} <strong className="font-mono text-amber-900 dark:text-amber-100 px-1">{arabicDaysAfter(rateCheck.daysRemaining)}</strong>
                       </span>
                     </div>
                   ) : (

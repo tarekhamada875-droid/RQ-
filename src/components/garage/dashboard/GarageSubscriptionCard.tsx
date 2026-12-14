@@ -71,6 +71,9 @@ export const GarageSubscriptionCard = memo(({ garage }: GarageSubscriptionCardPr
             </span>
           </div>
         )}
+        <span className="relative z-10 text-xs md:text-sm font-bold text-slate-500 dark:text-slate-400">
+          {'الرصيد'}
+        </span>
         <div className={`relative z-10 py-1 text-4xl md:text-7xl font-black font-mono tabular-nums ${showDebitFeedback ? 'text-rose-600 dark:text-rose-400' : 'text-slate-900 dark:text-slate-100'}`} aria-live="polite">
           {formatArabicDigits(formatNumberEn(totalCredits))}
         </div>
