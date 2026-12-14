@@ -89,7 +89,7 @@ describe('localVehicleService', () => {
       plateNumber: 'abc 123',
       type: 'hourly',
       today: '2026-12-14',
-      actor: { uid: 'garage-uid-1', role: 'garage', entityId: 'garage-1' },
+      actor: { uid: 'garage-uid-1', role: 'garage', entityId: 'garage-1', staffName: 'مدير الجراج' },
       now
     });
 
@@ -122,7 +122,7 @@ describe('localVehicleService', () => {
       plateNumber: 'abc 123',
       type: 'hourly',
       today: '2026-12-14',
-      actor: { uid: 'garage-uid-1', role: 'garage', entityId: 'garage-1' },
+      actor: { uid: 'garage-uid-1', role: 'garage', entityId: 'garage-1', staffName: 'مدير الجراج' },
       now: twoHoursAgo
     });
 
