@@ -1,0 +1,379 @@
+<!doctype html>
+<html dir="rtl" lang="ar">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>الخروج — الورقة هي الزر + سحب الحذف</title>
+<style>
+  :root{
+    --orange:#FF7000; --orange-deep:#e35f00; --orange-soft:#ffe9d9;
+    --ink:#0f172a; --slate:#64748b; --rose:#e11d48; --rose-deep:#be123c;
+    --paper:#faf9f6; --bg:#f1f3f7; --line:#e2e8f0;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%}
+  body{
+    background:var(--bg); color:var(--ink);
+    font-family:'Segoe UI',Tahoma,'Noto Naskh Arabic',system-ui,sans-serif;
+    touch-action:pan-x pan-y; overscroll-behavior:none; user-select:none; -webkit-user-select:none;
+  }
+  button{font:inherit;border:0;background:none;cursor:pointer;touch-action:manipulation}
+
+  /* ===== lab chrome ===== */
+  .labbar{position:sticky;top:0;z-index:50;background:#fff;border-bottom:2px solid var(--ink);padding:10px 12px 8px}
+  .labbar h1{font-size:15px;font-weight:900;display:flex;align-items:center;gap:8px}
+  .labbar h1 .dot{width:10px;height:10px;border-radius:99px;background:var(--orange);flex:none}
+  .scenrow{display:flex;gap:6px;align-items:center;margin-top:7px}
+  .schip{flex:none;font-size:11.5px;font-weight:800;padding:5px 10px;border-radius:8px;border:1.5px solid var(--line);color:var(--slate);background:#fff}
+  .schip.on{border-color:var(--orange);color:var(--orange-deep);background:#fff7f1}
+  .soundbtn{margin-inline-start:auto;font-size:16px;width:34px;height:30px;border-radius:8px;border:1.5px solid var(--line);background:#fff}
+  .tagline{font-size:11.5px;color:var(--slate);font-weight:700;margin-top:6px;line-height:1.6}
+  .tagline b{color:var(--orange-deep)}
+
+  /* ===== stage ===== */
+  .stage{min-height:calc(100dvh - 210px);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:18px 14px 8px}
+  .hintbar{font-size:12px;font-weight:800;color:var(--slate);background:#fff;border:1.5px dashed var(--line);border-radius:99px;padding:7px 14px;margin-bottom:14px;transition:opacity .3s, transform .3s}
+  .hintbar.off{opacity:0;transform:translateY(-6px)}
+
+  /* ===== the receipt ===== */
+  .receipt-col{width:100%;max-width:430px;display:flex;flex-direction:column;gap:12px;position:relative}
+  .receipt-row{display:flex;flex-direction:row;align-items:stretch;gap:10px;width:100%;position:relative}
+  .paper{
+    flex:1;min-width:0;background:var(--paper);border:2.5px solid var(--ink);border-radius:20px;
+    padding:18px 16px 16px;display:flex;flex-direction:column;gap:14px;justify-content:center;
+    position:relative;overflow:hidden;box-shadow:0 6px 0 rgba(15,23,42,.08);
+  }
+  .paper.topborder{border-top:8px solid var(--ink)}
+  .rhead{display:flex;justify-content:center;align-items:center;font-size:10.5px;font-weight:900;color:#94a3b8;letter-spacing:.5px;border-bottom:1.5px dashed var(--line);padding-bottom:8px;font-variant-numeric:tabular-nums}
+  .rhead .sep{padding:0 6px;opacity:.6}
+  .pricebox{display:flex;flex-direction:column;align-items:center;line-height:1}
+  .price{font-size:clamp(88px,30vw,132px);font-weight:900;font-variant-numeric:tabular-nums;letter-spacing:-3px;transition:transform .25s}
+  .cur{font-size:26px;font-weight:900;color:var(--slate)}
+  .pricerow{display:flex;align-items:baseline;justify-content:center;gap:10px}
+  .subline{font-size:12.5px;font-weight:800;color:var(--slate);margin-top:8px}
+  .pillrow{display:flex;justify-content:center}
+  .durpill{display:inline-flex;align-items:center;gap:6px;background:var(--orange);color:#fff;border-radius:99px;padding:8px 16px;font-size:16.5px;font-weight:900;font-variant-numeric:tabular-nums;box-shadow:0 2px 0 rgba(15,23,42,.15)}
+  .freenote{font-size:12px;font-weight:800;color:var(--slate);text-align:center;background:#fff;border:1.5px dashed var(--line);border-radius:12px;padding:8px 10px}
+
+  /* seal — one line only */
+  .seal{position:absolute;inset:0;display:none;align-items:center;justify-content:center;z-index:10}
+  .seal.show{display:flex}
+  .seal .inner{
+    background:rgba(250,249,246,.96);border:3px solid var(--orange);border-radius:18px;padding:16px 26px;text-align:center;
+    transform:rotate(-7deg) scale(1.7);opacity:0;animation:slam .45s cubic-bezier(.2,1.4,.4,1) forwards;box-shadow:0 10px 26px rgba(15,23,42,.22)
+  }
+  .seal.del .inner{border-color:var(--rose)}
+  .seal .t1{font-size:23px;font-weight:900;color:var(--ink)}
+  @keyframes slam{60%{transform:rotate(-7deg) scale(.94);opacity:1}100%{transform:rotate(-7deg) scale(1);opacity:1}}
+
+  .done-note{margin-top:14px;font-size:12.5px;font-weight:800;color:var(--slate);text-align:center;min-height:18px}
+  .resetrow{margin-top:8px}
+  .resetchip{font-size:12.5px;font-weight:900;color:var(--orange-deep);background:#fff;border:2px solid var(--orange);border-radius:99px;padding:8px 18px}
+
+  /* armed glow + ghost */
+  .paper.glow{border-color:var(--orange-deep);box-shadow:0 0 0 4px var(--orange-soft), 0 6px 0 rgba(15,23,42,.08)}
+  .ghost{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;opacity:0;transition:opacity .25s}
+  .ghost.show{opacity:.13}
+  .ghost span{font-size:64px;font-weight:900;color:var(--orange-deep);transform:rotate(-9deg);border:5px solid var(--orange-deep);border-radius:14px;padding:2px 18px}
+  .armhint{position:absolute;top:8px;inset-inline:0;display:flex;justify-content:center;pointer-events:none;opacity:0;transition:opacity .2s}
+  .armhint.show{opacity:1}
+  .armhint span{background:var(--ink);color:#fff;font-size:11px;font-weight:900;border-radius:99px;padding:5px 12px}
+
+  .shake{animation:shake .4s}
+  @keyframes shake{20%{transform:translateX(4px)}40%{transform:translateX(-4px)}60%{transform:translateX(3px)}80%{transform:translateX(-2px)}}
+
+  /* delete slide — rose = the problem color, deliberate gesture */
+  .dtrack{position:relative;height:64px;background:#fff;border:2.5px solid var(--rose);border-radius:18px;overflow:hidden;box-shadow:0 6px 0 rgba(15,23,42,.08);touch-action:none}
+  .dfill{position:absolute;inset:0;background:var(--rose);opacity:.22;transform-origin:right;transform:scaleX(0)}
+  .dhint{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-weight:900;color:var(--rose-deep);font-size:14px;z-index:1;transition:opacity .2s}
+  .dknob{position:absolute;top:6px;bottom:6px;inset-inline-start:6px;min-width:92px;padding:0 16px;background:var(--rose);color:#fff;border-radius:13px;display:flex;align-items:center;justify-content:center;gap:8px;font-weight:900;font-size:15px;z-index:2;touch-action:none;will-change:transform}
+  .dknob.idle{animation:nudge 2.6s ease-in-out infinite}
+  @keyframes nudge{0%,100%{transform:translateX(0)}50%{transform:translateX(-9px)}}
+
+  details.lab{max-width:430px;width:100%;margin:14px auto 26px;background:#fff;border:1.5px solid var(--line);border-radius:14px;padding:10px 14px;font-size:12px;color:var(--slate);line-height:1.9}
+  details.lab summary{font-weight:900;color:var(--ink);cursor:pointer;font-size:12.5px}
+  details.lab b{color:var(--orange-deep)}
+  .toast{position:fixed;bottom:22px;inset-inline:0;display:flex;justify-content:center;z-index:80;pointer-events:none}
+  .toast span{background:var(--ink);color:#fff;font-size:12.5px;font-weight:800;border-radius:99px;padding:9px 16px;opacity:0;transform:translateY(8px);transition:opacity .25s, transform .25s}
+  .toast span.show{opacity:1;transform:translateY(0)}
+</style>
+</head>
+<body>
+
+<header class="labbar">
+  <h1><span class="dot"></span> تجربة الخروج — جرّب براحتك</h1>
+  <div class="scenrow" id="scenrow">
+    <button class="schip on" data-scen="normal">سيارة عادية</button>
+    <button class="schip" data-scen="subscriber">مشترك شهري</button>
+    <button class="schip" data-scen="grace">لسه داخل جديد</button>
+    <button class="soundbtn" id="soundbtn" title="الصوت">🔊</button>
+  </div>
+  <p class="tagline" id="tagline"></p>
+</header>
+
+<main class="stage" id="stage"></main>
+
+<div class="toast" id="toast"><span></span></div>
+
+<script>
+'use strict';
+/* ================= shared ================= */
+var SCEN = {
+  normal: { plate:'س ل ب ٤٦٥٥', entry:'دخول · امبارح السبت · ٤:٠٨ م', cost:80, costText:'٨٠', dur:'١ يوم ٤ س ١٨ د' },
+  subscriber: { plate:'س ل ب ٤٦٥٥', entry:'دخول · امبارح السبت · ٤:٠٨ م', cost:0, costText:null, dur:'١ يوم ٤ س ١٨ د' },
+  grace: { plate:'س ل ب ٤٦٥٥', entry:'دخول · اليوم · ٨:٢٤ م', cost:0, costText:'٠', dur:'٣٠ ثانية', grace:true }
+};
+var curScen = 'normal', soundOn = true, audio = null;
+
+function el(tag, cls, txt){ var e = document.createElement(tag); if(cls) e.className = cls; if(txt != null) e.textContent = txt; return e; }
+function buzz(ms){ try{ if(navigator.vibrate) navigator.vibrate(ms); }catch(e){} }
+function ensureAudio(){
+  if(!audio){ try{ audio = new (window.AudioContext || window.webkitAudioContext)(); }catch(e){} }
+  if(audio && audio.state === 'suspended') audio.resume();
+}
+function tone(freq, ms, type, vol, delay){
+  if(!soundOn || !audio) return;
+  var t = audio.currentTime + (delay || 0);
+  var o = audio.createOscillator(), g = audio.createGain();
+  o.type = type || 'sine'; o.frequency.value = freq;
+  g.gain.setValueAtTime(vol || .08, t);
+  g.gain.exponentialRampToValueAtTime(.0001, t + ms/1000);
+  o.connect(g); g.connect(audio.destination); o.start(t); o.stop(t + ms/1000 + .02);
+}
+function sClick(){ ensureAudio(); tone(620, 60, 'square', .05); }
+function sStamp(){ ensureAudio(); tone(150, 130, 'sine', .16); tone(90, 190, 'sine', .12, .04); buzz(35); }
+function sDeny(){ ensureAudio(); tone(220, 90, 'square', .05); tone(180, 120, 'square', .05, .1); }
+
+var toastTimer = null;
+function toast(msg){
+  var t = document.getElementById('toast').firstElementChild;
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function(){ t.classList.remove('show'); }, 1600);
+}
+
+function scenarioOf(){ var s = SCEN[curScen]; s.sub = curScen === 'subscriber'; return s; }
+
+function buildPaper(row, scen, opts){
+  opts = opts || {};
+  var paper = el('div', 'paper' + (opts.topBorder ? ' topborder' : ''));
+  var head = el('div', 'rhead');
+  var parts = scen.entry.split(' · ');
+  head.appendChild(el('span', null, parts[0]));
+  head.appendChild(el('span', 'sep', '·'));
+  head.appendChild(el('span', null, parts[1]));
+  head.appendChild(el('span', 'sep', '·'));
+  head.appendChild(el('span', null, parts[2]));
+  paper.appendChild(head);
+
+  var pricebox = el('div', 'pricebox');
+  if(scen.sub){
+    var big = el('div', null, 'مشترك شهري');
+    big.style.cssText = 'font-size:34px;font-weight:900;color:var(--orange-deep)';
+    pricebox.appendChild(big);
+    pricebox.appendChild(el('div', 'subline', 'مفيش رسوم خروج'));
+  } else {
+    var rowp = el('div', 'pricerow');
+    var p = el('p', 'price', scen.costText);
+    p.setAttribute('data-price','1');
+    rowp.appendChild(p);
+    rowp.appendChild(el('span', 'cur', 'ج.م'));
+    pricebox.appendChild(rowp);
+  }
+  paper.appendChild(pricebox);
+
+  var pillrow = el('div', 'pillrow');
+  pillrow.appendChild(el('span', 'durpill', scen.dur));
+  paper.appendChild(pillrow);
+
+  if(scen.grace){
+    paper.appendChild(el('div', 'freenote', 'لسه جوه مهلة الصفر — الخروج ببلاش، فمفيش زر خروج خالص. الحذف بقى سحبة على الشريط الوردي اللي تحت'));
+  }
+  row.appendChild(paper);
+  return { paper: paper, priceEl: paper.querySelector('[data-price]') };
+}
+
+function buildSeal(row, scen, deleted){
+  var seal = el('div', 'seal' + (deleted ? ' del' : ''));
+  var inner = el('div', 'inner');
+  inner.appendChild(el('span', 't1', deleted ? '✓ اتمسحت' : '✓ تم الخروج'));
+  seal.appendChild(inner);
+  row.appendChild(seal);
+  return seal;
+}
+
+function buildReset(stage, noteEl){
+  var row = el('div', 'resetrow');
+  var b = el('button', 'resetchip', '↺ رجّع السيارة (تجربة)');
+  b.addEventListener('click', function(){ sClick(); mount(); });
+  row.appendChild(b);
+  stage.appendChild(row);
+  if(noteEl) stage.appendChild(noteEl);
+}
+
+function fire(row, stage, scen, deleted){
+  row.classList.add('stamped');
+  var seal = buildSeal(row, scen, deleted);
+  seal.classList.add('show');
+  sStamp();
+  var note = el('div', 'done-note', deleted
+    ? 'السيارة اتمسحت من الجاراج — (دي محاكاة، مفيش حاجة اتكتبت في حسابك)'
+    : 'الخروج اتسجّل في الدخل — (دي محاكاة، مفيش حاجة اتكتبت في حسابك)');
+  buildReset(stage, note);
+}
+
+/* ================= the flow: paper tap-tap checkout + slide to delete ================= */
+function mount(){
+  var stage = document.getElementById('stage');
+  stage.innerHTML = '';
+  var scen = scenarioOf();
+  var hint = el('div', 'hintbar', 'دوس على الورقة مرتين للخروج · والحذف بقى سحبة على الشريط الوردي');
+  stage.appendChild(hint);
+
+  var col = el('div', 'receipt-col');
+  var row = el('div', 'receipt-row');
+  col.appendChild(row);
+
+  var pw = buildPaper(row, scen, { subscriberStyle: scen.sub, topBorder: true });
+
+  var GUARD = 700;
+  var guardNote = el('div', 'armhint');
+  guardNote.innerHTML = '<span>لحظة… الورقة لسه بتطبع</span>';
+  row.appendChild(guardNote);
+  setTimeout(function(){ guardNote.classList.remove('show'); }, 30);
+
+  var ghost = null, armhint2 = null;
+  if(!scen.grace){
+    ghost = el('div', 'ghost'); ghost.innerHTML = '<span>تم الخروج</span>';
+    pw.paper.appendChild(ghost);
+    armhint2 = el('div', 'armhint');
+    armhint2.innerHTML = '<span>اضغط تاني في أي مكان للتأكيد</span>';
+    pw.paper.appendChild(armhint2);
+  }
+
+  /* delete slide — always there, directly under the paper */
+  var track = el('div', 'dtrack');
+  var dfill = el('div', 'dfill'); track.appendChild(dfill);
+  var dhint = el('div', 'dhint', 'اسحب ع الشمال لإتمام الحذف ←'); track.appendChild(dhint);
+  var knob = el('div', 'dknob idle');
+  var kico = document.createElementNS('http://www.w3.org/2000/svg','svg');
+  kico.setAttribute('width','20'); kico.setAttribute('height','20'); kico.setAttribute('viewBox','0 0 24 24');
+  kico.setAttribute('fill','none'); kico.setAttribute('stroke','currentColor'); kico.setAttribute('stroke-width','2.6');
+  kico.innerHTML = '<path d="M3 6h18M8 6V4h8v2m-9 0 1 14h8l1-14"/>';
+  knob.appendChild(kico); knob.appendChild(el('span', null, 'حذف'));
+  track.appendChild(knob);
+  col.appendChild(track);
+  stage.appendChild(col);
+
+  /* checkout: tap-tap on the paper */
+  if(!scen.grace){
+    var armed = false, timer = null, guarded = true, done = false;
+    setTimeout(function(){ guarded = false; guardNote.classList.remove('show'); }, GUARD);
+    guardNote.classList.add('show');
+
+    pw.paper.addEventListener('click', function(){
+      if(guarded || done) return;
+      if(!armed){
+        armed = true;
+        sClick(); buzz(12);
+        pw.paper.classList.add('glow');
+        ghost.classList.add('show'); armhint2.classList.add('show');
+        if(pw.priceEl){ pw.priceEl.style.transform = 'scale(1.05)'; }
+        hint.classList.add('off');
+        timer = setTimeout(function(){
+          armed = false;
+          pw.paper.classList.remove('glow');
+          ghost.classList.remove('show'); armhint2.classList.remove('show');
+          if(pw.priceEl){ pw.priceEl.style.transform = ''; }
+          pw.paper.classList.add('shake'); sDeny();
+          setTimeout(function(){ pw.paper.classList.remove('shake'); hint.classList.remove('off'); }, 450);
+        }, 4000);
+      } else {
+        done = true; clearTimeout(timer);
+        sStamp(); buzz(30);
+        fire(row, stage, scen, false);
+      }
+    });
+  }
+
+  /* delete: full slide on the rose track */
+  var startX = 0, curX = 0, dragging = false, done6 = false;
+  var W6 = function(){ return track.clientWidth - 12 - knob.offsetWidth; };
+  knob.addEventListener('pointerdown', function(e){
+    if(done6) return;
+    e.preventDefault();
+    try{ knob.setPointerCapture(e.pointerId); }catch(err){}
+    dragging = true; startX = e.clientX; curX = 0;
+    knob.classList.remove('idle');
+    dhint.style.opacity = '.35';
+    sClick();
+  });
+  knob.addEventListener('pointermove', function(e){
+    if(!dragging || done6) return;
+    curX = Math.min(0, e.clientX - startX);
+    var max = W6();
+    var p = Math.min(1, Math.abs(curX) / max);
+    knob.style.transition = 'none';
+    knob.style.transform = 'translateX(' + curX + 'px)';
+    dfill.style.transform = 'scaleX(' + p + ')';
+    if(p >= .98){ finish6(); }
+  });
+  function release6(){
+    if(!dragging || done6) return;
+    dragging = false;
+    var p = Math.abs(curX) / W6();
+    if(p < .98){
+      knob.style.transition = 'transform .45s cubic-bezier(.2,1.6,.4,1)';
+      knob.style.transform = 'translateX(0)';
+      dfill.style.transition = 'transform .3s'; dfill.style.transform = 'scaleX(0)';
+      setTimeout(function(){ dfill.style.transition = ''; knob.style.transition = ''; }, 350);
+      dhint.style.opacity = '';
+      if(p > .4){ toast('كمّل السحبة لآخر الطريق'); sDeny(); }
+    }
+  }
+  knob.addEventListener('pointerup', release6);
+  knob.addEventListener('pointercancel', release6);
+  function finish6(){
+    done6 = true; dragging = false;
+    knob.classList.remove('idle');
+    knob.style.transition = 'transform .35s ease-in, opacity .35s';
+    knob.style.transform = 'translateX(' + (-track.clientWidth) + 'px)';
+    knob.style.opacity = '0';
+    dfill.style.transform = 'scaleX(1)';
+    dhint.style.opacity = '0';
+    dhint.textContent = '\u2713 اتمسحت';
+    dhint.style.opacity = '1'; dhint.style.color = '#fff';
+    try{ navigator.vibrate([40,60,40]); }catch(e){}
+    sStamp();
+    setTimeout(function(){ fire(row, stage, scen, true); }, 380);
+  }
+
+  document.getElementById('tagline').innerHTML =
+    '<b>الورقة هي الزر + الحذف بقى سحبة</b> — الخروج: ضغطتين على الورقة في أي مكان. والحذف: امسك الشريط الوردي واسحبه لآخر الطريق — نص سحبة بيرجعك بنطة مطاطية، وسحبة كاملة بتحطّم السد. الوردي للحذف بس عشان تفرّق بصرّك بين الحاجة اللي بتعدّي والحاجة اللي بتكسّر.';
+
+  var details = el('details', 'lab');
+  details.innerHTML = '<summary>التفاصيل الصغيرة اللي مستخبية في التصميم ده</summary>' +
+    '<b>لمسات صغيرة:</b> سد الخروج برتقالي وسد الحذف وردي — «برتقالي = حاجة بتعدّي، وردي = مشكلة» · أول ٧٠٠ مم الورقة بتقول «لحظة… لسه بتطبع» (حارس اللمسة الانعكاسية) · وقت التأكيد ختم شبح بيظهر ورا السعر والسعر بيكبر شوية · الحذف مبيحصلش غير بسحبة كاملة لآخر الشريط · نص سحبة بترجع بنطة مطاطية وبيقولك كمّل · الهزة في الحذف مزدوجة (40-60-40ms) عشان إيدك تحس إن حاجة كبيرة حصلت · الشريط تحت الورقة مباشرة — بعيد عن مساحة الخروج، مفيش صبعة تترجم غلط.';
+  stage.appendChild(details);
+}
+
+(function init(){
+  var srow = document.getElementById('scenrow');
+  Array.prototype.forEach.call(srow.querySelectorAll('.schip'), function(c){
+    c.addEventListener('click', function(){
+      curScen = c.getAttribute('data-scen'); sClick();
+      Array.prototype.forEach.call(srow.querySelectorAll('.schip'), function(x){ x.classList.toggle('on', x === c); });
+      mount();
+    });
+  });
+  document.getElementById('soundbtn').addEventListener('click', function(){
+    soundOn = !soundOn;
+    this.textContent = soundOn ? '🔊' : '🔇';
+    if(soundOn){ ensureAudio(); sClick(); }
+  });
+  document.addEventListener('pointerdown', ensureAudio, { once: true });
+  mount();
+})();
+</script>
+</body>
+</html>
