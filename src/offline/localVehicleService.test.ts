@@ -116,14 +116,17 @@ describe('localVehicleService', () => {
       burnedSeqs: [],
       burnedPlates: {}
     });
-    const twoHoursAgo = Date.now() - 2 * 60 * 60 * 1000;
+    // 2.5h keeps the elapsed window far from an hour boundary, so the two
+    // Date.now() reads (service call vs assertion) can never straddle an
+    // hour edge and disagree on the ceil().
+    const entry = Date.now() - (2 * 60 + 30) * 60 * 1000;
     await notebookCheckIn(storage, {
       plateRaw: 'abc123',
       plateNumber: 'abc 123',
       type: 'hourly',
       today: '2026-12-14',
       actor: { uid: 'garage-uid-1', role: 'garage', entityId: 'garage-1', staffName: 'مدير الجراج' },
-      now: twoHoursAgo
+      now: entry
     });
 
     const car = await storage.getCar('abc123');
