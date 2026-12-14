@@ -8,6 +8,7 @@ import { registerSubscriberRoutes } from './subscriberRoutes';
 import { registerFinancialRoutes } from './financialRoutes';
 import { registerGarageRoutes } from './garageRoutes';
 import { registerCreditRequestRoutes } from './creditRequestRoutes';
+import { registerBoxRoutes } from './boxRoutes';
 import { registerAdminPendingQueues } from './adminPendingQueues';
 import { registerIncomeRoutes } from './incomeRoutes';
 import { registerAdminEventsRoutes } from './adminEventsRoutes';
@@ -283,6 +284,9 @@ registerVehicleRoutes(workerApp);
 registerSubscriberRoutes(workerApp);
 // 9. Financial Transactions, Recharge Requests, Delegate Commissions & Reporting (CF7)
 registerFinancialRoutes(workerApp);
+// 9b. Chip-box bank counter (local-first Phase 2): cut + settle the offline
+// money boxes — the only garage-phone conversations about money.
+registerBoxRoutes(workerApp);
 // 10. Garage Management & System Hardening (CF8)
 registerGarageRoutes(workerApp);
 // Activity Logs Placeholder (Server generated only)
