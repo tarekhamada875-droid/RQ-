@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const html = readFileSync(path.join(here, 'checkout-v5.html'), 'utf-8');
+const html = readFileSync(path.join(here, 'checkout-v6.html'), 'utf-8');
 
 const errors = [];
 const dom = new JSDOM(html, {
@@ -33,7 +33,7 @@ function pt(el, type, x = 0) {
 }
 
 async function main() {
-  if ($$('.vchip').length !== 5) errors.push('expected 5 feeling chips');
+  if ($$('.vchip').length !== 10) errors.push('expected 10 feeling chips');
   if (!$('.dtrack')) errors.push('delete slide not mounted');
   if (!$('.dknob')) errors.push('delete knob not mounted');
   if (!$('.paper')) errors.push('paper not mounted');
@@ -95,7 +95,7 @@ async function main() {
   if ($('.paper[class*="arm-"]') || document.body.classList.contains('dimmed')) errors.push('grabbing the knob did not cancel the armed checkout');
 
   /* every feeling variant mounts and arms without errors */
-  for (let v = 0; v < 5; v++) {
+  for (let v = 0; v < 10; v++) {
     vchip(v).click();
     await sleep(900);
     $('.paper').click();

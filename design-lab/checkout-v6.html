@@ -1,0 +1,502 @@
+<!doctype html>
+<html dir="rtl" lang="ar">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>الخروج — ٥ إحساسات للتأكيد</title>
+<style>
+  :root{
+    --orange:#FF7000; --orange-deep:#e35f00; --orange-soft:#ffe9d9;
+    --ink:#0f172a; --slate:#64748b; --rose:#dc2626; --rose-deep:#b91c1c; --rose-dark:#7f1d1d;
+    --paper:#faf9f6; --bg:#f1f3f7; --line:#e2e8f0;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%}
+  body{
+    background:var(--bg); color:var(--ink);
+    font-family:'Segoe UI',Tahoma,'Noto Naskh Arabic',system-ui,sans-serif;
+    touch-action:pan-x pan-y; overscroll-behavior:none; user-select:none; -webkit-user-select:none;
+  }
+  button{font:inherit;border:0;background:none;cursor:pointer;touch-action:manipulation}
+
+  /* ===== lab chrome ===== */
+  .labbar{position:sticky;top:0;z-index:50;background:#fff;border-bottom:2px solid var(--ink);padding:10px 12px 8px}
+  .labbar h1{font-size:15px;font-weight:900;display:flex;align-items:center;gap:8px}
+  .labbar h1 .dot{width:10px;height:10px;border-radius:99px;background:var(--orange);flex:none}
+  .varsrow,.scenrow{display:flex;gap:6px;align-items:center;margin-top:7px;flex-wrap:wrap}
+  .vchip,.schip{flex:none;font-size:11.5px;font-weight:800;padding:5px 10px;border-radius:8px;border:1.5px solid var(--line);color:var(--slate);background:#fff}
+  .vchip{font-weight:900;padding:6px 11px}
+  .vchip.on{border-color:var(--ink);color:var(--ink);background:var(--orange-soft)}
+  .schip.on{border-color:var(--orange);color:var(--orange-deep);background:#fff7f1}
+  .soundbtn{margin-inline-start:auto;font-size:16px;width:34px;height:30px;border-radius:8px;border:1.5px solid var(--line);background:#fff}
+  .tagline{font-size:11.5px;color:var(--slate);font-weight:700;margin-top:6px;line-height:1.6}
+  .tagline b{color:var(--orange-deep)}
+
+  /* ===== stage ===== */
+  .stage{min-height:calc(100dvh - 210px);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:18px 14px 8px}
+  .hintbar{font-size:12px;font-weight:800;color:var(--slate);background:#fff;border:1.5px dashed var(--line);border-radius:99px;padding:7px 14px;margin-bottom:14px;transition:opacity .3s, transform .3s}
+  .hintbar.off{opacity:0;transform:translateY(-6px)}
+
+  /* ===== the receipt ===== */
+  .receipt-col{width:100%;max-width:430px;display:flex;flex-direction:column;gap:12px;position:relative}
+  .receipt-row{display:flex;flex-direction:row;align-items:stretch;gap:10px;width:100%;position:relative}
+  .paper{
+    flex:1;min-width:0;background:var(--paper);border:2.5px solid var(--ink);border-radius:20px;
+    padding:18px 16px 16px;display:flex;flex-direction:column;gap:14px;justify-content:center;
+    position:relative;overflow:hidden;box-shadow:0 6px 0 rgba(15,23,42,.08);
+  }
+  .paper.topborder{border-top:8px solid var(--ink)}
+  .rhead{display:flex;justify-content:center;align-items:center;font-size:10.5px;font-weight:900;color:#94a3b8;letter-spacing:.5px;border-bottom:1.5px dashed var(--line);padding-bottom:8px;font-variant-numeric:tabular-nums}
+  .rhead .sep{padding:0 6px;opacity:.6}
+  .pricebox{display:flex;flex-direction:column;align-items:center;line-height:1}
+  .price{font-size:clamp(88px,30vw,132px);font-weight:900;font-variant-numeric:tabular-nums;letter-spacing:-3px;transition:transform .25s, color .25s, text-shadow .25s}
+  .cur{font-size:26px;font-weight:900;color:var(--slate)}
+  .pricerow{display:flex;align-items:baseline;justify-content:center;gap:10px}
+  .subline{font-size:12.5px;font-weight:800;color:var(--slate);margin-top:8px}
+  .pillrow{display:flex;justify-content:center}
+  .durpill{display:inline-flex;align-items:center;gap:6px;background:var(--orange);color:#fff;border-radius:99px;padding:8px 16px;font-size:16.5px;font-weight:900;font-variant-numeric:tabular-nums;box-shadow:0 2px 0 rgba(15,23,42,.15)}
+  .freenote{font-size:12px;font-weight:800;color:var(--slate);text-align:center;background:#fff;border:1.5px dashed var(--line);border-radius:12px;padding:8px 10px}
+
+  /* seal — one line only */
+  .seal{position:absolute;inset:0;display:none;align-items:center;justify-content:center;z-index:10}
+  .seal.show{display:flex}
+  .seal .inner{
+    background:rgba(250,249,246,.96);border:3px solid var(--orange);border-radius:18px;padding:16px 26px;text-align:center;
+    transform:rotate(-7deg) scale(1.7);opacity:0;animation:slam .45s cubic-bezier(.2,1.4,.4,1) forwards;box-shadow:0 10px 26px rgba(15,23,42,.22)
+  }
+  .seal.del .inner{border-color:var(--rose)}
+  .seal .t1{font-size:23px;font-weight:900;color:var(--ink)}
+  @keyframes slam{60%{transform:rotate(-7deg) scale(.94);opacity:1}100%{transform:rotate(-7deg) scale(1);opacity:1}}
+
+  .done-note{margin-top:14px;font-size:12.5px;font-weight:800;color:var(--slate);text-align:center;min-height:18px}
+  .resetrow{margin-top:8px}
+  .resetchip{font-size:12.5px;font-weight:900;color:var(--orange-deep);background:#fff;border:2px solid var(--orange);border-radius:99px;padding:8px 18px}
+
+  /* ghost stamp + arm hint */
+  .ghost{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;opacity:0;transition:opacity .25s}
+  .ghost.show{opacity:.22}
+  .ghost span{font-size:64px;font-weight:900;color:var(--orange-deep);transform:rotate(-9deg);border:5px solid var(--orange-deep);border-radius:14px;padding:2px 18px}
+  .ghost.slam span{animation:gslam .38s cubic-bezier(.2,1.3,.4,1) forwards}
+  @keyframes gslam{0%{transform:rotate(-9deg) scale(2.4);opacity:0}55%{transform:rotate(-9deg) scale(.92);opacity:1}100%{transform:rotate(-9deg) scale(1);opacity:1}}
+  .armhint{position:absolute;top:8px;inset-inline:0;display:flex;justify-content:center;pointer-events:none;opacity:0;transition:opacity .2s}
+  .armhint.show{opacity:1}
+  .armhint span{background:var(--ink);color:#fff;font-size:11px;font-weight:900;border-radius:99px;padding:5px 12px}
+  .armhint.show span{animation:bob 1.1s ease-in-out infinite}
+  @keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(3px)}}
+
+  .shake{animation:shake .4s}
+  @keyframes shake{20%{transform:translateX(4px)}40%{transform:translateX(-4px)}60%{transform:translateX(3px)}80%{transform:translateX(-2px)}}
+
+  /* ===== arm feelings (first tap) — 10 new ones ===== */
+
+  /* 1 — nervous tremble */
+  .paper.arm-1{border-color:var(--orange-deep);animation:tremble .3s linear infinite}
+  @keyframes tremble{0%,100%{transform:translateX(0)}25%{transform:translateX(-.8px)}75%{transform:translateX(.8px)}}
+  .paper.arm-1 .ghost.show{opacity:.26}
+
+  /* 2 — the price is the hero */
+  .paper.arm-2{border-color:var(--orange-deep)}
+  .paper.arm-2 .price{color:var(--orange-deep);animation:pricePulse 1s ease-in-out infinite}
+  @keyframes pricePulse{0%,100%{transform:scale(1.04)}50%{transform:scale(1.12)}}
+  .paper.arm-2 .rhead,.paper.arm-2 .durpill{opacity:.25;transition:opacity .3s}
+  .paper.arm-2 .ghost.show{opacity:.3}
+
+  /* 3 — scanner wave */
+  .paper.arm-3{border-color:var(--orange-deep)}
+  .paper.arm-3::before{content:'';position:absolute;inset:0;background:linear-gradient(105deg,transparent 30%,rgba(255,112,0,.16) 50%,transparent 70%);background-size:250% 100%;animation:wave 1.7s linear infinite;pointer-events:none;z-index:1}
+  @keyframes wave{from{background-position:200% 0}to{background-position:-50% 0}}
+  .paper.arm-3 .ghost.show{opacity:.26}
+
+  /* 4 — floating paper */
+  .paper.arm-4{border-color:var(--orange-deep);animation:floaty 2.4s ease-in-out infinite}
+  @keyframes floaty{0%,100%{transform:translateY(0) rotate(0);box-shadow:0 6px 0 rgba(15,23,42,.08)}50%{transform:translateY(-6px) rotate(-.6deg);box-shadow:0 16px 24px rgba(15,23,42,.18)}}
+  .paper.arm-4 .ghost.show{opacity:.24}
+
+  /* 5 — burning fuse: rotating glow ring around the paper */
+  .paper.arm-5{border-color:var(--orange-deep)}
+  .paper.arm-5::after{content:'';position:absolute;inset:-7px;border-radius:26px;z-index:-1;background:conic-gradient(from 0deg,rgba(255,112,0,.85),transparent 35%);animation:spin 1.1s linear infinite;filter:blur(4px)}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .paper.arm-5 .ghost.show{opacity:.2}
+
+  /* 6 — breathing */
+  .paper.arm-6{border-color:var(--orange-deep);animation:breathe 2.8s ease-in-out infinite}
+  @keyframes breathe{0%,100%{transform:scale(1);background:#faf9f6}50%{transform:scale(1.012);background:#fff3e2}}
+  .paper.arm-6 .ghost.show{opacity:.22}
+
+  /* 7 — alert flash then warm hold */
+  .paper.arm-7{border-color:var(--orange-deep);animation:flash 1.3s ease-out forwards}
+  @keyframes flash{0%{background:#faf9f6}12%{background:var(--orange-soft)}24%{background:#faf9f6}36%{background:var(--orange-soft)}100%{background:#fff3e2}}
+  .paper.arm-7 .ghost.show{opacity:.3}
+
+  /* 8 — glint sweeping across the paper */
+  .paper.arm-8{border-color:var(--orange-deep)}
+  .paper.arm-8::after{content:'';position:absolute;top:-30%;bottom:-30%;width:56px;right:-90px;background:linear-gradient(105deg,transparent,rgba(255,255,255,.75),transparent);transform:rotate(10deg);animation:glint 1.8s ease-in-out infinite;pointer-events:none;z-index:2}
+  @keyframes glint{0%{right:-90px}60%,100%{right:calc(100% + 60px)}}
+  .paper.arm-8 .ghost.show{opacity:.2}
+
+  /* 9 — price jumps once and stays orange */
+  .paper.arm-9{border-color:var(--orange-deep)}
+  .paper.arm-9 .price{color:var(--orange-deep);animation:bounceUp .55s cubic-bezier(.2,1.6,.4,1)}
+  @keyframes bounceUp{0%{transform:scale(1)}40%{transform:scale(1.14) translateY(-6px)}100%{transform:scale(1.06)}}
+  .paper.arm-9 .ghost.show{opacity:.28}
+
+  /* 10 — shadow slides, light moves */
+  .paper.arm-10{border-color:var(--orange-deep);animation:shiftShadow 2s ease-in-out infinite alternate}
+  @keyframes shiftShadow{from{box-shadow:-12px 10px 0 rgba(255,112,0,.14),0 6px 0 rgba(15,23,42,.08)}to{box-shadow:12px 10px 0 rgba(255,112,0,.14),0 6px 0 rgba(15,23,42,.08)}}
+  .paper.arm-10 .ghost.show{opacity:.22}
+
+  .paper.armed-price .price{transform:scale(1.06)}
+
+  /* ===== delete slide — one trash icon, solid dark-red fill while dragging ===== */
+  .dtrack{position:relative;height:68px;background:#fff;border:2.5px solid var(--rose);border-radius:18px;overflow:hidden;box-shadow:0 6px 0 rgba(15,23,42,.08);touch-action:none;transition:opacity .25s, transform .25s, height .25s, border-width .25s}
+  .dtrack.gone{opacity:0;transform:translateY(8px);height:0;border-width:0;pointer-events:none}
+  .dfill{position:absolute;inset:0;background:var(--rose-dark);transform-origin:right;transform:scaleX(0)}
+  .dhint{position:absolute;inset:0;display:flex;align-items:center;justify-content:flex-start;z-index:1;color:var(--rose);transition:opacity .2s}
+  .dhint .arrows{display:flex;gap:2px;opacity:.45;margin-inline-start:110px}
+  .dhint .arrows svg{width:15px;height:15px;animation:march 1s ease-in-out infinite alternate}
+  .dhint .arrows svg:nth-child(2){animation-delay:.15s}
+  .dhint .arrows svg:nth-child(3){animation-delay:.3s}
+  @keyframes march{from{transform:translateX(0);opacity:.35}to{transform:translateX(-6px);opacity:.8}}
+  .dknob{position:absolute;top:5px;bottom:5px;inset-inline-start:5px;width:96px;background:var(--rose);color:#fff;border-radius:14px;display:flex;align-items:center;justify-content:center;z-index:2;touch-action:none;will-change:transform;box-shadow:inset 0 -3px 0 rgba(0,0,0,.18)}
+  .dknob svg{width:30px;height:30px}
+  .dknob.idle{animation:nudge 2.6s ease-in-out infinite}
+  @keyframes nudge{0%,100%{transform:translateX(0)}50%{transform:translateX(-9px)}}
+
+  details.lab{max-width:430px;width:100%;margin:14px auto 26px;background:#fff;border:1.5px solid var(--line);border-radius:14px;padding:10px 14px;font-size:12px;color:var(--slate);line-height:1.9}
+  details.lab summary{font-weight:900;color:var(--ink);cursor:pointer;font-size:12.5px}
+  details.lab b{color:var(--orange-deep)}
+  .toast{position:fixed;bottom:22px;inset-inline:0;display:flex;justify-content:center;z-index:80;pointer-events:none}
+  .toast span{background:var(--ink);color:#fff;font-size:12.5px;font-weight:800;border-radius:99px;padding:9px 16px;opacity:0;transform:translateY(8px);transition:opacity .25s, transform .25s}
+  .toast span.show{opacity:1;transform:translateY(0)}
+</style>
+</head>
+<body>
+
+
+<header class="labbar">
+  <h1><span class="dot"></span> تجربة الخروج — جرّب براحتك</h1>
+  <div class="varsrow" id="varsrow"></div>
+  <div class="scenrow" id="scenrow">
+    <button class="schip on" data-scen="normal">سيارة عادية</button>
+    <button class="schip" data-scen="subscriber">مشترك شهري</button>
+    <button class="schip" data-scen="grace">لسه داخل جديد</button>
+    <button class="soundbtn" id="soundbtn" title="الصوت">🔊</button>
+  </div>
+  <p class="tagline" id="tagline"></p>
+</header>
+
+<main class="stage" id="stage"></main>
+
+<div class="toast" id="toast"><span></span></div>
+
+<script>
+'use strict';
+/* ================= shared ================= */
+var SCEN = {
+  normal: { plate:'س ل ب ٤٦٥٥', entry:'دخول · امبارح السبت · ٤:٠٨ م', cost:80, costText:'٨٠', dur:'١ يوم ٤ س ١٨ د' },
+  subscriber: { plate:'س ل ب ٤٦٥٥', entry:'دخول · امبارح السبت · ٤:٠٨ م', cost:0, costText:null, dur:'١ يوم ٤ س ١٨ د' },
+  grace: { plate:'س ل ب ٤٦٥٥', entry:'دخول · اليوم · ٨:٢٤ م', cost:0, costText:'٠', dur:'٣٠ ثانية', grace:true }
+};
+var VARS = ['١ رعشة','٢ السعر','٣ موجة','٤ طايرة','٥ فتيلة','٦ تتنفس','٧ فلاش','٨ لمعة','٩ نطّة','١٠ ظل'];
+var VAR_TAG = [
+  '<b>رعشة</b> — أول ضغطة: الورقة ترتعش رعشة خفيفة مشوّفة، كأنها مستنية القرار بتوتر.',
+  '<b>السعر</b> — أول ضغطة: السعر بس هو اللي ينبض ويكبر بلون برتقالي، وكل حاجة تانية حواليه بتخف. فلوسك بس اللي قدامك.',
+  '<b>موجة</b> — أول ضغطة: موجة ضوء برتقالي بتعدي على الورقة كل ثانية ونص، زي ماسح ضوء بيعدي على الفاتورة.',
+  '<b>طايرة</b> — أول ضغطة: الورقة بتطفو وتتميل في الهوا وظلها بيكبر ويصغر. إحساس إنها بتتخطف من تحت إيدك.',
+  '<b>فتيلة</b> — أول ضغطة: دايرة ضوء برتقالي بتلف حوالين الورقة باستمرار زي فتيلة عودية ولّعت — ولو سبتها بتنطفي بالهزة.',
+  '<b>تتنفس</b> — أول ضغطة: الورقة بتاخد نفس ببطء — بتكبر شوية ولونها بيدفى ويرجع. هادية ومطمنة.',
+  '<b>فلاش</b> — أول ضغطة: الورقة بتنور برتقالي مرتين زي تنبيه بيقولك «استنى قرارك»، وتفضل دافية لحد ما تقرر.',
+  '<b>لمعة</b> — أول ضغطة: لمعة ضوء بتعدي على الورقة بالعرض، زي لمعان الكارت الجديد.',
+  '<b>نطّة</b> — أول ضغطة: السعر ينط نطّة واحدة قوية لفوق ويفضل برتقالي. ضربة واحدة واضحة مش حركة مستمرة.',
+  '<b>ظل</b> — أول ضغطة: ضوء بيتحرك حوالين الورقة — الظل بينزلق من ناحية للناحية التانية. عمق ثلاثي الأبعاد من غير لمسة واحدة على الورقة.'
+];
+var curScen = 'normal', curVar = 0, soundOn = true, audio = null;
+
+function el(tag, cls, txt){ var e = document.createElement(tag); if(cls) e.className = cls; if(txt != null) e.textContent = txt; return e; }
+function buzz(ms){ try{ if(navigator.vibrate) navigator.vibrate(ms); }catch(e){} }
+function ensureAudio(){
+  if(!audio){ try{ audio = new (window.AudioContext || window.webkitAudioContext)(); }catch(e){} }
+  if(audio && audio.state === 'suspended') audio.resume();
+}
+function tone(freq, ms, type, vol, delay){
+  if(!soundOn || !audio) return;
+  var t = audio.currentTime + (delay || 0);
+  var o = audio.createOscillator(), g = audio.createGain();
+  o.type = type || 'sine'; o.frequency.value = freq;
+  g.gain.setValueAtTime(vol || .08, t);
+  g.gain.exponentialRampToValueAtTime(.0001, t + ms/1000);
+  o.connect(g); g.connect(audio.destination); o.start(t); o.stop(t + ms/1000 + .02);
+}
+function sClick(){ ensureAudio(); tone(620, 60, 'square', .05); }
+function sStamp(){ ensureAudio(); tone(150, 130, 'sine', .16); tone(90, 190, 'sine', .12, .04); buzz(35); }
+function sDeny(){ ensureAudio(); tone(220, 90, 'square', .05); tone(180, 120, 'square', .05, .1); }
+
+var toastTimer = null;
+function toast(msg){
+  var t = document.getElementById('toast').firstElementChild;
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function(){ t.classList.remove('show'); }, 1600);
+}
+
+function scenarioOf(){ var s = SCEN[curScen]; s.sub = curScen === 'subscriber'; return s; }
+
+function buildPaper(row, scen){
+  var paper = el('div', 'paper topborder');
+  var head = el('div', 'rhead');
+  var parts = scen.entry.split(' · ');
+  head.appendChild(el('span', null, parts[0]));
+  head.appendChild(el('span', 'sep', '·'));
+  head.appendChild(el('span', null, parts[1]));
+  head.appendChild(el('span', 'sep', '·'));
+  head.appendChild(el('span', null, parts[2]));
+  paper.appendChild(head);
+
+  var pricebox = el('div', 'pricebox');
+  if(scen.sub){
+    var big = el('div', null, 'مشترك شهري');
+    big.style.cssText = 'font-size:34px;font-weight:900;color:var(--orange-deep)';
+    pricebox.appendChild(big);
+    pricebox.appendChild(el('div', 'subline', 'مفيش رسوم خروج'));
+  } else {
+    var rowp = el('div', 'pricerow');
+    var p = el('p', 'price', scen.costText);
+    p.setAttribute('data-price','1');
+    rowp.appendChild(p);
+    rowp.appendChild(el('span', 'cur', 'ج.م'));
+    pricebox.appendChild(rowp);
+  }
+  paper.appendChild(pricebox);
+
+  var pillrow = el('div', 'pillrow');
+  pillrow.appendChild(el('span', 'durpill', scen.dur));
+  paper.appendChild(pillrow);
+
+  if(scen.grace){
+    paper.appendChild(el('div', 'freenote', 'لسه جوه مهلة الصفر — الخروج ببلاش، فمفيش زر خروج خالص. الحذف بقى سحبة على الشريط الأحمر اللي تحت'));
+  }
+  row.appendChild(paper);
+  return { paper: paper, priceEl: paper.querySelector('[data-price]') };
+}
+
+function buildSeal(row, scen, deleted){
+  var seal = el('div', 'seal' + (deleted ? ' del' : ''));
+  var inner = el('div', 'inner');
+  inner.appendChild(el('span', 't1', deleted ? '✓ اتمسحت' : '✓ تم الخروج'));
+  seal.appendChild(inner);
+  row.appendChild(seal);
+  return seal;
+}
+
+function buildReset(stage, noteEl){
+  var row = el('div', 'resetrow');
+  var b = el('button', 'resetchip', '↺ رجّع السيارة (تجربة)');
+  b.addEventListener('click', function(){ sClick(); mount(); });
+  row.appendChild(b);
+  stage.appendChild(row);
+  if(noteEl) stage.appendChild(noteEl);
+}
+
+function fire(row, stage, scen, deleted){
+  row.classList.add('stamped');
+  if(!deleted){
+    var tr = document.querySelector('.dtrack');
+    if(tr) tr.classList.add('gone');
+  }
+  var seal = buildSeal(row, scen, deleted);
+  seal.classList.add('show');
+  sStamp();
+  var note = el('div', 'done-note', deleted
+    ? 'السيارة اتمسحت من الجاراج — (دي محاكاة، مفيش حاجة اتكتبت في حسابك)'
+    : 'الخروج اتسجّل في الدخل — (دي محاكاة، مفيش حاجة اتكتبت في حسابك)');
+  buildReset(stage, note);
+}
+
+/* arm helpers per variant */
+function armOn(pw, ghost){
+  pw.paper.classList.add('arm-' + (curVar + 1), 'armed-price');
+  if(ghost) ghost.classList.add('show');
+  var tr = document.querySelector('.dtrack');
+  if(tr) tr.classList.add('gone');
+}
+function armOff(pw, ghost){
+  pw.paper.classList.remove('armed-price');
+  for(var i = 1; i <= 10; i++) pw.paper.classList.remove('arm-' + i);
+  if(ghost) ghost.classList.remove('show');
+  var tr = document.querySelector('.dtrack');
+  if(tr) tr.classList.remove('gone');
+}
+
+/* ================= the flow ================= */
+function mount(){
+  var stage = document.getElementById('stage');
+  stage.innerHTML = '';
+  var scen = scenarioOf();
+  var hint = el('div', 'hintbar', 'دوس على الورقة مرتين للخروج · والحذف سحبة على الشريط الأحمر');
+  stage.appendChild(hint);
+
+  var col = el('div', 'receipt-col');
+  var row = el('div', 'receipt-row');
+  col.appendChild(row);
+
+  var pw = buildPaper(row, scen);
+
+  var GUARD = 700;
+  var guardNote = el('div', 'armhint');
+  guardNote.innerHTML = '<span>لحظة… الورقة لسه بتطبع</span>';
+  row.appendChild(guardNote);
+  setTimeout(function(){ guardNote.classList.remove('show'); }, 30);
+
+  var ghost = null, armhint2 = null;
+  if(!scen.grace){
+    ghost = el('div', 'ghost'); ghost.innerHTML = '<span>تم الخروج</span>';
+    pw.paper.appendChild(ghost);
+    armhint2 = el('div', 'armhint');
+    armhint2.innerHTML = '<span>اضغط تاني في أي مكان للتأكيد</span>';
+    pw.paper.appendChild(armhint2);
+  }
+
+  /* delete slide — directly under the paper */
+  var track = el('div', 'dtrack');
+  var dfill = el('div', 'dfill'); track.appendChild(dfill);
+  var dhint = el('div', 'dhint');
+  var arrows = el('div', 'arrows');
+  for(var i = 0; i < 3; i++){
+    var a = document.createElementNS('http://www.w3.org/2000/svg','svg');
+    a.setAttribute('viewBox','0 0 24 24'); a.setAttribute('fill','none');
+    a.setAttribute('stroke','currentColor'); a.setAttribute('stroke-width','3');
+    a.innerHTML = '<path d="M15 6l-6 6 6 6"/>';
+    arrows.appendChild(a);
+  }
+  dhint.appendChild(arrows);
+  track.appendChild(dhint);
+  var knob = el('div', 'dknob idle');
+  var kico = document.createElementNS('http://www.w3.org/2000/svg','svg');
+  kico.setAttribute('viewBox','0 0 24 24');
+  kico.setAttribute('fill','none'); kico.setAttribute('stroke','currentColor'); kico.setAttribute('stroke-width','2.4');
+  kico.innerHTML = '<path d="M3 6h18M8 6V4h8v2m-9 0 1 14h8l1-14"/>';
+  knob.appendChild(kico);
+  track.appendChild(knob);
+  col.appendChild(track);
+  stage.appendChild(col);
+
+  /* checkout: tap-tap on the paper */
+  if(!scen.grace){
+    var armed = false, timer = null, guarded = true, done = false;
+    setTimeout(function(){ guarded = false; guardNote.classList.remove('show'); }, GUARD);
+    guardNote.classList.add('show');
+
+    pw.paper.addEventListener('click', function(){
+      if(guarded || done) return;
+      if(!armed){
+        armed = true;
+        sClick(); buzz(12);
+        armOn(pw, ghost);
+        armhint2.classList.add('show');
+        hint.classList.add('off');
+        timer = setTimeout(function(){
+          armed = false;
+          armOff(pw, ghost);
+          armhint2.classList.remove('show');
+          pw.paper.classList.add('shake'); sDeny();
+          setTimeout(function(){ pw.paper.classList.remove('shake'); hint.classList.remove('off'); }, 450);
+        }, 4000);
+      } else {
+        done = true; clearTimeout(timer);
+        armOff(pw, ghost);
+        sStamp(); buzz(30);
+        fire(row, stage, scen, false);
+      }
+    });
+  }
+
+  /* delete: full slide on the red track */
+  var startX = 0, curX = 0, dragging = false, done6 = false;
+  var W6 = function(){ return track.clientWidth - 12 - knob.offsetWidth; };
+  knob.addEventListener('pointerdown', function(e){
+    if(done6) return;
+    e.preventDefault();
+    try{ knob.setPointerCapture(e.pointerId); }catch(err){}
+    dragging = true; startX = e.clientX; curX = 0;
+    knob.classList.remove('idle');
+    dhint.style.opacity = '.2';
+    if(armed){ armed = false; clearTimeout(timer); armOff(pw, ghost); armhint2.classList.remove('show'); hint.classList.remove('off'); }
+    sClick();
+  });
+  knob.addEventListener('pointermove', function(e){
+    if(!dragging || done6) return;
+    curX = Math.min(0, e.clientX - startX);
+    var max = W6();
+    var p = Math.min(1, Math.abs(curX) / max);
+    knob.style.transition = 'none';
+    knob.style.transform = 'translateX(' + curX + 'px)';
+    dfill.style.transform = 'scaleX(' + p + ')';
+    if(p >= .98){ finish6(); }
+  });
+  function release6(){
+    if(!dragging || done6) return;
+    dragging = false;
+    var p = Math.abs(curX) / W6();
+    if(p < .98){
+      knob.style.transition = 'transform .45s cubic-bezier(.2,1.6,.4,1)';
+      knob.style.transform = 'translateX(0)';
+      dfill.style.transition = 'transform .3s'; dfill.style.transform = 'scaleX(0)';
+      setTimeout(function(){ dfill.style.transition = ''; knob.style.transition = ''; }, 350);
+      dhint.style.opacity = '';
+      if(p > .4){ toast('كمّل السحبة لآخر الطريق'); sDeny(); }
+    }
+  }
+  knob.addEventListener('pointerup', release6);
+  knob.addEventListener('pointercancel', release6);
+  function finish6(){
+    done6 = true; dragging = false;
+    knob.classList.remove('idle');
+    knob.style.transition = 'transform .35s ease-in, opacity .35s';
+    knob.style.transform = 'translateX(' + (-track.clientWidth) + 'px)';
+    knob.style.opacity = '0';
+    dfill.style.transform = 'scaleX(1)';
+    dhint.style.opacity = '0';
+    try{ navigator.vibrate([40,60,40]); }catch(e){}
+    sStamp();
+    setTimeout(function(){ fire(row, stage, scen, true); }, 380);
+  }
+
+  document.getElementById('tagline').innerHTML = VAR_TAG[curVar] +
+    ' · <b>الحذف:</b> امسك الشريط الأحمر واسحبه — البار بيمتلى أحمر غامق وإنت بتسحب، ونص سحبة بيرجعك بنطة مطاطية.';
+
+  var details = el('details', 'lab');
+  details.innerHTML = '<summary>التفاصيل الصغيرة اللي مستخبية في التصميم ده</summary>' +
+    '<b>سد الخروج برتقالي وسد الحذف أحمر</b> — «برتقالي = حاجة بتعدّي، أحمر = مشكلة» · أي حاجة تشتغل من الاتنين، التانية بتختفي في نفس اللحظة — مفيش هدفين قدام إيدك · أول ٧٠٠ مم الورقة بتقول «لحظة… لسه بتطبع» ولو شيلت إيدك قبل التأكيد بترجع كل حاجة زي ما كانت بالهزة · ٤ ثواني من غير تأكيد والحالة بترجع زي ما كانت · الحذف مبيحصلش غير بسحبة كاملة لآخر الشريط · الهزة في الحذف مزدوجة (40-60-40ms) · أيقونة السلة واحدة بس — على زرار اللي بتمسكه · البار بيمتلى أحمر غامق صلب (مش شفاف) وإنت بتسحب.';
+  stage.appendChild(details);
+}
+
+(function init(){
+  var vrow = document.getElementById('varsrow');
+  VARS.forEach(function(name, i){
+    var b = el('button', 'vchip' + (i === curVar ? ' on' : ''), name);
+    b.addEventListener('click', function(){
+      curVar = i; sClick();
+      Array.prototype.forEach.call(vrow.children, function(c, j){ c.classList.toggle('on', j === i); });
+      mount();
+    });
+    vrow.appendChild(b);
+  });
+  var srow = document.getElementById('scenrow');
+  Array.prototype.forEach.call(srow.querySelectorAll('.schip'), function(c){
+    c.addEventListener('click', function(){
+      curScen = c.getAttribute('data-scen'); sClick();
+      Array.prototype.forEach.call(srow.querySelectorAll('.schip'), function(x){ x.classList.toggle('on', x === c); });
+      mount();
+    });
+  });
+  document.getElementById('soundbtn').addEventListener('click', function(){
+    soundOn = !soundOn;
+    this.textContent = soundOn ? '🔊' : '🔇';
+    if(soundOn){ ensureAudio(); sClick(); }
+  });
+  document.addEventListener('pointerdown', ensureAudio, { once: true });
+  mount();
+})();
+</script>
+</body>
+</html>
