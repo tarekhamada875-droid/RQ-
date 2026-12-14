@@ -17,10 +17,10 @@ import { claimIdempotencyRecord, saveIdempotencyResult, saveIdempotencyResultStm
 import { MAINTAINED_SUMMARY_VERSION } from '../../workerMaintenance';
 import { bumpMaintainedGarageDailyDelta, bumpMaintainedGarageDailyDeltaStmt } from './subscriberWrites';
 import { garageDocumentToCheckInState, vehicleDocumentToCheckInState } from '../../adapters/vehicleCheckInAdapter';
-import { decideVehicleCheckIn } from '../../domain/vehicleCheckIn';
-import { decideVehicleCheckOut } from '../../domain/vehicleCheckOut';
+import { decideVehicleCheckIn } from '../../../shared/domain/vehicleCheckIn';
+import { decideVehicleCheckOut } from '../../../shared/domain/vehicleCheckOut';
 import { garageDocumentToCheckOutState, vehicleDocumentToCheckOutState } from '../../adapters/vehicleCheckOutAdapter';
-import { calculateVehicleCost } from '../../domain/vehicleCost';
+import { calculateVehicleCost } from '../../../shared/domain/vehicleCost';
 import { debitRegularEntry, materializeCreditLedgerEntry } from '../../domain/prepaidCreditLedger';
 import { createOperationId, nextOperationVersion } from '../../deltaProjection';
 import { canMutateGarageOwnedData } from '../../domain/authorization';

@@ -1,56 +1,17 @@
-import { safeDate } from './dates';
-import { VEHICLE_COST_GRACE_WINDOW_MS } from './limits';
-import { MAX_STAY_COST_EGP } from '../../server/domain/vehicleCost';
+import { calculateVehicleCost, MAX_STAY_COST_EGP } from '../../shared/domain/vehicleCost';
 
 /**
- * Client-side vehicle cost calculation.
+ * Client-side vehicle cost preview.
  *
- * Mirrors server/domain/vehicleCost.ts calculateVehicleCost() — keep the
- * two in sync if either changes. The server is authoritative at checkout;
- * this function is used for live cost previews in the UI.
- * The MAX_STAY_COST_EGP (999) ceiling is imported from the server module so
- * there is exactly one place defining the cap (owner directive 2026-11-19).
+ * Thin wrapper over the ONE canonical implementation in
+ * shared/domain/vehicleCost.ts (local-first Phase 1) — the server door and
+ * this preview can no longer drift apart. The MAX_STAY_COST_EGP (999)
+ * ceiling comes from the same shared module (owner directive 2026-11-19).
  */
 
-const MS_PER_HOUR = 3600000;
-const MS_PER_DAY = 86400000;
+export { MAX_STAY_COST_EGP };
 
 export const calculateCost = (vehicle: any, garage: any, referenceNow?: Date): number => {
   if (!vehicle || !garage) return 0;
-
-  // Default to hourly if type is missing (for legacy data in activePlates)
-  const type = vehicle.type || 'hourly';
-
-  const now = referenceNow || new Date();
-  let start = now;
-
-  if (vehicle.entryTime) {
-    start = safeDate(vehicle.entryTime);
-  }
-
-  const diffMs = now.getTime() - start.getTime();
-
-  // If it's within the grace window, it's FREE (protection against accidental entry error)
-  if (diffMs < VEHICLE_COST_GRACE_WINDOW_MS) return 0;
-
-  // 0. Subscribers are always FREE at check-out
-  if (vehicle.isSubscriber) return 0;
-
-  if (type === 'overnight') {
-    const overnightRate = garage.overnightRate || 0;
-    const days = Math.ceil(diffMs / MS_PER_DAY);
-    const total = Math.max(1, days) * overnightRate;
-    return Math.min(MAX_STAY_COST_EGP, Math.round(total * 100) / 100);
-  }
-
-  if (type === 'hourly') {
-    const hourlyRate = garage.hourlyRate || 0;
-    const hours = Math.ceil(diffMs / MS_PER_HOUR);
-    // Hourly billing is independent of overnight — no day-rate switch — but
-    // the money TOTAL is clamped to MAX_STAY_COST_EGP like overnight (owner
-    // directive 2026-11-19, supersedes the previous "no cap" directive).
-    const total = Math.min(MAX_STAY_COST_EGP, Math.max(1, hours) * hourlyRate);
-    return Math.round(total * 100) / 100;
-  }
-  return 0;
+  return calculateVehicleCost(vehicle, garage, referenceNow ? referenceNow.getTime() : Date.now());
 };

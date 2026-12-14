@@ -20,7 +20,7 @@ import { createTestD1 } from './db/testD1';
 import { upsertSession, upsertSessionIndex } from './db/repos/sessions';
 import { hashSessionId } from './auth/sessionMarkers';
 import { garageDocumentToCheckOutState } from './adapters/vehicleCheckOutAdapter';
-import { decideVehicleCheckOut } from './domain/vehicleCheckOut';
+import { decideVehicleCheckOut } from '../shared/domain/vehicleCheckOut';
 
 const mockDb = new MockFirestore();
 const d1State: D1BackendTestState = { db: null };
