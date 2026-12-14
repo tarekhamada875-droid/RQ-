@@ -4,7 +4,7 @@ import { getCleanPlate, getRawPlate, getPlateParts, isPlateValid, formatArabicDi
 import { Garage, Vehicle } from '../../types';
 import { LicensePlateKeyboard } from './LicensePlateKeyboard';
 import { vehicleService } from '../../services';
-import { isLocalFirstEnabled } from '../../offline/flag';
+import { isLocalFirstEnabled, isPrepaidGarage } from '../../offline/flag';
 import { notebookGetVehicleDoc } from '../../offline/localVehicleService';
 import { CheckoutReceipt } from "./CheckoutReceipt";
 
@@ -228,6 +228,9 @@ export const RegistrationCard = memo(({
   // GarageDashboardView.
   const prepaidCreditsEnabled = garage?.billingModel === 'prepaid_credits' || typeof garage?.credits === 'number';
   const isBalanceDepleted = prepaidCreditsEnabled && Number(garage?.credits ?? 0) <= 0;
+  // The plate lookup answers from the notebook only for credit garages
+  // running local-first (same gate as the vehicle operations).
+  const useNotebook = useMemo(() => isLocalFirstEnabled() && isPrepaidGarage(garage), [garage]);
 
   useEffect(() => {
     // Only complete, valid plates are worth a read. Anything else resets
@@ -244,7 +247,7 @@ export const RegistrationCard = memo(({
     const generation = ++lookupGenerationRef.current;
     const timer = setTimeout(async () => {
       try {
-        const doc = isLocalFirstEnabled()
+        const doc = useNotebook
           ? await notebookGetVehicleDoc(rawPlate)
           : await vehicleService.getVehicleDocOnce(garage.id, rawPlate);
         if (lookupGenerationRef.current !== generation) return; // a newer lookup superseded this one
@@ -256,7 +259,7 @@ export const RegistrationCard = memo(({
       }
     }, PLATE_LOOKUP_DEBOUNCE_MS);
     return () => clearTimeout(timer);
-  }, [garage?.id, isPlateValidMemo, rawPlate]);
+  }, [garage?.id, isPlateValidMemo, rawPlate, useNotebook]);
 
   // Rate display layout — which check-in buttons to show
   const hourlyPrice = Number(garage?.hourlyRate) || 0;

@@ -1,11 +1,12 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useState } from 'react';
 import type { Garage, Vehicle } from '../types';
 import { vehicleService } from '../services';
 import { soundManager } from '../utils/sounds';
 import { formatPlateNumber } from '../utils/plates';
 import { useVehicleOperations } from './useVehicleOperations';
+import { setLocalFirstEnabled } from '../offline/flag';
 import { ServerTimeProvider } from './serverTimeContext';
 
 vi.mock('../services', () => { const _svc = {
@@ -19,7 +20,15 @@ vi.mock('../utils/sounds', () => ({
   soundManager: { play: vi.fn() },
 }));
 
+// These tests pin the SERVER-path feedback contract. The local-first flip
+// (Phase 4b) routes credit garages to the notebook by default, so they run
+// with the kill switch on — the notebook path is covered in src/offline.
+beforeEach(() => {
+  setLocalFirstEnabled(false);
+});
+
 afterEach(() => {
+  setLocalFirstEnabled(true);
   cleanup();
   vi.clearAllMocks();
 });

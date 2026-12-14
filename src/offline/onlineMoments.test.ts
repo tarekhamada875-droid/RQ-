@@ -31,14 +31,22 @@ vi.mock('./boxService', () => ({
   settleChipBox: vi.fn()
 }));
 
+vi.mock('../services/vehicleService', () => ({
+  vehicleService: {
+    getInsideVehicles: vi.fn()
+  }
+}));
+
 import { garageService } from '../services/garageService';
 import { adminSubscriberService } from '../services/adminSubscriberService';
+import { vehicleService } from '../services/vehicleService';
 import { cutChipBox, settleChipBox } from './boxService';
 
 const mockedGetGarage = vi.mocked(garageService.getGarageById);
 const mockedGetSubscribers = vi.mocked(adminSubscriberService.getMoreSubscribers);
 const mockedCut = vi.mocked(cutChipBox);
 const mockedSettle = vi.mocked(settleChipBox);
+const mockedGetInside = vi.mocked(vehicleService.getInsideVehicles);
 
 async function seedProfile(storage: NotebookStorage, overrides: Partial<NotebookGarageProfile> = {}): Promise<void> {
   const profile: NotebookGarageProfile = {
@@ -75,10 +83,80 @@ describe('runOnlineMoment', () => {
     expect(mockedGetGarage).not.toHaveBeenCalled();
   });
 
-  it('is a no-op when the garage has no notebook profile yet', async () => {
+  it('is a no-op when the garage has no notebook and is NOT a credit garage', async () => {
+    mockedGetGarage.mockResolvedValue({
+      id: garageId,
+      name: 'g',
+      phone: '',
+      hourlyRate: 25,
+      overnightRate: 120,
+      billingModel: 'subscription'
+    } as any);
+
     const summary = await runOnlineMoment(garageId);
+
     expect(summary.ran).toBe(false);
-    expect(mockedGetGarage).not.toHaveBeenCalled();
+    expect(summary.bootstrapped).toBe(false);
+    expect(await storage.getGarageProfile()).toBeNull();
+  });
+
+  it('bootstraps a credit garage on first run: profile, inside cars, subscribers, first box', async () => {
+    mockedGetGarage.mockResolvedValue({
+      id: garageId,
+      name: 'g',
+      phone: '',
+      hourlyRate: 25,
+      overnightRate: 120,
+      credits: 7,
+      todayCount: 3,
+      lastTransactionDate: '2026-12-13',
+      todayRevenue: 60,
+      totalRevenue: 900,
+      totalVehiclesOut: 45
+    } as any);
+    mockedGetSubscribers.mockResolvedValue({
+      subscribers: [
+        { id: 's1', plateNumber: 'abc 123', plateNumberRaw: 'abc123', ownerName: 'Ali', startDate: '2026-12-01', endDate: '2026-12-31' }
+      ] as any,
+      lastDoc: null,
+      hasMore: false
+    });
+    mockedGetInside.mockResolvedValue([
+      {
+        id: 'xyz789',
+        plateNumber: 'xyz 789',
+        plateNumberRaw: 'xyz789',
+        type: 'hourly',
+        status: 'inside',
+        entryTime: new Date(Date.now() - 30 * 60 * 1000).toISOString(),
+        isSubscriber: false,
+        staffName: 'Ali',
+        enteredByEntityId: garageId,
+        enteredByRole: 'garage'
+      }
+    ] as any);
+    mockedCut.mockResolvedValue({ ok: true, box: {} as any, walletAfter: 0 });
+
+    const summary = await runOnlineMoment(garageId);
+
+    expect(summary.bootstrapped).toBe(true);
+    expect(summary.ran).toBe(true);
+    expect(summary.cut).toBe(true);
+    expect(mockedCut).toHaveBeenCalledTimes(1);
+
+    const profile = await storage.getGarageProfile();
+    expect(profile?.exists).toBe(true);
+    expect(profile?.hourlyRate).toBe(25);
+    expect(profile?.todayCount).toBe(3);
+    expect(profile?.lastTransactionDate).toBe('2026-12-13');
+
+    const imported = await storage.getCar('xyz789');
+    expect(imported?.status).toBe('inside');
+    expect(imported?.enteredByEntityId).toBe(garageId);
+    expect(imported?.chipSeq).toBeNull();
+
+    const subs = await storage.listSubscribers();
+    expect(subs).toHaveLength(1);
   });
 
   it('syncs flags + rates + subscribers, then cuts a box when the wallet has credits', async () => {

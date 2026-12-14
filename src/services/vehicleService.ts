@@ -103,6 +103,17 @@ export const vehicleService = {
   },
 
   /**
+   * Local-first bootstrap (Phase 4b): one read of ALL cars currently inside,
+   * used once per device to seed the notebook when a garage flips — cars
+   * that entered under the old flow must stay check-outable on the phone.
+   */
+  getInsideVehicles: async (garageId: string): Promise<Vehicle[]> => {
+    const params = new URLSearchParams({ garageId });
+    const data = await apiFetch<{ success: boolean; vehicles: Vehicle[] }>(`/api/vehicles/inside?${params.toString()}`);
+    return data.vehicles ?? [];
+  },
+
+  /**
    * The daily report's FALLBACK stats source — today's daily_stats doc via
    * the Worker (BFF): GET /api/garages/:id/reports/today-stats, the same doc
    * the Worker summary read serves, so fallback numbers match the fresh
