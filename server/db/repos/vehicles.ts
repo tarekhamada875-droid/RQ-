@@ -77,7 +77,7 @@ export async function queryVehiclesByStatus(db: D1Db, garageId: string, status: 
  * The credit debit nested map goes into creditDebitJson (a REAL amount plus
  * the ledger entry id — the money audit trail).
  */
-export async function upsertVehicle(db: D1Db, garageId: string, vehicleId: string, fields: Row): Promise<void> {
+export function upsertVehicleStmt(db: D1Db, garageId: string, vehicleId: string, fields: Row): D1PreparedStatement {
   const merged: Row = {
     garageId,
     id: vehicleId,
@@ -106,10 +106,14 @@ export async function upsertVehicle(db: D1Db, garageId: string, vehicleId: strin
     ? `DO UPDATE SET ${updates.join(', ')}`
     : 'DO NOTHING';
 
-  await db.prepare(
+  return db.prepare(
     `INSERT INTO vehicles (${columns.join(', ')}) VALUES (${placeholders})
      ON CONFLICT (garageId, id) ${conflictUpdates}`
-  ).bind(...columns.map((column) => converted[column])).run();
+  ).bind(...columns.map((column) => converted[column]));
+}
+
+export async function upsertVehicle(db: D1Db, garageId: string, vehicleId: string, fields: Row): Promise<void> {
+  await upsertVehicleStmt(db, garageId, vehicleId, fields).run();
 }
 
 export function deleteVehicleStmt(db: D1Db, garageId: string, vehicleId: string): D1PreparedStatement {

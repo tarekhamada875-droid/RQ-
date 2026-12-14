@@ -182,6 +182,16 @@ export function useVehicleOperations({
 
       const serverData = (res as any).data;
 
+      // Defense in depth (owner bug report 2026-12-14): a success with no
+      // usable payload is an ambiguous response (e.g. a legacy stale
+      // idempotency claim). Never fabricate local state from it — the
+      // operator must see that the check-in is NOT confirmed, or a ghost
+      // "inside" car with a stale balance is exactly what gets displayed.
+      if (!serverData?.vehicle && typeof serverData?.carsInside !== 'number') {
+        showToast('تعذر تأكيد إدخال السيارة — حاول مرة أخرى', 'error');
+        return formatted;
+      }
+
       const countPatch: Partial<Garage> = {};
       if (typeof serverData?.carsInside === 'number') countPatch.carsInside = serverData.carsInside;
       if (typeof serverData?.dailyCount === 'number') {

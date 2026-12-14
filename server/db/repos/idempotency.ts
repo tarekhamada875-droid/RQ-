@@ -98,6 +98,16 @@ export function saveIdempotencyResultStmt(db: D1Db, id: string, result: unknown)
     .bind(JSON.stringify(result ?? null), id);
 }
 
+/**
+ * Drop a stale claim — one whose attempt died before saveIdempotencyResult
+ * committed (resultJson IS NULL). The guard `AND resultJson IS NULL` makes
+ * this safe to race: a claim that HAS a result (a completed operation) is
+ * never deleted, so a concurrent duplicate keeps its cached result.
+ */
+export async function deleteStaleIdempotencyClaim(db: D1Db, id: string): Promise<number> {
+  return runStmt(db, 'DELETE FROM idempotency_records WHERE id = ? AND resultJson IS NULL', id);
+}
+
 export async function saveIdempotencyResult(db: D1Db, id: string, result: unknown): Promise<void> {
   await saveIdempotencyResultStmt(db, id, result).run();
 }

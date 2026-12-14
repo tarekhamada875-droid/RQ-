@@ -227,6 +227,17 @@ export async function debitCreditsGuarded(
   return { ok: true, balanceAfter: Number(row.credits) };
 }
 
+export function debitCreditsStmt(
+  db: D1Db,
+  garageId: string,
+  amount: number,
+  now = Date.now()
+): D1PreparedStatement {
+  return db
+    .prepare('UPDATE garages SET credits = credits - ?, updatedAt = ? WHERE id = ?')
+    .bind(amount, now, garageId);
+}
+
 /**
  * Guarded credit grant (admin/grant flows). `maxBalance` encodes the wall
  * behavior — grants that would push the balance past the cap are rejected
@@ -278,6 +289,32 @@ export async function applyCheckInCounters(
     now,
     garageId
   );
+}
+
+export function applyCheckInCountersStmt(
+  db: D1Db,
+  garageId: string,
+  update: { today: string; isNewDay: boolean; carsInsideDelta: number; revenueDelta?: number },
+  now = Date.now()
+): D1PreparedStatement {
+  return db
+    .prepare(
+      `UPDATE garages SET
+      carsInside = MAX(0, COALESCE(carsInside, 0) + ?),
+      todayCount = CASE WHEN ? = 1 THEN 1 ELSE COALESCE(todayCount, 0) + ? END,
+      todayRevenue = CASE WHEN ? = 1 THEN 0 ELSE COALESCE(todayRevenue, 0) + ? END,
+      lastTransactionDate = ?,
+      updatedAt = ?
+     WHERE id = ?`
+    )
+    .bind(
+      update.carsInsideDelta,
+      encodeBool(update.isNewDay), 1,
+      encodeBool(update.isNewDay), update.revenueDelta ?? 0,
+      update.today,
+      now,
+      garageId
+    );
 }
 
 export function applyCheckOutCountersStmt(

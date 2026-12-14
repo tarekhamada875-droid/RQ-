@@ -8,12 +8,12 @@
  * in the same logical step.
  */
 import { firstRow, runStmt, type D1Db, type D1PreparedStatement, type Row } from '../repos/rows';
-import { getVehicleDoc, upsertVehicle, deleteVehicle, deleteVehicleStmt } from '../repos/vehicles';
-import { getGarageDoc, debitCreditsGuarded, applyCheckInCounters, applyCheckOutCountersStmt } from '../repos/garages';
+import { getVehicleDoc, upsertVehicleStmt, deleteVehicle, deleteVehicleStmt } from '../repos/vehicles';
+import { getGarageDoc, applyCheckInCountersStmt, applyCheckOutCountersStmt, debitCreditsStmt } from '../repos/garages';
 import { lookupSubscriberByPlate } from '../repos/subscribers';
-import { insertLedgerEntry } from '../repos/creditLedger';
+import { insertLedgerEntryStmt, findDebitLedgerEntryByKey, type CreditLedgerEntry } from '../repos/creditLedger';
 import { insertActivityLog } from '../repos/activityLogs';
-import { claimIdempotencyRecord, saveIdempotencyResult, saveIdempotencyResultStmt } from '../repos/idempotency';
+import { claimIdempotencyRecord, saveIdempotencyResult, saveIdempotencyResultStmt, deleteStaleIdempotencyClaim, idempotencyRecordId } from '../repos/idempotency';
 import { MAINTAINED_SUMMARY_VERSION } from '../../workerMaintenance';
 import { bumpMaintainedGarageDailyDelta, bumpMaintainedGarageDailyDeltaStmt } from './subscriberWrites';
 import { garageDocumentToCheckInState, vehicleDocumentToCheckInState } from '../../adapters/vehicleCheckInAdapter';
@@ -111,15 +111,55 @@ export type CheckInVehicleOutcome =
   | { status: 'checked-in'; resultData: Row };
 
 /**
- * POST /api/vehicles/check-in under D1. Mirrors the Firestore transaction
- * read-by-read: idempotency probe, garage/vehicle/subscriber reads, the
- * pure check-in decision, the guarded prepaid debit, then the vehicle,
- * garage-counter, daily_stats, and maintained-summary writes.
+ * POST /api/vehicles/check-in under D1. Read-validate-decide upstream
+ * (idempotency probe, garage/vehicle/subscriber reads, the pure decision),
+ * then ONE atomic D1 batch commits everything: the guarded prepaid debit
+ * (the non-negative trigger RAISEs and rolls the whole batch back on
+ * insufficient credits), the ledger entry, the vehicle, garage counters,
+ * daily_stats, maintained summaries, and the idempotency result.
+ *
+ * Owner bug report 2026-12-14: the pre-batch door wrote each statement
+ * sequentially, so an interrupted attempt could leave a car inside without
+ * its debit (or a debit without the car), and the retry hit a stale
+ * idempotency claim whose empty cached result made the route answer
+ * success:{} — the client then showed the car inside with no balance
+ * change, and the NEXT check-in appeared to deduct both at once.
  */
 export async function checkInVehicleDoor(
   db: D1Db,
   args: CheckInVehicleDoorArgs
 ): Promise<CheckInVehicleOutcome> {
+  let outcome = await runCheckInDoor(db, args, { skipCreditDebit: false, priorLedgerEntry: null });
+  // One self-heal pass is enough: the re-run either completes (its result
+  // is saved) or rejects — a second stale claim would mean a concurrent
+  // request re-claimed the key between our delete and re-claim, and that
+  // request owns the outcome now.
+  if (outcome.status === 'stale-claim') {
+    await deleteStaleIdempotencyClaim(
+      db,
+      idempotencyRecordId(args.idempotencyKey as string, '/api/vehicles/check-in', args.actorUid || undefined)
+    );
+    const priorLedgerEntry = await findDebitLedgerEntryByKey(
+      db, args.garageId, args.idempotencyKey as string, 'regular_vehicle_entry'
+    );
+    const retried = await runCheckInDoor(db, args, { skipCreditDebit: priorLedgerEntry !== null, priorLedgerEntry });
+    outcome = retried.status === 'stale-claim'
+      ? { status: 'rejected', error: 'CHECK_IN_CLAIM_CONFLICT', conflictVehicle: null }
+      : retried;
+  }
+  return outcome;
+}
+
+interface CheckInDoorRunOptions {
+  skipCreditDebit: boolean;
+  priorLedgerEntry: CreditLedgerEntry | null;
+}
+
+async function runCheckInDoor(
+  db: D1Db,
+  args: CheckInVehicleDoorArgs,
+  opts: CheckInDoorRunOptions
+): Promise<CheckInVehicleOutcome | { status: 'stale-claim' }> {
   const now = args.now ?? Date.now();
   let claimId: string | null = null;
   if (args.idempotencyKey) {
@@ -129,7 +169,12 @@ export async function checkInVehicleDoor(
       actorUid: args.actorUid || null,
       requestFingerprint: args.requestFingerprint ?? null
     }, now);
-    if (claim.status === 'duplicate') return { status: 'duplicate', cachedResult: claim.cachedResult };
+    if (claim.status === 'duplicate') {
+      // A completed attempt always saved its resultJson; a NULL result
+      // means the attempt was interrupted mid-flight — self-heal upstream.
+      if (claim.cachedResult === null || claim.cachedResult === undefined) return { status: 'stale-claim' };
+      return { status: 'duplicate', cachedResult: claim.cachedResult };
+    }
     if (claim.status === 'reuse-error') return { status: 'reuse-error' };
     claimId = claim.id;
   }
@@ -162,109 +207,72 @@ export async function checkInVehicleDoor(
   const garageData: Row = garageDoc || {};
   const prepaidCreditsEnabled = garageData.billingModel === 'prepaid_credits' || typeof garageData.credits === 'number';
   let creditDebit: { balance: number; entry: Row & { entryId: string; amount: number } } | null = null;
+  let debitLedgerStmt: D1PreparedStatement | null = null;
+  let debitBalanceStmt: D1PreparedStatement | null = null;
   if (prepaidCreditsEnabled && !isSubscriberAuthoritative) {
-    const validated = debitRegularEntry({
-      balance: Number(garageData.credits ?? 0),
-      amount: 1,
-      garageId: args.garageId,
-      actorUid: args.actorUid || 'system',
-      actorRole: args.actorRole || 'system',
-      reason: 'regular_vehicle_entry',
-      occurredAt: new Date(now).toISOString(),
-      idempotencyKey: args.idempotencyKey || args.requestFingerprint || '',
-    });
-    if (validated.ok === false) {
-      return { status: 'rejected', error: validated.error, conflictVehicle: null };
-    }
-    const guarded = await debitCreditsGuarded(db, args.garageId, 1, now);
-    if (guarded.ok === false) {
-      return { status: 'rejected', error: guarded.error, conflictVehicle: null };
-    }
-    const materialized = materializeCreditLedgerEntry({
-      ...validated.value.entry,
-      balanceBefore: guarded.balanceAfter + 1,
-      balanceAfter: guarded.balanceAfter,
-    });
-    if (materialized.ok === false) {
-      return { status: 'rejected', error: materialized.error, conflictVehicle: null };
-    }
-    creditDebit = { ...validated.value, balance: guarded.balanceAfter, entry: materialized.value as unknown as Row & { entryId: string; amount: number } };
-    await insertLedgerEntry(db, {
-      id: materialized.value.entryId,
-      garageId: materialized.value.garageId,
-      garageName: null,
-      kind: materialized.value.kind,
-      amount: materialized.value.amount,
-      balanceBefore: materialized.value.balanceBefore,
-      balanceAfter: materialized.value.balanceAfter,
-      actorUid: materialized.value.actorUid,
-      actorRole: materialized.value.actorRole,
-      reason: materialized.value.reason,
-      occurredAt: materialized.value.occurredAt,
-      idempotencyKey: materialized.value.idempotencyKey,
-      extra: { entryId: materialized.value.entryId }
-    });
-  }
-
-  await upsertVehicle(db, args.garageId, args.plateRaw, {
-    plate: args.plateNumber,
-    plateNumber: args.plateNumber,
-    plateNumberRaw: args.plateRaw,
-    type: args.vehicleType,
-    isSubscriber: isSubscriberAuthoritative,
-    entryTime: new Date(now),
-    status: 'inside',
-    staffId: args.actorEntityId || null,
-    staffName: args.staffName,
-    enteredByUid: args.actorUid || null,
-    enteredByEntityId: args.actorEntityId || null,
-    enteredByRole: args.actorRole || null,
-    operationId: args.operationId,
-    operationVersion: nextOperationVersion(vehicleDoc?.operationVersion),
-    ...(creditDebit ? {
-      creditDebitJson: {
-        amount: creditDebit.entry.amount,
-        ledgerEntryId: creditDebit.entry.entryId,
+    if (opts.skipCreditDebit && opts.priorLedgerEntry) {
+      // The interrupted attempt already committed the debit (its ledger row
+      // is the receipt). The fresh garage read above already reflects that
+      // debit — adopt it, never debit twice for one intent.
+      const prior = opts.priorLedgerEntry;
+      creditDebit = {
+        balance: Number(garageData.credits ?? 0),
+        entry: {
+          ...prior,
+          entryId: prior.id,
+          amount: Number(prior.amount),
+        } as unknown as Row & { entryId: string; amount: number },
+      };
+    } else {
+      const validated = debitRegularEntry({
+        balance: Number(garageData.credits ?? 0),
+        amount: 1,
+        garageId: args.garageId,
+        actorUid: args.actorUid || 'system',
+        actorRole: args.actorRole || 'system',
+        reason: 'regular_vehicle_entry',
+        occurredAt: new Date(now).toISOString(),
+        idempotencyKey: args.idempotencyKey || args.requestFingerprint || '',
+      });
+      if (validated.ok === false) {
+        return { status: 'rejected', error: validated.error, conflictVehicle: null };
       }
-    } : {})
-  });
-
-  await applyCheckInCounters(db, args.garageId, {
-    today: args.today,
-    isNewDay,
-    carsInsideDelta: 1
-  }, now);
-
-  const statsRow = await firstRow(
-    db, 'SELECT count FROM daily_stats WHERE garageId = ? AND dateId = ?', args.garageId, args.today
-  );
-  if (!statsRow) {
-    await runStmt(
-      db,
-      `INSERT INTO daily_stats (garageId, dateId, count, limitValue, revenue, reportAggregateVersion, reportJson, createdAt)
-       VALUES (?, ?, 1, 0, 0, 1, ?, ?)`,
-      args.garageId, args.today, JSON.stringify(emptyDailyReportAggregate()), now
-    );
-  } else {
-    await runStmt(
-      db,
-      'UPDATE daily_stats SET count = COALESCE(count, 0) + 1 WHERE garageId = ? AND dateId = ?',
-      args.garageId, args.today
-    );
+      const balanceBefore = validated.value.entry.balanceBefore as number;
+      const balanceAfter = validated.value.entry.balanceAfter as number;
+      const materialized = materializeCreditLedgerEntry({
+        ...validated.value.entry,
+        balanceBefore,
+        balanceAfter,
+      });
+      if (materialized.ok === false) {
+        return { status: 'rejected', error: materialized.error, conflictVehicle: null };
+      }
+      creditDebit = { ...validated.value, balance: balanceAfter, entry: materialized.value as unknown as Row & { entryId: string; amount: number } };
+      debitBalanceStmt = debitCreditsStmt(db, args.garageId, creditDebit.entry.amount, now);
+      debitLedgerStmt = insertLedgerEntryStmt(db, {
+        id: materialized.value.entryId,
+        garageId: materialized.value.garageId,
+        garageName: null,
+        kind: materialized.value.kind,
+        amount: materialized.value.amount,
+        balanceBefore: materialized.value.balanceBefore,
+        balanceAfter: materialized.value.balanceAfter,
+        actorUid: materialized.value.actorUid,
+        actorRole: materialized.value.actorRole,
+        reason: materialized.value.reason,
+        occurredAt: materialized.value.occurredAt,
+        idempotencyKey: materialized.value.idempotencyKey,
+        extra: { entryId: materialized.value.entryId }
+      });
+    }
   }
 
-  await bumpMaintainedGarageDelta(db, args.garageId, { carsInside: 1 }, {
-    name: garageData.name || '',
-    balanceExpiry: garageData.balanceExpiry || null,
-    isTrial: Boolean(garageData.isTrial),
-    dailyCapacity: Number(garageData.dailyCapacity || 0),
-    hourlyRate: Number(garageData.hourlyRate || 0)
-  }, now);
-  await bumpMaintainedGarageDailyDelta(db, args.garageId, args.today, { todayEntries: 1 }, now);
+  // Deterministic post-write counters (check-out pattern): the batch cannot
+  // answer mid-batch reads, and the SQL arithmetic in the counters statement
+  // keeps concurrent check-ins correct regardless.
+  const carsInsideAfter = Math.max(0, Number(garageData.carsInside ?? 0) + 1);
+  const dailyCountAfter = isNewDay ? 1 : Number(garageData.todayCount ?? 0) + 1;
 
-  const countersRow = await firstRow(
-    db, 'SELECT carsInside, todayCount FROM garages WHERE id = ?', args.garageId
-  );
   const resultData: Row = {
     isSubscriber: isSubscriberAuthoritative,
     vehicle: {
@@ -281,8 +289,8 @@ export async function checkInVehicleDoor(
       enteredByRole: args.actorRole || null,
       isSubscriber: isSubscriberAuthoritative
     },
-    carsInside: Number(countersRow?.carsInside ?? 1),
-    dailyCount: Number(countersRow?.todayCount ?? 1),
+    carsInside: carsInsideAfter,
+    dailyCount: dailyCountAfter,
     lastTransactionDate: args.today,
     dailyCapacity: 0
   };
@@ -295,9 +303,76 @@ export async function checkInVehicleDoor(
     };
   }
 
+  const statsRow = await firstRow(
+    db, 'SELECT count FROM daily_stats WHERE garageId = ? AND dateId = ?', args.garageId, args.today
+  );
+  const dailyStatsStmt = statsRow
+    ? db.prepare(
+        'UPDATE daily_stats SET count = COALESCE(count, 0) + 1 WHERE garageId = ? AND dateId = ?'
+      ).bind(args.garageId, args.today)
+    : db.prepare(
+        `INSERT INTO daily_stats (garageId, dateId, count, limitValue, revenue, reportAggregateVersion, reportJson, createdAt)
+         VALUES (?, ?, 1, 0, 0, 1, ?, ?)`,
+      ).bind(args.garageId, args.today, JSON.stringify(emptyDailyReportAggregate()), now);
+
+  // One atomic D1 batch: an interrupted attempt now commits nothing (the
+  // claim upstream is the only standalone write, and it self-heals), and a
+  // lost insufficient-credits race aborts the whole batch via the
+  // trg_garages_credits_non_negative trigger — no car ever lands inside
+  // without its debit.
+  const tailStatements: D1PreparedStatement[] = [];
+  if (debitBalanceStmt) tailStatements.push(debitBalanceStmt);
+  if (debitLedgerStmt) tailStatements.push(debitLedgerStmt);
+  tailStatements.push(
+    upsertVehicleStmt(db, args.garageId, args.plateRaw, {
+      plate: args.plateNumber,
+      plateNumber: args.plateNumber,
+      plateNumberRaw: args.plateRaw,
+      type: args.vehicleType,
+      isSubscriber: isSubscriberAuthoritative,
+      entryTime: new Date(now),
+      status: 'inside',
+      staffId: args.actorEntityId || null,
+      staffName: args.staffName,
+      enteredByUid: args.actorUid || null,
+      enteredByEntityId: args.actorEntityId || null,
+      enteredByRole: args.actorRole || null,
+      operationId: args.operationId,
+      operationVersion: nextOperationVersion(vehicleDoc?.operationVersion),
+      ...(creditDebit ? {
+        creditDebitJson: {
+          amount: creditDebit.entry.amount,
+          ledgerEntryId: creditDebit.entry.entryId,
+        }
+      } : {})
+    }),
+    applyCheckInCountersStmt(db, args.garageId, {
+      today: args.today,
+      isNewDay,
+      carsInsideDelta: 1
+    }, now),
+    dailyStatsStmt,
+    bumpMaintainedGarageDeltaStmt(db, args.garageId, { carsInside: 1 }, {
+      name: garageData.name || '',
+      balanceExpiry: garageData.balanceExpiry || null,
+      isTrial: Boolean(garageData.isTrial),
+      dailyCapacity: Number(garageData.dailyCapacity || 0),
+      hourlyRate: Number(garageData.hourlyRate || 0)
+    }, now),
+    bumpMaintainedGarageDailyDeltaStmt(db, args.garageId, args.today, { todayEntries: 1 }, now)
+  );
   if (claimId) {
-    await saveIdempotencyResult(db, claimId, resultData);
+    tailStatements.push(saveIdempotencyResultStmt(db, claimId, resultData));
   }
+  try {
+    await db.batch(tailStatements);
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('D1_GUARD_INSUFFICIENT_CREDITS')) {
+      return { status: 'rejected', error: 'INSUFFICIENT_CREDITS', conflictVehicle: null };
+    }
+    throw error;
+  }
+
   return { status: 'checked-in', resultData };
 }
 
