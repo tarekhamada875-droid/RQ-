@@ -89,7 +89,11 @@ export async function notebookCheckIn(
     return { ok: false, error: 'BOX_EMPTY' };
   }
   chipSeq = box.burnedSeqs.length + 1;
-  box = { ...box, burnedSeqs: [...box.burnedSeqs, chipSeq] };
+  box = {
+    ...box,
+    burnedSeqs: [...box.burnedSeqs, chipSeq],
+    burnedPlates: { ...box.burnedPlates, [chipSeq]: input.plateRaw }
+  };
   chipsRemaining = box.chips - box.burnedSeqs.length;
   await storage.putBox(box);
 
@@ -164,6 +168,9 @@ export async function notebookCheckOut(
   await storage.putGarageProfile({
     ...profile,
     todayCount: decision.value.isNewDay ? 0 : profile.todayCount,
+    todayRevenue: decision.value.isNewDay ? decision.value.cost : (profile.todayRevenue ?? 0) + decision.value.cost,
+    totalRevenue: (profile.totalRevenue ?? 0) + decision.value.cost,
+    totalVehiclesOut: (profile.totalVehiclesOut ?? 0) + 1,
     lastTransactionDate: input.today
   });
 

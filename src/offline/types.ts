@@ -26,6 +26,11 @@ export interface NotebookGarageProfile {
   readonly overnightRate: number;
   todayCount: number;
   lastTransactionDate: string | null;
+  /** Cash the garage collected today (check-out revenue) — garage-private. */
+  todayRevenue: number;
+  /** Lifetime cash the garage collected — garage-private. */
+  totalRevenue: number;
+  totalVehiclesOut: number;
 }
 
 export interface ChipBoxState {
@@ -36,6 +41,8 @@ export interface ChipBoxState {
   readonly issuedAt: number;
   /** Burned chip sequence numbers, in burn order. Length = chips spent. */
   readonly burnedSeqs: number[];
+  /** Which plate burned which chip — the settlement receipt. */
+  readonly burnedPlates: Record<number, string>;
 }
 
 export interface NotebookCarRecord {

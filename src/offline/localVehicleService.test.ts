@@ -1,0 +1,153 @@
+/**
+ * Local vehicle service tests (Phase 4a) — pins the ENVELOPE contract the
+ * hook depends on: check-in returns {success, data:{vehicle, carsInside,
+ * dailyCount, credits}}, where credits is the chips remaining; errors carry
+ * the SAME Arabic strings the Worker sends so the hook's phrase matching
+ * behaves identically offline.
+ */
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createMemoryNotebookStorage } from './memoryStorage';
+import { createLocalVehicleService } from './localVehicleService';
+import { setNotebookForTests } from './notebookInstance';
+import type { NotebookGarageProfile, NotebookStorage } from './types';
+
+vi.mock('../services/deviceSession', () => ({
+  getDeviceSessionUser: () => ({ uid: 'garage-uid-1' })
+}));
+
+import { notebookCheckIn } from './engine';
+
+async function seedProfile(storage: NotebookStorage, overrides: Partial<NotebookGarageProfile> = {}): Promise<void> {
+  const profile: NotebookGarageProfile = {
+    exists: true,
+    isDeleting: false,
+    isLocked: false,
+    isSuspended: false,
+    hourlyRate: 20,
+    overnightRate: 100,
+    todayCount: 0,
+    lastTransactionDate: null,
+    todayRevenue: 0,
+    totalRevenue: 0,
+    totalVehiclesOut: 0,
+    ...overrides
+  };
+  await storage.putGarageProfile(profile);
+}
+
+describe('localVehicleService', () => {
+  let storage: NotebookStorage;
+  const service = createLocalVehicleService(() => Promise.resolve(storageRef));
+  let storageRef: NotebookStorage;
+
+  beforeEach(() => {
+    storageRef = createMemoryNotebookStorage();
+    setNotebookForTests(storageRef);
+    storage = storageRef;
+  });
+
+  it('check-in returns the hook envelope with chips remaining as credits', async () => {
+    await seedProfile(storage);
+    await storage.putBox({
+      boxId: 'box_1',
+      token: 'tok',
+      chips: 5,
+      deviceId: 'dev-1',
+      issuedAt: Date.now(),
+      burnedSeqs: [],
+      burnedPlates: {}
+    });
+
+    const res = await service.checkInVehicle('garage-1', {
+      plateNumber: 'abc 123',
+      plateNumberRaw: 'abc123',
+      type: 'hourly'
+    });
+
+    expect(res.success).toBe(true);
+    const data = (res as { success: true; data: Record<string, unknown> }).data;
+    expect(data.credits).toBe(4);
+    expect(data.carsInside).toBe(1);
+    expect(data.dailyCount).toBe(1);
+    expect((data.vehicle as { plateNumberRaw: string }).plateNumberRaw).toBe('abc123');
+  });
+
+  it('already-inside refusal carries the exact Arabic server message', async () => {
+    await seedProfile(storage);
+    await storage.putBox({
+      boxId: 'box_1',
+      token: 'tok',
+      chips: 5,
+      deviceId: 'dev-1',
+      issuedAt: Date.now(),
+      burnedSeqs: [],
+      burnedPlates: {}
+    });
+    const now = Date.now();
+    await notebookCheckIn(storage, {
+      plateRaw: 'abc123',
+      plateNumber: 'abc 123',
+      type: 'hourly',
+      today: '2026-12-14',
+      actor: { uid: 'garage-uid-1', role: 'garage', entityId: 'garage-1', staffName: 'مدير الجراج' },
+      now
+    });
+
+    const res = await service.checkInVehicle('garage-1', {
+      plateNumber: 'abc 123',
+      plateNumberRaw: 'abc123',
+      type: 'hourly'
+    });
+
+    expect(res.success).toBe(false);
+    expect((res as { success: false; error: string }).error).toBe('هذه السيارة موجودة بالفعل بالداخل');
+    const envelope = (res as { envelope?: { vehicle?: unknown } }).envelope;
+    expect((envelope?.vehicle as { plateNumberRaw?: string })?.plateNumberRaw).toBe('abc123');
+  });
+
+  it('check-out returns the flat settlement envelope the hook patches from', async () => {
+    await seedProfile(storage);
+    await storage.putBox({
+      boxId: 'box_1',
+      token: 'tok',
+      chips: 5,
+      deviceId: 'dev-1',
+      issuedAt: Date.now(),
+      burnedSeqs: [],
+      burnedPlates: {}
+    });
+    // 2.5h keeps the elapsed window far from an hour boundary, so the two
+    // Date.now() reads (service call vs assertion) can never straddle an
+    // hour edge and disagree on the ceil().
+    const entry = Date.now() - (2 * 60 + 30) * 60 * 1000;
+    await notebookCheckIn(storage, {
+      plateRaw: 'abc123',
+      plateNumber: 'abc 123',
+      type: 'hourly',
+      today: '2026-12-14',
+      actor: { uid: 'garage-uid-1', role: 'garage', entityId: 'garage-1', staffName: 'مدير الجراج' },
+      now: entry
+    });
+
+    const car = await storage.getCar('abc123');
+    const res = await service.checkOutVehicle('garage-1', 'abc123');
+
+    expect(res.success).toBe(true);
+    const out = res as { success: true; cost: number; carsInside: number; todayRevenue: number; todayCount: number };
+    const hours = Math.max(1, Math.ceil((Date.now() - Number(car?.entryTime)) / (1000 * 60 * 60)));
+    expect(out.cost).toBe(Math.min(999, hours * 20));
+    expect(out.carsInside).toBe(0);
+    expect(out.todayRevenue).toBe(out.cost);
+    expect(out.todayCount).toBe(1);
+  });
+
+  it('hasActiveSubscriber answers from the synced notebook list', async () => {
+    await seedProfile(storage);
+    await storage.replaceSubscribers([
+      { id: 's1', plateNumber: 'abc 123', plateNumberRaw: 'abc123', name: 'Ali', startDate: '2026-12-01', endDate: '2026-12-31' }
+    ]);
+
+    expect(await service.hasActiveSubscriber('garage-1', 'abc123', 'abc 123')).toBe(true);
+    expect(await service.hasActiveSubscriber('garage-1', 'other1', 'other 1')).toBe(false);
+  });
+});
