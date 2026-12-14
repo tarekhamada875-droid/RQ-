@@ -417,7 +417,7 @@ export const DelegateDashboardView = memo(({
 
                     {/* Credit request status badges */}
                     {hasPendingCreditRequest && (
-                      <div className="flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1.5 rounded-lg bg-amber-100 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400">
+                      <div className="flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1.5 rounded-lg bg-yellow-100 dark:bg-yellow-950/40 text-yellow-700 dark:text-yellow-400">
                         <Clock className="w-3 h-3" />
                         طلب رصيد قيد المراجعة ({latestRequest?.amount} ج.م)
                       </div>

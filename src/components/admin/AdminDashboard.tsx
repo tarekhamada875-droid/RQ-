@@ -77,7 +77,7 @@ export const AdminDashboard = memo(({
   const onLogout = handleInitiateLogout;
   const onImmediateLogout = () => handleLogout(true);
   const systemConfig = useSystemConfig();
-  const resolvedAdminColor = systemConfig?.adminColor || '#FF7000';
+  const resolvedAdminColor = systemConfig?.adminColor || '#16A34A';
 
   // Hamburger menu state — small enough to keep local (just a UI toggle).
   const [showMenu, setShowMenu] = React.useState(false);

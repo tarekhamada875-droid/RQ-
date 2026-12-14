@@ -10,25 +10,27 @@
   --font-mono: "Outfit", "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-serif: "Amiri", Georgia, serif;
 
-  /* Brand accent (owner request, 2026-12-05): the gold/amber accent is
-     REPLACED app-wide by the brand orange, anchored at #FF7000. The
-     amber-* token names stay (they are the app's single accent hook —
-     123 usages across 30 files) but every shade now resolves to this
-     ramp. Class names are internal; the user only ever sees orange.
-     Ramp: 50 #FFF4EA / 100 #FFE5CC / 200 #FFC89A / 300 #FFA666 /
-     400 #FF8A33 / 500 #FF7000 (primary) / 600 #E05E00 / 700 #B84A00 /
-     800 #8F3A00 / 900 #703000 / 950 #3D1600. */
-  --color-amber-50: #FFF4EA;
-  --color-amber-100: #FFE5CC;
-  --color-amber-200: #FFC89A;
-  --color-amber-300: #FFA666;
-  --color-amber-400: #FF8A33;
-  --color-amber-500: #FF7000;
-  --color-amber-600: #E05E00;
-  --color-amber-700: #B84A00;
-  --color-amber-800: #8F3A00;
-  --color-amber-900: #703000;
-  --color-amber-950: #3D1600;
+  /* Brand accent (owner request, 2026-12-14): Ballot 4 "money green".
+     The orange brand (#FF7000) is REPLACED app-wide by green, anchored at
+     #16A34A. The amber-* token names stay (they are the app's single
+     accent hook — hundreds of usages across 46 files) but every shade now
+     resolves to this ramp. Class names are internal; the user only ever
+     sees green. Waiting/warning UI deliberately does NOT use this ramp —
+     those spots were moved to the yellow-* palette (yellow means "wait",
+     green means "go/money"). Ramp: 50 #F0FDF4 / 100 #DCFCE7 / 200 #BBF7D0
+     / 300 #86EFAC / 400 #4ADE80 / 500 #16A34A (primary) / 600 #12813C /
+     700 #166534 / 800 #14532D / 900 #0B3D20 / 950 #052E16. */
+  --color-amber-50: #F0FDF4;
+  --color-amber-100: #DCFCE7;
+  --color-amber-200: #BBF7D0;
+  --color-amber-300: #86EFAC;
+  --color-amber-400: #4ADE80;
+  --color-amber-500: #16A34A;
+  --color-amber-600: #12813C;
+  --color-amber-700: #166534;
+  --color-amber-800: #14532D;
+  --color-amber-900: #0B3D20;
+  --color-amber-950: #052E16;
 
   --shadow-sm: none;
   --shadow-md: none;
@@ -155,11 +157,11 @@
     inset: 0;
     z-index: -1;
     pointer-events: none;
-    background-color: #0d0b06;
+    background-color: #050b07;
     background-image:
-      linear-gradient(to right, rgba(217, 119, 6, 0.12) 1px, transparent 1px),
-      linear-gradient(to bottom, rgba(217, 119, 6, 0.12) 1px, transparent 1px),
-      radial-gradient(circle at 50% 100%, rgba(180, 83, 9, 0.25) 0%, rgba(120, 53, 15, 0.1) 45%, #080705 90%);
+      linear-gradient(to right, rgba(34, 197, 94, 0.10) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(34, 197, 94, 0.10) 1px, transparent 1px),
+      radial-gradient(circle at 50% 100%, rgba(22, 163, 74, 0.22) 0%, rgba(6, 78, 59, 0.10) 45%, #030805 90%);
     background-size: 28px 28px, 28px 28px, 100% 100%;
     background-position: 0 0, 0 0, 0 0;
   }
@@ -168,7 +170,7 @@
   .dark #root,
   .dark .theme-logged-in,
   .dark.theme-logged-in {
-    background-color: #0d0b06 !important;
+    background-color: #050b07 !important;
   }
 
   .custom-scrollbar::-webkit-scrollbar {
@@ -625,8 +627,8 @@ input[type="number"]::-webkit-outer-spin-button {
   50% { transform: translate3d(-9px, 0, 0); }
 }
 
-/* Confirm payoff — an orange seal slams across the paper (design contract:
-   brand orange is the sole accent; the retired green seal is gone). One
+/* Confirm payoff — a green seal slams across the paper (design contract:
+   brand green is the sole accent; Ballot 4, owner pick 2026-12-14). One
    line only — the owner removed the price/duration details from the stamp. */
 .receipt-confirm-overlay {
   position: absolute;
@@ -644,7 +646,7 @@ input[type="number"]::-webkit-outer-spin-button {
 }
 
 .receipt-confirm-seal {
-  border: 4px solid #e35f00;
+  border: 4px solid #12813C;
   border-radius: 20px;
   padding: 14px 30px;
   color: #0f172a;

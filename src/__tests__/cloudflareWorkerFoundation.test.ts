@@ -91,7 +91,7 @@ describe('CF3 — Cloudflare Worker HTTP Foundation', () => {
 
     const body = await res.json() as any;
     expect(body.success).toBe(true);
-    expect(body.config.adminColor).toBe('#FF7000');
+    expect(body.config.adminColor).toBe('#16A34A');
     expect(body.config.walletNumber).toBeUndefined();
     expect(body.config.paymentWalletNumber).toBe('');
     expect(body.config.subscriptionPrices).toBeUndefined();

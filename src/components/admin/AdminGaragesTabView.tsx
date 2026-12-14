@@ -74,9 +74,9 @@ export const AdminGaragesTabView: React.FC<AdminGaragesTabViewProps> = ({
             </div>
           )}
           {serverSearchError && (
-            <div className="px-4 pb-3 flex items-center justify-between gap-3 text-xs font-bold text-amber-600 dark:text-amber-400">
+            <div className="px-4 pb-3 flex items-center justify-between gap-3 text-xs font-bold text-yellow-700 dark:text-yellow-400">
               <span>{'فشل البحث على الخادم — يتم عرض النتائج المحملة فقط.'}</span>
-              {onRetryServerSearch && <button type="button" onClick={onRetryServerSearch} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-amber-300 px-3 dark:border-amber-700"><RefreshCw className="w-3.5 h-3.5" /> {'إعادة المحاولة'}</button>}
+              {onRetryServerSearch && <button type="button" onClick={onRetryServerSearch} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-yellow-300 px-3 dark:border-yellow-700"><RefreshCw className="w-3.5 h-3.5" /> {'إعادة المحاولة'}</button>}
             </div>
           )}
           <div className="p-3 sm:p-4 flex flex-col gap-2 min-h-[160px] arrive-group">

@@ -17,7 +17,7 @@ import { getSystemConfigRow } from './db/repos/systemConfig';
 const ACTIVE_SYSTEM_CONFIG_FIELDS = ['adminColor', 'paymentWalletNumber', 'creditRate'] as const;
 
 const DEFAULT_SYSTEM_CONFIG = {
-  adminColor: '#FF7000',
+  adminColor: '#16A34A',
   paymentWalletNumber: '',
   creditRate: 1
 };

@@ -14,7 +14,7 @@ export const AppearanceSettingsModal: React.FC<AppearanceSettingsModalProps> = m
 }) => {
   const { theme, toggleTheme } = useTheme();
 
-  const resolvedActiveColor = '#ff7000';
+  const resolvedActiveColor = '#16a34a';
 
   // Fullscreen page styled as a modal dialog: Escape closes it and
   // keyboard focus starts on the header back button.

@@ -39,7 +39,7 @@ vi.mock('../../services/deviceSession', () => ({
 }));
 vi.mock('../../utils/ThemeContext', () => ({ useTheme: () => ({ theme: 'light' }) }));
 vi.mock('../../utils/sounds', () => ({ soundManager: { play: vi.fn() } }));
-vi.mock('../../hooks/useSystemConfig', () => ({ useSystemConfig: () => ({ adminColor: '#FF7000', paymentWalletNumber: '' }) }));
+vi.mock('../../hooks/useSystemConfig', () => ({ useSystemConfig: () => ({ adminColor: '#16A34A', paymentWalletNumber: '' }) }));
 vi.mock('../ui/FlipNumber', () => ({ FlipNumber: () => null }));
 vi.mock('./RegistrationCard', () => ({ RegistrationCard: () => null }));
 vi.mock('./SmartActionPrompt', () => ({ SmartActionPrompt: () => null }));

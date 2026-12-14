@@ -56,7 +56,7 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
 
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const { garageLiveStatus } = useGarageData();
-  const shimmerColor = garage?.shimmerColor || '#ff7000';
+  const shimmerColor = garage?.shimmerColor || '#16a34a';
   const [isCreditGrantHistoryOpen, setIsCreditGrantHistoryOpen] = useState(false);
   const [isReportsOpen, setIsReportsOpen] = useState(false);
   const [showTermsModal, setShowTermsModal] = useState(false);

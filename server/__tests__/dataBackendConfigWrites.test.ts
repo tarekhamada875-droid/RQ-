@@ -82,7 +82,7 @@ describe('Phase 3 PR 7 — config write (D1-only)', () => {
     const getDefault = await (await authedFetch('GET', '/api/system-config')).json();
     expect(getDefault).toEqual({
       success: true,
-      config: { adminColor: '#FF7000', paymentWalletNumber: '', creditRate: 1 }
+      config: { adminColor: '#16A34A', paymentWalletNumber: '', creditRate: 1 }
     });
   });
 });

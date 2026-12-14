@@ -36,7 +36,7 @@ describe('adminSystemConfigService Worker-backed subscription', () => {
     const unsubscribe = adminSystemConfigService.subscribeToSystemConfig(onConfig);
 
     await waitFor(() => expect(onConfig).toHaveBeenCalledWith({
-      adminColor: '#FF7000'
+      adminColor: '#16A34A'
     }));
 
     window.dispatchEvent(new Event('rq-session-ready'));

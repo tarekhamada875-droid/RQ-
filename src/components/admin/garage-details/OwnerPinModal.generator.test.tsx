@@ -31,7 +31,7 @@ vi.mock('../../../services', () => {
     subscribeToCreditGrantLogs: vi.fn(() => () => {}),
     subscribeToSubscribers: vi.fn(() => () => {}),
     subscribeToSystemConfig: vi.fn((cb) => {
-      cb({ adminColor: '#FF7000' });
+      cb({ adminColor: '#16A34A' });
       return () => {};
     }),
   };
