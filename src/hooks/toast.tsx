@@ -25,34 +25,40 @@ interface ToastContextValue {
   clearToast: () => void;
 }
 
-const TOAST_LIFETIME_MS = 3000;
-const TOAST_EXIT_MS = 260;
+// Owner pick 2026-12-14 (notification system ٤, "big moment"): every
+// notification flashes the whole screen once with a giant status icon.
+// Success is a quick blink; error and info stay longer because their
+// messages carry instructions the user must read.
+const FLASH_LIFETIME_MS: Record<ToastType, number> = {
+  success: 1200,
+  info: 2000,
+  error: 2800,
+};
+const TOAST_EXIT_MS = 180;
 
-const STAMP_STYLES: Record<ToastType, { circle: string; bar: string; icon: ReactNode }> = {
+const FLASH_STYLES: Record<ToastType, { backdrop: string; circle: string; icon: ReactNode }> = {
   success: {
-    circle: 'bg-amber-100 text-amber-700',
-    bar: 'bg-amber-500',
-    icon: <Check className="w-6 h-6 stroke-[2.5]" />,
+    backdrop: 'bg-[rgba(240,253,244,0.95)] dark:bg-[rgba(5,30,18,0.94)]',
+    circle: 'bg-green-600',
+    icon: <Check className="w-9 h-9 stroke-[2.5]" />,
   },
   error: {
-    circle: 'bg-red-100 text-red-600',
-    bar: 'bg-red-500',
-    icon: <X className="w-6 h-6 stroke-[2.5]" />,
+    backdrop: 'bg-[rgba(254,242,242,0.95)] dark:bg-[rgba(45,7,7,0.94)]',
+    circle: 'bg-red-600',
+    icon: <X className="w-9 h-9 stroke-[2.5]" />,
   },
   info: {
-    circle: 'bg-blue-100 text-blue-600',
-    bar: 'bg-blue-500',
-    icon: <Info className="w-6 h-6 stroke-[2.5]" />,
+    backdrop: 'bg-[rgba(239,246,255,0.95)] dark:bg-[rgba(8,25,55,0.94)]',
+    circle: 'bg-blue-600',
+    icon: <Info className="w-9 h-9 stroke-[2.5]" />,
   },
 };
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toast, setToast] = useState<ToastState | null>(null);
   // Audit D8 (Phase 7, 2026-11-06): keep a ref to the active timeout
-  // so a second toast within 3s doesn't get killed early by the first
-  // toast's timer. Previously, each showToast() started a new 3s timer
-  // without clearing the previous one — so the second toast could
-  // disappear after only 0.1s if the first toast's timer fired.
+  // so a second toast within its lifetime doesn't get killed early by
+  // the first toast's timer.
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const exitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -66,9 +72,6 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const showToast = useCallback((message: string, type: ToastType = 'success') => {
-    // Clear any existing timers before setting a new toast — both the
-    // lifetime timer (D8 audit above) and a pending exit animation timer,
-    // which would otherwise remove the fresh toast a moment later.
     if (timerRef.current) {
       clearTimeout(timerRef.current);
     }
@@ -85,7 +88,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     timerRef.current = setTimeout(() => {
       timerRef.current = null;
       beginDismiss();
-    }, TOAST_LIFETIME_MS);
+    }, FLASH_LIFETIME_MS[type]);
   }, [beginDismiss]);
 
   const clearToast = useCallback(() => {
@@ -99,29 +102,21 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={{ showToast, toast, clearToast }}>
       {children}
-      {/* Audit D8: toast presentation moved into the provider (was inline in App.tsx). */}
       {toast && (
-        <div className="fixed top-4 left-4 right-4 z-[300] flex justify-center pointer-events-none">
+        <div
+          onClick={() => clearToast()}
+          role="alert"
+          dir="rtl"
+          className={`toast-flash fixed inset-0 z-[300] flex flex-col items-center justify-center gap-5 cursor-pointer select-none ${FLASH_STYLES[toast.type].backdrop} ${toast.leaving ? 'toast-flash-leaving' : ''}`}
+        >
           <div
-            onClick={() => clearToast()}
-            role="alert"
-            dir="rtl"
-            className={`toast-stamp pointer-events-auto max-w-md w-full bg-white border border-slate-200 rounded-[1.25rem] shadow-lg overflow-hidden text-center cursor-pointer ${toast.leaving ? 'toast-stamp-leaving' : ''}`}
+            className={`toast-flash-icon w-20 h-20 rounded-full flex items-center justify-center text-white shadow-lg ${FLASH_STYLES[toast.type].circle}`}
           >
-            <div className="px-5 pt-4 pb-3 flex flex-col items-center">
-              <div
-                className={`w-11 h-11 rounded-full flex items-center justify-center mb-2 ${STAMP_STYLES[toast.type].circle}`}
-              >
-                {STAMP_STYLES[toast.type].icon}
-              </div>
-              <p className="text-xs sm:text-sm font-bold text-slate-900 leading-relaxed break-words whitespace-normal">
-                {toast.message}
-              </p>
-            </div>
-            <div className="h-[3px] bg-slate-100">
-              <div className={`h-full toast-stamp-life-bar ${STAMP_STYLES[toast.type].bar}`} />
-            </div>
+            {FLASH_STYLES[toast.type].icon}
           </div>
+          <p className="max-w-xs sm:max-w-md text-center px-6 text-sm sm:text-base font-black text-slate-900 dark:text-white leading-relaxed break-words whitespace-normal">
+            {toast.message}
+          </p>
         </div>
       )}
     </ToastContext.Provider>

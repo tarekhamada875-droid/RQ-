@@ -1290,24 +1290,23 @@ input[type="number"]::-webkit-outer-spin-button {
 }
 .digit-roll-in { animation: digit-roll-in-kf 130ms ease-out backwards; }
 
-/* Toast stamp (owner pick 2026-12-10, lab option ٤): white centered card
-   with a big status circle and a draining lifeline that shows the 3s
-   lifetime. Transform/opacity keyframes only — GPU contract holds. */
-@keyframes toast-stamp-in {
-  0% { opacity: 0; transform: translate3d(0, -10px, 0) scale(0.96); }
-  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+/* Toast big-moment flash (owner pick 2026-12-14, notification system ٤):
+   the whole screen flashes once with a giant status icon — success 1.2s,
+   info 2s, error 2.8s (its messages carry instructions to read). Tap
+   anywhere dismisses early. Transform/opacity only — GPU contract holds. */
+@keyframes toast-flash-in {
+  0% { opacity: 0; }
+  100% { opacity: 1; }
 }
-@keyframes toast-stamp-out {
+@keyframes toast-flash-out {
   0% { opacity: 1; }
-  100% { opacity: 0; transform: translate3d(0, -8px, 0); }
+  100% { opacity: 0; }
 }
-@keyframes toast-stamp-life {
-  0% { transform: scaleX(1); }
-  100% { transform: scaleX(0); }
+@keyframes toast-flash-pop {
+  0% { transform: scale(0.4); }
+  70% { transform: scale(1.08); }
+  100% { transform: scale(1); }
 }
-.toast-stamp { animation: toast-stamp-in 280ms cubic-bezier(0.2, 0.9, 0.3, 1.15); }
-.toast-stamp-leaving { animation: toast-stamp-out 240ms ease-in forwards; }
-.toast-stamp-life-bar {
-  transform-origin: right center;
-  animation: toast-stamp-life 3s linear forwards;
-}
+.toast-flash { animation: toast-flash-in 160ms ease-out both; }
+.toast-flash-leaving { animation: toast-flash-out 180ms ease-in forwards; }
+.toast-flash-icon { animation: toast-flash-pop 380ms cubic-bezier(0.2, 1.6, 0.4, 1) both; }
