@@ -2,7 +2,7 @@ import { createRef, memo } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RegistrationCard } from './RegistrationCard';
-import { HOLD_CHECKOUT_ARIA, HOLD_DELETE_ARIA } from './CheckoutReceipt';
+import { CheckoutReceipt, CHECKOUT_PAPER_ARIA, DELETE_KNOB_ARIA } from './CheckoutReceipt';
 import type { Vehicle } from '../../types';
 
 vi.mock('../../utils/ThemeContext', () => ({
@@ -55,12 +55,13 @@ const INSIDE_VEHICLE: Vehicle = {
   status: 'inside',
 } as any;
 
-// CheckoutReceipt strings (in-place receipt). PR O3 (2026-12-12):
-// hold-to-confirm — one continuous press, no arm state. The aria labels
-// are imported from the component so tests can never drift from the
-// real strings.
-const RECEIPT_ARROW = HOLD_CHECKOUT_ARIA;
-const DELETE_BTN = HOLD_DELETE_ARIA;
+// CheckoutReceipt strings (in-place receipt). Owner-approved redesign
+// (design-lab checkout-v9, 2026-12-14): the paper is the checkout button
+// (tap twice), deletion is a red slide with a trash-icon knob. The aria
+// labels are imported from the component so tests can never drift from
+// the real strings.
+const RECEIPT_PAPER = CHECKOUT_PAPER_ARIA;
+const DELETE_KNOB = DELETE_KNOB_ARIA;
 
 // Echo row as the Worker check-in response records it (id = normalized raw).
 const ECHO_VEHICLE: Vehicle = {
@@ -205,20 +206,16 @@ describe('RegistrationCard already-inside mode (server lookup, PR2 2026-11-23)',
 
     // The lookup is debounced 250ms, then the in-place receipt renders
     // (option C: the receipt replaces the red-button strip, no modal detour).
-    await screen.findByRole('button', { name: RECEIPT_ARROW });
+    await screen.findByRole('button', { name: RECEIPT_PAPER });
     // The lookup hit the server exactly once with the normalized plate.
     expect(serviceMocks.getVehicleDocOnce).toHaveBeenCalledWith('garage-accessibility-test', '\u06335');
 
-    // PR O3: hold-to-confirm — press and KEEP pressing 3s. No double-tap.
-    const checkoutBtn = screen.getByRole('button', { name: RECEIPT_ARROW });
-    vi.useFakeTimers();
-    act(() => {
-      fireEvent.pointerDown(checkoutBtn);
-    });
-    act(() => {
-      vi.advanceTimersByTime(3000);
-    });
-    vi.useRealTimers();
+    // Owner-approved flow: tap the paper once to arm, once more to confirm.
+    const paper = screen.getByRole('button', { name: RECEIPT_PAPER });
+    fireEvent.click(paper);
+    expect(paper.className).toContain('receipt-paper-armed');
+    fireEvent.click(paper);
+    expect(onConfirmCheckOut).toHaveBeenCalledTimes(1);
     expect(onConfirmCheckOut).toHaveBeenCalledWith(INSIDE_VEHICLE);
     expect(getPlateText()).toBe('');
   });
@@ -240,9 +237,10 @@ describe('RegistrationCard already-inside mode (server lookup, PR2 2026-11-23)',
     typePlateSa5();
 
     // The delete exit is present…
-    expect(await screen.findByRole('button', { name: DELETE_BTN })).toBeInTheDocument();
-    // …but no checkout button exists to mistap at a 0 price.
-    expect(screen.queryByRole('button', { name: RECEIPT_ARROW })).toBeNull();
+    expect(await screen.findByRole('button', { name: DELETE_KNOB })).toBeInTheDocument();
+    // …but the paper is not a checkout button here at all — tapping it
+    // can never confirm a 0 price.
+    expect(screen.queryByRole('button', { name: RECEIPT_PAPER })).toBeNull();
     expect(screen.queryByText('\u062e\u0631\u0648\u062c')).toBeNull();
     expect(onConfirmCheckOut).not.toHaveBeenCalled();
   });
@@ -322,7 +320,7 @@ describe('RegistrationCard instant echo checkout (owner perf plan 2026-12-01)', 
 
     // Same beat as the keystroke \u2014 synchronous, no waitFor, no debounce,
     // no network wait.
-    expect(screen.getByRole('button', { name: RECEIPT_ARROW })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: RECEIPT_PAPER })).toBeInTheDocument();
     // Zero reads were needed to produce the instant receipt.
     expect(serviceMocks.getVehicleDocOnce).not.toHaveBeenCalled();
 
@@ -332,18 +330,13 @@ describe('RegistrationCard instant echo checkout (owner perf plan 2026-12-01)', 
       expect(serviceMocks.getVehicleDocOnce).toHaveBeenCalledWith('garage-accessibility-test', '\u06335');
     });
     // The server agrees \u2014 the receipt persists (now backed by the real doc).
-    expect(screen.getByRole('button', { name: RECEIPT_ARROW })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: RECEIPT_PAPER })).toBeInTheDocument();
 
-    // The checkout intent goes through the hold gesture (3s) and carries
+    // The checkout intent goes through the paper double-tap and carries
     // the authoritative vehicle doc.
-    vi.useFakeTimers();
-    act(() => {
-      fireEvent.pointerDown(screen.getByRole('button', { name: RECEIPT_ARROW }));
-    });
-    act(() => {
-      vi.advanceTimersByTime(3000);
-    });
-    vi.useRealTimers();
+    const paper = screen.getByRole('button', { name: RECEIPT_PAPER });
+    fireEvent.click(paper);
+    fireEvent.click(paper);
     expect(onConfirmCheckOut).toHaveBeenCalledWith(INSIDE_VEHICLE);
   });
 
@@ -355,27 +348,25 @@ describe('RegistrationCard instant echo checkout (owner perf plan 2026-12-01)', 
     renderRegistrationCard({ isInputFocused: true, onConfirmCheckOut });
 
     typePlateSa5();
-    await screen.findByRole('button', { name: RECEIPT_ARROW });
+    await screen.findByRole('button', { name: RECEIPT_PAPER });
 
-    // Reflex press the instant the receipt appears \u2014 swallowed by the
-    // 700ms tap-guard: no hold starts, no ring, nothing fires.
+    // Reflex tap the instant the receipt appears \u2014 swallowed by the
+    // 700ms tap-guard: the paper never arms, nothing fires.
     await act(async () => {
-      fireEvent.pointerDown(screen.getByRole('button', { name: RECEIPT_ARROW }));
+      fireEvent.click(screen.getByRole('button', { name: RECEIPT_PAPER }));
     });
-    expect(document.querySelector('.receipt-ring-overlay')).toBeNull();
+    expect(document.querySelector('.receipt-paper-armed')).toBeNull();
 
-    // After the guard lifts, a press STARTS a hold (ring appears)\u2026
+    // After the guard lifts, the first tap arms the paper (hazard state,
+    // the delete slide folds away)\u2026
     await new Promise((resolve) => setTimeout(resolve, 800));
-    const checkoutBtn = screen.getByRole('button', { name: RECEIPT_ARROW });
+    const paper = screen.getByRole('button', { name: RECEIPT_PAPER });
     await act(async () => {
-      fireEvent.pointerDown(checkoutBtn);
+      fireEvent.click(paper);
     });
-    expect(document.querySelector('.receipt-ring-overlay--checkout')).not.toBeNull();
-    // \u2026but lifting the finger cancels it \u2014 no accidental checkout.
-    await act(async () => {
-      fireEvent.pointerUp(checkoutBtn);
-    });
-    expect(document.querySelector('.receipt-ring-overlay')).toBeNull();
+    expect(document.querySelector('.receipt-paper-armed')).not.toBeNull();
+    expect(document.querySelector('.receipt-dtrack-gone')).not.toBeNull();
+    // \u2026but only the SECOND tap confirms \u2014 no accidental checkout.
     expect(onConfirmCheckOut).not.toHaveBeenCalled();
   });
 
@@ -389,10 +380,10 @@ describe('RegistrationCard instant echo checkout (owner perf plan 2026-12-01)', 
     });
 
     typePlateSa5();
-    expect(screen.getByRole('button', { name: RECEIPT_ARROW })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: RECEIPT_PAPER })).toBeInTheDocument();
 
     await waitFor(() => {
-      expect(screen.queryByRole('button', { name: RECEIPT_ARROW })).toBeNull();
+      expect(screen.queryByRole('button', { name: RECEIPT_PAPER })).toBeNull();
     });
   });
 
@@ -567,8 +558,9 @@ describe('RegistrationCard fly-to-plate slots (owner spec 2026-12-02)', () => {
     });
   });
 
-  // ── PR O3: hold-to-confirm (one continuous press, no arm state) ──────
-  describe('PR O3 — hold-to-confirm (owner live redesign 2026-12-12)', () => {
+  // ── Owner-approved checkout redesign (design-lab checkout-v9, 2026-12-14):
+  // paper double-tap checkout + red slide-to-delete with finger-lift commit.
+  describe('checkout redesign — paper double-tap + slide-to-delete', () => {
     const INSIDE_A: Vehicle = {
       id: '\u06335',
       plateNumber: '\u0633 5',
@@ -585,58 +577,70 @@ describe('RegistrationCard fly-to-plate slots (owner spec 2026-12-02)', () => {
       vi.useRealTimers();
     });
 
-    const renderInsideReceipt = () =>
-      renderRegistrationCard({
+    const renderInsideReceipt = () => {
+      // The receipt renders from the echo instantly; the debounced server
+      // verification must AGREE (otherwise it corrects the echo away and
+      // unmounts the receipt mid-test).
+      serviceMocks.getVehicleDocOnce.mockResolvedValue(INSIDE_A);
+      return renderRegistrationCard({
         isInputFocused: true,
         knownInsideVehicles: [INSIDE_A],
         receiptCoolDownMs: 0,
         onConfirmCheckOut: vi.fn(),
         onDeleteVehicle: vi.fn(),
       });
+    };
 
-    it('holding checkout for the full 3s fires the checkout exactly once', async () => {
+    // jsdom has no layout: the slide math needs real dimensions.
+    const mockSlideWidths = () => {
+      const track = document.querySelector('.receipt-dtrack') as HTMLElement;
+      const knob = document.querySelector('.receipt-dknob') as HTMLElement;
+      Object.defineProperty(track, 'clientWidth', { value: 320, configurable: true });
+      Object.defineProperty(knob, 'offsetWidth', { value: 96, configurable: true });
+    };
+
+    it('two taps on the paper fire the checkout exactly once, and the seal is one line', async () => {
       const { props } = renderInsideReceipt();
       typePlateSa5();
-      const btn = await screen.findByRole('button', { name: RECEIPT_ARROW });
+      const paper = await screen.findByRole('button', { name: RECEIPT_PAPER });
       const confirmSpy = props.onConfirmCheckOut as ReturnType<typeof vi.fn>;
 
+      // First tap: armed — hazard state, slide folded away, nothing fired.
+      fireEvent.click(paper);
+      expect(document.querySelector('.receipt-paper-armed')).not.toBeNull();
+      expect(document.querySelector('.receipt-dtrack-gone')).not.toBeNull();
+      expect(confirmSpy).not.toHaveBeenCalled();
+
+      // Second tap: exactly one confirm with the authoritative vehicle.
+      fireEvent.click(paper);
+      expect(confirmSpy).toHaveBeenCalledTimes(1);
+      expect(confirmSpy).toHaveBeenCalledWith(INSIDE_A);
+    });
+
+    it('the first tap alone never fires; after 4s the arm reverts with a shake', async () => {
+      const { props } = renderInsideReceipt();
+      typePlateSa5();
+      const paper = await screen.findByRole('button', { name: RECEIPT_PAPER });
+      const confirmSpy = props.onConfirmCheckOut as ReturnType<typeof vi.fn>;
+
+      // Fake timers start BEFORE the tap: the 4s arm timer must be
+      // scheduled under them.
       vi.useFakeTimers();
+      fireEvent.click(paper);
+      expect(document.querySelector('.receipt-paper-armed')).not.toBeNull();
+
       act(() => {
-        fireEvent.pointerDown(btn);
-      });
-      // Mid-hold: nothing fired, the ring overlay is up.
-      act(() => {
-        vi.advanceTimersByTime(2999);
+        vi.advanceTimersByTime(3999);
       });
       expect(confirmSpy).not.toHaveBeenCalled();
-      expect(document.querySelector('.receipt-ring-overlay--checkout')).not.toBeNull();
-      // The final millisecond completes the hold \u2192 exactly one confirm.
+      expect(document.querySelector('.receipt-paper-armed')).not.toBeNull();
+      // The final millisecond reverts the arm…
       act(() => {
         vi.advanceTimersByTime(1);
       });
-      expect(confirmSpy).toHaveBeenCalledTimes(1);
-      expect(confirmSpy).toHaveBeenCalledWith(INSIDE_A);
-      vi.useRealTimers();
-    });
-
-    it('releasing the finger early cancels: nothing fires, ring resets', async () => {
-      const { props } = renderInsideReceipt();
-      typePlateSa5();
-      const btn = await screen.findByRole('button', { name: RECEIPT_ARROW });
-      const confirmSpy = props.onConfirmCheckOut as ReturnType<typeof vi.fn>;
-
-      vi.useFakeTimers();
-      act(() => {
-        fireEvent.pointerDown(btn);
-      });
-      act(() => {
-        vi.advanceTimersByTime(1000);
-      });
-      act(() => {
-        fireEvent.pointerUp(btn);
-      });
-      expect(document.querySelector('.receipt-ring-overlay')).toBeNull();
-      // Even a full extra hold after release must never fire.
+      expect(document.querySelector('.receipt-paper-armed')).toBeNull();
+      expect(document.querySelector('.receipt-dtrack-gone')).toBeNull();
+      // …and even a full extra hold-equivalent of waiting never fires.
       act(() => {
         vi.advanceTimersByTime(5000);
       });
@@ -644,47 +648,100 @@ describe('RegistrationCard fly-to-plate slots (owner spec 2026-12-02)', () => {
       vi.useRealTimers();
     });
 
-    it('delete requires the full 5s hold; an early release never fires it', async () => {
+    it('delete: dragging past 60% and LIFTING the finger fires exactly once', async () => {
       const { props } = renderInsideReceipt();
       typePlateSa5();
-      const btn = await screen.findByRole('button', { name: DELETE_BTN });
+      await screen.findByRole('button', { name: RECEIPT_PAPER });
+      mockSlideWidths();
+      const knob = screen.getByRole('button', { name: DELETE_KNOB });
       const deleteSpy = props.onDeleteVehicle as ReturnType<typeof vi.fn>;
 
-      vi.useFakeTimers();
-      // Early release at 2s \u2014 nothing fires, ring resets.
-      act(() => {
-        fireEvent.pointerDown(btn);
+      // Drag ~70% of the track (max 212px) and lift — completes on its own.
+      fireEvent.pointerDown(knob, { clientX: 250 });
+      fireEvent.pointerMove(knob, { clientX: 100 });
+      expect(document.querySelector('.receipt-dtrack-gone')).toBeNull();
+      fireEvent.pointerUp(knob, { clientX: 100 });
+
+      // The slide keeps its space (fade-out only — no layout shift), the
+      // knob flies out, and after the settle beat the delete fires once.
+      await waitFor(() => {
+        expect(deleteSpy).toHaveBeenCalledTimes(1);
       });
-      act(() => {
-        vi.advanceTimersByTime(2000);
-      });
-      act(() => {
-        fireEvent.pointerUp(btn);
-      });
-      expect(document.querySelector('.receipt-ring-overlay')).toBeNull();
-      // Full 5s hold \u2014 fires exactly once.
-      act(() => {
-        fireEvent.pointerDown(btn);
-      });
-      act(() => {
-        vi.advanceTimersByTime(4999);
-      });
-      expect(deleteSpy).not.toHaveBeenCalled();
-      expect(document.querySelector('.receipt-ring-overlay--delete')).not.toBeNull();
-      act(() => {
-        vi.advanceTimersByTime(1);
-      });
-      expect(deleteSpy).toHaveBeenCalledTimes(1);
-      vi.useRealTimers();
+      expect(deleteSpy).toHaveBeenCalledWith(INSIDE_A);
     });
 
-    it('renders NO .receipt-stripes and NO two-tap arm labels (both retired)', async () => {
+    it('delete: lifting before 60% never fires — rubber-band snap back', async () => {
+      const { props } = renderInsideReceipt();
+      typePlateSa5();
+      await screen.findByRole('button', { name: RECEIPT_PAPER });
+      mockSlideWidths();
+      const knob = screen.getByRole('button', { name: DELETE_KNOB });
+      const deleteSpy = props.onDeleteVehicle as ReturnType<typeof vi.fn>;
+
+      fireEvent.pointerDown(knob, { clientX: 250 });
+      fireEvent.pointerMove(knob, { clientX: 190 }); // ~28% of 212px
+      fireEvent.pointerUp(knob, { clientX: 190 });
+
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      expect(deleteSpy).not.toHaveBeenCalled();
+      // The knob snapped home and the fill drained.
+      expect((knob as HTMLElement).style.transform).toBe('translateX(0px)');
+      const fill = document.querySelector('.receipt-dfill') as HTMLElement;
+      expect(fill.style.transform).toBe('scaleX(0)');
+    });
+
+    it('mutual exclusion: arming the paper folds the slide away; grabbing the knob cancels the arm', async () => {
+      const { props } = renderInsideReceipt();
+      typePlateSa5();
+      const paper = await screen.findByRole('button', { name: RECEIPT_PAPER });
+      const deleteSpy = props.onDeleteVehicle as ReturnType<typeof vi.fn>;
+
+      fireEvent.click(paper);
+      expect(document.querySelector('.receipt-dtrack-gone')).not.toBeNull();
+
+      // Grabbing the knob cancels the armed paper — both actions never
+      // live at the same time.
+      const knob = screen.getByRole('button', { name: DELETE_KNOB });
+      fireEvent.pointerDown(knob, { clientX: 250 });
+      expect(document.querySelector('.receipt-paper-armed')).toBeNull();
+      expect(document.querySelector('.receipt-dtrack-gone')).toBeNull();
+      fireEvent.pointerUp(knob, { clientX: 250 });
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      expect(deleteSpy).not.toHaveBeenCalled();
+    });
+
+    it('the confirm seal says one thing only — no price, no duration (owner order)', async () => {
+      render(<CheckoutReceipt
+        vehicle={INSIDE_A}
+        garage={{ id: 'garage-accessibility-test', hourlyRate: 10, overnightRate: 20 } as any}
+        onConfirm={vi.fn()}
+        onDelete={vi.fn()}
+        isLoading={false}
+        loadingType={null}
+        coolDownMs={0}
+      />);
+      const paper = screen.getByRole('button', { name: RECEIPT_PAPER });
+      fireEvent.click(paper);
+      fireEvent.click(paper);
+
+      const seal = document.querySelector('.receipt-confirm-seal') as HTMLElement;
+      expect(seal.textContent).toContain('\u062a\u0645 \u0627\u0644\u062e\u0631\u0648\u062c');
+      expect(seal.textContent).not.toContain('\u062c.\u0645');
+    });
+
+    it('renders NO trace of the retired hold system (rings, rail, hold labels)', async () => {
       renderInsideReceipt();
       typePlateSa5();
-      await screen.findByRole('button', { name: RECEIPT_ARROW });
+      await screen.findByRole('button', { name: RECEIPT_PAPER });
 
+      expect(document.querySelector('.receipt-ring-overlay')).toBeNull();
+      expect(document.querySelector('.receipt-armable')).toBeNull();
       expect(document.querySelector('.receipt-stripes')).toBeNull();
-      // The retired two-tap arm labels must exist nowhere.
+      // The retired hold labels exist nowhere.
+      expect(screen.queryByText('\u0627\u0633\u062a\u0645\u0631 \u0628\u0627\u0644\u0636\u063a\u0637')).toBeNull();
+      expect(screen.queryByText('\u0627\u0636\u063a\u0637 \u0645\u0637\u0648\u0651\u0644\u0627\u064b \u0663 \u062b\u0648\u0627\u0646\u064d \u0644\u0644\u062e\u0631\u0648\u062c')).toBeNull();
+      expect(screen.queryByText('\u0627\u0636\u063a\u0637 \u0645\u0637\u0648\u0651\u0644\u0627\u064b \u0665 \u062b\u0648\u0627\u0646\u064d \u0644\u062d\u0630\u0641 \u0627\u0644\u0633\u064a\u0627\u0631\u0629')).toBeNull();
+      // The retired two-tap arm labels (different strings from the new hint) too.
       expect(screen.queryByText('\u0627\u0636\u063a\u0637 \u062a\u0627\u0646\u064a \u0644\u0644\u062a\u0623\u0643\u064a\u062f')).toBeNull();
       expect(screen.queryByText('\u062a\u0623\u0643\u064a\u062f \u0627\u0644\u062d\u0630\u0641')).toBeNull();
     });

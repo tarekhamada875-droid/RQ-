@@ -444,89 +444,191 @@ input[type="number"]::-webkit-outer-spin-button {
   to { opacity: 1; transform: translate3d(0, 0, 0) scale3d(1, 1, 1); }
 }
 
-/* PR O (2026-12-12, "الخَتم" redesign): the candy-stripe crawl was deleted.
-   The checkout button now uses an SVG ring overlay (stroke-dashoffset
-   transition — GPU contract holds) that fills around it over the 10s
-   armed window. The ring overlay is pointer-events-none and positioned
-   absolutely inside the button. */
-.receipt-ring-overlay {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  z-index: 0;
-}
-@keyframes receipt-ring-fill {
-  from { stroke-dashoffset: 1; }
-  to   { stroke-dashoffset: 0; }
-}
-/* PR O3: hold-to-confirm — the ring is the hold progress. The overlay
-   mounts only while the finger is down (keyframes run on insertion, the
-   PR O2 lesson) and unmounts on release, resetting the fill. */
-.receipt-ring-overlay--checkout rect {
-  animation: receipt-ring-fill 3s linear forwards;
-}
-.receipt-ring-overlay--delete rect {
-  animation: receipt-ring-fill 5s linear forwards;
-}
+/* ── Owner-approved checkout redesign (design-lab checkout-v9, 2026-12-14) ──
+   The paper IS the checkout button: tap once → armed (hazard yellow + black
+   tape + sonar rings, the price alone scales), tap again → confirmed.
+   4s without confirming reverts with a shake. Deletion is a red slide under
+   the paper with a single trash-icon knob; the bar fills solid dark red
+   while dragging; lifting the finger past 60% finishes it. GPU contract:
+   every animation below is transform/opacity only (the sonar rings are
+   bordered pseudo-elements that scale, not box-shadows). */
 
-/* Receipt v2 arm states — owner pick 2 "\u0627\u0644\u0646\u0645\u0648\u0651" (2026-12-05):
-   the ARMED button visibly grows with a one-shot pop and a pulsing halo
-   ring, while its sibling dims and shrinks \u2014 the eye is dragged to the
-   live button. Contract-legal: the halo ring is a pseudo-element with a
-   STATIC box-shadow (painted once, outside the keyframes); only its
-   transform + opacity animate. Colors change instantly (never animated). */
-.receipt-armable {
-  transition: transform 180ms cubic-bezier(0.2, 1.4, 0.4, 1), opacity 180ms ease-out;
-  /* PR O3 hold hygiene: a 3-5s press must not trigger the mobile
-     long-press text-selection / callout / context-menu behaviors. */
+.receipt-paper {
+  transition: background-color 250ms, border-color 250ms;
+  -webkit-tap-highlight-color: transparent;
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   user-select: none;
 }
 
-.receipt-pop {
-  animation: receipt-pop-kf 450ms cubic-bezier(0.2, 1.6, 0.4, 1) forwards;
+.receipt-guard {
+  opacity: 0.72;
 }
 
-@keyframes receipt-pop-kf {
-  0% { transform: scale3d(0.92, 0.92, 1); }
-  60% { transform: scale3d(1.1, 1.1, 1); }
-  100% { transform: scale3d(1.07, 1.07, 1); }
+.receipt-price {
+  transition: transform 250ms cubic-bezier(0.2, 1.4, 0.4, 1);
 }
 
-.receipt-halo-o,
-.receipt-halo-r {
-  position: relative;
+.receipt-price-armed {
+  transform: scale3d(1.06, 1.06, 1);
 }
 
-.receipt-halo-o::after,
-.receipt-halo-r::after {
+.receipt-paper-armed {
+  background: #fde047 !important;
+  border-color: #0f172a !important;
+}
+
+.receipt-tape {
+  position: absolute;
+  inset-inline: 0;
+  height: 12px;
+  z-index: 3;
+  background: repeating-linear-gradient(45deg, #0f172a 0 10px, #fde047 10px 20px);
+  pointer-events: none;
+}
+.receipt-tape-top { top: 0; }
+.receipt-tape-bottom { bottom: 0; }
+
+.receipt-armhint {
+  position: absolute;
+  top: 18px;
+  inset-inline: 0;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 4;
+}
+.receipt-armhint span {
+  background: #0f172a;
+  color: #fde047;
+  font-size: 11px;
+  font-weight: 900;
+  border-radius: 999px;
+  padding: 5px 12px;
+  animation: receipt-armhint-bob 1.1s ease-in-out infinite;
+}
+@keyframes receipt-armhint-bob {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, 3px, 0); }
+}
+
+/* Sonar rings on the wrapper (overflow visible) — two bordered circles
+   scaling out in staggered phase. Transform + opacity only. */
+.receipt-armed-stage::before,
+.receipt-armed-stage::after {
   content: "";
   position: absolute;
-  inset: 0;
-  border-radius: inherit;
+  inset: -2px;
+  border: 3px solid rgba(15, 23, 42, 0.5);
+  border-radius: 20px;
   pointer-events: none;
-  animation: receipt-halo-kf 1.2s ease-out infinite;
+  animation: receipt-sonar 1.5s ease-out infinite;
+}
+.receipt-armed-stage::after {
+  animation-delay: 750ms;
+}
+@keyframes receipt-sonar {
+  0% { opacity: 0.55; transform: scale3d(1, 1, 1); }
+  100% { opacity: 0; transform: scale3d(1.12, 1.12, 1); }
 }
 
-.receipt-halo-o::after { box-shadow: 0 0 0 4px rgba(255, 112, 0, 0.5); }
-.receipt-halo-r::after { box-shadow: 0 0 0 4px rgba(220, 38, 38, 0.5); }
-
-@keyframes receipt-halo-kf {
-  0% { opacity: 0.9; transform: scale3d(1, 1, 1); }
-  100% { opacity: 0; transform: scale3d(1.35, 1.35, 1); }
+.receipt-shake {
+  animation: receipt-shake-kf 400ms;
+}
+@keyframes receipt-shake-kf {
+  20% { transform: translate3d(4px, 0, 0); }
+  40% { transform: translate3d(-4px, 0, 0); }
+  60% { transform: translate3d(3px, 0, 0); }
+  80% { transform: translate3d(-2px, 0, 0); }
 }
 
-.receipt-dim {
+/* The delete slide */
+.receipt-dtrack {
+  position: relative;
+  height: 64px;
+  flex: none;
+  background: #ffffff;
+  border: 2px solid #dc2626;
+  border-radius: 16px;
+  overflow: hidden;
+  transition: opacity 250ms, transform 250ms;
+  -webkit-tap-highlight-color: transparent;
+}
+/* Mutual exclusion: while the paper is armed the slide fades away
+   (transform + opacity only — the layout stays, the element vanishes). */
+.receipt-dtrack-gone {
+  opacity: 0;
+  transform: scale3d(0.94, 0.5, 1) translate3d(0, 10px, 0);
+  pointer-events: none;
+}
+
+.receipt-dfill {
+  position: absolute;
+  inset: 0;
+  background: #7f1d1d;
+  transform-origin: right;
+  transform: scaleX(0);
+}
+
+.receipt-dhint {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  color: #dc2626;
+  transition: opacity 200ms;
+  pointer-events: none;
+}
+.receipt-dhint-dim { opacity: 0.2; }
+.receipt-darrows {
+  display: flex;
+  gap: 2px;
   opacity: 0.45;
-  transform: scale3d(0.93, 0.93, 1);
+  margin-inline-start: 104px;
+}
+.receipt-darrows svg {
+  width: 15px;
+  height: 15px;
+  animation: receipt-march 1s ease-in-out infinite alternate;
+}
+.receipt-darrows svg:nth-child(2) { animation-delay: 150ms; }
+.receipt-darrows svg:nth-child(3) { animation-delay: 300ms; }
+@keyframes receipt-march {
+  from { transform: translate3d(0, 0, 0); opacity: 0.35; }
+  to { transform: translate3d(-6px, 0, 0); opacity: 0.8; }
 }
 
-/* Confirm payoff — a green seal slams across the WHOLE receipt
-   (owner ask: the seal covers the ticket, not just the button). */
-.receipt-seal-overlay {
+.receipt-dknob {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  inset-inline-start: 4px;
+  width: 88px;
+  background: #dc2626;
+  color: #ffffff;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2;
+  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.18);
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.receipt-dknob-idle {
+  animation: receipt-knob-nudge 2.6s ease-in-out infinite;
+}
+@keyframes receipt-knob-nudge {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(-9px, 0, 0); }
+}
+
+/* Confirm payoff — an orange seal slams across the paper (design contract:
+   brand orange is the sole accent; the retired green seal is gone). One
+   line only — the owner removed the price/duration details from the stamp. */
+.receipt-confirm-overlay {
   position: absolute;
   inset: 0;
   z-index: 10;
@@ -537,31 +639,31 @@ input[type="number"]::-webkit-outer-spin-button {
   border-radius: inherit;
 }
 
-.receipt-stamped .receipt-seal-overlay {
+.receipt-confirmed .receipt-confirm-overlay {
   display: flex;
 }
 
-.receipt-seal {
-  border: 5px solid #34d399;
-  border-radius: 22px;
-  padding: 12px 32px;
-  color: #059669;
-  background: rgba(250, 249, 246, 0.94);
-  box-shadow: 0 0 26px rgba(52, 211, 153, 0.5);
-  transform: rotate3d(0, 0, 1, -9deg);
+.receipt-confirm-seal {
+  border: 4px solid #e35f00;
+  border-radius: 20px;
+  padding: 14px 30px;
+  color: #0f172a;
+  background: rgba(250, 249, 246, 0.96);
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.25);
+  transform: rotate3d(0, 0, 1, -7deg);
 }
 
-.receipt-stamped .receipt-seal {
+.receipt-confirmed .receipt-confirm-seal {
   animation: receipt-stamp-in 450ms cubic-bezier(0.2, 1.7, 0.4, 1) both;
 }
 
 @keyframes receipt-stamp-in {
   0% { opacity: 0; transform: rotate3d(0, 0, 1, -30deg) scale3d(2.7, 2.7, 1); }
   62% { opacity: 1; transform: rotate3d(0, 0, 1, -7deg) scale3d(0.93, 0.93, 1); }
-  100% { opacity: 1; transform: rotate3d(0, 0, 1, -9deg) scale3d(1, 1, 1); }
+  100% { opacity: 1; transform: rotate3d(0, 0, 1, -7deg) scale3d(1, 1, 1); }
 }
 
-.receipt-stamped {
+.receipt-confirmed {
   animation: receipt-thud 350ms cubic-bezier(0.2, 1.4, 0.4, 1);
 }
 
