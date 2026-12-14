@@ -4,6 +4,8 @@ import { getCleanPlate, getRawPlate, getPlateParts, isPlateValid, formatArabicDi
 import { Garage, Vehicle } from '../../types';
 import { LicensePlateKeyboard } from './LicensePlateKeyboard';
 import { vehicleService } from '../../services';
+import { isLocalFirstEnabled } from '../../offline/flag';
+import { notebookGetVehicleDoc } from '../../offline/localVehicleService';
 import { CheckoutReceipt } from "./CheckoutReceipt";
 
 interface RegistrationCardProps {
@@ -242,7 +244,9 @@ export const RegistrationCard = memo(({
     const generation = ++lookupGenerationRef.current;
     const timer = setTimeout(async () => {
       try {
-        const doc = await vehicleService.getVehicleDocOnce(garage.id, rawPlate);
+        const doc = isLocalFirstEnabled()
+          ? await notebookGetVehicleDoc(rawPlate)
+          : await vehicleService.getVehicleDocOnce(garage.id, rawPlate);
         if (lookupGenerationRef.current !== generation) return; // a newer lookup superseded this one
         setInsideVehicleForPlate(doc && doc.status === 'inside' ? doc : null);
       } catch {

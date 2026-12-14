@@ -46,10 +46,10 @@ export function createMemoryNotebookStorage(): NotebookStorage {
       subscribers = next.map((subscriber) => ({ ...subscriber }));
     },
     async getBox() {
-      return box ? { ...box, burnedSeqs: [...box.burnedSeqs] } : null;
+      return box ? { ...box, burnedSeqs: [...box.burnedSeqs], burnedPlates: { ...box.burnedPlates } } : null;
     },
     async putBox(next) {
-      box = { ...next, burnedSeqs: [...next.burnedSeqs] };
+      box = { ...next, burnedSeqs: [...next.burnedSeqs], burnedPlates: { ...next.burnedPlates } };
     },
     async clearBox() {
       box = null;

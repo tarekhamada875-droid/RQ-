@@ -24,6 +24,7 @@ import { GarageDashboardHeaderAndDrawer } from "./dashboard/GarageDashboardHeade
 import { GarageSubscriptionCard } from "./dashboard/GarageSubscriptionCard";
 import { GarageActiveCountCard } from "./dashboard/GarageActiveCountCard";
 import { useGarageDashboardLiveData } from "../../hooks/useGarageDashboardLiveData";
+import { useOnlineMoments } from "../../hooks/useOnlineMoments";
 import { getCairoDateKey } from "../../domain/garage/businessDay";
 import type { Garage } from "../../types";
 
@@ -118,6 +119,8 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
   }, []);
 
   const prepaidCreditsEnabled = garage?.billingModel === 'prepaid_credits' || typeof garage?.credits === 'number';
+
+  useOnlineMoments(garage?.id);
 
   const isLockedOrSuspended = garage?.isLocked || garage?.isSuspended || false;
 

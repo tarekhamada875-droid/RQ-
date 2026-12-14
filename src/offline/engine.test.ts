@@ -33,6 +33,9 @@ async function seedProfile(
     overnightRate: 100,
     todayCount: 0,
     lastTransactionDate: null,
+    todayRevenue: 0,
+    totalRevenue: 0,
+    totalVehiclesOut: 0,
     ...overrides
   };
   await storage.putGarageProfile(profile);
@@ -46,7 +49,8 @@ async function seedBox(storage: NotebookStorage, chips: number, burnedSeqs: numb
     chips,
     deviceId: 'device-1',
     issuedAt: now,
-    burnedSeqs
+    burnedSeqs,
+    burnedPlates: Object.fromEntries(burnedSeqs.map((seq) => [seq, `plate-${seq}`]))
   });
 }
 
