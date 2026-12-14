@@ -36,7 +36,7 @@ const STATUS_EXPIRED: SubscriberStatus = {
 
 const STATUS_EXPIRES_TODAY: SubscriberStatus = {
   label: 'ينتهي اليوم',
-  color: 'bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 border-amber-200 dark:border-amber-900',
+  color: 'bg-yellow-50 dark:bg-yellow-950/40 text-yellow-700 dark:text-yellow-400 border-yellow-200 dark:border-yellow-900',
   isAlert: true,
   isExpired: false,
   alertMessage: 'تنبيه: ينتهي هذا الاشتراك الشهري اليوم.',
@@ -50,7 +50,7 @@ const STATUS_ACTIVE: SubscriberStatus = {
   alertMessage: '',
 };
 
-const EXPIRING_COLOR = 'bg-orange-50 dark:bg-orange-950/40 text-orange-600 dark:text-orange-400 border-orange-200 dark:border-orange-900';
+const EXPIRING_COLOR = 'bg-yellow-50 dark:bg-yellow-950/40 text-yellow-700 dark:text-yellow-400 border-yellow-200 dark:border-yellow-900';
 
 interface SubscribersViewProps {
   garage: Garage;

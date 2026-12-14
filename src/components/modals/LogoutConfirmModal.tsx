@@ -139,7 +139,7 @@ export const LogoutConfirmModal: React.FC<LogoutConfirmModalProps> = memo(({
     >
       <div className="text-center mb-6">
         <p className="text-slate-500 dark:text-slate-400 font-bold text-sm leading-relaxed px-4">
-          <span className="text-amber-600 dark:text-amber-400 text-sm font-black mt-2 block select-none">
+          <span className="text-yellow-700 dark:text-yellow-400 text-sm font-black mt-2 block select-none">
             (متبقي لك {arabicAttemptsLeft(Math.max(0, 3 - attempts))})
           </span>
         </p>

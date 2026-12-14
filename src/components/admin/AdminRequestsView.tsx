@@ -183,7 +183,7 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
             <span>طلبات تسجيل الجراجات</span>
             <span className="font-mono">{pendingGarages.length}</span>
           </span>
-          <span className="flex items-center gap-1.5 rounded-lg bg-amber-500/10 px-2.5 py-1 text-[11px] font-black text-amber-600 dark:text-amber-400">
+          <span className="flex items-center gap-1.5 rounded-lg bg-yellow-500/10 px-2.5 py-1 text-[11px] font-black text-yellow-700 dark:text-yellow-400">
             <span>طلبات الرصيد</span>
             <span className="font-mono">{creditRequests.length}</span>
           </span>
@@ -205,7 +205,7 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
         </div>
       )}
       {queuesTruncated && !queuesError && (
-        <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-black text-amber-800 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-300">
+        <div role="status" className="rounded-xl border border-yellow-300 bg-yellow-50 px-4 py-3 text-xs font-black text-yellow-800 dark:border-yellow-900/40 dark:bg-yellow-950/30 dark:text-yellow-300">
           {'هناك طلبات أكثر مما يمكن عرضه دفعة واحدة — المعالجة تخفض العدد والباقي يظهر تلقائيًا.'}
         </div>
       )}

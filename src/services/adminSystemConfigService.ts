@@ -5,7 +5,7 @@ import { listenerTracker } from '../utils/listenerTracker';
 import type { SystemConfig } from '../types';
 
 const DEFAULT_SYSTEM_CONFIG: SystemConfig = {
-  adminColor: '#FF7000'
+  adminColor: '#16A34A'
 };
 
 const configListeners = new Set<(config: SystemConfig | null) => void>();
