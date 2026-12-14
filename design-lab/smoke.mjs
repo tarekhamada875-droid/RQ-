@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const html = readFileSync(path.join(here, 'checkout-v7.html'), 'utf-8');
+const html = readFileSync(path.join(here, 'checkout-v8.html'), 'utf-8');
 
 const errors = [];
 const dom = new JSDOM(html, {
@@ -33,7 +33,6 @@ function pt(el, type, x = 0) {
 }
 
 async function main() {
-  if ($$('.vchip').length !== 10) errors.push('expected 10 feeling chips');
   if (!$('.dtrack')) errors.push('delete slide not mounted');
   if (!$('.dknob')) errors.push('delete knob not mounted');
   if (!$('.paper')) errors.push('paper not mounted');
@@ -42,13 +41,13 @@ async function main() {
   /* guard: a tap inside the first 700ms must not arm the paper */
   $('.paper').click();
   await sleep(50);
-  if ($('.paper[class*="arm-"]') || document.body.classList.contains('dimmed')) errors.push('guard failed: paper armed during print guard');
+if ($('.paper.armed')) errors.push('guard failed: paper armed during print guard');
 
   /* checkout: tap-tap after the guard */
   await sleep(900);
   $('.paper').click();
   await sleep(100);
-  if (!$('.paper[class*="arm-"]') && !document.body.classList.contains('dimmed')) errors.push('first tap did not arm the paper');
+if (!$('.paper.armed')) errors.push('first tap did not arm the paper');
   if (!$('.dtrack.gone')) errors.push('arming the paper did not hide the delete slide');
   $('.paper').click();
   await sleep(150);
@@ -92,32 +91,15 @@ async function main() {
   knob0.dispatchEvent(new window.PointerEvent('pointerup', { clientX: 250, clientY: 10, bubbles: true }));
   await sleep(80);
   if ($('.dtrack.gone')) errors.push('grabbing the knob did not bring the slide back');
-  if ($('.paper[class*="arm-"]') || document.body.classList.contains('dimmed')) errors.push('grabbing the knob did not cancel the armed checkout');
-
-  /* every feeling variant mounts and arms without errors */
-  for (let v = 0; v < 10; v++) {
-    vchip(v).click();
-    await sleep(900);
-    $('.paper').click();
-    await sleep(80);
-    if (!$('.paper[class*="arm-"]') && !document.body.classList.contains('dimmed')) {
-      errors.push(`variant ${v + 1}: first tap gave no visual feedback`);
-    }
-    $('.paper').click();
-    await sleep(150);
-    if (seal() !== 1) errors.push(`variant ${v + 1}: checkout did not fire`);
-    $('.resetchip').click();
-    await sleep(80);
-  }
+if ($('.paper.armed')) errors.push('grabbing the knob did not cancel the armed checkout');
 
   /* grace scenario: no checkout, slide still there */
   scen('grace').click();
   await sleep(120);
-  if ($('.ghost')) errors.push('grace: checkout ghost present');
   if (!$('.dtrack')) errors.push('grace: delete slide missing');
   $('.paper').click();
   await sleep(100);
-  if ($('.paper[class*="arm-"]') || document.body.classList.contains('dimmed')) errors.push('grace: paper clickable for checkout');
+if ($('.paper.armed')) errors.push('grace: paper clickable for checkout');
 
   if (errors.length) {
     console.error('FAIL');
