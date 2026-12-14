@@ -1,4 +1,4 @@
-import type { VehicleCheckInGarageState, VehicleCheckInVehicleState } from '../domain/vehicleCheckIn';
+import type { VehicleCheckInGarageState, VehicleCheckInVehicleState } from '../../shared/domain/vehicleCheckIn';
 
 export type LegacyVehicleRecord = Readonly<Record<string, unknown>>;
 

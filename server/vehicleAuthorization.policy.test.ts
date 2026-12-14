@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { decideVehicleCheckIn } from './domain/vehicleCheckIn';
-import { decideVehicleCheckOut } from './domain/vehicleCheckOut';
+import { decideVehicleCheckIn } from '../shared/domain/vehicleCheckIn';
+import { decideVehicleCheckOut } from '../shared/domain/vehicleCheckOut';
 
 const garageIn = {
   exists: true,

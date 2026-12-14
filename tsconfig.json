@@ -28,6 +28,7 @@
   },
   "include": [
     "src",
+    "shared",
     "server.ts",
     "server"
   ],

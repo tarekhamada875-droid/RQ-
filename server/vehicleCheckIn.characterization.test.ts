@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { garageDocumentToCheckInState, vehicleDocumentToCheckInState } from './adapters/vehicleCheckInAdapter';
-import { decideVehicleCheckIn } from './domain/vehicleCheckIn';
+import { decideVehicleCheckIn } from '../shared/domain/vehicleCheckIn';
 
 const baseGarage = {
   isDeleting: false,

@@ -1,4 +1,4 @@
-import { parseMoneyAmount } from '../money';
+import { parseMoneyAmount } from '../../shared/money';
 
 export type VehicleCheckOutError =
   | 'GARAGE_NOT_FOUND'
