@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const html = readFileSync(path.join(here, 'checkout-v6.html'), 'utf-8');
+const html = readFileSync(path.join(here, 'checkout-v7.html'), 'utf-8');
 
 const errors = [];
 const dom = new JSDOM(html, {
