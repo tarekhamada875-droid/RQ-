@@ -9,12 +9,20 @@
  */
 
 import { useEffect } from 'react';
-import { isLocalFirstEnabled } from '../offline/flag';
+import { isLocalFirstEnabled, isPrepaidGarage } from '../offline/flag';
 import { runOnlineMoment } from '../offline/onlineMoments';
+import type { Garage } from '../types';
 
-export function useOnlineMoments(garageId: string | undefined): void {
+/**
+ * `garage` gates the wake-up: only CREDIT garages run online moments (they
+ * are the ones with a notebook). Subscription garages never bootstrap.
+ */
+export function useOnlineMoments(garage: Garage | null | undefined): void {
+  const garageId = garage?.id;
+  const notebookEligible = isLocalFirstEnabled() && isPrepaidGarage(garage);
+
   useEffect(() => {
-    if (!garageId || !isLocalFirstEnabled()) return;
+    if (!garageId || !notebookEligible) return;
 
     let running = false;
     const run = () => {
@@ -35,5 +43,5 @@ export function useOnlineMoments(garageId: string | undefined): void {
       window.removeEventListener('online', run);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [garageId]);
+  }, [garageId, notebookEligible]);
 }

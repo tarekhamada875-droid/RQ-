@@ -120,7 +120,7 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
 
   const prepaidCreditsEnabled = garage?.billingModel === 'prepaid_credits' || typeof garage?.credits === 'number';
 
-  useOnlineMoments(garage?.id);
+  useOnlineMoments(garage);
 
   const isLockedOrSuspended = garage?.isLocked || garage?.isSuspended || false;
 

@@ -17,7 +17,7 @@ import { generateIdempotencyKey } from '../../types/apiContracts';
 import { safeDate } from '../../utils/dates';
 import { getRawPlate, formatPlateNumber } from '../../utils/plates';
 import { getCairoDateKey } from '../../domain/garage/businessDay';
-import { isLocalFirstEnabled } from '../../offline/flag';
+import { isLocalFirstEnabled, isPrepaidGarage } from '../../offline/flag';
 import { localVehicleService } from '../../offline/localVehicleService';
 
 import { withAsyncLock } from './asyncLock';
@@ -61,10 +61,11 @@ export function useVehicleOperations({
 
   const deletingVehicleRef = useRef<string | null>(null);
 
-  // Local-first (Phase 4a): the flag is read once per mount. When it is on,
-  // the gate (check-in / check-out / delete) runs on the phone's notebook;
-  // the flag is OFF by default, so this hook behaves exactly as before.
+  // Local-first (Phase 4b, the flip): the flag defaults ON, but only
+  // CREDIT garages actually move to the notebook — a monthly-subscription
+  // garage has no chips to cut, so it keeps today's online-only flow.
   const localFirst = useMemo(() => isLocalFirstEnabled(), []);
+  const useNotebook = localFirst && isPrepaidGarage(garage);
 
   // ── Retry-stable idempotency keys (wiring audit) ─────────────────────
   // Each mutating intent (check-in / check-out / delete) keeps its generated
@@ -85,7 +86,7 @@ export function useVehicleOperations({
   // string when the caller should restore it (on error), or null on
   // success / no-restore-needed.
   const handleCheckIn = useCallback(async (type: 'hourly' | 'overnight', plateValue: string): Promise<string | null> => {
-    if (!isOnline && !localFirst) {
+    if (!isOnline && !useNotebook) {
       showToast('لا يوجد اتصال بالإنترنت. يرجى إعادة المحاولة عند عودة النت.', 'error');
       return null;
     }
@@ -125,7 +126,7 @@ export function useVehicleOperations({
 
     if (garage.hasMonthlySubscribers) {
       try {
-        if (localFirst) {
+        if (useNotebook) {
           // Local-first: the notebook answers the subscriber question from
           // the phone itself (subscribers synced at the last online moment).
           isSubscriber = await localVehicleService.hasActiveSubscriber(garage.id, raw, formatted);
@@ -174,7 +175,7 @@ export function useVehicleOperations({
       const idempotencyKey = reusedAttempt?.idempotencyKey || generateIdempotencyKey('vehicle_checkin');
       checkinIntentKeyRef.current = { fingerprint: intentFingerprint, idempotencyKey };
       const res = await withAsyncLock(`checkin-${garage.id}-${raw}`, () =>
-        localFirst
+        useNotebook
           ? localVehicleService.checkInVehicle(garage.id, {
               plateNumber: formatted,
               plateNumberRaw: raw,
@@ -344,7 +345,7 @@ export function useVehicleOperations({
       overlay.setIsLoading(false);
       overlay.setLoadingType(null);
     }
-  }, [isOnline, localFirst, garage, setGarage, overlay.isLoading, closeKeyboard, showToast, isTransactionLocked, acquireTransactionLock, releaseTransactionLock, overlay.setIsLoading, overlay.setLoadingType, overlay.setSubscriberWarningPlate, overlay.setShowSubscriberWarning, markCheckedIn, getNow]);
+  }, [isOnline, useNotebook, garage, setGarage, overlay.isLoading, closeKeyboard, showToast, isTransactionLocked, acquireTransactionLock, releaseTransactionLock, overlay.setIsLoading, overlay.setLoadingType, overlay.setSubscriberWarningPlate, overlay.setShowSubscriberWarning, markCheckedIn, getNow]);
   // The plate value is a parameter, not state — no plate dep.
   // (2026-11-23): vehicles/setVehicles removed from deps — the local
   // vehicles cache is gone.
@@ -356,7 +357,7 @@ export function useVehicleOperations({
   // saw the previous render's null and the first confirm tap silently did
   // nothing. Passing it as an argument makes the race impossible.
   const confirmCheckOut = useCallback(async (vehicle: Vehicle) => {
-    if (!isOnline && !localFirst) {
+    if (!isOnline && !useNotebook) {
       showToast('لا يوجد اتصال بالإنترنت. يرجى إعادة المحاولة عند عودة النت.', 'error');
       return;
     }
@@ -377,7 +378,7 @@ export function useVehicleOperations({
       const idempotencyKey = reusedAttempt?.idempotencyKey || generateIdempotencyKey('vehicle_checkout');
       checkoutIntentKeyRef.current = { fingerprint: intentFingerprint, idempotencyKey };
       const res = await withAsyncLock(`checkout-${garage.id}-${vehicleToOut.id}`, () =>
-        localFirst
+        useNotebook
           ? localVehicleService.checkOutVehicle(garage.id, vehicleToOut.id)
           : vehicleService.checkOutVehicle(
               garage.id,
@@ -470,7 +471,7 @@ export function useVehicleOperations({
       overlay.setIsLoading(false);
       overlay.setLoadingType(null);
     }
-  }, [isOnline, localFirst, garage, overlay.isLoading, closeKeyboard, showToast, getNow, setGarage, isTransactionLocked, acquireTransactionLock, releaseTransactionLock, overlay.setSelectedVehicle, overlay.setIsLoading, overlay.setLoadingType, markLeft]);
+  }, [isOnline, useNotebook, garage, overlay.isLoading, closeKeyboard, showToast, getNow, setGarage, isTransactionLocked, acquireTransactionLock, releaseTransactionLock, overlay.setSelectedVehicle, overlay.setIsLoading, overlay.setLoadingType, markLeft]);
 
   // Delete Vehicle — receipt-mode (mirrors check-in/check-out).
   //
@@ -487,13 +488,13 @@ export function useVehicleOperations({
   // Same explicit-vehicle rule as confirmCheckOut (owner bug report
   // 2026-12-10) — no reliance on same-tick state updates.
   const handleDeleteVehicle = useCallback(async (vehicle: Vehicle) => {
-    if (!isOnline && !localFirst) {
+    if (!isOnline && !useNotebook) {
       showToast('لا يوجد اتصال بالإنترنت. يرجى إعادة المحاولة عند عودة النت.', 'error');
       return;
     }
     if (!garage || !vehicle) return;
 
-    if (!localFirst) {
+    if (!useNotebook) {
       // Local-first skips this pre-check: the notebook engine enforces the
       // same rule from the car record's real entrant identity.
       const entrantEntityId = garage.id;
@@ -536,7 +537,7 @@ export function useVehicleOperations({
         : null;
       const deleteIdempotencyKey = reusedDeleteAttempt?.idempotencyKey || generateIdempotencyKey('vehicle_delete');
       deleteIntentKeyRef.current = { fingerprint: deleteIntentFingerprint, idempotencyKey: deleteIdempotencyKey };
-      const success = localFirst
+      const success = useNotebook
         ? await localVehicleService.deleteVehicle(garage.id, vehicleToDelete.id)
         : await vehicleService.deleteVehicle(
             garage.id,
@@ -584,7 +585,7 @@ export function useVehicleOperations({
       overlay.setIsLoading(false);
       overlay.setLoadingType(null);
     }
-  }, [isOnline, localFirst, garage, showToast, setGarage, isTransactionLocked, acquireTransactionLock, releaseTransactionLock, overlay.setSelectedVehicle, overlay.setIsLoading, overlay.setLoadingType, markLeft]);
+  }, [isOnline, useNotebook, garage, showToast, setGarage, isTransactionLocked, acquireTransactionLock, releaseTransactionLock, overlay.setSelectedVehicle, overlay.setIsLoading, overlay.setLoadingType, markLeft]);
 
 
   // Memoize the return value. Context compares the value
