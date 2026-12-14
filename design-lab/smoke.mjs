@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const html = readFileSync(path.join(here, 'checkout-v4.html'), 'utf-8');
+const html = readFileSync(path.join(here, 'checkout-v5.html'), 'utf-8');
 
 const errors = [];
 const dom = new JSDOM(html, {
@@ -49,9 +49,11 @@ async function main() {
   $('.paper').click();
   await sleep(100);
   if (!$('.paper[class*="arm-"]') && !document.body.classList.contains('dimmed')) errors.push('first tap did not arm the paper');
+  if (!$('.dtrack.gone')) errors.push('arming the paper did not hide the delete slide');
   $('.paper').click();
   await sleep(150);
   if (seal() !== 1) errors.push('checkout did not fire');
+  if (!$('.dtrack.gone')) errors.push('after checkout fired, delete slide came back');
   const t1 = $('.seal.show .t1');
   if (t1 && t1.textContent !== '✓ تم الخروج') errors.push(`checkout seal text wrong: ${t1.textContent}`);
   if ($('.seal.show .t2')) errors.push('seal has details line — owner asked for stamp without details');
@@ -78,6 +80,19 @@ async function main() {
   if (seal() !== 1) errors.push('full slide delete did not fire');
   const t1d = $('.seal.show .t1');
   if (t1d && t1d.textContent !== '✓ اتمسحت') errors.push(`delete seal text wrong: ${t1d.textContent}`);
+
+  /* grabbing the delete knob cancels the armed checkout */
+  $('.resetchip').click();
+  await sleep(900);
+  const knob0 = $('.dknob');
+  $('.paper').click();
+  await sleep(80);
+  if (!$('.dtrack.gone')) errors.push('arm did not hide slide (cancel test)');
+  knob0.dispatchEvent(new window.PointerEvent('pointerdown', { clientX: 250, clientY: 10, bubbles: true }));
+  knob0.dispatchEvent(new window.PointerEvent('pointerup', { clientX: 250, clientY: 10, bubbles: true }));
+  await sleep(80);
+  if ($('.dtrack.gone')) errors.push('grabbing the knob did not bring the slide back');
+  if ($('.paper[class*="arm-"]') || document.body.classList.contains('dimmed')) errors.push('grabbing the knob did not cancel the armed checkout');
 
   /* every feeling variant mounts and arms without errors */
   for (let v = 0; v < 5; v++) {
