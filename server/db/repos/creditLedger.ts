@@ -4,7 +4,7 @@
  * referral awards, recharges) is one INSERT. The idempotencyKey column is
  * indexed so audit tools can match ledger entries to idempotency records.
  */
-import { decodeBool, decodeEpochMs, decodeJson, decodeNumber, decodeString, encodeBool, firstRow, type D1Db, type Row } from './rows';
+import { decodeBool, decodeEpochMs, decodeJson, decodeNumber, decodeString, encodeBool, firstRow, type D1Db, type D1PreparedStatement, type Row } from './rows';
 import { CREDIT_LEDGER_DOC_SPEC, rowToDoc } from '../docShape';
 
 export interface CreditLedgerEntry {
@@ -53,8 +53,8 @@ function toLedgerEntry(row: Row): CreditLedgerEntry {
 
 export type NewCreditLedgerEntry = { id: string } & Partial<Omit<CreditLedgerEntry, 'id'>>;
 
-export async function insertLedgerEntry(db: D1Db, entry: NewCreditLedgerEntry): Promise<void> {
-  await db.prepare(
+export function insertLedgerEntryStmt(db: D1Db, entry: NewCreditLedgerEntry): D1PreparedStatement {
+  return db.prepare(
     `INSERT INTO credit_ledger (id, garageId, garageName, kind, amount, balanceBefore, balanceAfter,
        actorUid, actorRole, reason, occurredAt, idempotencyKey, source, paymentConfirmed,
        paymentAmountEgp, referredGarageId, extraJson, createdAt)
@@ -78,7 +78,31 @@ export async function insertLedgerEntry(db: D1Db, entry: NewCreditLedgerEntry): 
     entry.referredGarageId ?? null,
     entry.extra ? JSON.stringify(entry.extra) : null,
     entry.createdAt ?? Date.now()
-  ).run();
+  );
+}
+
+export async function insertLedgerEntry(db: D1Db, entry: NewCreditLedgerEntry): Promise<void> {
+  await insertLedgerEntryStmt(db, entry).run();
+}
+
+/**
+ * Find a committed debit ledger row for an idempotency key. Used by the
+ * check-in door's stale-claim self-heal: an interrupted attempt may have
+ * committed the guarded debit before dying, and the retry must NOT debit
+ * twice — the ledger row is the receipt that it already happened.
+ */
+export async function findDebitLedgerEntryByKey(
+  db: D1Db,
+  garageId: string,
+  idempotencyKey: string,
+  reason: string
+): Promise<CreditLedgerEntry | null> {
+  const row = await firstRow(
+    db,
+    `SELECT * FROM credit_ledger WHERE garageId = ? AND idempotencyKey = ? AND reason = ? ORDER BY createdAt DESC LIMIT 1`,
+    garageId, idempotencyKey, reason
+  );
+  return row ? toLedgerEntry(row) : null;
 }
 
 export async function getLedgerEntry(db: D1Db, id: string): Promise<CreditLedgerEntry | null> {
