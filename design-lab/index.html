@@ -115,6 +115,13 @@
   .pulse{animation:pulse .3s}
   @keyframes pulse{50%{transform:scale(1.06)}}
 
+  /* delete slide (design 6) — rose = the problem color, deliberate gesture */
+  .dtrack{position:relative;height:64px;background:#fff;border:2.5px solid var(--rose);border-radius:18px;overflow:hidden;box-shadow:0 6px 0 rgba(15,23,42,.08);touch-action:none}
+  .dfill{position:absolute;inset:0;background:var(--rose);opacity:.22;transform-origin:right;transform:scaleX(0)}
+  .dhint{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-weight:900;color:var(--rose-deep);font-size:14px;z-index:1;transition:opacity .2s}
+  .dknob{position:absolute;top:6px;bottom:6px;inset-inline-start:6px;min-width:92px;padding:0 16px;background:var(--rose);color:#fff;border-radius:13px;display:flex;align-items:center;justify-content:center;gap:8px;font-weight:900;font-size:15px;z-index:2;touch-action:none;will-change:transform}
+  .dknob.idle{animation:nudge 2.6s ease-in-out infinite}
+
   details.lab{max-width:430px;width:100%;margin:14px auto 26px;background:#fff;border:1.5px solid var(--line);border-radius:14px;padding:10px 14px;font-size:12px;color:var(--slate);line-height:1.9}
   details.lab summary{font-weight:900;color:var(--ink);cursor:pointer;font-size:12.5px}
   details.lab b{color:var(--orange-deep)}
@@ -662,19 +669,138 @@ function design5(stage){
   return { tagline: '<b>الورقة هي الزر</b> — مفيش زر خروج خالص. الورقة كلها هدف عملاق: ضغطة في أي مكان توعي، وتانية في أي مكان تنفّذ. عينك تقرا السعر واصبعك في أي حتة.' };
 }
 
+/* ================= design 6: paper is the button + slide to delete ================= */
+function design6(stage){
+  var scen = scenarioOf();
+  var hint = el('div', 'hintbar', 'دوس على الورقة مرتين للخروج · والحذف بقى سحبة على الشريط الوردي');
+  stage.appendChild(hint);
+  var row = el('div', 'receipt-row');
+  var pw = buildPaper(row, scen, { subscriberStyle: scen.sub, topBorder: true });
+  stage.appendChild(row);
+
+  var GUARD = 700;
+  var guardNote = el('div', 'armhint');
+  guardNote.innerHTML = '<span>لحظة… الورقة لسه بتطبع</span>';
+  row.appendChild(guardNote);
+  setTimeout(function(){ guardNote.classList.remove('show'); }, 30);
+
+  if(!scen.grace){
+    var ghost = el('div', 'ghost'); ghost.innerHTML = '<span>تم الخروج</span>';
+    pw.paper.appendChild(ghost);
+    var armhint2 = el('div', 'armhint');
+    armhint2.innerHTML = '<span>اضغط تاني في أي مكان للتأكيد</span>';
+    pw.paper.appendChild(armhint2);
+
+    var armed = false, timer = null, guarded = true, done = false;
+    setTimeout(function(){ guarded = false; guardNote.classList.remove('show'); }, GUARD);
+    guardNote.classList.add('show');
+
+    pw.paper.addEventListener('click', function(){
+      if(guarded || done) return;
+      if(!armed){
+        armed = true;
+        sClick(); buzz(12);
+        pw.paper.classList.add('glow');
+        ghost.classList.add('show'); armhint2.classList.add('show');
+        if(pw.priceEl){ pw.priceEl.style.transform = 'scale(1.05)'; }
+        hint.classList.add('off');
+        timer = setTimeout(function(){
+          armed = false;
+          pw.paper.classList.remove('glow');
+          ghost.classList.remove('show'); armhint2.classList.remove('show');
+          if(pw.priceEl){ pw.priceEl.style.transform = ''; }
+          pw.paper.classList.add('shake'); sDeny();
+          setTimeout(function(){ pw.paper.classList.remove('shake'); hint.classList.remove('off'); }, 450);
+        }, 4000);
+      } else {
+        done = true; clearTimeout(timer);
+        sStamp(); buzz(30);
+        fire(row, stage, scen, null, 0);
+      }
+    });
+  }
+
+  var delw = el('div', 'delwrap'); delw.style.cssText = 'display:flex;width:100%;max-width:430px;margin-top:12px';
+  var track = el('div', 'dtrack');
+  var dfill = el('div', 'dfill'); track.appendChild(dfill);
+  var dhint = el('div', 'dhint', 'اسحب ع الشمال لإتمام الحذف ←'); track.appendChild(dhint);
+  var knob = el('div', 'dknob idle');
+  var kico = document.createElementNS('http://www.w3.org/2000/svg','svg');
+  kico.setAttribute('width','20'); kico.setAttribute('height','20'); kico.setAttribute('viewBox','0 0 24 24');
+  kico.setAttribute('fill','none'); kico.setAttribute('stroke','currentColor'); kico.setAttribute('stroke-width','2.6');
+  kico.innerHTML = '<path d="M3 6h18M8 6V4h8v2m-9 0 1 14h8l1-14"/>';
+  knob.appendChild(kico); knob.appendChild(el('span', null, 'حذف'));
+  track.appendChild(knob);
+  delw.appendChild(track); stage.appendChild(delw);
+
+  var startX = 0, curX = 0, dragging = false, done6 = false;
+  var W6 = function(){ return track.clientWidth - 12 - knob.offsetWidth; };
+  knob.addEventListener('pointerdown', function(e){
+    if(done6) return;
+    e.preventDefault();
+    try{ knob.setPointerCapture(e.pointerId); }catch(err){}
+    dragging = true; startX = e.clientX; curX = 0;
+    knob.classList.remove('idle');
+    dhint.style.opacity = '.35';
+    sClick();
+  });
+  knob.addEventListener('pointermove', function(e){
+    if(!dragging || done6) return;
+    curX = Math.min(0, e.clientX - startX);
+    var max = W6();
+    var p = Math.min(1, Math.abs(curX) / max);
+    knob.style.transition = 'none';
+    knob.style.transform = 'translateX(' + curX + 'px)';
+    dfill.style.transform = 'scaleX(' + p + ')';
+    if(p >= .98){ finish6(); }
+  });
+  function release6(){
+    if(!dragging || done6) return;
+    dragging = false;
+    var p = Math.abs(curX) / W6();
+    if(p < .98){
+      knob.style.transition = 'transform .45s cubic-bezier(.2,1.6,.4,1)';
+      knob.style.transform = 'translateX(0)';
+      dfill.style.transition = 'transform .3s'; dfill.style.transform = 'scaleX(0)';
+      setTimeout(function(){ dfill.style.transition = ''; knob.style.transition = ''; }, 350);
+      dhint.style.opacity = '';
+      if(p > .4){ toast('كمّل السحبة لآخر الطريق'); sDeny(); }
+    }
+  }
+  knob.addEventListener('pointerup', release6);
+  knob.addEventListener('pointercancel', release6);
+  function finish6(){
+    done6 = true; dragging = false;
+    knob.classList.remove('idle');
+    knob.style.transition = 'transform .35s ease-in, opacity .35s';
+    knob.style.transform = 'translateX(' + (-track.clientWidth) + 'px)';
+    knob.style.opacity = '0';
+    dfill.style.transform = 'scaleX(1)';
+    dhint.style.opacity = '0';
+    dhint.textContent = '\u2713 اتمسحت';
+    dhint.style.opacity = '1'; dhint.style.color = '#fff';
+    try{ navigator.vibrate([40,60,40]); }catch(e){}
+    sStamp();
+    setTimeout(function(){ fire(row, stage, scen, null, 0); }, 380);
+  }
+  return { tagline: '<b>الورقة هي الزر + الحذف بقى سحبة</b> — الخروج زي ما حبيته: ضغطتين على الورقة في أي مكان. والحذف بقى حركة مقصودة كمان: امسك الشريط الوردي واسحبه لآخر الطريق، نص سحبة بيرجعك بنطة مطاطية، وسحبة كاملة بتحطّم السد. الوردي للحذف بس عشان تفرّق بصرّك بين الحاجة اللي بتعدّي والحاجة اللي بتكسّر.' };
+}
+
 /* ================= mount ================= */
 var DESIGNS = [
   { name: '١ · بلمسة وتراجع', fn: design1 },
   { name: '٢ · ضغطتين', fn: design2 },
   { name: '٣ · مسكة قصيرة', fn: design3 },
   { name: '٤ · اسحب للخروج', fn: design4 },
-  { name: '٥ · الورقة هي الزر', fn: design5 }
+  { name: '٥ · الورقة هي الزر', fn: design5 },
+  { name: '٦ · الورقة + سحب الحذف', fn: design6 }
 ];
 var DETAILS = [
   '<b>لمسات صغيرة:</b> الجرس بيخبط والهزة (vibration) بتشتغل على أندرويد · شريط التراجع بينزل بالعربي ٥…١ · لو عديت الـ٥ ثواني بيقولك «اتأكد نهائي» · التراجع بيرجّع الورقة كما كانت مفيش أثر.',
   '<b>لمسات صغيرة:</b> وقت التأكيد السعر بيكبر شوية — عينك على الفلوس في لحظة الالتزام · الحذف بيختفي وقت التأكيد عشان تركيزك ميتلخبطش · لو عدّى العدّاد الزر بيهتز مرة ويرجع، من غير صوت زايد.',
   '<b>لمسات صغيرة:</b> العدّار مش حلبة رفيعة — هو الخلفية نفسها بتملا، شغالة تحت الشمس · الإصبع يتحرك جوه الزر براحته (pointer capture) · شيلت إصبعك بدري؟ يقولك فاضل كام بالظبط · الحذف مسكته أطول (٢ ث) ولونه أحمر.',
   '<b>لمسات صغيرة:</b> الزر بينطّ نطّة صغيرة كل شوية لحد ما تمسكه أول مرة (بيلمّس إيدك) · نص سحبة بترجع بنطة مطاطية · السحبة الكاملة بتحطّم السد — الحذف شيب صغير بضغطتين بعيد عن السحبة.',
+  '<b>لمسات صغيرة:</b> سد الخروج برتقالي وسد الحذف وردي — «برتقالي = حاجة بتعدّي، وردي = مشكلة» · الحذف مبيحصلش غير بسحبة كاملة لآخر الشريط · نص سحبة بترجع بنطة مطاطية وبيقولك كمّل · الهزة في الحذف مزدوجة (40-60-40ms) عشان إيدك تحس إن حاجة كبيرة حصلت · الشريط تحت الورقة بعيد عن مساحة الخروج — مفيش صبعة تترجم غلط.',
   '<b>لمسات صغيرة:</b> مفيش رف خروج خالص — مساحة اللمس بقت كل الورقة · أول ٧٠٠ مم بيقول «لحظة… الورقة لسه بتطبع» (حارس اللمسة الانعكاسية) · وقت التأكيد ختم شبح بيظهر ورا السعر · الحذف شيب صغير بمسكة ٢ ث بعيد عن مساحة الخروج.'
 ];
 
