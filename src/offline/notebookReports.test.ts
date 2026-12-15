@@ -38,7 +38,6 @@ function car(overrides: Partial<NotebookCarRecord> & { plateNumberRaw: string; e
     status: 'outside',
     isSubscriber: false,
     entryTime: Date.now() - 3 * HOUR_MS,
-    exitTime: null,
     totalCost: 20,
     enteredByUid: 'g',
     enteredByEntityId: 'g',
