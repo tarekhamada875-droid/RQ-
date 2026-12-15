@@ -317,27 +317,19 @@ describe('Modularized Garage Dashboard Components Integrity', () => {
     expect(screen.queryByText('اشحن الآن')).toBeNull();
   });
 
-  it('renders the low-credit warning as the red odometer roller (owner pick)', () => {
+  it('renders the low-credit warning as a still red board (owner request 2026-12-15)', () => {
     const lowCreditGarage = { ...mockGarage, billingModel: 'prepaid_credits', credits: 50 } as any;
     const { rerender } = renderWithTheme(<GarageSubscriptionCard garage={lowCreditGarage} />);
 
     const indicator = screen.getByTestId('low-credit-indicator');
     expect(indicator).toHaveClass('credit-warning-board');
     expect(indicator).not.toHaveClass('credit-warning-critical');
-    // Seamless loop: first and last items carry the same state message.
+    // Still board: exactly one static message row, no rolling track anywhere.
     const items = indicator.querySelectorAll('.credit-warning-item');
-    expect(items).toHaveLength(3);
+    expect(items).toHaveLength(1);
     expect(items[0].textContent).toContain('رصيدك بيخلص');
-    expect(items[1].textContent).toContain('رصيدك بيخلص');
-    expect(items[2].textContent).toContain('رصيدك بيخلص');
-    expect(items[0].textContent).toEqual(items[2].textContent);
-    // Guard: all 3 credit-warning-item tracks must contain the exact same text
-    // (prevents the ticker typo from returning).
-    expect(items[0].textContent).toEqual(items[1].textContent);
-    expect(items[1].textContent).toEqual(items[2].textContent);
-    // The rolling track is decorative — the message stays readable for AT.
-    expect(indicator.querySelector('.credit-warning-odo')).toHaveAttribute('aria-hidden', 'true');
-    expect(indicator.querySelector('.credit-warning-track')).toHaveClass('credit-warning-track');
+    expect(indicator.querySelector('.credit-warning-odo')).toBeNull();
+    expect(indicator.querySelector('.credit-warning-track')).toBeNull();
     // Owner request 2026-12-10: while the warning is up, the card grows
     // taller so the number clears the board — and the visible label is gone.
     expect(indicator.closest('.credit-warning-active')).not.toBeNull();
