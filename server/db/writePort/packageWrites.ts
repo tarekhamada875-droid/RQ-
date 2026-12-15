@@ -434,28 +434,88 @@ export async function rejectPackageRequestDoor(
   return { status: 'ok' };
 }
 
-export async function listPackageSalesD1(db: D1Db, limit = 50, createdBefore?: number | null): Promise<{ sales: PackageSaleEntry[]; hasMore: boolean }> {
-  const before = typeof createdBefore === 'number' && Number.isFinite(createdBefore) ? createdBefore : Date.now() + 1;
+/**
+ * Composite pagination cursor for package_sales lists. Encodes both the
+ * timestamp and the row id so the page boundary uses a strict
+ * (createdAt DESC, id DESC) ordering and never skips same-millisecond rows.
+ *
+ * Audit F9: the original cursor was a bare `createdAt` epoch-ms number and
+ * the WHERE was `createdAt < ?`. Two sales sharing the same millisecond
+ * (rare but possible — `Date.now()` has ms resolution and the admin can
+ * fire two activations in the same ms) would be split across a page
+ * boundary: the page returned the first one as its last row, emitted
+ * `nextCursor = createdAt`, and the next page's `WHERE createdAt < cursor`
+ * excluded ALL remaining rows at that same millisecond — they were silently
+ * dropped from the history forever. The sibling `listActivityLogsInRange`
+ * repo already used the correct composite pattern; the package_sales repos
+ * didn't and are now aligned with it.
+ *
+ * The cursor is opaque to the client (it round-trips `nextCursor`
+ * unchanged). Format: `${createdAt}.${id}`.
+ */
+export function encodePackageSalesCursor(createdAt: number, id: string): string {
+  return `${createdAt}.${id}`;
+}
+
+export function decodePackageSalesCursor(raw: unknown): { createdAt: number; id: string } | null {
+  if (typeof raw !== 'string' || !raw) return null;
+  const dot = raw.indexOf('.');
+  if (dot <= 0 || dot >= raw.length - 1) return null;
+  const createdAt = Number(raw.slice(0, dot));
+  const id = raw.slice(dot + 1);
+  if (!Number.isFinite(createdAt) || !id || id.length > 128) return null;
+  return { createdAt, id };
+}
+
+/** Common row→sale mapper for the admin (joined) sales list. */
+function saleRowMapper(garageIdFallback: string | null) {
+  return (row: Row) => ({
+    id: String(row.id),
+    garageId: String(row.garageId ?? (garageIdFallback ?? '')),
+    garageName: typeof row.garageName === 'string' && row.garageName ? row.garageName : String(row.garageId ?? (garageIdFallback ?? '')),
+    delegateId: row.delegateId === null || row.delegateId === undefined ? null : String(row.delegateId),
+    packageName: typeof row.packageName === 'string' ? row.packageName : '',
+    days: Number(row.days ?? 0),
+    priceEgp: Number(row.priceEgp ?? 0),
+    commissionEgp: Number(row.commissionEgp ?? 0),
+    createdAt: Number(row.createdAt ?? 0)
+  });
+}
+
+/**
+ * Builds the composite-cursor WHERE clause fragment and bind params. Returns
+ * `{ where, params }` where `where` is empty (first page, no cursor) or the
+ * strict `(createdAt < ?) OR (createdAt = ? AND id < ?)` guard.
+ */
+function compositeCursorClause(alias: string | null, cursor: { createdAt: number; id: string } | null): { where: string; params: (number | string)[] } {
+  if (!cursor) return { where: '', params: [] };
+  const col = alias ? `${alias}.createdAt` : 'createdAt';
+  const idCol = alias ? `${alias}.id` : 'id';
+  return {
+    where: ` WHERE (${col} < ?) OR (${col} = ? AND ${idCol} < ?)`,
+    params: [cursor.createdAt, cursor.createdAt, cursor.id]
+  };
+}
+
+export async function listPackageSalesD1(
+  db: D1Db,
+  limit = 50,
+  cursor: { createdAt: number; id: string } | null = null
+): Promise<{ sales: PackageSaleEntry[]; hasMore: boolean; nextCursor: string | null }> {
+  const { where, params } = compositeCursorClause('s', cursor);
   const result = await db.prepare(
     `SELECT s.*, g.name AS garageName FROM package_sales s
-     LEFT JOIN garages g ON g.id = s.garageId
-     WHERE s.createdAt < ? ORDER BY s.createdAt DESC LIMIT ?`
-  ).bind(before, limit + 1).all();
+     LEFT JOIN garages g ON g.id = s.garageId${where}
+     ORDER BY s.createdAt DESC, s.id DESC LIMIT ?`
+  ).bind(...params, limit + 1).all();
   const rows = ((result.results || []) as Row[]);
   const hasMore = rows.length > limit;
+  const page = rows.slice(0, limit);
+  const last = page.at(-1);
   return {
-    sales: rows.slice(0, limit).map((row) => ({
-      id: String(row.id),
-      garageId: String(row.garageId ?? ''),
-      garageName: typeof row.garageName === 'string' && row.garageName ? row.garageName : String(row.garageId ?? ''),
-      delegateId: row.delegateId === null || row.delegateId === undefined ? null : String(row.delegateId),
-      packageName: typeof row.packageName === 'string' ? row.packageName : '',
-      days: Number(row.days ?? 0),
-      priceEgp: Number(row.priceEgp ?? 0),
-      commissionEgp: Number(row.commissionEgp ?? 0),
-      createdAt: Number(row.createdAt ?? 0)
-    })),
-    hasMore
+    sales: page.map(saleRowMapper(null)),
+    hasMore,
+    nextCursor: hasMore && last ? encodePackageSalesCursor(Number(last.createdAt), String(last.id)) : null
   };
 }
 
@@ -469,28 +529,28 @@ export async function listGaragePackageSalesD1(
   db: D1Db,
   garageId: string,
   limit = 50,
-  createdBefore?: number | null
-): Promise<{ sales: PackageSaleEntry[]; hasMore: boolean }> {
-  const before = typeof createdBefore === 'number' && Number.isFinite(createdBefore) ? createdBefore : Date.now() + 1;
+  cursor: { createdAt: number; id: string } | null = null
+): Promise<{ sales: PackageSaleEntry[]; hasMore: boolean; nextCursor: string | null }> {
+  const cc = compositeCursorClause(null, cursor);
+  // compositeCursorClause returns " WHERE (...)" — swap the leading WHERE for
+  // AND so the parenthesized composite guard stays scoped to this garage.
+  const wherePrefix = cc.where ? cc.where.replace('WHERE', 'AND') : '';
   const result = await db.prepare(
     `SELECT id, garageId, delegateId, packageId, packageName, days, priceEgp, commissionEgp, createdAt
-     FROM package_sales WHERE garageId = ? AND createdAt < ? ORDER BY createdAt DESC LIMIT ?`
-  ).bind(garageId, before, limit + 1).all();
+     FROM package_sales WHERE garageId = ?${wherePrefix}
+     ORDER BY createdAt DESC, id DESC LIMIT ?`
+  ).bind(garageId, ...cc.params, limit + 1).all();
   const rows = ((result.results || []) as Row[]);
   const hasMore = rows.length > limit;
+  const page = rows.slice(0, limit);
+  const last = page.at(-1);
+  const mapper = saleRowMapper(garageId);
+  // The garage-side list historically returns the garageId as garageName
+  // (the garage already knows its own name); preserve that contract.
   return {
-    sales: rows.slice(0, limit).map((row) => ({
-      id: String(row.id),
-      garageId: String(row.garageId ?? garageId),
-      garageName: garageId,
-      delegateId: row.delegateId === null || row.delegateId === undefined ? null : String(row.delegateId),
-      packageName: typeof row.packageName === 'string' ? row.packageName : '',
-      days: Number(row.days ?? 0),
-      priceEgp: Number(row.priceEgp ?? 0),
-      commissionEgp: Number(row.commissionEgp ?? 0),
-      createdAt: Number(row.createdAt ?? 0)
-    })),
-    hasMore
+    sales: page.map((row) => ({ ...mapper(row), garageName: garageId })),
+    hasMore,
+    nextCursor: hasMore && last ? encodePackageSalesCursor(Number(last.createdAt), String(last.id)) : null
   };
 }
 
@@ -500,28 +560,28 @@ export async function listDelegatePackageSalesD1(
   db: D1Db,
   delegateId: string,
   limit = 20,
-  createdBefore?: number | null
-): Promise<{ sales: Array<PackageSaleEntry & { garageName: string }>; hasMore: boolean }> {
-  const before = typeof createdBefore === 'number' && Number.isFinite(createdBefore) ? createdBefore : Date.now() + 1;
+  cursor: { createdAt: number; id: string } | null = null
+): Promise<{ sales: Array<PackageSaleEntry & { garageName: string }>; hasMore: boolean; nextCursor: string | null }> {
+  const cc = compositeCursorClause('s', cursor);
+  // See listGaragePackageSalesD1: keep the composite guard scoped to this
+  // delegate by swapping the leading WHERE for AND (parens preserved).
+  const wherePrefix = cc.where ? cc.where.replace('WHERE', 'AND') : '';
   const result = await db.prepare(
     `SELECT s.*, g.name AS garageName FROM package_sales s
      LEFT JOIN garages g ON g.id = s.garageId
-     WHERE s.delegateId = ? AND s.createdAt < ? ORDER BY s.createdAt DESC LIMIT ?`
-  ).bind(delegateId, before, limit + 1).all();
+     WHERE s.delegateId = ?${wherePrefix}
+     ORDER BY s.createdAt DESC, s.id DESC LIMIT ?`
+  ).bind(delegateId, ...cc.params, limit + 1).all();
   const rows = ((result.results || []) as Row[]);
   const hasMore = rows.length > limit;
+  const page = rows.slice(0, limit);
+  const last = page.at(-1);
   return {
-    sales: rows.slice(0, limit).map((row) => ({
-      id: String(row.id),
-      garageId: String(row.garageId ?? ''),
-      garageName: typeof row.garageName === 'string' && row.garageName ? row.garageName : String(row.garageId ?? ''),
-      delegateId,
-      packageName: typeof row.packageName === 'string' ? row.packageName : '',
-      days: Number(row.days ?? 0),
-      priceEgp: Number(row.priceEgp ?? 0),
-      commissionEgp: Number(row.commissionEgp ?? 0),
-      createdAt: Number(row.createdAt ?? 0)
-    })),
-    hasMore
+    sales: page.map((row) => {
+      const m = saleRowMapper(null)(row);
+      return { ...m, delegateId };
+    }),
+    hasMore,
+    nextCursor: hasMore && last ? encodePackageSalesCursor(Number(last.createdAt), String(last.id)) : null
   };
 }
