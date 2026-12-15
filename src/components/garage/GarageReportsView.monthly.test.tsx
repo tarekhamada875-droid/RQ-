@@ -32,7 +32,6 @@ describe('GarageReportsView monthly revenue card', () => {
         enteredByEntityId: 'garage-monthly-test',
         enteredByRole: 'garage',
         enteredByName: 'Garage',
-        chipSeq: null,
       });
     }
     setNotebookForTests(storage);

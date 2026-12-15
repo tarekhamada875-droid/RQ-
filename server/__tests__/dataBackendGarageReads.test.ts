@@ -13,7 +13,6 @@ import { insertGarage, updateGarageFields } from '../db/repos/garages';
 import { insertMaintainedSummary } from '../db/repos/maintainedSummary';
 import { insertDailyStats } from '../db/repos/dailyStats';
 import { insertActivityLog } from '../db/repos/activityLogs';
-import { insertLedgerEntry } from '../db/repos/creditLedger';
 import { getCairoDateKey, getCairoDayBounds } from '../projections';
 import { normalizeArabicNameKey } from '../garageIdentity';
 
@@ -37,9 +36,7 @@ const G1_OVERRIDES = {
   nameKey: normalizeArabicNameKey('Garage Alpha'),
   phone: '01011112222',
   hourlyRate: 10,
-  billingModel: 'per_car',
   status: 'active',
-  credits: 12,
   carsInside: 9,
   todayCount: 4,
   todayRevenue: 120,
@@ -58,14 +55,13 @@ async function seedD1All(db: NonNullable<D1BackendTestState['db']>) {
     nameKey: G1_OVERRIDES.nameKey,
     phone: G1_OVERRIDES.phone,
     hourlyRate: G1_OVERRIDES.hourlyRate,
-    billingModel: G1_OVERRIDES.billingModel,
     status: G1_OVERRIDES.status,
     createdAt: T0,
     updatedAt: T0 + 1000,
     extra: { badge: 'gold' }
   });
   await updateGarageFields(db, 'g1', {
-    credits: 12, carsInside: 9, todayCount: 4, todayRevenue: 120,
+    carsInside: 9, todayCount: 4, todayRevenue: 120,
     totalRevenue: 480, totalAdminRevenue: 96, totalVehiclesOut: 44, updatedAt: T0 + 1000
   });
   await insertGarage(db, {
@@ -102,27 +98,12 @@ async function seedD1All(db: NonNullable<D1BackendTestState['db']>) {
     { id: 'log-1', ms: start.getTime() + 60000, actionType: 'vehicle_entry', details: { plate: 'ABC 123', amount: 10 } },
     { id: 'log-2', ms: start.getTime() + 120000, actionType: 'vehicle_exit', details: { plate: 'ABC 123', amount: 10 } },
     { id: 'log-3', ms: start.getTime() + 180000, actionType: 'vehicle_entry', details: { plate: 'XYZ 999', amount: 10 } },
-    { id: 'log-credit', ms: start.getTime() + 240000, actionType: 'credit_grant', details: { amount: 10, paymentAmountEgp: 100 } }
   ];
   for (const log of logs) {
     await insertActivityLog(db, {
       id: log.id, garageId: 'g1', actionType: log.actionType, actorUid: 'admin-uid', actorRole: 'admin',
       timestamp: log.ms, expireAt: null, createdAt: log.ms,
       payload: { garageName: 'Garage Alpha', staffId: 'admin-uid', staffName: 'Admin', details: log.details }
-    });
-  }
-  const ledger = [
-    { id: 'cl-1', kind: 'paid_grant', amount: 10, balanceBefore: 0, balanceAfter: 10, occurredAt: '2026-11-01T09:00:00.000Z', entryId: 'e-1', paymentAmountEgp: 100, paymentConfirmed: true },
-    { id: 'cl-2', kind: 'regular_entry_debit', amount: 1, balanceBefore: 10, balanceAfter: 9, occurredAt: '2026-11-02T09:00:00.000Z', entryId: 'e-2', paymentAmountEgp: null, paymentConfirmed: false },
-    { id: 'cl-3', kind: 'paid_grant', amount: 5, balanceBefore: 9, balanceAfter: 14, occurredAt: '2026-11-03T09:00:00.000Z', entryId: 'e-3', paymentAmountEgp: 50, paymentConfirmed: true }
-  ];
-  for (const row of ledger) {
-    await insertLedgerEntry(db, {
-      id: row.id, garageId: 'g1', garageName: 'Garage Alpha', kind: row.kind, amount: row.amount,
-      balanceBefore: row.balanceBefore, balanceAfter: row.balanceAfter, actorUid: 'admin-uid', actorRole: 'admin',
-      reason: 'test', occurredAt: row.occurredAt, idempotencyKey: `idem-${row.id}`, source: 'test',
-      paymentConfirmed: row.paymentConfirmed, paymentAmountEgp: row.paymentAmountEgp, referredGarageId: null,
-      createdAt: T0, extra: { entryId: row.entryId }
     });
   }
 }
@@ -187,32 +168,5 @@ describe('Phase 3 PR 6 — garage-scoped read doors (D1-only)', () => {
     expect(monthly.success).toBe(true);
   });
 
-  it('subscriber doors: pages, by-plate (hit and miss), credit-grant-logs/latest', async () => {
-    const db = createTestD1();
-    await seedD1All(db);
-    d1State.db = db;
-    const page1 = await (await adminGet('/api/garages/g1/subscribers?limit=2')).json();
-    expect(page1.data.subscribers.map((s: any) => s.id)).toEqual(['sub-3', 'sub-2']);
-    const page2 = await (await adminGet(`/api/garages/g1/subscribers?limit=2&cursor=${page1.data.nextCursor}`)).json();
-    expect(page2.data.subscribers.map((s: any) => s.id)).toEqual(['sub-1']);
-    const hit = await (await adminGet('/api/garages/g1/subscribers/by-plate?plate=ABC%20123')).json();
-    expect(hit.success).toBe(true);
-    const missPlate = await (await adminGet('/api/garages/g1/subscribers/by-plate?plate=ZZZ')).json();
-    expect(missPlate.success).toBe(true);
-    const grant = await (await adminGet('/api/garages/g1/credit-grant-logs/latest')).json();
-    expect(grant.success).toBe(true);
-  });
 
-  it('GET /api/garages/:id/credit-ledger pages for admins, with kind filter', async () => {
-    const db = createTestD1();
-    await seedD1All(db);
-    d1State.db = db;
-    const page1 = await (await adminGet('/api/garages/g1/credit-ledger?limit=2')).json();
-    expect(page1.data.map((r: any) => r.id)).toEqual(['cl-3', 'cl-2']);
-    const page2 = await (await adminGet(`/api/garages/g1/credit-ledger?limit=2&cursor=${page1.nextCursor}`)).json();
-    expect(page2.data.map((r: any) => r.id)).toEqual(['cl-1']);
-    expect(page1.data[0].paymentAmountEgp).toBe(50);
-    const grants = await (await adminGet('/api/garages/g1/credit-ledger?kind=paid_grant')).json();
-    expect(grants.data.map((r: any) => r.id)).toEqual(['cl-3', 'cl-1']);
-  });
 });

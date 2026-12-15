@@ -9,7 +9,6 @@
 import type { D1Db } from '../repos/rows';
 import { listDelegatesPage } from '../repos/delegates';
 import { getAdminSummary, sumGarageTotalAdminRevenue, updateAdminSummary } from '../repos/adminSummary';
-import { listPaidGrantsPage, resolveGarageNames } from '../repos/creditLedger';
 import { eventsRetentionSummary, listEventsPageAscending, type EventsRetentionSummary } from '../repos/events';
 import { sanitizeDelegateDoc } from '../../workerReadHelpers';
 import { addMoneyRounded } from '../../money';
@@ -63,58 +62,6 @@ export async function incomeSummaryDoor(db: D1Db): Promise<IncomeSummaryPayload>
   }
 
   return { totalIncomeEgp: summaryRevenue, recounted: false };
-}
-
-export interface IncomeHistoryPayload {
-  rows: Array<Record<string, unknown>>;
-  hasMore: boolean;
-  nextCursor: string | null;
-}
-
-export async function incomeHistoryDoor(
-  db: D1Db,
-  pageSize: number,
-  cursor: { occurredAt: string; id: string } | null,
-  scope: string
-): Promise<IncomeHistoryPayload> {
-  const page = await listPaidGrantsPage(db, pageSize, cursor);
-  // Field-for-field the same mapping the Firestore route applies to
-  // `doc.data()` — passthrough, no invented nulls (absent Firestore fields
-  // drop their JSON keys; sparse D1 rows read back NULL and are kept as-is).
-  const rows = page.docs.map((row) => ({
-    id: row.id,
-    garageId: row.garageId,
-    garageName: typeof row.garageName === 'string' ? row.garageName : '',
-    amount: row.amount,
-    paymentAmountEgp: row.paymentAmountEgp,
-    balanceAfter: row.balanceAfter,
-    occurredAt: row.occurredAt,
-    reason: row.reason,
-    source: row.source
-  }));
-
-  // Legacy rows predate garageName stamping — resolve the missing names with
-  // one lookup per distinct id (fades out as history ages).
-  const missingNameIds = [...new Set(rows
-    .filter((row) => !row.garageName && row.garageId)
-    .map((row) => String(row.garageId)))];
-  if (missingNameIds.length) {
-    const nameById = await resolveGarageNames(db, missingNameIds);
-    for (const row of rows) {
-      if (!row.garageName && nameById.has(String(row.garageId))) {
-        row.garageName = nameById.get(String(row.garageId)) || '';
-      }
-    }
-  }
-
-  let nextCursor: string | null = null;
-  if (page.hasMore && page.docs.length > 0) {
-    const last = page.docs[page.docs.length - 1];
-    // Same opaque cursor contract as the Firestore route's buildFirestorePage:
-    // clients (and cutover-era bookmarks) must not be able to tell backends apart.
-    nextCursor = encodeFirestorePageCursor(scope, last.occurredAt, last.id);
-  }
-  return { rows, hasMore: page.hasMore, nextCursor };
 }
 
 export type EventsRetentionPayload = EventsRetentionSummary;

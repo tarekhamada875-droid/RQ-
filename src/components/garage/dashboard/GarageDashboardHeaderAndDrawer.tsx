@@ -11,7 +11,6 @@ import {
   PieChart,
   Crown,
   FileText,
-  History,
   Menu,
 } from 'lucide-react';
 import { Garage } from '../../../types';
@@ -23,7 +22,6 @@ interface GarageDashboardHeaderAndDrawerProps {
   isMenuOpen: boolean;
   setIsMenuOpen: (open: boolean) => void;
   expiringSubscribersCount: number;
-  hasNewCreditGrant: boolean;
   onNavigateOverlay: (overlay: string) => void;
   onLogout: () => void;
 }
@@ -34,7 +32,6 @@ export const GarageDashboardHeaderAndDrawer = memo(({
   isMenuOpen,
   setIsMenuOpen,
   expiringSubscribersCount,
-  hasNewCreditGrant,
   onNavigateOverlay,
   onLogout,
 }: GarageDashboardHeaderAndDrawerProps) => {
@@ -65,7 +62,7 @@ export const GarageDashboardHeaderAndDrawer = memo(({
                     : 'bg-slate-900 dark:bg-slate-800 text-white border-slate-900 dark:border-slate-800 '
                 }`}
               >
-                {(expiringSubscribersCount > 0 || hasNewCreditGrant) && !isMenuOpen && (
+                {expiringSubscribersCount > 0 && !isMenuOpen && (
                   <span
                     className={`absolute top-0.5 right-0.5 w-2 h-2 rounded-full border border-slate-900 ${
                       expiringSubscribersCount > 0 ? 'bg-red-500' : 'bg-amber-500'
@@ -134,21 +131,6 @@ export const GarageDashboardHeaderAndDrawer = memo(({
                         <span className="font-bold text-sm">التقارير</span>
                       </div>
                     </button>
-
-                  <button
-                    onClick={() => onNavigateOverlay('history')}
-                    className="w-full flex items-center justify-between p-2.5 bg-[#faf9f6] dark:bg-slate-900 text-slate-800 dark:text-slate-200 rounded-xl border-2 border-slate-200 dark:border-slate-800 outline-none cursor-pointer"
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-8 h-8 rounded-lg bg-slate-900 dark:bg-amber-400 text-amber-400 dark:text-slate-950 flex items-center justify-center shrink-0 ">
-                        <History className="w-4 h-4 text-amber-400 dark:text-slate-950" />
-                      </div>
-                      <span className="font-bold text-sm">تاريخ الشحن</span>
-                    </div>
-                    {hasNewCreditGrant && (
-                      <span className="px-2 py-0.5 rounded-md bg-amber-500 text-white text-xs font-black">جديد</span>
-                    )}
-                  </button>
 
                   {garage?.hasMonthlySubscribers && (
                     <button

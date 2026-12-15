@@ -1,31 +1,27 @@
 /**
  * Online moments — the ONLY time a local-first garage phone talks to the
- * bank (owner plan: "the phone sleeps; when it needs money, it wakes up").
+ * server (subscription-package model, owner decision 2026-12-19).
  *
  * One calm pass, in order:
- *   0. FIRST RUN (bootstrap): a credit garage with no notebook yet gets one
- *      seeded from the bank — profile, cars currently inside (so pre-flip
- *      cars stay check-outable), subscribers — then the flow below cuts its
- *      first box. Monthly-subscription garages never bootstrap: they have
- *      no chips, so they keep today's online-only flow.
- *   1. settle the active box if chips were burned offline (money goes home)
- *   2. sync the garage's FLAGS + rates from the bank (lock/suspend/delete,
- *      hourly/overnight prices) — never counts or revenue, the notebook
- *      is the truth for those
- *   3. sync the subscriber list (paginated, capped)
- *   4. cut a fresh box if the wallet has credits and no box is active
+ *   0. FIRST RUN (bootstrap): a garage with no notebook yet gets one seeded
+ *      from the server — profile (with the immutable packageEndsAt), then
+ *      the flow below.
+ *   1. sync the garage's FLAGS + rates + package expiry from the server
+ *      (lock/suspend/delete, hourly/overnight prices, packageEndsAt) —
+ *      never counts or revenue, the notebook is the truth for those
+ *   2. sync the subscriber list (paginated, capped)
  *
  * Rules: never throws, never blocks the UI. A failed step just leaves a
- * note in the summary — the next online moment retries it.
+ * note in the summary — the next online moment retries it. No money moves
+ * here any more: the garage buys TIME (packages) from the admin, and the
+ * phone only ever learns the expiry date.
  */
 
 import { ApiError } from '../api/apiClient';
 import { garageService } from '../services/garageService';
 import { adminSubscriberService } from '../services/adminSubscriberService';
-import { isLocalFirstEnabled, isPrepaidGarage } from './flag';
+import { isLocalFirstEnabled } from './flag';
 import { getNotebook } from './notebookInstance';
-import { cutChipBox, settleChipBox } from './boxService';
-import type { Garage } from '../types';
 import type { NotebookGarageProfile, NotebookSubscriber } from './types';
 
 const MAX_SUBSCRIBER_PAGES = 20;
@@ -33,8 +29,6 @@ const MAX_SUBSCRIBER_PAGES = 20;
 export interface OnlineMomentSummary {
   ran: boolean;
   bootstrapped: boolean;
-  settled: boolean;
-  cut: boolean;
   needsPin: boolean;
   errors: string[];
 }
@@ -47,14 +41,17 @@ function errText(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
+function packageEndsAtOf(garage: NonNullable<Awaited<ReturnType<typeof garageService.getGarageById>>>): number | null {
+  const raw = (garage as { packageEndsAt?: unknown }).packageEndsAt;
+  if (raw === null || raw === undefined) return null;
+  const ms = typeof raw === 'number' ? raw : Date.parse(String(raw));
+  return Number.isFinite(ms) ? ms : null;
+}
+
 async function syncGarageFlags(
   garageId: string,
   profile: NotebookGarageProfile
-): Promise<{
-  garage: Awaited<ReturnType<typeof garageService.getGarageById>>;
-  profile: NotebookGarageProfile;
-  error?: unknown;
-}> {
+): Promise<{ profile: NotebookGarageProfile; error?: unknown }> {
   try {
     const garage = await garageService.getGarageById(garageId);
     if (garage) {
@@ -64,14 +61,15 @@ async function syncGarageFlags(
         isLocked: Boolean(garage.isLocked),
         isSuspended: Boolean(garage.isSuspended),
         hourlyRate: Number(garage.hourlyRate) || profile.hourlyRate,
-        overnightRate: Number(garage.overnightRate) || profile.overnightRate
+        overnightRate: Number(garage.overnightRate) || profile.overnightRate,
+        packageEndsAt: packageEndsAtOf(garage)
       };
     } else {
       profile = { ...profile, isDeleting: true };
     }
-    return { garage, profile };
+    return { profile };
   } catch (err) {
-    return { garage: null, profile, error: err };
+    return { profile, error: err };
   }
 }
 
@@ -109,13 +107,11 @@ async function syncSubscribers(garageId: string): Promise<{ count: number; error
 }
 
 /**
- * First-run bootstrap: seed the notebook from the bank exactly once.
- * Cars currently inside are imported with their REAL entrant identity, so
- * the delete rule and check-out work on them from the phone. Imported cars
- * carry chipSeq null — their credit was already deducted on the server
- * before the first box was cut, so no chip is burned for them.
+ * First-run bootstrap: seed the notebook from the server exactly once.
+ * The profile carries the package expiry — the ONE money fact the phone
+ * keeps. Everything else on the phone is the garage's own history.
  */
-async function bootstrapNotebook(garageId: string, garage: Garage): Promise<{ errors: string[] }> {
+async function bootstrapNotebook(garage: NonNullable<Awaited<ReturnType<typeof garageService.getGarageById>>>): Promise<{ errors: string[] }> {
   const errors: string[] = [];
   const storage = await getNotebook();
 
@@ -130,14 +126,10 @@ async function bootstrapNotebook(garageId: string, garage: Garage): Promise<{ er
     lastTransactionDate: typeof garage.lastTransactionDate === 'string' ? garage.lastTransactionDate : null,
     todayRevenue: Number(garage.todayRevenue ?? 0),
     totalRevenue: Number(garage.totalRevenue ?? 0),
-    totalVehiclesOut: Number(garage.totalVehiclesOut ?? 0)
+    totalVehiclesOut: Number(garage.totalVehiclesOut ?? 0),
+    packageEndsAt: packageEndsAtOf(garage)
   };
   await storage.putGarageProfile(profile);
-
-  // Phase 5 sweep: the server car system is gone — there are no server-side
-  // inside cars to import. Fresh notebooks start empty; every car from now
-  // on is born in the notebook.
-  void garageId;
 
   return { errors };
 }
@@ -147,27 +139,25 @@ async function bootstrapNotebook(garageId: string, garage: Garage): Promise<{ er
  * each step is idempotent and every failure is captured, never thrown.
  */
 export async function runOnlineMoment(garageId: string): Promise<OnlineMomentSummary> {
-  const summary: OnlineMomentSummary = { ran: false, bootstrapped: false, settled: false, cut: false, needsPin: false, errors: [] };
+  const summary: OnlineMomentSummary = { ran: false, bootstrapped: false, needsPin: false, errors: [] };
   if (!isLocalFirstEnabled() || !garageId) return summary;
 
   const storage = await getNotebook();
   let profile = await storage.getGarageProfile();
 
   if (!profile?.exists) {
-    // First run: only credit garages bootstrap. A subscription garage has
-    // no chips to cut, so it stays entirely on the server flow.
-    let seedGarage: Garage | null = null;
+    let seedGarage: Awaited<ReturnType<typeof garageService.getGarageById>> = null;
     let seedError: unknown = null;
     try {
       seedGarage = await garageService.getGarageById(garageId);
     } catch (err) {
       seedError = err;
     }
-    if (!seedGarage || !isPrepaidGarage(seedGarage)) {
+    if (!seedGarage) {
       if (seedError && isAuthError(seedError)) summary.needsPin = true;
       return summary;
     }
-    const boot = await bootstrapNotebook(garageId, seedGarage);
+    const boot = await bootstrapNotebook(seedGarage);
     summary.errors.push(...boot.errors);
     summary.bootstrapped = true;
     profile = await storage.getGarageProfile();
@@ -177,48 +167,17 @@ export async function runOnlineMoment(garageId: string): Promise<OnlineMomentSum
   summary.ran = true;
 
   try {
-    const box = await storage.getBox();
-    if (box && box.burnedSeqs.length > 0) {
-      const settled = await settleChipBox(storage);
-      if (settled.ok) {
-        summary.settled = true;
-      } else if (isAuthError(settled.error)) {
-        summary.needsPin = true;
-      } else {
-        summary.errors.push(`settle: ${errText(settled.error)}`);
-      }
-    }
-  } catch (err) {
-    summary.errors.push(`settle: ${errText(err)}`);
-  }
-
-  try {
-    const { garage, profile: synced, error } = await syncGarageFlags(garageId, profile);
+    const { profile: synced, error } = await syncGarageFlags(garageId, profile);
     if (error) {
       if (isAuthError(error)) summary.needsPin = true;
       else summary.errors.push(`flags: ${errText(error)}`);
     }
     await storage.putGarageProfile(synced);
 
-    if (garage) {
-      const subs = await syncSubscribers(garageId);
-      if (subs.error) {
-        if (isAuthError(subs.error)) summary.needsPin = true;
-        else summary.errors.push(`subscribers: ${errText(subs.error)}`);
-      }
-
-      const activeBox = await storage.getBox();
-      const wallet = Number(garage.credits ?? 0);
-      if (!activeBox && wallet > 0) {
-        const cut = await cutChipBox(storage);
-        if (cut.ok) {
-          summary.cut = true;
-        } else if (isAuthError(cut.error)) {
-          summary.needsPin = true;
-        } else {
-          summary.errors.push(`cut: ${errText(cut.error)}`);
-        }
-      }
+    const subs = await syncSubscribers(garageId);
+    if (subs.error) {
+      if (isAuthError(subs.error)) summary.needsPin = true;
+      else summary.errors.push(`subscribers: ${errText(subs.error)}`);
     }
   } catch (err) {
     summary.errors.push(`sync: ${errText(err)}`);

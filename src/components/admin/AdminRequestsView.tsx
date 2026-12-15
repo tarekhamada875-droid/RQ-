@@ -1,9 +1,9 @@
 import React, { useState, useCallback, useMemo } from 'react';
-import { Check, X, Building2, ClipboardList, Loader2, Coins } from 'lucide-react';
+import { Check, X, Building2, ClipboardList, Loader2, Package } from 'lucide-react';
 import { Garage } from '../../types';
 import { safeDate } from '../../utils/dates';
 import { adminBillingService } from '../../services/adminBillingService';
-import type { DelegateCreditRequest } from '../../services/delegateService';
+import type { DelegatePackageRequest } from '../../services/delegateService';
 import { formatNumberEn } from '../../utils/money';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { FastInput } from '../ui/FastInput';
@@ -11,8 +11,8 @@ import { FastInput } from '../ui/FastInput';
 interface AdminRequestsViewProps {
   /** Server-authoritative pending garages (Worker /api/admin/pending-queues). */
   pendingGarages: Garage[];
-  /** Server-authoritative pending credit requests (same endpoint). */
-  creditRequests: DelegateCreditRequest[];
+  /** Server-authoritative pending package requests (same endpoint). */
+  creditRequests: DelegatePackageRequest[];
   queuesLoading: boolean;
   /** Fail-loud (owner audit finding #2): a failed fetch must never read as
       "nothing pending" — the view shows an explicit error + retry. */
@@ -38,7 +38,7 @@ interface AdminRequestsViewProps {
 
 type QueueItem =
   | { kind: 'garage'; key: string; timestamp: number; garage: Garage }
-  | { kind: 'credit'; key: string; timestamp: number; request: DelegateCreditRequest };
+  | { kind: 'credit'; key: string; timestamp: number; request: DelegatePackageRequest };
 
 const garageTimestamp = (g: Garage): number => {
   if (!g?.createdAt) return 0;
@@ -60,7 +60,7 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
   const [processingGarageAction, setProcessingGarageAction] = useState<'approve' | 'reject' | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
-  // Credit request action state — the LIST itself is owned by the
+  // Package request action state — the LIST itself is owned by the
   // useAdminPendingQueues hook (server-authoritative, fail-loud) and arrives
   // via props; this view only tracks in-flight actions + action errors.
   const [processingCreditRequestId, setProcessingCreditRequestId] = useState<string | null>(null);
@@ -75,8 +75,8 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
   // via the garage's service lock.
   type ConfirmTarget =
     | { kind: 'garage-reject'; garage: Garage }
-    | { kind: 'credit-approve'; request: DelegateCreditRequest }
-    | { kind: 'credit-reject'; request: DelegateCreditRequest };
+    | { kind: 'credit-approve'; request: DelegatePackageRequest }
+    | { kind: 'credit-reject'; request: DelegatePackageRequest };
   const [confirmTarget, setConfirmTarget] = useState<ConfirmTarget | null>(null);
   const [rejectReason, setRejectReason] = useState('');
 
@@ -126,7 +126,7 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
   };
 
   const processCreditRequest = async (
-    request: DelegateCreditRequest,
+    request: DelegatePackageRequest,
     action: 'approve' | 'reject',
     rejectionReason?: string,
   ) => {
@@ -136,16 +136,16 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
     setCreditRequestError(null);
     try {
       if (action === 'approve') {
-        await adminBillingService.approveCreditRequest(request.id);
+        await adminBillingService.approvePackageRequest(request.id, `apr_${request.id}`);
       } else {
-        await adminBillingService.rejectCreditRequest(request.id, rejectionReason);
+        await adminBillingService.rejectPackageRequest(request.id, rejectionReason);
       }
       handleRetryQueues();
     } catch (error) {
-      console.error(`Failed to ${action} credit request:`, error);
+      console.error(`Failed to ${action} package request:`, error);
       setCreditRequestError(action === 'approve'
-        ? 'تعذر الموافقة على طلب الرصيد. يرجى المحاولة مرة أخرى.'
-        : 'تعذر رفض طلب الرصيد. يرجى المحاولة مرة أخرى.');
+        ? 'تعذر الموافقة على طلب الباقة. يرجى المحاولة مرة أخرى.'
+        : 'تعذر رفض طلب الباقة. يرجى المحاولة مرة أخرى.');
     } finally {
       setProcessingCreditRequestId(null);
       setProcessingCreditRequestAction(null);
@@ -162,7 +162,7 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
     await processGarage(garage, action);
   };
 
-  const runConfirmedCredit = async (request: DelegateCreditRequest, action: 'approve' | 'reject') => {
+  const runConfirmedCredit = async (request: DelegatePackageRequest, action: 'approve' | 'reject') => {
     const reason = action === 'reject' ? rejectReason.trim() : undefined;
     setConfirmTarget(null);
     setRejectReason('');
@@ -184,7 +184,7 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
             <span className="font-mono">{pendingGarages.length}</span>
           </span>
           <span className="flex items-center gap-1.5 rounded-lg bg-yellow-500/10 px-2.5 py-1 text-[11px] font-black text-yellow-700 dark:text-yellow-400">
-            <span>طلبات الرصيد</span>
+            <span>طلبات الباقات</span>
             <span className="font-mono">{creditRequests.length}</span>
           </span>
         </div>
@@ -309,7 +309,7 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex min-w-0 items-center gap-3">
                       <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-amber-500/20 bg-amber-500/10 text-amber-600 dark:text-amber-400">
-                        <Coins className="h-5 w-5" />
+                        <Package className="h-5 w-5" />
                       </div>
                       <div className="min-w-0">
                         <h3 className="truncate text-base font-black leading-tight text-slate-900 dark:text-white sm:text-lg">
@@ -322,21 +322,20 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
                       </div>
                     </div>
                     <span className="shrink-0 rounded-xl border border-amber-500/20 bg-amber-500/10 px-3 py-1 text-[11px] font-black text-amber-600 dark:text-amber-400">
-                      {formatNumberEn(request.amount)} ج.م
+                      {request.packageName || 'باقة'}
                     </span>
                   </div>
 
-                  {/* Per-garage pricing (owner decision 2026-11-18): show the
-                      real conversion BEFORE the click — approval grants
-                      credits at THIS garage's price, not a blind 1:1. */}
-                  {typeof request.creditsPreview === 'number' && request.creditsPreview > 0 && (
-                    <div className="rounded-xl bg-amber-50 px-3 py-2 text-center text-[11px] font-black text-amber-800 dark:bg-amber-950/30 dark:text-amber-300">
-                      الموافقة ستضيف{' '}
-                      <span className="font-mono">{formatNumberEn(request.creditsPreview)}</span> رصيد{' '}
-                      مقابل{' '}
-                      <span className="font-mono">{formatNumberEn(request.amount)}</span> ج.م
-                    </div>
-                  )}
+                  {/* Show the deal BEFORE the click — approval extends the
+                      garage's expiry and credits the delegate's commission. */}
+                  <div className="rounded-xl bg-amber-50 px-3 py-2 text-center text-[11px] font-black text-amber-800 dark:bg-amber-950/30 dark:text-amber-300">
+                    الموافقة ستضيف{' '}
+                    <span className="font-mono">{formatNumberEn(request.days)}</span> يوم{' '}
+                    لجراج «{request.garageName || request.garageId}» مقابل{' '}
+                    <span className="font-mono">{formatNumberEn(request.priceEgp)}</span> ج.م
+                    {' '}وعمولة المندوب{' '}
+                    <span className="font-mono">{formatNumberEn(request.commissionEgp)}</span> ج.م
+                  </div>
 
                   <div className="flex items-center gap-3 pt-2">
                     <button
@@ -346,7 +345,7 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
                       className="flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-2xl bg-amber-600 py-3 text-xs font-black text-white shadow-sm disabled:opacity-50 sm:text-sm"
                     >
                       {isApproving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4 stroke-[3]" />}
-                      <span>{isApproving ? 'جاري الموافقة...' : 'موافقة وإضافة الرصيد'}</span>
+                      <span>{isApproving ? 'جاري الموافقة...' : 'موافقة وتفعيل الباقة'}</span>
                     </button>
                     <button
                       type="button"
@@ -387,18 +386,16 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
         <ConfirmDialog
           isOpen
           tone="warning"
-          title="إضافة رصيد"
+          title="تفعيل الباقة"
           message={(
             <>
-              سيتم إضافة{' '}
-              {typeof confirmTarget.request.creditsPreview === 'number' && confirmTarget.request.creditsPreview > 0
-                ? <span className="font-mono">{formatNumberEn(confirmTarget.request.creditsPreview)}</span>
-                : 'الرصيد'}{' '}
-              مقابل <span className="font-mono">{formatNumberEn(confirmTarget.request.amount)}</span> ج.م
-              {' '}لجراج «{confirmTarget.request.garageName || confirmTarget.request.garageId}».
+              سيتم تفعيل «{confirmTarget.request.packageName}» لجراج
+              {' '}«{confirmTarget.request.garageName || confirmTarget.request.garageId}»:
+              {' '}<span className="font-mono">{formatNumberEn(confirmTarget.request.days)}</span> يوم
+              مقابل <span className="font-mono">{formatNumberEn(confirmTarget.request.priceEgp)}</span> ج.م.
             </>
           )}
-          confirmText="موافقة وإضافة الرصيد"
+          confirmText="موافقة وتفعيل الباقة"
           onConfirm={() => runConfirmedCredit(confirmTarget.request, 'approve')}
           onCancel={() => setConfirmTarget(null)}
         />
@@ -408,11 +405,11 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
         <ConfirmDialog
           isOpen
           tone="danger"
-          title="رفض طلب الرصيد"
+          title="رفض طلب الباقة"
           message={(
             <>
-              سيتم رفض طلب <span className="font-mono">{formatNumberEn(confirmTarget.request.amount)}</span> ج.م
-              {' '}لجراج «{confirmTarget.request.garageName || confirmTarget.request.garageId}».
+              سيتم رفض طلب «{confirmTarget.request.packageName}» لجراج
+              {' '}«{confirmTarget.request.garageName || confirmTarget.request.garageId}».
             </>
           )}
           confirmText="تأكيد الرفض"

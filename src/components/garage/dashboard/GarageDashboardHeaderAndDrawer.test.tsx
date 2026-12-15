@@ -39,11 +39,10 @@ describe('GarageDashboardHeaderAndDrawer icon actions', () => {
     expect(screen.queryByRole('button', { name: 'الباقات' })).not.toBeInTheDocument();
   });
 
-  it('exposes charging history in the side panel', () => {
+  it('shows no charging-history action (credit model retired)', () => {
     const props = makeProps();
     render(<GarageDashboardHeaderAndDrawer {...props} isMenuOpen />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'تاريخ الشحن' }));
-    expect(props.onNavigateOverlay).toHaveBeenCalledWith('history');
+    expect(screen.queryByRole('button', { name: 'تاريخ الشحن' })).not.toBeInTheDocument();
   });
 });

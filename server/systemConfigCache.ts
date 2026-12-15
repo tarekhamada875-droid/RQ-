@@ -14,12 +14,11 @@ import type { PinRateLimiterNamespace } from './workerPinRateLimiter';
 import { SYSTEM_CONFIG_VERSION_BUCKET } from './workerPinRateLimiter';
 import { getSystemConfigRow } from './db/repos/systemConfig';
 
-const ACTIVE_SYSTEM_CONFIG_FIELDS = ['adminColor', 'paymentWalletNumber', 'creditRate'] as const;
+const ACTIVE_SYSTEM_CONFIG_FIELDS = ['adminColor', 'paymentWalletNumber'] as const;
 
 const DEFAULT_SYSTEM_CONFIG = {
   adminColor: '#16A34A',
-  paymentWalletNumber: '',
-  creditRate: 1
+  paymentWalletNumber: ''
 };
 
 const SYSTEM_CONFIG_CACHE_TTL_SECONDS = 30 * 24 * 60 * 60;

@@ -202,7 +202,6 @@ const SWEEP_TARGETS: ReadonlyArray<{ table: string; where: string; keyColumns?: 
   { table: 'events', where: 'garageId = ?' },
   { table: 'maintained_summary', where: 'garageId = ?', keyColumns: ['garageId', 'docId'] },
   { table: 'activity_logs', where: 'garageId = ?' },
-  { table: 'credit_ledger', where: 'garageId = ?' },
   { table: 'sessions', where: "role = 'garage' AND entityId = ?", keyColumns: ['role', 'uid', 'sessionId'] },
   { table: 'private_pins', where: "entityId = ? AND entityType = 'garages'" },
   { table: 'pin_reservations', where: "entityId = ? AND entityType = 'garages'" }
@@ -347,7 +346,8 @@ export async function processGarageDeletionStepDoor(
       details: activityEntry.details
     }
   });
-  await runStmt(db, 'DELETE FROM credit_referral_awards WHERE id = ?', garageId);
+  await runStmt(db, 'DELETE FROM package_sales WHERE garageId = ?', garageId);
+  await runStmt(db, 'DELETE FROM package_requests WHERE garageId = ?', garageId);
   await runStmt(db, 'DELETE FROM garages WHERE id = ?', garageId);
   await runStmt(
     db,

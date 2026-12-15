@@ -1,10 +1,9 @@
 /**
  * Local vehicle service tests (Phase 4a) — pins the ENVELOPE contract the
  * hook depends on: check-in returns {success, data:{vehicle, carsInside,
- * dailyCount}} with NO wallet `credits` (owner bug 2026-12-19: reporting the
- * box remainder as credits double-counted the balance, -2 per car); errors
- * carry the SAME Arabic strings the Worker sends so the hook's phrase
- * matching behaves identically offline.
+ * dailyCount}} with NO money field of any kind (the package model keeps no
+ * money on the phone); errors carry the SAME Arabic strings the Worker
+ * sends so the hook's phrase matching behaves identically offline.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryNotebookStorage } from './memoryStorage';
@@ -32,6 +31,7 @@ async function seedProfile(storage: NotebookStorage, overrides: Partial<Notebook
     todayRevenue: 0,
     totalRevenue: 0,
     totalVehiclesOut: 0,
+    packageEndsAt: Date.now() + 30 * 24 * 60 * 60 * 1000,
     ...overrides
   };
   await storage.putGarageProfile(profile);
@@ -50,15 +50,6 @@ describe('localVehicleService', () => {
 
   it('check-in returns the hook envelope and never touches the wallet credits field', async () => {
     await seedProfile(storage);
-    await storage.putBox({
-      boxId: 'box_1',
-      token: 'tok',
-      chips: 5,
-      deviceId: 'dev-1',
-      issuedAt: Date.now(),
-      burnedSeqs: [],
-      burnedPlates: {}
-    });
 
     const res = await service.checkInVehicle('garage-1', {
       plateNumber: 'abc 123',
@@ -76,15 +67,6 @@ describe('localVehicleService', () => {
 
   it('already-inside refusal carries the exact Arabic server message', async () => {
     await seedProfile(storage);
-    await storage.putBox({
-      boxId: 'box_1',
-      token: 'tok',
-      chips: 5,
-      deviceId: 'dev-1',
-      issuedAt: Date.now(),
-      burnedSeqs: [],
-      burnedPlates: {}
-    });
     const now = Date.now();
     await notebookCheckIn(storage, {
       plateRaw: 'abc123',
@@ -109,15 +91,6 @@ describe('localVehicleService', () => {
 
   it('check-out returns the flat settlement envelope the hook patches from', async () => {
     await seedProfile(storage);
-    await storage.putBox({
-      boxId: 'box_1',
-      token: 'tok',
-      chips: 5,
-      deviceId: 'dev-1',
-      issuedAt: Date.now(),
-      burnedSeqs: [],
-      burnedPlates: {}
-    });
     // 2.5h keeps the elapsed window far from an hour boundary, so the two
     // Date.now() reads (service call vs assertion) can never straddle an
     // hour edge and disagree on the ceil(). Entry day is derived, never

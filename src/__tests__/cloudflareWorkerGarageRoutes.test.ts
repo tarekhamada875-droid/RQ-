@@ -76,7 +76,7 @@ describe('CF8 — Cloudflare Worker Garage Management & Final Hardening Routes',
     ((await db.prepare(sql).bind(...bind).all()).results || []).length;
 
   async function seedDeletionGarage(db: TestD1, garageId: string, subscriberCount = 0) {
-    await insertGarage(db, { id: garageId, name: 'Existing Hardening Garage', billingModel: 'prepaid_credits' });
+    await insertGarage(db, { id: garageId, name: 'Existing Hardening Garage' });
     for (let index = 0; index < subscriberCount; index += 1) {
       await db.prepare('INSERT INTO subscribers (garageId, id, plateNumber) VALUES (?, ?, ?)')
         .bind(garageId, `subscriber-bulk-${index}`, `TEST${index}`).run();
@@ -149,7 +149,7 @@ describe('CF8 — Cloudflare Worker Garage Management & Final Hardening Routes',
     expect(stored).toMatchObject({ phone: '01012345678' });
   });
 
-  it('prevents delegates from self-assigning trial credits during garage creation', async () => {
+  it('prevents delegates from requesting a trial garage during creation', async () => {
     const recordsBefore = new Map([...mockDb.records.entries()].map(([path, data]) => [path, structuredClone(data)]));
     const response = await api.fetch(new Request('http://localhost/api/garages/create', {
       method: 'POST',
@@ -158,7 +158,7 @@ describe('CF8 — Cloudflare Worker Garage Management & Final Hardening Routes',
     }), envWithD1());
 
     expect(response.status).toBe(403);
-    expect(await response.json()).toMatchObject({ success: false, code: 'FORBIDDEN', error: 'FORBIDDEN: Trial credits require Admin approval', statusCode: 403 });
+    expect(await response.json()).toMatchObject({ success: false, code: 'FORBIDDEN', error: 'FORBIDDEN: Trial activation requires Admin approval', statusCode: 403 });
     const businessRecords = (records: Map<string, any>) => [...records.entries()].filter(([path]) =>
       !path.startsWith('rate_limits/') && !path.startsWith('rate_limits_')
     );
@@ -290,7 +290,7 @@ describe('CF8 — Cloudflare Worker Garage Management & Final Hardening Routes',
     const db = armD1();
     const ids = ['delete-limit-a', 'delete-limit-b', 'delete-limit-c', 'delete-limit-d'];
     for (const id of ids) {
-      await insertGarage(db, { id, name: id, billingModel: 'prepaid_credits' });
+      await insertGarage(db, { id, name: id });
     }
 
     for (const id of ids.slice(0, 3)) {
@@ -359,7 +359,7 @@ describe('CF8 — Cloudflare Worker Garage Management & Final Hardening Routes',
     await completeDeletion(testGarageId, resumedBody.jobToken);
 
     const legacyGarageId = 'legacy-active-delete-test';
-    await insertGarage(db, { id: legacyGarageId, name: 'Legacy active garage', billingModel: 'prepaid_credits' });
+    await insertGarage(db, { id: legacyGarageId, name: 'Legacy active garage' });
     await db.prepare(
       `INSERT INTO garage_deletion_jobs (id, garageId, garageName, status, phase, leaseToken, leaseExpiresAt, processedRecords)
        VALUES (?, ?, ?, 'running', 'deleting', '11111111-1111-4111-8111-111111111111', ?, 0)`
@@ -406,7 +406,7 @@ describe('CF8 — Cloudflare Worker Garage Management & Final Hardening Routes',
   it('records a safe failure after a partial batch and resumes without deleting unrelated records', async () => {
     const db = armD1();
     await seedDeletionGarage(db, testGarageId, 401);
-    await insertGarage(db, { id: 'other-garage', name: 'Must remain', billingModel: 'prepaid_credits' });
+    await insertGarage(db, { id: 'other-garage', name: 'Must remain' });
 
     const start = await startDeletion(testGarageId);
     const startBody = await start.json() as any;

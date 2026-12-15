@@ -6,26 +6,7 @@ import { getCairoDateKey } from '../../../domain/garage/businessDay';
 import { getStorage } from '../../../utils/storage';
 import { parseDateKey, formatDateKey } from '../../../utils/dates';
 import { useAsyncAction } from '../../../hooks/useAsyncAction';
-import { isLocalFirstEnabled, isPrepaidGarage } from '../../../offline/flag';
-import { getNotebook } from '../../../offline/notebookInstance';
-import { settleActiveBoxForBankDebit } from '../../../offline/boxService';
 import { runOnlineMoment } from '../../../offline/onlineMoments';
-
-// Local-first: a subscriber add/renewal debits 1 credit on the SERVER, but
-// with an active chip-box the wallet is 0 by design (the money lives in the
-// phone's box). Settle the box first — unused chips refund to the wallet, so
-// the debit can go through — and re-cut a fresh box right after (the online
-// moment handles it; until then the wallet itself is the balance).
-async function prepareWalletForBankDebit(garage: Garage): Promise<void> {
-  if (!isLocalFirstEnabled() || !isPrepaidGarage(garage)) return;
-  try {
-    const storage = await getNotebook();
-    await settleActiveBoxForBankDebit(storage);
-  } catch {
-    // Best-effort: offline settle fails and the debit fails with its normal
-    // insufficient-credit error — nothing lost, the next online moment retries.
-  }
-}
 
 // PR-I: debounce interval for draft persistence. 400ms balances the user's
 // typing speed against localStorage write cost. The timer is cleaned up on
@@ -256,7 +237,6 @@ export function useSubscriberForm(
         endDate: formatDateKey(newEndDate),
       };
 
-      await prepareWalletForBankDebit(garage);
       await adminService.renewSubscriber(garage.id, activeSubscriberForRenew.id, newDates);
       runOnlineMoment(garage.id);
 
@@ -264,13 +244,8 @@ export function useSubscriberForm(
       showToast(`تم تجديد الاشتراك بنجاح لمدة ${label}`, 'success');
       setShowRenewModal(false);
       setActiveSubscriberForRenew(null);
-    }, (err: unknown) => {
-      const errMsg = (err as { message?: string })?.message || String(err);
-      if (errMsg.includes('INSUFFICIENT_PAID_CREDITS') || errMsg.includes('INSUFFICIENT_ELIGIBLE_CREDITS')) {
-        showToast('رصيدك خلص — تجديد الاشتراك محتاج 1 رصيد مدفوع. اشحن الأول', 'error');
-      } else {
-        showToast('حصل خطأ في تجديد الاشتراك', 'error');
-      }
+    }, () => {
+      showToast('حصل خطأ في تجديد الاشتراك', 'error');
     });
   };
 
@@ -309,23 +284,10 @@ export function useSubscriberForm(
         await adminService.updateSubscriber(garage.id, editingSubscriber.id, subscriberData);
         showToast('تم تحديث بيانات المشترك بنجاح', 'success');
       } else {
-        try {
-          await prepareWalletForBankDebit(garage);
-          await adminService.addSubscriber(garage.id, subscriberData);
-          runOnlineMoment(garage.id);
-          showToast('تمت إضافة المشترك بنجاح', 'success');
-          clearDraft();
-        } catch (error: any) {
-          if (
-            error?.message?.includes('INSUFFICIENT_PAID_CREDITS') ||
-            error?.message?.includes('INSUFFICIENT_ELIGIBLE_CREDITS') ||
-            error?.message?.includes('INSUFFICIENT_BALANCE')
-          ) {
-            showToast('عفواً، رصيد الجراج لا يكفي لإتمام العملية.', 'error');
-            return;
-          }
-          throw error;
-        }
+        await adminService.addSubscriber(garage.id, subscriberData);
+        runOnlineMoment(garage.id);
+        showToast('تمت إضافة المشترك بنجاح', 'success');
+        clearDraft();
       }
       setPlateNumber('');
       setOwnerName('');

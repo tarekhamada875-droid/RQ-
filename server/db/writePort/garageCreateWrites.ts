@@ -6,19 +6,18 @@
  * step idempotent on replay):
  *   claim → delegate daily-quota count → PIN availability → identity
  *   conflict (nameKey / exact legacy name / phone, garages and delegates) →
- *   PIN save → garage row (counters zeroed) → quota lock → trial-credit
+ *   PIN save → garage row (counters zeroed) → quota lock → trial package
  *   ledger entry → maintained_summary/current seed → admin summary delta →
  *   activity log → cached idempotency result.
  */
 import { runStmt, type D1Db, type Row } from '../repos/rows';
 import { claimIdempotencyRecord, saveIdempotencyResult } from '../repos/idempotency';
 import { insertGarage } from '../repos/garages';
-import { insertLedgerEntry } from '../repos/creditLedger';
 import { insertActivityLog } from '../repos/activityLogs';
 import { saveEntityPinD1, checkPinAvailabilityAcrossAllD1 } from './pinRepo';
 import { incrementAdminSummaryDelta } from './delegateWrites';
 import { normalizeArabicNameKey } from '../../garageIdentity';
-import { grantTrialCredits, materializeCreditLedgerEntry } from '../../domain/prepaidCreditLedger';
+import { TRIAL_PACKAGE, packageExpiryFrom } from '../../domain/packages';
 import { buildActivityLogEntry } from '../../activityLogWriter';
 import { MAINTAINED_SUMMARY_VERSION } from '../../workerMaintenance';
 
@@ -96,7 +95,6 @@ export async function createGarageDoor(db: D1Db, args: CreateGarageDoorArgs): Pr
 
   const garageId = newEntityId();
   const isTrial = args.callerRole === 'admin' || (!args.createdByDelegateId && args.callerRole !== 'delegate');
-  const trialCreditAmount = isTrial ? 50 : 0;
   const status = (args.callerRole === 'delegate' || args.createdByDelegateId) ? 'pending' : 'approved';
 
   try {
@@ -113,12 +111,13 @@ export async function createGarageDoor(db: D1Db, args: CreateGarageDoorArgs): Pr
     phone: args.phone,
     hourlyRate: args.hourlyRate,
     overnightRate: args.overnightRate,
-    billingModel: 'prepaid_credits',
     status,
     hasMonthlySubscribers: false,
     isTrial,
     dailyCapacity: 0,
-    credits: trialCreditAmount,
+    packageEndsAt: isTrial ? packageExpiryFrom(nowMs, TRIAL_PACKAGE.days) : null,
+    packageId: isTrial ? TRIAL_PACKAGE.id : null,
+    packageName: isTrial ? TRIAL_PACKAGE.name : null,
     createdByDelegateId: args.callerRole === 'delegate'
       ? args.delegateEntityId
       : (args.createdByDelegateId ?? null),
@@ -147,38 +146,6 @@ export async function createGarageDoor(db: D1Db, args: CreateGarageDoorArgs): Pr
     garageId
   );
 
-  if (isTrial) {
-    const trialTransition = grantTrialCredits({
-      balance: 0,
-      amount: trialCreditAmount,
-      garageId,
-      actorUid: args.callerUid || 'system',
-      actorRole: args.callerRole || 'system',
-      reason: 'New garage trial credit grant',
-      occurredAt: now.toISOString(),
-      idempotencyKey: `garage-create:${garageId}:trial`,
-    });
-    if (trialTransition.ok === false) throw new Error(trialTransition.error);
-    const trialLedger = materializeCreditLedgerEntry(trialTransition.value.entry);
-    if (trialLedger.ok === false) throw new Error(trialLedger.error);
-    await insertLedgerEntry(db, {
-      id: trialLedger.value.entryId,
-      garageId: trialLedger.value.garageId,
-      garageName: args.name.trim(),
-      kind: trialLedger.value.kind,
-      amount: trialLedger.value.amount,
-      balanceBefore: trialLedger.value.balanceBefore,
-      balanceAfter: trialLedger.value.balanceAfter,
-      actorUid: trialLedger.value.actorUid,
-      actorRole: trialLedger.value.actorRole,
-      reason: trialLedger.value.reason,
-      occurredAt: trialLedger.value.occurredAt,
-      idempotencyKey: trialLedger.value.idempotencyKey,
-      source: 'garage_creation_trial',
-      createdAt: nowMs
-    });
-  }
-
   await runStmt(
     db,
     `INSERT INTO maintained_summary (garageId, docId, schemaVersion, garageIdValue, name, carsInside, isTrial, dailyCapacity, hourlyRate, updatedAt, extraJson)
@@ -199,15 +166,14 @@ export async function createGarageDoor(db: D1Db, args: CreateGarageDoorArgs): Pr
     staffId: args.callerUid || null,
     staffName: args.callerName || 'الإدارة (إنشاء جراج)',
     actionType: 'create',
-    plateNumber: 'إنشاء حساب جراج جديد (نظام الرصيد)',
+    plateNumber: 'إنشاء حساب جراج جديد',
     timestamp: now,
     amount: 0,
     details: {
       durationDays: 0,
       carsCount: 0,
       revenueAmount: 0,
-      isTrial,
-      trialCreditsGranted: trialCreditAmount
+      isTrial
     }
   });
   await insertActivityLog(db, {

@@ -1,51 +1,39 @@
 import { Suspense } from "react";
 import { AlertTriangle } from "lucide-react";
 import { SubscribersView } from "./SubscribersView";
-import { CreditGrantHistoryView } from "./CreditGrantHistoryView";
 import { lazyWithRetry } from "../../utils/lazyWithRetry";
 import { DelayedFallback, ModalSuspenseBackdrop, PageSkeleton } from "../layout/LoadingFallbacks";
-import type { ActivityLog, Garage } from "../../types";
+import type { Garage } from "../../types";
 import type { SharedSubscriberPage } from "../../hooks/useGarageDashboardLiveData";
 
 const GarageReportsLazy = lazyWithRetry(() => import("./GarageReportsView").then((module) => ({ default: module.GarageReportsView })));
-// PR-G: lazy-load TermsAndConditionsModal + CreditGrantNotificationModal
+// lazy-load TermsAndConditionsModal
 const TermsAndConditionsModal = lazyWithRetry(() => import("../modals/TermsAndConditionsModal").then(m => ({ default: m.TermsAndConditionsModal })));
-const CreditGrantNotificationModal = lazyWithRetry(() => import("./modals/CreditGrantNotificationModal").then(m => ({ default: m.CreditGrantNotificationModal })));
 
 interface GarageDashboardOverlaysProps {
   garage: Garage;
   isLocked: boolean;
   isSubscribersOpen: boolean;
-  isCreditGrantHistoryOpen: boolean;
   subscriberPage: SharedSubscriberPage | null;
   isReportsOpen: boolean;
   showTermsModal: boolean;
   showToast: (msg: string, type?: 'success' | 'error' | 'info') => void;
   onCloseSubscribers: () => void;
-  onCloseCreditGrantHistory: () => void;
   onCloseReports: () => void;
   onCloseTerms: () => void;
-  isCreditGrantNotificationOpen: boolean;
-  creditGrantLog: ActivityLog | null;
-  onCloseCreditGrantNotification: () => void;
 }
 
 export const GarageDashboardOverlays = ({
   garage,
   isLocked,
   isSubscribersOpen,
-  isCreditGrantHistoryOpen,
   subscriberPage,
   isReportsOpen,
   showTermsModal,
   showToast,
   onCloseSubscribers,
-  onCloseCreditGrantHistory,
   onCloseReports,
   onCloseTerms,
-  isCreditGrantNotificationOpen,
-  creditGrantLog,
-  onCloseCreditGrantNotification,
 }: GarageDashboardOverlaysProps) => {
 
   return (
@@ -68,9 +56,6 @@ export const GarageDashboardOverlays = ({
       {isSubscribersOpen && garage?.hasMonthlySubscribers && (
         <SubscribersView garage={garage} onClose={onCloseSubscribers} showToast={showToast} subscriberPage={subscriberPage ?? undefined} />
       )}
-      {isCreditGrantHistoryOpen && (
-        <CreditGrantHistoryView garage={garage} onClose={onCloseCreditGrantHistory} showToast={showToast} />
-      )}
       {isReportsOpen && (
         <Suspense fallback={<DelayedFallback><PageSkeleton /></DelayedFallback>}>
           <GarageReportsLazy
@@ -84,13 +69,6 @@ export const GarageDashboardOverlays = ({
           <TermsAndConditionsModal onClose={onCloseTerms} />
         </Suspense>
       )}
-      {/* CreditGrantNotificationModal renders unconditionally (isOpen prop) so
-          this boundary silently pre-warms its chunk at dashboard mount —
-          keep fallback={null}: a visible backdrop here would flash on every
-          dashboard open whenever that chunk is still downloading. */}
-      <Suspense fallback={null}>
-        <CreditGrantNotificationModal isOpen={isCreditGrantNotificationOpen && !!creditGrantLog} creditGrantLog={creditGrantLog} currentCredits={garage.credits} onClose={onCloseCreditGrantNotification} />
-      </Suspense>
     </>
   );
 };

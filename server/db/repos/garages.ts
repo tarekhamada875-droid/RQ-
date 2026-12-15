@@ -2,10 +2,7 @@
  * Garages repo — D1 access for the garages table (Phase 2 PR 5).
  *
  * TRANSACTION DISCIPLINE (migration plan §3, PR 5): D1 has no interactive
- * transactions. Money mutations never trust an in-memory balance read:
- *   * debitCreditsGuarded moves credits with the check in the WHERE clause
- *     (`AND credits >= ?`) so a concurrent debit cannot overdraw — a lost
- *     race means 0 changed rows, which the caller maps to INSUFFICIENT_CREDITS.
+ * transactions.
  *   * Counter updates use SQL arithmetic (`carsInside = carsInside + ?`) so
  *     two concurrent check-ins both land instead of last-write-wins.
  */
@@ -19,12 +16,13 @@ export interface GarageRecord {
   phone: string | null;
   hourlyRate: number | null;
   overnightRate: number | null;
-  billingModel: string | null;
   status: string | null;
   hasMonthlySubscribers: boolean;
   isTrial: boolean;
   dailyCapacity: number | null;
-  credits: number;
+  packageEndsAt: number | null;
+  packageId: string | null;
+  packageName: string | null;
   carsInside: number;
   todayCount: number;
   todayRevenue: number;
@@ -55,12 +53,13 @@ function toGarageRecord(row: Row): GarageRecord {
     phone: decodeString(row, 'phone'),
     hourlyRate: row.hourlyRate === null || row.hourlyRate === undefined ? null : Number(row.hourlyRate),
     overnightRate: row.overnightRate === null || row.overnightRate === undefined ? null : Number(row.overnightRate),
-    billingModel: decodeString(row, 'billingModel'),
     status: decodeString(row, 'status'),
     hasMonthlySubscribers: decodeBool(row, 'hasMonthlySubscribers'),
     isTrial: decodeBool(row, 'isTrial'),
     dailyCapacity: row.dailyCapacity === null || row.dailyCapacity === undefined ? null : Number(row.dailyCapacity),
-    credits: decodeNumber(row, 'credits'),
+    packageEndsAt: decodeEpochMs(row, 'packageEndsAt'),
+    packageId: decodeString(row, 'packageId'),
+    packageName: decodeString(row, 'packageName'),
     carsInside: decodeNumber(row, 'carsInside'),
     todayCount: decodeNumber(row, 'todayCount'),
     todayRevenue: row.todayRevenue === null || row.todayRevenue === undefined ? 0 : Number(row.todayRevenue),
@@ -110,13 +109,13 @@ export async function insertGarage(db: D1Db, garage: {
   phone?: string | null;
   hourlyRate?: number | null;
   overnightRate?: number | null;
-  billingModel?: string | null;
   status?: string | null;
   hasMonthlySubscribers?: boolean;
   isTrial?: boolean;
   dailyCapacity?: number | null;
-  credits?: number | null;
-  creditRateOverride?: number | null;
+  packageEndsAt?: number | null;
+  packageId?: string | null;
+  packageName?: string | null;
   ownerName?: string | null;
   assignedDelegateId?: string | null;
   createdByDelegateId?: string | null;
@@ -132,8 +131,8 @@ export async function insertGarage(db: D1Db, garage: {
 }): Promise<void> {
   await db.prepare(
     `INSERT INTO garages (
-      id, name, nameKey, phone, hourlyRate, overnightRate, billingModel, status,
-      hasMonthlySubscribers, isTrial, dailyCapacity, credits, creditRateOverride, ownerName,
+      id, name, nameKey, phone, hourlyRate, overnightRate, status,
+      hasMonthlySubscribers, isTrial, dailyCapacity, packageEndsAt, packageId, packageName, ownerName,
       assignedDelegateId, createdByDelegateId, createdByDelegateName, referrerId, referrerName,
       referredByGarageId, referredByGarageName, balanceExpiry,
       createdAt, updatedAt, extraJson
@@ -145,13 +144,13 @@ export async function insertGarage(db: D1Db, garage: {
     garage.phone ?? null,
     garage.hourlyRate ?? null,
     garage.overnightRate ?? null,
-    garage.billingModel ?? null,
     garage.status ?? null,
     encodeBool(garage.hasMonthlySubscribers),
     encodeBool(garage.isTrial),
     garage.dailyCapacity ?? null,
-    garage.credits ?? null,
-    garage.creditRateOverride ?? null,
+    garage.packageEndsAt ?? null,
+    garage.packageId ?? null,
+    garage.packageName ?? null,
     garage.ownerName ?? null,
     garage.assignedDelegateId ?? null,
     garage.createdByDelegateId ?? null,
@@ -193,73 +192,6 @@ function convertGarageValue(column: string, value: unknown): unknown {
   if (typeof value === 'boolean') return encodeBool(value);
   if (value instanceof Date) return encodeEpochMs(value);
   return value === undefined ? null : value;
-}
-
-/**
- * Guarded credit debit — the replacement for the Firestore
- * read-check-write credit deduction. The non-negative invariant lives in a
- * database trigger (trg_garages_credits_non_negative in migration 0001): an
- * overdrawing debit RAISEs ABORT and the caller maps it to
- * INSUFFICIENT_CREDITS — the existing route tests define that contract.
- * The trigger also fires inside batch() writes, which is what makes the
- * check-in batch safe: a failed debit aborts the whole atomic write set.
- */
-export async function debitCreditsGuarded(
-  db: D1Db,
-  garageId: string,
-  amount: number,
-  now = Date.now()
-): Promise<{ ok: true; balanceAfter: number } | { ok: false; error: 'INSUFFICIENT_CREDITS' | 'GARAGE_NOT_FOUND' }> {
-  let row: Row | null;
-  try {
-    row = await firstRow(
-      db,
-      `UPDATE garages SET credits = credits - ?, updatedAt = ? WHERE id = ? RETURNING credits`,
-      amount, now, garageId
-    );
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('D1_GUARD_INSUFFICIENT_CREDITS')) {
-      return { ok: false, error: 'INSUFFICIENT_CREDITS' };
-    }
-    throw error;
-  }
-  if (!row) return { ok: false, error: 'GARAGE_NOT_FOUND' };
-  return { ok: true, balanceAfter: Number(row.credits) };
-}
-
-export function debitCreditsStmt(
-  db: D1Db,
-  garageId: string,
-  amount: number,
-  now = Date.now()
-): D1PreparedStatement {
-  return db
-    .prepare('UPDATE garages SET credits = credits - ?, updatedAt = ? WHERE id = ?')
-    .bind(amount, now, garageId);
-}
-
-/**
- * Guarded credit grant (admin/grant flows). `maxBalance` encodes the wall
- * behavior — grants that would push the balance past the cap are rejected
- * by the WHERE clause instead of by a racy in-memory check.
- */
-export async function grantCreditsGuarded(
-  db: D1Db,
-  garageId: string,
-  amount: number,
-  maxBalance: number,
-  now = Date.now()
-): Promise<{ ok: true; balanceAfter: number } | { ok: false; error: 'GARAGE_NOT_FOUND' | 'CREDIT_LIMIT_EXCEEDED' }> {
-  const row = await firstRow(
-    db,
-    `UPDATE garages SET credits = credits + ?, updatedAt = ? WHERE id = ? AND credits + ? <= ? RETURNING credits`,
-    amount, now, garageId, amount, maxBalance
-  );
-  if (!row) {
-    const garage = await getGarage(db, garageId);
-    return garage ? { ok: false, error: 'CREDIT_LIMIT_EXCEEDED' } : { ok: false, error: 'GARAGE_NOT_FOUND' };
-  }
-  return { ok: true, balanceAfter: Number(row.credits) };
 }
 
 /**

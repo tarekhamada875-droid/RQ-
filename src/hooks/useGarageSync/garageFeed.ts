@@ -7,7 +7,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { Garage } from '../../types';
 import { garageService } from '../../services';
-import { isLocalFirstEnabled, isPrepaidGarage } from '../../offline/flag';
+import { isLocalFirstEnabled } from '../../offline/flag';
 
 interface UseGarageFeedProps {
   isAuthReady: boolean;
@@ -190,7 +190,6 @@ export function useGarageFeed({
             // are exactly the fields that visibly flicker when a stale cached
             // snapshot overwrites a just-confirmed transaction.
             const preserved: Partial<Garage> = {
-              credits: current.credits,
               carsInside: current.carsInside,
             };
             if (fromCache) {
@@ -199,13 +198,6 @@ export function useGarageFeed({
               (preserved as any).totalRevenue = current.totalRevenue;
               (preserved as any).totalVehiclesOut = current.totalVehiclesOut;
               (preserved as any).lastTransactionDate = current.lastTransactionDate;
-              // Preserve the badge-trigger timestamp too — a stale cached
-              // snapshot may carry an older lastCreditGrantAt (queued before
-              // the fresh write committed). Letting it overwrite would
-              // briefly suppress the "new credit grant" badge that the
-              // fresh snapshot just turned on, causing a visible flicker.
-              // See useCreditGrantNotification + audit Option 2 (2026-11-08).
-              (preserved as any).lastCreditGrantAt = current.lastCreditGrantAt;
             }
             return {
               ...updatedGarage,
@@ -225,8 +217,7 @@ export function useGarageFeed({
       !garageFirstSnapshotReceivedRef.current &&
       typeof navigator !== 'undefined' &&
       !navigator.onLine &&
-      isLocalFirstEnabled() &&
-      isPrepaidGarage(garage)
+      isLocalFirstEnabled()
     ) {
       garageFirstSnapshotReceivedRef.current = true;
       setIsInitialSyncComplete(true);

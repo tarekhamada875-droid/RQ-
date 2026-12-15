@@ -98,7 +98,7 @@ const mockGarage: Garage = {
   phone: '01012345678',
   pin: '12345',
   ownerPin: '12345',
-  credits: 1500,
+  packageEndsAt: Date.now() + 20 * 24 * 60 * 60 * 1000,
   isLocked: false,
   isSuspended: false,
   carsInside: 12,
@@ -206,7 +206,6 @@ describe('Modularized Garage Dashboard Components Integrity', () => {
         isMenuOpen={false}
         setIsMenuOpen={() => {}}
         expiringSubscribersCount={0}
-        hasNewCreditGrant={false}
         onNavigateOverlay={() => {}}
         onLogout={() => {}}
       />
@@ -225,99 +224,35 @@ describe('Modularized Garage Dashboard Components Integrity', () => {
     expect(screen.queryByLabelText('جاري إعادة الاتصال')).toBeNull();
   });
 
-  it('does not render the retired subscription-wallet card for legacy garages', () => {
-    renderWithTheme(
-      <GarageSubscriptionCard
-        garage={mockGarage}
-      />
+  it('renders nothing for a garage with no package expiry stamped', () => {
+    const { container } = renderWithTheme(
+      <GarageSubscriptionCard garage={{ ...mockGarage, packageEndsAt: undefined } as any} />
     );
-
-    expect(screen.queryByText('الرصيد المتبقي')).toBeNull();
+    expect(container.firstChild).toBeNull();
   });
 
-  it('shows only the total credit on the dashboard card (single bucket)', () => {
-    const creditGarage = { ...mockGarage, billingModel: 'prepaid_credits', credits: 15 } as any;
+  it('shows the package days remaining and the package name while active', () => {
+    const pkgGarage = {
+      ...mockGarage,
+      packageEndsAt: Date.now() + 20 * 24 * 60 * 60 * 1000,
+      packageName: 'شهر كامل',
+    } as any;
 
-    renderWithTheme(<GarageSubscriptionCard garage={creditGarage} />);
-    // Credit balance displays Arabic-Indic digits (١٥) per garage-interface UX rule.
-    expect(screen.getByText('١٥')).toBeDefined();
-    // The per-bucket breakdown has been retired with the single-bucket model.
-    expect(screen.queryByText(/Paid: 12/)).toBeNull();
+    renderWithTheme(<GarageSubscriptionCard garage={pkgGarage} />);
+    expect(screen.getByText('شهر كامل')).toBeDefined();
+    expect(screen.getByText('يوم متبقي')).toBeDefined();
+    expect(screen.queryByTestId('package-warning-indicator')).toBeNull();
   });
 
-  it('shows a low-credit indicator at 50 credits and a critical indicator at 10 credits', () => {
-    const lowCreditGarage = { ...mockGarage, billingModel: 'prepaid_credits', credits: 50 } as any;
-    const { rerender } = renderWithTheme(<GarageSubscriptionCard garage={lowCreditGarage} />);
+  it('warns in the last 5 days and goes red once the package expired', () => {
+    const lowGarage = { ...mockGarage, packageEndsAt: Date.now() + 3 * 24 * 60 * 60 * 1000 } as any;
+    const { rerender } = renderWithTheme(<GarageSubscriptionCard garage={lowGarage} />);
+    expect(screen.getByTestId('package-warning-indicator')).toHaveTextContent('الباقة على وشك الانتهاء');
 
-    expect(screen.getByTestId('low-credit-indicator')).toHaveTextContent('رصيدك بيخلص');
-    expect(screen.queryByText('اشحن الآن')).toBeNull();
-
-    const criticalCreditGarage = { ...lowCreditGarage, credits: 10 } as any;
-    rerender(<ThemeProvider><GarageSubscriptionCard garage={criticalCreditGarage} /></ThemeProvider>);
-    expect(screen.getByTestId('low-credit-indicator')).toHaveTextContent('آخر رصيد');
-    expect(screen.queryByText('اشحن الآن')).toBeNull();
-  });
-
-  it('renders the low-credit warning as the red odometer roller (owner pick)', () => {
-    const lowCreditGarage = { ...mockGarage, billingModel: 'prepaid_credits', credits: 50 } as any;
-    const { rerender } = renderWithTheme(<GarageSubscriptionCard garage={lowCreditGarage} />);
-
-    const indicator = screen.getByTestId('low-credit-indicator');
-    expect(indicator).toHaveClass('credit-warning-board');
-    expect(indicator).not.toHaveClass('credit-warning-critical');
-    // Seamless loop: first and last items carry the same state message.
-    const items = indicator.querySelectorAll('.credit-warning-item');
-    expect(items).toHaveLength(3);
-    expect(items[0].textContent).toContain('رصيدك بيخلص');
-    expect(items[1].textContent).toContain('رصيدك بيخلص');
-    expect(items[2].textContent).toContain('رصيدك بيخلص');
-    expect(items[0].textContent).toEqual(items[2].textContent);
-    // Guard: all 3 credit-warning-item tracks must contain the exact same text
-    // (prevents the ticker typo from returning).
-    expect(items[0].textContent).toEqual(items[1].textContent);
-    expect(items[1].textContent).toEqual(items[2].textContent);
-    // The rolling track is decorative — the message stays readable for AT.
-    expect(indicator.querySelector('.credit-warning-odo')).toHaveAttribute('aria-hidden', 'true');
-    expect(indicator.querySelector('.credit-warning-track')).toHaveClass('credit-warning-track');
-    // Owner request 2026-12-10: while the warning is up, the card grows
-    // taller so the number clears the board — and the visible label is gone.
-    expect(indicator.closest('.credit-warning-active')).not.toBeNull();
-    expect(screen.queryByText('إجمالي الرصيد')).toBeNull();
-
-    rerender(<ThemeProvider><GarageSubscriptionCard garage={{ ...lowCreditGarage, credits: 10 } as any} /></ThemeProvider>);
-    expect(screen.getByTestId('low-credit-indicator')).toHaveClass('credit-warning-critical');
-  });
-
-  it('shows staggered digital rain across the credit card after a deduction', () => {
-    const initialGarage = { ...mockGarage, billingModel: 'prepaid_credits', credits: 15 } as any;
-    const deductedGarage = { ...initialGarage, credits: 13 };
-    const { rerender } = renderWithTheme(<GarageSubscriptionCard garage={initialGarage} />);
-
-    rerender(<ThemeProvider><ToastProvider><GarageSubscriptionCard garage={deductedGarage} /></ToastProvider></ThemeProvider>);
-
-    expect(screen.getByTestId('credit-debit-feedback')).toBeDefined();
-    const arrows = screen.getAllByTestId('credit-debit-arrow');
-    expect(arrows).toHaveLength(5);
-    // Center-out order: center first, then inner pair, then outer pair
-    expect(arrows[0]).toHaveClass('credit-debit-arrow-center');
-    expect(arrows[1]).toHaveClass('credit-debit-arrow-inner-left');
-    expect(arrows[2]).toHaveClass('credit-debit-arrow-inner-right');
-    expect(arrows[3]).toHaveClass('credit-debit-arrow-outer-left');
-    expect(arrows[4]).toHaveClass('credit-debit-arrow-outer-right');
-    arrows.forEach((track) => {
-      expect(track.tagName.toLowerCase()).toBe('span');
-      // Digital-rain costume: one main light streak per track, no SVG arrows.
-      expect(track.querySelector('.credit-debit-rain')).not.toBeNull();
-      expect(track.querySelector('.credit-debit-rain-thin')).toBeNull();
-      expect(track.querySelector('svg')).toBeNull();
-    });
-    // Fainter thin companions ride their own tracks, one per position.
-    const thin = screen.getAllByTestId('credit-debit-arrow-thin');
-    expect(thin).toHaveLength(5);
-    thin.forEach((track) => {
-      expect(track).toHaveClass('credit-debit-arrow-thin');
-      expect(track.querySelector('.credit-debit-rain-thin')).not.toBeNull();
-    });
+    const expiredGarage = { ...mockGarage, packageEndsAt: Date.now() - 24 * 60 * 60 * 1000 } as any;
+    rerender(<ThemeProvider><ToastProvider><GarageSubscriptionCard garage={expiredGarage} /></ToastProvider></ThemeProvider>);
+    expect(screen.getByTestId('package-warning-indicator')).toHaveTextContent('انتهت الباقة');
+    expect(screen.getByText('0')).toBeDefined();
   });
 
   it('renders GarageDashboardView orchestrator with plate registration and menu drawer triggers', () => {
@@ -340,14 +275,16 @@ describe('Modularized Garage Dashboard Components Integrity', () => {
     expect(screen.queryByText('أرق لتطوير البرمجيات')).not.toBeInTheDocument();
   });
 
-  it('hides the persistent balance card and shows the SmartActionPrompt above the still-usable registration card when credits = 0', () => {
-    // Depleted garage: credits = 0, prepaid_credits billing model
-    const depletedGarage = { ...mockGarage, billingModel: 'prepaid_credits' as const, credits: 0 };
+  it('shows the expired-package warning card while the registration card stays fully usable', () => {
+    // Expired garage: the card turns red but nothing is a dead end —
+    // check-outs always work, and check-in buttons stay visible (the
+    // offline engine / server refuse check-ins with PACKAGE_EXPIRED).
+    const expiredGarage = { ...mockGarage, packageEndsAt: Date.now() - 24 * 60 * 60 * 1000 };
 
     renderWithTheme(
       <GarageInputProvider>
       <GarageDashboardView
-        garage={depletedGarage}
+        garage={expiredGarage}
         closeKeyboard={vi.fn()}
         onLogout={vi.fn()}
         showToast={vi.fn()}
@@ -357,25 +294,10 @@ describe('Modularized Garage Dashboard Components Integrity', () => {
       </GarageInputProvider>
     );
 
-    // The persistent balance card (with "آخر رصيد" badge) is gone
-    expect(screen.queryByTestId('low-credit-indicator')).not.toBeInTheDocument();
-    // The payment wall renders above the registration card (not instead of it)
-    expect(screen.getByText('رصيدك خلص')).toBeInTheDocument();
-    // Checkout must stay reachable at 0 balance: the plate keypad is still mounted
+    expect(screen.getByTestId('package-warning-indicator')).toBeInTheDocument();
+    expect(screen.getByText('انتهت الباقة — جدّد للمتابعة')).toBeInTheDocument();
+    // The registration card is still mounted and usable
     expect(screen.getByRole('textbox', { name: 'رقم لوحة السيارة' })).toBeInTheDocument();
-
-    // Owner rule (2026-12-04): while the keypad is open the wall hides —
-    // same rule as the persistent balance card. Opening the keypad = clicking
-    // the plate display area (the textbox's parent div).
-    fireEvent.click(screen.getByRole('textbox', { name: 'رقم لوحة السيارة' }).parentElement as HTMLElement);
-    expect(screen.queryByText('رصيدك خلص')).not.toBeInTheDocument();
-    // The keypad itself stays open and usable
-    expect(screen.getByRole('textbox', { name: 'رقم لوحة السيارة' })).toBeInTheDocument();
-
-    // Owner rule (2026-12-04): at 0 credit the check-in buttons are hidden —
-    // they were dead ends whose only outcome was the INSUFFICIENT_CREDITS toast.
-    expect(screen.queryByText('ساعة')).not.toBeInTheDocument();
-    expect(screen.queryByText('مبيت')).not.toBeInTheDocument();
   });
 
   it('shows exactly one progress surface per vehicle operation — no separate status strip beside the in-place spinner (owner bug report 2026-12-10)', () => {

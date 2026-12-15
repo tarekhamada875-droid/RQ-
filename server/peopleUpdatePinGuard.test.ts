@@ -22,7 +22,7 @@ vi.mock('./workerPinRateLimiter', () => ({
   resetWorkerPinRateLimit: vi.fn(),
 }));
 
-import { registerCreditGrantRoutes } from './creditGrantRoutes';
+import { registerPeoplePinRoutes } from './peoplePinRoutes';
 import { checkPinAvailabilityAcrossAllD1, saveEntityPinD1 } from './db/writePort/pinRepo';
 import { checkWorkerPinRateLimit, resetWorkerPinRateLimit } from './workerPinRateLimiter';
 
@@ -49,7 +49,7 @@ function createHarness() {
       return app;
     }
   });
-  registerCreditGrantRoutes(app);
+  registerPeoplePinRoutes(app);
   return routes.get('POST /api/people/update-pin')!;
 }
 

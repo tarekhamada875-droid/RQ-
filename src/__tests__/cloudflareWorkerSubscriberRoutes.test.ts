@@ -20,11 +20,8 @@ const adminHeaders = { Authorization: 'Bearer valid-admin-token' };
 async function seedD1Garage(db: NonNullable<D1BackendTestState['db']>, overrides: Record<string, unknown> = {}) {
   await insertGarage(db, {
     id: testGarageId, name: 'Subscriber Test Garage', status: 'active',
-    dailyCapacity: 50, isTrial: false, billingModel: (overrides.billingModel as string) ?? null
+    dailyCapacity: 50, isTrial: false, ...overrides
   });
-  if (overrides.credits !== undefined) {
-    await db.prepare('UPDATE garages SET credits = ? WHERE id = ?').bind(overrides.credits, testGarageId).run();
-  }
 }
 
 function post(path: string, body: unknown, headers: Record<string, string> = {}) {
@@ -172,97 +169,6 @@ describe('CF6 — Cloudflare Worker Subscriber Lifecycle Routes', () => {
     expect(renewRes.status).toBe(200);
     const renewBody = await renewRes.json() as any;
     expect(renewBody.success).toBe(true);
-  });
-
-  it('debits exactly one credit and returns the remaining balance for prepaid renewal', async () => {
-    const db = createTestD1();
-    await seedD1Garage(db, { billingModel: 'prepaid_credits', credits: 32 });
-    d1State.db = db;
-    const addRes = await post('/api/subscribers/add', {
-      garageId: testGarageId,
-      subscriberData: {
-        name: 'Paid Renewal', plateNumber: 'س ص ع 4444', plateNumberRaw: 'سصع4444',
-        startDate: '2026-10-01', endDate: '2026-10-31'
-      }
-    }, adminHeaders);
-    const subscriberId = (await addRes.json() as any).id;
-    const renewRes = await post('/api/subscribers/renew', {
-      garageId: testGarageId, subscriberId, newDates: { startDate: '2026-11-01', endDate: '2026-11-30' }
-    }, { ...adminHeaders, 'x-idempotency-key': 'renew-paid-two-credits' });
-    expect(renewRes.status).toBe(200);
-    expect(await renewRes.json()).toMatchObject({ success: true, credits: 31, creditDebit: { amount: 1 } });
-    const garage = await db.prepare('SELECT credits FROM garages WHERE id = ?').bind(testGarageId).first() as any;
-    expect(Number(garage.credits)).toBe(31);
-    expect(await countRows(db, "SELECT COUNT(*) AS n FROM credit_ledger WHERE garageId = ? AND kind = 'subscriber_renewal_debit' AND amount = 1", testGarageId)).toBe(1);
-  });
-
-  it('blocks prepaid renewal below one credit and never spends trial credits separately', async () => {
-    const db = createTestD1();
-    await seedD1Garage(db, { billingModel: 'prepaid_credits', credits: 0 });
-    d1State.db = db;
-    const addRes = await post('/api/subscribers/add', {
-      garageId: testGarageId,
-      subscriberData: { name: 'Underfunded Renewal', plateNumber: 'س ص ع 5555', plateNumberRaw: 'سصع5555', startDate: '2026-10-01', endDate: '2026-10-31' }
-    }, adminHeaders);
-    const subscriberId = (await addRes.json() as any).id;
-    const renewRes = await post('/api/subscribers/renew', {
-      garageId: testGarageId, subscriberId, newDates: { startDate: '2026-11-01', endDate: '2026-11-30' }
-    }, adminHeaders);
-    expect(renewRes.status).toBe(409);
-    expect(await renewRes.json()).toMatchObject({ success: false, error: 'رصيد غير كافٍ لإتمام هذه العملية' });
-    const garage = await db.prepare('SELECT credits FROM garages WHERE id = ?').bind(testGarageId).first() as any;
-    expect(Number(garage.credits)).toBe(0);
-    expect(await countRows(db, "SELECT COUNT(*) AS n FROM credit_ledger WHERE garageId = ? AND kind = 'subscriber_renewal_debit'", testGarageId)).toBe(0);
-  });
-
-  it('replays a prepaid renewal idempotently without a second debit or event', async () => {
-    const db = createTestD1();
-    await seedD1Garage(db, { billingModel: 'prepaid_credits', credits: 10 });
-    d1State.db = db;
-    const addRes = await post('/api/subscribers/add', {
-      garageId: testGarageId,
-      subscriberData: { name: 'Replay Renewal', plateNumber: 'س ص ع 6666', plateNumberRaw: 'سصع6666', startDate: '2026-10-01', endDate: '2026-10-31' }
-    }, adminHeaders);
-    const subscriberId = (await addRes.json() as any).id;
-    const request = () => post('/api/subscribers/renew', {
-      garageId: testGarageId, subscriberId, newDates: { startDate: '2026-11-01', endDate: '2026-11-30' }
-    }, { ...adminHeaders, 'x-idempotency-key': 'renew-replay-five-credits' });
-    const first = await request();
-    const firstBody = await first.json();
-    const replay = await request();
-    expect(replay.status).toBe(200);
-    expect(await replay.json()).toEqual(firstBody);
-    expect(await countRows(db, "SELECT COUNT(*) AS n FROM credit_ledger WHERE garageId = ? AND kind = 'subscriber_renewal_debit'", testGarageId)).toBe(1);
-    expect(await countRows(db, "SELECT COUNT(*) AS n FROM events WHERE garageId = ? AND eventType = 'subscriber_renewed'", testGarageId)).toBe(1);
-  });
-
-  it('does not double-debit a prepaid renewal retried without an idempotency key', async () => {
-    const db = createTestD1();
-    await seedD1Garage(db, { billingModel: 'prepaid_credits', credits: 10 });
-    d1State.db = db;
-    const addRes = await post('/api/subscribers/add', {
-      garageId: testGarageId,
-      subscriberData: {
-        name: 'Retry Without Key', plateNumber: 'س ص ع 6767', plateNumberRaw: 'سصع6767',
-        startDate: '2026-10-01', endDate: '2026-10-31'
-      }
-    }, adminHeaders);
-    const subscriberId = (await addRes.json() as any).id;
-    const request = () => post('/api/subscribers/renew', {
-      garageId: testGarageId, subscriberId, newDates: { startDate: '2026-11-01', endDate: '2026-11-30' }
-    }, adminHeaders);
-
-    const first = await request();
-    expect(first.status).toBe(200);
-    expect((await first.json() as any).credits).toBe(9);
-    const replay = await request();
-
-    expect(replay.status).toBe(200);
-    expect((await replay.json() as any).credits).toBe(9);
-    const garage = await db.prepare('SELECT credits FROM garages WHERE id = ?').bind(testGarageId).first() as any;
-    expect(Number(garage.credits)).toBe(9);
-    expect(await countRows(db, "SELECT COUNT(*) AS n FROM credit_ledger WHERE garageId = ? AND kind = 'subscriber_renewal_debit'", testGarageId)).toBe(1);
-    expect(await countRows(db, "SELECT COUNT(*) AS n FROM events WHERE garageId = ? AND eventType = 'subscriber_renewed'", testGarageId)).toBe(1);
   });
 
   it('3. POST /api/subscribers/update updates subscriber metadata', async () => {

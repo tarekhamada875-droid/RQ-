@@ -38,7 +38,7 @@ const UPDATE_BODY = { id: 'g-upd', name: 'جراج معدّل', shimmerColor: '#
 
 async function seedD1Garage(db: NonNullable<D1BackendTestState['db']>, overrides: Record<string, unknown> = {}) {
   await db.prepare(
-    'INSERT INTO garages (id, name, nameKey, phone, hourlyRate, overnightRate, status, isTrial, credits, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    'INSERT INTO garages (id, name, nameKey, phone, hourlyRate, overnightRate, status, isTrial, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
   ).bind(
     'g-upd',
     'جراج قديم',
@@ -47,7 +47,6 @@ async function seedD1Garage(db: NonNullable<D1BackendTestState['db']>, overrides
     10,
     20,
     'pending',
-    0,
     0,
     new Date('2026-11-01T08:00:00.000Z').getTime(),
     new Date('2026-11-01T08:00:00.000Z').getTime()
@@ -93,18 +92,15 @@ describe('Phase 3 completion — garage update (D1-only)', () => {
     expect(garage.lastRateChangeDate).toBeTruthy();
   });
 
-  it('grants trial credits on first approval', async () => {
+  it('stamps the trial package on first approval', async () => {
     const db = createTestD1();
     await seedD1Garage(db);
     d1State.db = db;
     const res = await (await adminPost('/api/garages/update', { id: 'g-upd', status: 'approved' })).json();
     expect(res).toEqual({ success: true });
-    const garage = await db.prepare('SELECT status, isTrial, credits FROM garages WHERE id = ?').bind('g-upd').first() as any;
-    expect(garage).toMatchObject({ status: 'approved', isTrial: 1, credits: 50 });
-    const ledger = await db.prepare('SELECT kind, amount, balanceAfter, source FROM credit_ledger WHERE garageId = ?')
-      .bind('g-upd').all();
-    expect(ledger.results?.length).toBe(1);
-    expect(ledger.results?.[0]).toMatchObject({ kind: 'trial_grant', amount: 50, balanceAfter: 50, source: 'garage_approval_trial' });
+    const garage = await db.prepare('SELECT status, isTrial, packageId, packageEndsAt FROM garages WHERE id = ?').bind('g-upd').first() as any;
+    expect(garage).toMatchObject({ status: 'approved', isTrial: 1, packageId: 'trial_7d' });
+    expect(Number(garage.packageEndsAt)).toBeGreaterThan(Date.now());
     const summary = await db.prepare('SELECT summaryScope, stale FROM admin_summary WHERE id = ?').bind('global').first() as any;
     expect(summary).toMatchObject({ summaryScope: 'admin', stale: 1 });
   });

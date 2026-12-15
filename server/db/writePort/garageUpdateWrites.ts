@@ -4,16 +4,15 @@
  * statement by statement: existence check → deletion fence → server-side
  * 30-day rate-change cooldown (read from the stored row, never the
  * request) → name/phone identity conflict (excluding this garage) →
- * field patch → trial-credit grant + isTrial flag on first approval →
+ * field patch → trial package stamped on first approval →
  * admin-summary stale mark.
  */
 import { runStmt, firstRow, type D1Db } from '../repos/rows';
 import { getGarageDoc, updateGarageFields } from '../repos/garages';
-import { insertLedgerEntry } from '../repos/creditLedger';
 import { findGarageIdentityConflictD1 } from './garageCreateWrites';
 import { canMutateGarageOwnedData } from '../../domain/authorization';
 import { normalizeArabicNameKey } from '../../garageIdentity';
-import { grantTrialCredits, materializeCreditLedgerEntry } from '../../domain/prepaidCreditLedger';
+import { TRIAL_PACKAGE, packageExpiryFrom } from '../../domain/packages';
 import { MAINTAINED_SUMMARY_VERSION } from '../../workerMaintenance';
 import { RATE_CHANGE_COOLDOWN_MS } from '../../domain/limits';
 
@@ -24,7 +23,6 @@ export type UpdateGarageOutcome =
   | { status: 'cooldown-active'; daysRemaining: number; nextAllowedDate: string }
   | { status: 'name-taken'; takenBy: string }
   | { status: 'phone-taken'; takenBy: string }
-  | { status: 'trial-grant-error'; error: string }
   | { status: 'updated' };
 
 export interface UpdateGarageDoorArgs {
@@ -88,38 +86,10 @@ export async function updateGarageDoor(db: D1Db, args: UpdateGarageDoorArgs): Pr
   await updateGarageFields(db, args.garageId, updates);
 
   if (updates.status === 'approved' && !garage.isTrial) {
-    const trialTransition = grantTrialCredits({
-      balance: Number((garage as any).credits || 0),
-      amount: 50,
-      garageId: args.garageId,
-      actorUid: args.actorUid || 'admin',
-      actorRole: 'admin',
-      reason: 'Trial credits granted on garage approval',
-      occurredAt: now.toISOString(),
-      idempotencyKey: `garage-approve:${args.garageId}:trial`,
-    });
-    if (trialTransition.ok === false) return { status: 'trial-grant-error', error: trialTransition.error };
-    const trialLedger = materializeCreditLedgerEntry(trialTransition.value.entry);
-    if (trialLedger.ok === false) return { status: 'trial-grant-error', error: trialLedger.error };
-
-    await insertLedgerEntry(db, {
-      id: trialLedger.value.entryId,
-      garageId: trialLedger.value.garageId,
-      garageName: String((garage as any).name || ''),
-      kind: trialLedger.value.kind,
-      amount: trialLedger.value.amount,
-      balanceBefore: trialLedger.value.balanceBefore,
-      balanceAfter: trialLedger.value.balanceAfter,
-      actorUid: trialLedger.value.actorUid,
-      actorRole: trialLedger.value.actorRole,
-      reason: trialLedger.value.reason,
-      occurredAt: trialLedger.value.occurredAt,
-      idempotencyKey: trialLedger.value.idempotencyKey,
-      source: 'garage_approval_trial',
-      createdAt: now.getTime()
-    });
     await updateGarageFields(db, args.garageId, {
-      credits: trialTransition.value.balance,
+      packageEndsAt: packageExpiryFrom(now.getTime(), TRIAL_PACKAGE.days),
+      packageId: TRIAL_PACKAGE.id,
+      packageName: TRIAL_PACKAGE.name,
       isTrial: true,
       updatedAt: now
     });

@@ -9,7 +9,7 @@
  */
 
 import { useEffect } from 'react';
-import { isLocalFirstEnabled, isPrepaidGarage } from '../offline/flag';
+import { isLocalFirstEnabled } from '../offline/flag';
 import { runOnlineMoment } from '../offline/onlineMoments';
 import type { Garage } from '../types';
 
@@ -19,7 +19,7 @@ import type { Garage } from '../types';
  */
 export function useOnlineMoments(garage: Garage | null | undefined): void {
   const garageId = garage?.id;
-  const notebookEligible = isLocalFirstEnabled() && isPrepaidGarage(garage);
+  const notebookEligible = isLocalFirstEnabled();
 
   useEffect(() => {
     if (!garageId || !notebookEligible) return;

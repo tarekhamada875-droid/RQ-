@@ -21,13 +21,13 @@ export interface TableDocSpec {
   booleans?: string[];
   /** JSON TEXT columns whose parsed contents spread into the doc as fields. */
   jsonSpread?: string[];
-  /** JSON TEXT columns that stay NESTED under the given doc key (report, creditDebit). */
+  /** JSON TEXT columns that stay NESTED under the given doc key (report). */
   jsonNested?: Record<string, string>;
   renames?: Record<string, string>;
 }
 
 export const GARAGE_DOC_SPEC: TableDocSpec = {
-  timestamps: ['balanceExpiry', 'lastRateChangeDate', 'lastCreditGrantAt', 'firstPaidCreditGrantAt', 'firstQualifyingGrantAt', 'lastCommissionGrantAt', 'deletionStartedAt', 'createdAt', 'updatedAt'],
+  timestamps: ['balanceExpiry', 'lastRateChangeDate', 'packageEndsAt', 'deletionStartedAt', 'createdAt', 'updatedAt'],
   booleans: ['hasMonthlySubscribers', 'isTrial', 'isLocked', 'isSuspended', 'isMaintenanceMode', 'isDeleting'],
   jsonSpread: ['extraJson']
 };
@@ -61,12 +61,6 @@ export const ACTIVITY_LOG_DOC_SPEC: TableDocSpec = {
   timestamps: ['timestamp', 'expireAt', 'createdAt'],
   booleans: [],
   jsonSpread: ['payloadJson', 'extraJson']
-};
-
-export const CREDIT_LEDGER_DOC_SPEC: TableDocSpec = {
-  timestamps: ['createdAt'],
-  booleans: ['paymentConfirmed'],
-  jsonSpread: ['extraJson']
 };
 
 export const ADMIN_SUMMARY_DOC_SPEC: TableDocSpec = {

@@ -15,22 +15,21 @@
  *   - pendingGarages: every garage doc with status == 'pending', newest
  *     first (requires the garages(status, createdAt) composite index), capped
  *     at 200 with an explicit garagesHasMore flag.
- *   - creditRequests: pending credit requests via the shared
- *     queryAdminCreditRequests helper (same shape as
- *     /api/admin/credit-requests, credits preview included), capped at 50
- *     with an explicit creditRequestsHasMore flag.
+ *   - packageRequests: pending package requests via queryAdminPackageRequestsD1
+ *     (same shape as /api/delegates/package-requests entries), capped at 50
+ *     with an explicit packageRequestsHasMore flag.
  */
 
 import type { WorkerApp } from './cloudflareWorker';
 import { requireWorkerAuth } from './sessionInfrastructure';
 import { withAdmin, withErrorHandler } from './routes/combinators';
-import { queryAdminCreditRequestsD1 } from './db/writePort/creditRequestWrites';
+import { queryAdminPackageRequestsD1 } from './db/writePort/packageWrites';
 
 // Caps are generous by design: a pending queue this deep means something is
 // operationally wrong, and the hasMore flags say so loudly instead of
 // silently truncating (the exact failure mode this endpoint replaces).
 const PENDING_GARAGES_CAP = 200;
-const PENDING_CREDIT_REQUESTS_CAP = 50;
+const PENDING_PACKAGE_REQUESTS_CAP = 50;
 
 export function registerAdminPendingQueues(app: WorkerApp): void {
   app.get('/api/admin/pending-queues', requireWorkerAuth, withErrorHandler(withAdmin(async (c: any) => {
@@ -50,18 +49,18 @@ export function registerAdminPendingQueues(app: WorkerApp): void {
       createdAt: row.createdAt === null || row.createdAt === undefined ? null : Number(row.createdAt),
     }));
 
-    const { requests: creditRequests, hasMore: creditRequestsHasMore } = await queryAdminCreditRequestsD1(
+    const { requests: packageRequests, hasMore: packageRequestsHasMore } = await queryAdminPackageRequestsD1(
       c.env.DB,
       'pending',
-      PENDING_CREDIT_REQUESTS_CAP,
+      PENDING_PACKAGE_REQUESTS_CAP,
     );
 
     return c.json({
       success: true,
       pendingGarages,
       garagesHasMore,
-      creditRequests,
-      creditRequestsHasMore,
+      packageRequests,
+      packageRequestsHasMore,
     });
   }), 'PendingQueues'));
 }

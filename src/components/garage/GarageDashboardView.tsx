@@ -13,18 +13,13 @@ import { useBackHandler } from "../../hooks/backHandler";
 import { useGarageInput } from "../../hooks/garageInput";
 import { useVehicleOps } from "../../hooks/vehicleOpsContext";
 import { ensureDeviceSession, getDeviceSessionUser } from "../../services/deviceSession";
-import { useSystemConfig } from '../../hooks/useSystemConfig';
-import { rateToEgpPerCredit } from '../../utils/creditRate';
-import { useCreditGrantNotification } from '../../hooks/useCreditGrantNotification';
 import { RegistrationCard } from "./RegistrationCard";
 import { GarageDashboardOverlays } from "./GarageDashboardOverlays";
-import { SmartActionPrompt } from "./SmartActionPrompt";
 import { GarageDashboardHeaderAndDrawer } from "./dashboard/GarageDashboardHeaderAndDrawer";
 import { GarageSubscriptionCard } from "./dashboard/GarageSubscriptionCard";
 import { GarageActiveCountCard } from "./dashboard/GarageActiveCountCard";
 import { useGarageDashboardLiveData } from "../../hooks/useGarageDashboardLiveData";
 import { useOnlineMoments } from "../../hooks/useOnlineMoments";
-import { useBoxBalance } from "../../hooks/useBoxBalance";
 import { getCairoDateKey } from "../../domain/garage/businessDay";
 import type { Garage } from "../../types";
 
@@ -57,7 +52,6 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
 
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const shimmerColor = garage?.shimmerColor || '#16a34a';
-  const [isCreditGrantHistoryOpen, setIsCreditGrantHistoryOpen] = useState(false);
   const [isReportsOpen, setIsReportsOpen] = useState(false);
   const [showTermsModal, setShowTermsModal] = useState(false);
 
@@ -67,8 +61,7 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
   // already inside shows the red "إصدار فاتورة خروج" button). This removes
   // the browse-and-tap flow so attendants build the typing habit.
 
-  // (back handler registration moved below — needs isCreditGrantNotificationOpen
-  // and isMenuOpen which are defined later in the component)
+  // (back handler registrations are below — they need state defined above)
 
   const [isAuthenticated, setIsAuthenticated] = useState(!!getDeviceSessionUser());
 
@@ -117,72 +110,28 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
     };
   }, []);
 
-  const prepaidCreditsEnabled = garage?.billingModel === 'prepaid_credits' || typeof garage?.credits === 'number';
-
   useOnlineMoments(garage);
 
   const isLockedOrSuspended = garage?.isLocked || garage?.isSuspended || false;
 
-  const {
-    hasNewCreditGrant,
-    latestCreditGrantLog,
-    isCreditGrantNotificationOpen,
-    handleAcknowledgeCreditGrant,
-    clearNewCreditGrantBadge,
-  } = useCreditGrantNotification({
-    garageId: garage?.id,
-    isAuthenticated,
-    lastCreditGrantAt: garage?.lastCreditGrantAt,
-    isTrial: garage?.isTrial,
-  });
-
   // ── Back-handler registrations ──────────────────────────────────────
   // Each overlay/sub-tab self-registers via useBackHandler. The stack handles
   // priority automatically — the most recently opened overlay is on top.
-  useBackHandler(() => { handleAcknowledgeCreditGrant(); return true; }, isCreditGrantNotificationOpen);
   useBackHandler(() => { setIsMenuOpen(false); return true; }, isMenuOpen);
   useBackHandler(() => { setShowTermsModal(false); return true; }, showTermsModal);
-
   useBackHandler(() => { setIsReportsOpen(false); return true; }, isReportsOpen);
-  useBackHandler(() => { setIsCreditGrantHistoryOpen(false); return true; }, isCreditGrantHistoryOpen);
 
   const handleNavigateOverlay = (target: string) => {
     setIsMenuOpen(false);
     setShowSubscribers(target === "subscribers");
     setIsReportsOpen(target === "reports");
-    setIsCreditGrantHistoryOpen(target === "history");
-
     setShowTermsModal(target === "terms");
   };
 
 
-  // Payment-wall prompt renders above the registration card when the single
-  // prepaid balance is depleted. It never replaces the card: cars already
-  // inside must stay check-outable at 0 balance (check-in is what debits, and
-  // the Worker rejects it with INSUFFICIENT_CREDITS anyway). While the keypad
-  // is open it hides (same rule as the persistent balance card) — the owner
-  // is mid-typing and the wall would only push the keypad around.
-  // Local-first: when a chip-box is active, the server wallet is 0 by design
-  // (the whole wallet became chips on this phone), so the spendable balance
-  // is the box's remaining chips plus anything granted into the wallet since
-  // (a mid-box grant waits in the wallet until the box settles). With no box,
-  // the wallet itself is the balance.
-  const boxRemaining = useBoxBalance(garage?.id, prepaidCreditsEnabled);
-  const serverWalletCredits = Number(garage?.credits ?? 0);
-  const prepaidCreditTotal = boxRemaining === null ? serverWalletCredits : boxRemaining + serverWalletCredits;
-  const isBalanceDepleted = prepaidCreditsEnabled && prepaidCreditTotal <= 0;
-  const shouldShowSmartPrompt = isBalanceDepleted;
-  const systemConfig = useSystemConfig();
-  const paymentWalletNumber = systemConfig?.paymentWalletNumber;
-  // Owner request (2026-12-04): the wall's recharge sentence is priced at
-  // the garage's EFFECTIVE credit price — the admin's per-garage override
-  // when one exists, otherwise the global rate, otherwise the 1:1 legacy
-  // default. The garage sees only his own price and never the global one.
-  // Both sources refresh on their own (garage-doc poll / config
-  // subscription), so a price change updates the sentence automatically.
-  const effectiveEgpPerCredit = rateToEgpPerCredit(
-    Number(garage?.creditRateOverride ?? systemConfig?.creditRate ?? 1),
-  );
+  // Package model: the garage buys TIME, not credits. The subscription card
+  // shows how many days remain; while it is expired the card turns red —
+  // check-ins are refused (PACKAGE_EXPIRED) but check-outs always work.
 
   return (
     <div
@@ -196,7 +145,6 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
         isMenuOpen={isMenuOpen}
         setIsMenuOpen={setIsMenuOpen}
         expiringSubscribersCount={expiringSubscribersCount}
-        hasNewCreditGrant={hasNewCreditGrant}
         onNavigateOverlay={handleNavigateOverlay}
         onLogout={onLogout}
       />
@@ -206,15 +154,8 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
           isInputFocused ? "gap-3 pt-3 pb-3" : "gap-4"
         }`}
       >
-        {!isInputFocused && !isBalanceDepleted && (
-          <GarageSubscriptionCard garage={garage} creditsOverride={prepaidCreditTotal} />
-        )}
-
-        {shouldShowSmartPrompt && !isInputFocused && (
-          <SmartActionPrompt
-            paymentWalletNumber={paymentWalletNumber}
-            egpPerCredit={effectiveEgpPerCredit}
-          />
+        {!isInputFocused && (
+          <GarageSubscriptionCard garage={garage} />
         )}
 
         <RegistrationCard
@@ -254,21 +195,13 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
         garage={garage}
         isLocked={isLockedOrSuspended}
         isSubscribersOpen={showSubscribers}
-        isCreditGrantHistoryOpen={isCreditGrantHistoryOpen}
         subscriberPage={subscriberPage}
         isReportsOpen={isReportsOpen}
         showTermsModal={showTermsModal}
         showToast={showToast}
         onCloseSubscribers={() => setShowSubscribers(false)}
-        onCloseCreditGrantHistory={() => {
-          setIsCreditGrantHistoryOpen(false);
-          clearNewCreditGrantBadge();
-        }}
         onCloseReports={() => setIsReportsOpen(false)}
         onCloseTerms={() => setShowTermsModal(false)}
-        isCreditGrantNotificationOpen={isCreditGrantNotificationOpen}
-        creditGrantLog={latestCreditGrantLog}
-        onCloseCreditGrantNotification={handleAcknowledgeCreditGrant}
       />
     </div>
   );

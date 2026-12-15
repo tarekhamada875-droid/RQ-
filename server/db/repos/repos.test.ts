@@ -17,7 +17,6 @@ import * as subscribers from './subscribers';
 import * as dailyStats from './dailyStats';
 import * as idempotency from './idempotency';
 import * as sessions from './sessions';
-import * as creditLedger from './creditLedger';
 import * as activityLogs from './activityLogs';
 import { touchWorkerSessionD1, revokeWorkerSessionD1, sessionIndexId } from '../writePort/sessionWrites';
 
@@ -35,8 +34,6 @@ async function seedGarage(overrides: Record<string, unknown> = {}) {
     name: 'Garage One',
     nameKey: 'garageone',
     phone: '01000000000',
-    billingModel: 'prepaid_credits',
-    credits: 5,
     createdAt: NOW,
     updatedAt: NOW,
     ...overrides
@@ -48,7 +45,7 @@ describe('garages repo', () => {
     await seedGarage({ isTrial: true });
     const garage = await garages.getGarage(db, 'g1');
     expect(garage).not.toBeNull();
-    expect(garage!.credits).toBe(5);
+    expect(garage!.packageEndsAt).toBeNull();
     expect(garage!.isTrial).toBe(true);
     expect(garage!.hasMonthlySubscribers).toBe(false);
     expect(garage!.createdAt).toBe(NOW);
@@ -70,29 +67,6 @@ describe('garages repo', () => {
     expect(garage!.lockReason).toBe('manual');
     expect(garage!.name).toBe('Garage One');
     expect(garage!.updatedAt).toBeGreaterThan(NOW);
-  });
-
-  it('debitCreditsGuarded moves credits only when the balance allows', async () => {
-    await seedGarage({ credits: 3 });
-    const ok = await garages.debitCreditsGuarded(db, 'g1', 2);
-    expect(ok).toEqual({ ok: true, balanceAfter: 1 });
-    const broke = await garages.debitCreditsGuarded(db, 'g1', 2);
-    expect(broke).toEqual({ ok: false, error: 'INSUFFICIENT_CREDITS' });
-    expect((await garages.getGarage(db, 'g1'))!.credits).toBe(1);
-  });
-
-  it('debitCreditsGuarded distinguishes a missing garage from an empty balance', async () => {
-    const missing = await garages.debitCreditsGuarded(db, 'nope', 1);
-    expect(missing).toEqual({ ok: false, error: 'GARAGE_NOT_FOUND' });
-  });
-
-  it('grantCreditsGuarded enforces the credit wall in the WHERE clause', async () => {
-    await seedGarage({ credits: 8 });
-    const over = await garages.grantCreditsGuarded(db, 'g1', 5, 10);
-    expect(over).toEqual({ ok: false, error: 'CREDIT_LIMIT_EXCEEDED' });
-    expect((await garages.getGarage(db, 'g1'))!.credits).toBe(8);
-    const ok = await garages.grantCreditsGuarded(db, 'g1', 2, 10);
-    expect(ok).toEqual({ ok: true, balanceAfter: 10 });
   });
 
   it('applyCheckInCounters resets on a new day and accumulates otherwise', async () => {
@@ -344,38 +318,6 @@ describe('writePort touchWorkerSessionD1 (heartbeat resurrect guard)', () => {
   });
 });
 
-describe('creditLedger repo', () => {
-  it('inserts and reads ledger entries with the audit fields intact', async () => {
-    await seedGarage();
-    await creditLedger.insertLedgerEntry(db, {
-      id: 'entry-1',
-      garageId: 'g1',
-      garageName: 'Garage One',
-      kind: 'debit',
-      amount: 1,
-      balanceBefore: 5,
-      balanceAfter: 4,
-      actorUid: 'u1',
-      actorRole: 'garage',
-      reason: 'regular_vehicle_entry',
-      occurredAt: new Date(NOW).toISOString(),
-      idempotencyKey: 'fp-1',
-      source: 'check-in',
-      paymentConfirmed: false,
-      paymentAmountEgp: null,
-      referredGarageId: null,
-      extra: null,
-      createdAt: NOW
-    });
-    const entry = await creditLedger.getLedgerEntry(db, 'entry-1');
-    expect(entry!.amount).toBe(1);
-    expect(entry!.balanceAfter).toBe(4);
-    expect(entry!.paymentConfirmed).toBe(false);
-    expect(await creditLedger.countLedgerEntriesByKey(db, 'fp-1')).toBe(1);
-    expect((await creditLedger.listLedgerByGarage(db, 'g1')).map((e) => e.id)).toEqual(['entry-1']);
-  });
-});
-
 describe('activityLogs repo', () => {
   it('inserts, lists newest-first, and expires by the TTL index', async () => {
     await seedGarage();
@@ -396,13 +338,12 @@ describe('the check-in write batch — full transaction discipline', () => {
   const endpoint = '/api/subscribers/add';
 
   it('commits the whole guarded write set when every guard passes', async () => {
-    await seedGarage({ credits: 3 });
+    await seedGarage();
     await garages.updateGarageFields(db, 'g1', { carsInside: 0 });
     const claimId = idempotency.idempotencyRecordId('key-1', endpoint, 'u1');
     const claim = idempotency.claimStatement(claimId, endpoint, 'u1', 'fp-1', NOW);
     const results = await db.batch([
       db.prepare(claim.sql).bind(...claim.params),
-      db.prepare('UPDATE garages SET credits = credits - 1, updatedAt = ? WHERE id = ?').bind(NOW, 'g1'),
       db.prepare(
         `INSERT INTO maintained_summary (garageId, docId, carsInside, updatedAt)
          VALUES ('g1', 'current', 1, ?)
@@ -415,7 +356,6 @@ describe('the check-in write batch — full transaction discipline', () => {
     expect(results.every((r) => r.success)).toBe(true);
 
     const garage = await garages.getGarage(db, 'g1');
-    expect(garage!.credits).toBe(2);
     expect(garage!.carsInside).toBe(1);
     const summaryRow = await db.prepare('SELECT carsInside FROM maintained_summary WHERE garageId = ? AND docId = ?').bind('g1', 'current').first() as any;
     expect(Number(summaryRow.carsInside)).toBe(1);
@@ -423,34 +363,26 @@ describe('the check-in write batch — full transaction discipline', () => {
     expect(dup.status).toBe('duplicate');
   });
 
-  it('rolls back the ENTIRE batch when the credit guard fails — no partial money writes', async () => {
-    await seedGarage({ credits: 0 });
+  it('rolls back the ENTIRE batch when one statement fails — no partial writes', async () => {
+    await seedGarage();
     await garages.updateGarageFields(db, 'g1', { carsInside: 0 });
     const claimId = idempotency.idempotencyRecordId('key-2', endpoint, 'u1');
     const claim = idempotency.claimStatement(claimId, endpoint, 'u1', 'fp-2', NOW);
 
     await expect(db.batch([
       db.prepare(claim.sql).bind(...claim.params),
-      db.prepare('UPDATE garages SET credits = credits - 1, updatedAt = ? WHERE id = ?').bind(NOW, 'g1'),
+      db.prepare("INSERT INTO garages (id, name) VALUES ('g1', 'duplicate-id')"),
       db.prepare(
         `INSERT INTO maintained_summary (garageId, docId, carsInside, updatedAt)
          VALUES ('g1', 'current', 1, ?)
          ON CONFLICT (garageId, docId) DO UPDATE SET carsInside = excluded.carsInside, updatedAt = excluded.updatedAt`
       ).bind(NOW)
-    ])).rejects.toThrow('D1_GUARD_INSUFFICIENT_CREDITS');
+    ])).rejects.toThrow('UNIQUE constraint failed');
 
     const garage = await garages.getGarage(db, 'g1');
-    expect(garage!.credits).toBe(0);
     expect(garage!.carsInside).toBe(0);
     expect(await db.prepare('SELECT carsInside FROM maintained_summary WHERE garageId = ? AND docId = ?').bind('g1', 'current').first()).toBeNull();
     expect(await idempotency.getIdempotencyRecord(db, claimId)).toBeNull();
   });
 
-  it('the trigger alone cannot be bypassed by a direct statement either', async () => {
-    await seedGarage({ credits: 1 });
-    await expect(
-      db.prepare('UPDATE garages SET credits = credits - 5 WHERE id = ?').bind('g1').run()
-    ).rejects.toThrow('D1_GUARD_INSUFFICIENT_CREDITS');
-    expect((await garages.getGarage(db, 'g1'))!.credits).toBe(1);
-  });
 });

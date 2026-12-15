@@ -87,7 +87,7 @@ app.post('/api/subscribers/renew', requireWorkerAuth, async (c) => {
     });
     if (outcome.status === 'duplicate') return c.json((outcome.cachedResult as any) || { success: true });
     if (outcome.status === 'reuse-error') return c.json({ success: false, error: 'IDEMPOTENCY_KEY_REUSE' }, 500);
-    if (outcome.status === 'no-op') return c.json({ success: true, credits: outcome.credits });
+    if (outcome.status === 'no-op') return c.json({ success: true });
     return c.json(outcome.resultData);
   } catch (e: any) {
     console.error('[Worker Subscribers] Error in renew:', e);

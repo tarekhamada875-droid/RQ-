@@ -11,7 +11,7 @@ import {
   FileText,
   Loader2,
   RefreshCw,
-  Coins,
+  Package,
   X,
   Clock,
   XCircle
@@ -26,13 +26,11 @@ import { DelayedFallback, ModalSuspenseBackdrop } from '../layout/LoadingFallbac
 // PR-G: lazy-load TermsAndConditionsModal
 const TermsAndConditionsModal = lazyWithRetry(() => import('../modals/TermsAndConditionsModal').then(m => ({ default: m.TermsAndConditionsModal })));
 import { DelegateDashboardOverlays } from './DelegateDashboardOverlays';
-import { delegateService, type DelegateCreditRequest } from '../../services/delegateService';
-import { CREDIT_AMOUNT_MAX_EGP, CREDIT_AMOUNT_MIN_EGP } from '../../utils/limits';
+import { delegateService, type DelegatePackageRequest } from '../../services/delegateService';
 import { formatNumberEn } from '../../utils/money';
 import { useDelegateDashboard } from '../../hooks/delegateDashboardContext';
 import { useToast } from '../../hooks/toast';
 import { useAsyncAction } from '../../hooks/useAsyncAction';
-import { FastInput } from '../ui/FastInput';
 import { ModalShell } from '../ui/ModalShell';
 
 interface DelegateDashboardViewProps {
@@ -57,9 +55,9 @@ export const DelegateDashboardView = memo(({
   const [showTermsModal, setShowTermsModal] = useState(false);
   const { theme, toggleTheme } = useTheme();
 
-  // Credit requests — fetched on mount so the delegate sees pending/rejected
+  // Package requests — fetched on mount so the delegate sees pending/rejected
   // badges on their garage cards.
-  const [creditRequests, setCreditRequests] = useState<DelegateCreditRequest[]>([]);
+  const [creditRequests, setCreditRequests] = useState<DelegatePackageRequest[]>([]);
   // Fail-loud (owner audit finding #2, 2026-12-05): a failed badge fetch must
   // never silently read as "no requests pending" — the delegate would trust a
   // wrong badge and the admin would never hear about the payment. The view
@@ -67,7 +65,8 @@ export const DelegateDashboardView = memo(({
   const [creditRequestsError, setCreditRequestsError] = useState(false);
   const [showCreditRequestModal, setShowCreditRequestModal] = useState(false);
   const [creditRequestGarage, setCreditRequestGarage] = useState<Garage | null>(null);
-  const [creditRequestAmount, setCreditRequestAmount] = useState('');
+  const [availablePackages, setAvailablePackages] = useState<Array<{ id: string; name: string; days: number; priceEgp: number; delegateCommissionEgp: number }>>([]);
+  const [selectedPackageId, setSelectedPackageId] = useState('');
   const [creditRequestError, setCreditRequestError] = useState<string | null>(null);
   const { isLoading: submittingCreditRequest, run: runCreditRequestSubmit } = useAsyncAction();
 
@@ -79,7 +78,7 @@ export const DelegateDashboardView = memo(({
 
   const refreshCreditRequests = useCallback(async () => {
     try {
-      const requests = await delegateService.listMyCreditRequests();
+      const requests = await delegateService.listMyPackageRequests();
       setCreditRequests(requests);
       setCreditRequestsError(false);
     } catch {
@@ -163,36 +162,42 @@ export const DelegateDashboardView = memo(({
     setShowAddGarage(true);
   };
 
-  const handleOpenCreditRequest = (garage: Garage) => {
+  const handleOpenCreditRequest = async (garage: Garage) => {
     setCreditRequestGarage(garage);
-    setCreditRequestAmount('');
+    setSelectedPackageId('');
     setCreditRequestError(null);
     setShowCreditRequestModal(true);
+    try {
+      const all = await delegateService.listPackages();
+      setAvailablePackages(all.filter((p) => p.availableToDelegates));
+    } catch {
+      setAvailablePackages([]);
+    }
   };
 
   const handleSubmitCreditRequest = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!creditRequestGarage || submittingCreditRequest) return;
-    const amount = Number(creditRequestAmount.trim());
-    // Audit 2026-12-14: an out-of-range amount used to die silently — the
-    // submit just returned and the delegate saw nothing. Say why it failed.
-    if (!Number.isSafeInteger(amount) || amount < CREDIT_AMOUNT_MIN_EGP || amount > CREDIT_AMOUNT_MAX_EGP) {
-      setCreditRequestError(`أدخل مبلغًا صحيحًا من ${CREDIT_AMOUNT_MIN_EGP} إلى ${formatNumberEn(CREDIT_AMOUNT_MAX_EGP)} ج.م`);
+    // A request sells a WHOLE package — no free-form amount anymore. The
+    // delegate picks the package the garage paid for; the price and the
+    // commission come from the catalog, so nothing can be mistyped.
+    const pkg = availablePackages.find((p) => p.id === selectedPackageId);
+    if (!pkg) {
+      setCreditRequestError('اختر الباقة اللي الجراج دفع فيها');
       return;
     }
     setCreditRequestError(null);
     await runCreditRequestSubmit(async () => {
-      await delegateService.createCreditRequest(creditRequestGarage.id, amount);
+      await delegateService.createPackageRequest(creditRequestGarage.id, pkg.id);
       await refreshCreditRequests();
       setShowCreditRequestModal(false);
       setCreditRequestGarage(null);
-      setCreditRequestAmount('');
     }, (err: unknown) => {
       const msg = (err as { message?: string })?.message || '';
       if (msg.includes('PENDING_REQUEST_EXISTS')) {
-        showToast('يوجد طلب رصيد قيد المراجعة لهذا الجراج بالفعل', 'error');
+        showToast('يوجد طلب قيد المراجعة لهذا الجراج بالفعل', 'error');
       } else {
-        showToast('تعذر إرسال طلب الرصيد. حاول مرة أخرى.', 'error');
+        showToast('تعذر إرسال طلب الباقة. حاول مرة أخرى.', 'error');
       }
     });
   };
@@ -419,14 +424,14 @@ export const DelegateDashboardView = memo(({
                     {hasPendingCreditRequest && (
                       <div className="flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1.5 rounded-lg bg-yellow-100 dark:bg-yellow-950/40 text-yellow-700 dark:text-yellow-400">
                         <Clock className="w-3 h-3" />
-                        طلب رصيد قيد المراجعة ({latestRequest?.amount} ج.م)
+                        طلب باقة قيد المراجعة ({latestRequest?.packageName})
                       </div>
                     )}
                     {hasRejectedCreditRequest && (
                       <div className="flex flex-col gap-1 text-[11px] font-bold px-2.5 py-1.5 rounded-lg bg-rose-100 dark:bg-rose-950/40 text-rose-700 dark:text-rose-400">
                         <span className="flex items-center gap-1.5">
                           <XCircle className="w-3 h-3 shrink-0" />
-                          تم رفض طلب الرصيد ({latestRequest?.amount} ج.م)
+                          تم رفض طلب الباقة ({latestRequest?.packageName})
                         </span>
                         {latestRequest?.rejectionReason && (
                           <span className="font-bold">السبب: {latestRequest.rejectionReason}</span>
@@ -434,15 +439,15 @@ export const DelegateDashboardView = memo(({
                       </div>
                     )}
 
-                    {/* Request credits button — hidden if a pending request exists */}
+                    {/* Request package button — hidden if a pending request exists */}
                     {!hasPendingCreditRequest && (
                       <button
                         type="button"
-                        onClick={() => handleOpenCreditRequest(g)}
+                        onClick={() => void handleOpenCreditRequest(g)}
                         className="self-start inline-flex items-center gap-1.5 text-xs font-black px-3 py-2 rounded-xl bg-slate-900 dark:bg-amber-500 text-amber-400 dark:text-slate-950 cursor-pointer"
                       >
-                        <Coins className="w-3.5 h-3.5" />
-                        طلب رصيد
+                        <Package className="w-3.5 h-3.5" />
+                        طلب باقة
                       </button>
                     )}
                   </>
@@ -504,10 +509,10 @@ export const DelegateDashboardView = memo(({
             <div className="flex justify-between items-center mb-6">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 bg-amber-500/15 border border-amber-500/30 text-amber-500 dark:text-amber-400 rounded-xl flex items-center justify-center">
-                  <Coins className="w-5 h-5" />
+                  <Package className="w-5 h-5" />
                 </div>
                 <div>
-                  <h2 className="text-lg font-black text-slate-900 dark:text-white">طلب رصيد</h2>
+                  <h2 className="text-lg font-black text-slate-900 dark:text-white">طلب باقة</h2>
                   <p className="text-xs font-bold text-slate-400">{creditRequestGarage.name}</p>
                 </div>
               </div>
@@ -521,25 +526,37 @@ export const DelegateDashboardView = memo(({
             </div>
 
             <p className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-right text-xs font-bold leading-relaxed text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-300">
-              سيتم إرسال طلبك إلى الإدارة للمراجعة. لن يُضاف الرصيد إلا بعد الموافقة.
+              اختر الباقة اللي الجراج دفع فيها. الطلب بيروح للإدارة للمراجعة، والباقة تنفّع بعد الموافقة.
             </p>
 
             <form onSubmit={handleSubmitCreditRequest} className="space-y-4 text-right">
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-500 dark:text-slate-400 mr-1">المبلغ المحصل من الجراج ({CREDIT_AMOUNT_MIN_EGP} إلى {formatNumberEn(CREDIT_AMOUNT_MAX_EGP)} ج.م)</label>
-                <FastInput
-                  type="text"
-                  inputMode="numeric"
-                  pattern="[0-9]*"
-                  defaultValue={creditRequestAmount}
-                  onCommit={(v) => setCreditRequestAmount(v.replace(/\D/g, ''))}
-                  onLiveValue={(v) => setCreditRequestAmount(v.replace(/\D/g, ''))}
-                  mask={(v) => v.replace(/\D/g, '')}
-                  placeholder="100"
-                  className="w-full p-3.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white font-bold text-center outline-none focus:border-amber-500 font-mono text-lg"
-                  dir="ltr"
-                  required
-                />
+                <label className="text-xs font-bold text-slate-500 dark:text-slate-400 mr-1">الباقة</label>
+                {availablePackages.length === 0 ? (
+                  <p className="text-xs font-bold text-slate-400 px-3 py-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+                    لا توجد باقات متاحة حالياً — كلّم الإدارة
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {availablePackages.map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => setSelectedPackageId(p.id)}
+                        className={`w-full flex items-center justify-between px-4 py-3 rounded-xl border text-right ${
+                          selectedPackageId === p.id
+                            ? 'border-amber-500 bg-amber-50 dark:bg-amber-950/30'
+                            : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950'
+                        }`}
+                      >
+                        <span className="font-black text-sm text-slate-900 dark:text-white">{p.name}</span>
+                        <span className="font-mono text-xs font-bold text-slate-500 dark:text-slate-400">
+                          {`${formatNumberEn(p.days)} يوم — ${formatNumberEn(p.priceEgp)} ج.م`}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
                 {creditRequestError && (
                   <p role="alert" className="text-xs font-black text-rose-600 dark:text-rose-400">
                     {creditRequestError}
@@ -549,12 +566,12 @@ export const DelegateDashboardView = memo(({
 
               <button
                 type="submit"
-                disabled={submittingCreditRequest}
+                disabled={submittingCreditRequest || availablePackages.length === 0}
                 className="w-full bg-slate-900 dark:bg-amber-500 text-amber-400 dark:text-slate-950 rounded-xl py-3.5 font-black text-base disabled:opacity-50 mt-2 flex items-center justify-center gap-2"
               >
                 {submittingCreditRequest ? <Loader2 className="w-5 h-5 animate-spin" /> : (
                   <>
-                    <Coins className="w-4 h-4" />
+                    <Package className="w-4 h-4" />
                     <span>إرسال الطلب</span>
                   </>
                 )}

@@ -42,15 +42,12 @@ vi.mock('../../utils/sounds', () => ({ soundManager: { play: vi.fn() } }));
 vi.mock('../../hooks/useSystemConfig', () => ({ useSystemConfig: () => ({ adminColor: '#16A34A', paymentWalletNumber: '' }) }));
 vi.mock('../ui/FlipNumber', () => ({ FlipNumber: () => null }));
 vi.mock('./RegistrationCard', () => ({ RegistrationCard: () => null }));
-vi.mock('./SmartActionPrompt', () => ({ SmartActionPrompt: () => null }));
 vi.mock('./dashboard/GarageSubscriptionCard', () => ({ GarageSubscriptionCard: () => null }));
 vi.mock('./dashboard/GarageDashboardHeaderAndDrawer', () => ({
-  GarageDashboardHeaderAndDrawer: ({ onNavigateOverlay, expiringSubscribersCount, hasNewCreditGrant }: any) => (
+  GarageDashboardHeaderAndDrawer: ({ onNavigateOverlay, expiringSubscribersCount }: any) => (
     <header>
       <output data-testid="expiring-subscriber-badge">{expiringSubscribersCount}</output>
-      <output data-testid="recharge-badge">{String(hasNewCreditGrant)}</output>
       <button type="button" onClick={() => onNavigateOverlay('subscribers')}>Open subscribers</button>
-      <button type="button" onClick={() => onNavigateOverlay('history')}>Open recharge history</button>
     </header>
   ),
 }));
@@ -62,14 +59,6 @@ vi.mock('./SubscribersView', () => ({
     </section>
   ),
 }));
-vi.mock('./CreditGrantHistoryView', () => ({
-  CreditGrantHistoryView: ({ onClose }: any) => (
-    <section data-testid="credit-grant-history-overlay">
-      <button type="button" onClick={onClose}>Close history</button>
-    </section>
-  ),
-}));
-vi.mock('./modals/CreditGrantNotificationModal', () => ({ CreditGrantNotificationModal: () => null }));
 vi.mock('./GarageReportsView', () => ({ GarageReportsView: () => null }));
 vi.mock('../modals/AppearanceSettingsModal', () => ({ AppearanceSettingsModal: () => null }));
 vi.mock('../modals/TermsAndConditionsModal', () => ({ TermsAndConditionsModal: () => null }));
@@ -146,7 +135,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('GarageDashboardView listeners (badge reads garage.lastCreditGrantAt; history page fetches its own ledger)', () => {
+describe('GarageDashboardView listeners (on-demand subscribers)', () => {
   it('subscriber listener starts on demand when the subscribers view opens and tears down on close', async () => {
     const { unmount } = render(<DashboardHarness />);
 
@@ -179,13 +168,6 @@ describe('GarageDashboardView listeners (badge reads garage.lastCreditGrantAt; h
     expect(activeCount(subscriberListeners)).toBe(0);
     expect(serviceMocks.subscribeToSubscribers).toHaveBeenCalledTimes(1);
 
-    // Open the credit-grant history overlay — no listener starts; the page
-    // reads the credit ledger over the Worker API instead.
-    fireEvent.click(screen.getByRole('button', { name: 'Open recharge history' }));
-    expect(screen.getByTestId('credit-grant-history-overlay')).toBeTruthy();
-    expect(serviceMocks.subscribeToSubscribers).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole('button', { name: 'Close history' }));
-
     unmount();
     expect(activeCount(subscriberListeners)).toBe(0);
   });
@@ -213,57 +195,4 @@ describe('GarageDashboardView listeners (badge reads garage.lastCreditGrantAt; h
     }
   });
 
-  it('fires the badge when garage.lastCreditGrantAt is recent and unacknowledged, fetches log details on-demand, and expires after 15 minutes', async () => {
-    vi.useFakeTimers();
-    try {
-      // Grant happened 5 minutes ago — well inside the 15-minute window,
-      // so advancing 60 seconds later must NOT dismiss the badge.
-      const grantTime = new Date('2026-10-19T12:00:00.000Z');
-      const initialNow = new Date('2026-10-19T12:05:00.000Z');
-      vi.setSystemTime(initialNow);
-
-      // Badge trigger: garage doc carries lastCreditGrantAt (server-stamped).
-      const garage = makeGarage({ lastCreditGrantAt: grantTime });
-      const recharge = {
-        id: 'expiring-recharge',
-        garageId: garage.id,
-        actionType: 'credit_grant',
-        timestamp: grantTime,
-        amount: 100,
-        details: { packageName: 'Expiring package' },
-      };
-      // On-demand fetch returns the latest credit-grant activity_log doc.
-      serviceMocks.getLatestCreditGrantLog.mockResolvedValue(recharge);
-
-      render(<DashboardHarness garage={garage} />);
-
-      // The badge fires synchronously off lastCreditGrantAt comparison (effect
-      // runs on mount; no waitFor needed since the state is set during
-      // the initial render's effect flush).
-      expect(screen.getByTestId('recharge-badge')).toHaveTextContent('true');
-
-      // Drain the on-demand log-detail fetch microtask queue and assert it
-      // fired exactly once with the correct garageId. Wrapped in act() so
-      // the resulting state update (setLatestRechargeLog) is flushed
-      // synchronously instead of leaking into the next assertion.
-      await act(async () => {
-        await Promise.resolve();
-        await Promise.resolve();
-      });
-      expect(serviceMocks.getLatestCreditGrantLog).toHaveBeenCalledTimes(1);
-      expect(serviceMocks.getLatestCreditGrantLog).toHaveBeenCalledWith(garage.id);
-
-      // Advance 60 seconds — still within the 15-minute window (5+1=6min),
-      // badge stays on.
-      act(() => vi.advanceTimersByTime(60 * 1000));
-      expect(screen.getByTestId('recharge-badge')).toHaveTextContent('true');
-
-      // Advance past the remaining ~9 minutes (to 15:00 total) — badge
-      // auto-clears via the expiry timer.
-      act(() => vi.advanceTimersByTime(10 * 60 * 1000));
-      expect(screen.getByTestId('recharge-badge')).toHaveTextContent('false');
-    } finally {
-      vi.useRealTimers();
-    }
-  });
 });

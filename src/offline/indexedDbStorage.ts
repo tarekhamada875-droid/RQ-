@@ -9,7 +9,6 @@
  */
 
 import type {
-  ChipBoxState,
   NotebookCarRecord,
   NotebookGarageProfile,
   NotebookStorage,
@@ -23,7 +22,6 @@ const CAR_STORE = 'cars';
 const SUBSCRIBER_STORE = 'subscribers';
 
 const PROFILE_KEY = 'garageProfile';
-const BOX_KEY = 'chipBox';
 
 function openNotebookDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -108,16 +106,6 @@ export function createIndexedDbNotebookStorage(db?: IDBDatabase): NotebookStorag
         transaction.oncomplete = () => resolve();
         transaction.onerror = () => reject(transaction.error ?? new Error('NOTEBOOK_SUBSCRIBERS_FAILED'));
       });
-    },
-    async getBox() {
-      return kvGet<ChipBoxState>(await getDb(), BOX_KEY);
-    },
-    async putBox(box) {
-      await kvPut(await getDb(), BOX_KEY, box);
-    },
-    async clearBox() {
-      const db = await getDb();
-      await withStore(db, KV_STORE, 'readwrite', (store) => store.delete(BOX_KEY) as IDBRequest<undefined>);
     }
   };
 }

@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import type { Garage } from '../types';
-import type { DelegateCreditRequest } from '../services/delegateService';
+import type { DelegatePackageRequest } from '../services/delegateService';
 import { adminBillingService } from '../services/adminBillingService';
 import type { PendingQueuesSnapshot } from '../services/adminBillingService';
 
@@ -29,9 +29,9 @@ import type { PendingQueuesSnapshot } from '../services/adminBillingService';
  */
 export function useAdminPendingQueues() {
   const [pendingGarages, setPendingGarages] = useState<Garage[]>([]);
-  const [creditRequests, setCreditRequests] = useState<DelegateCreditRequest[]>([]);
+  const [packageRequests, setPackageRequests] = useState<DelegatePackageRequest[]>([]);
   const [garagesHasMore, setGaragesHasMore] = useState(false);
-  const [creditRequestsHasMore, setCreditRequestsHasMore] = useState(false);
+  const [packageRequestsHasMore, setPackageRequestsHasMore] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(false);
 
@@ -47,9 +47,9 @@ export function useAdminPendingQueues() {
       const snapshot: PendingQueuesSnapshot = await adminBillingService.getPendingQueues();
       if (!mountedRef.current) return;
       setPendingGarages(snapshot.pendingGarages);
-      setCreditRequests(snapshot.creditRequests);
+      setPackageRequests(snapshot.packageRequests);
       setGaragesHasMore(snapshot.garagesHasMore);
-      setCreditRequestsHasMore(snapshot.creditRequestsHasMore);
+      setPackageRequestsHasMore(snapshot.packageRequestsHasMore);
       setError(false);
     } catch (err) {
       if (!mountedRef.current) return;
@@ -92,9 +92,9 @@ export function useAdminPendingQueues() {
 
   return {
     pendingGarages,
-    creditRequests,
+    packageRequests,
     garagesHasMore,
-    creditRequestsHasMore,
+    packageRequestsHasMore,
     isLoading,
     error,
     refresh,

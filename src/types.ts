@@ -35,22 +35,6 @@ export interface Garage {
   hourlyRate: number;
   overnightRate: number;
   createdAt: TimestampValue;
-  billingModel?: 'subscription' | 'prepaid_credits';
-  /** Single prepaid credit balance (paid + referral + trial merged as of 2026-10-29). */
-  credits?: number;
-  /**
-   * Per-garage credit price override (credits-per-EGP, same unit as
-   * system_config/global.creditRate — this field is the INVERSE of the
-   * EGP-per-credit price shown in the admin UI).
-   *
-   * Per-garage pricing (owner decision 2026-11-18): admin-only, preset-only.
-   * When set, paid credit grants for THIS garage convert EGP at this rate
-   * instead of the global one; when absent the garage follows the global
-   * rate. Set/cleared only by POST /api/garages/:id/credit-rate (admin
-   * session required). Garages never see this — they receive balance
-   * silently, exactly as before.
-   */
-  creditRateOverride?: number;
   isLocked?: boolean;
   isSuspended?: boolean;
   lockReason?: string;
@@ -59,18 +43,16 @@ export interface Garage {
   totalRevenue?: number;
   totalVehiclesOut?: number;
   /**
-   * Server-stamped timestamp of the most recent credit-grant activity log
-   * (actionType='credit_grant'). The Worker writes this in the same
-   * transaction that writes the activity_log doc, so the client can
-   * detect "you just got credits" by listening to the garage doc instead
-   * of subscribing to the activity_logs subcollection at limit 1.
-   *
-   * Drives the new-credit-grant badge on the garage dashboard. The
-   * notification modal's full log details are fetched on-demand via
-   * adminActivityService.getLatestCreditGrantLog when this timestamp
-   * changes — see useCreditGrantNotification.
+   * When the garage's subscription package expires (epoch ms; Cairo
+   * end-of-day). The whole billing model after the prepaid-credit removal
+   * (owner decision 2026-12-19): garages buy TIME, not credits. New
+   * check-ins are refused once this passes; check-outs always work.
    */
-  lastCreditGrantAt?: TimestampValue;
+  packageEndsAt?: TimestampValue;
+  /** The id of the package currently stamped on the garage ('trial_7d' for the free trial). */
+  packageId?: string | null;
+  /** The display name of the currently stamped package. */
+  packageName?: string | null;
   todayRevenue?: number;
   todayCount?: number;
   lastTransactionDate?: string; // YYYY-MM-DD
@@ -87,7 +69,7 @@ export interface Garage {
   hasMonthlySubscribers?: boolean;
   dailyCapacity?: number; // Daily car limit (50, 100, 150, or 0/undefined for unlimited)
   status?: 'pending' | 'approved' | 'rejected';
-  isTrial?: boolean; // Server-owned trial-credit grant indicator
+  isTrial?: boolean; // Server-owned trial-package indicator (7 free days)
 }
 
 export interface Delegate {
@@ -110,7 +92,7 @@ export interface ActivityLog {
   garageId: string;
   staffId: string | null;
   staffName: string;
-  actionType: 'check_in' | 'check_out' | 'recharge' | 'credit_grant' | 'delete_refund' | 'commission_earned' | 'credit_correction' | 'credit_referral_award' | 'garage_delete' | 'create';
+  actionType: 'check_in' | 'check_out' | 'delete_refund' | 'commission_earned' | 'garage_delete' | 'create' | 'package_sold';
   plateNumber: string;
   timestamp: TimestampValue;
   amount?: number;
@@ -167,13 +149,8 @@ export interface SystemConfig {
   id?: string;
   supportPhone?: string;
   adminColor?: string; // Persisted admin accent/shimmer color
-  paymentWalletNumber?: string; // Wallet number shown to garage owners when credits are exhausted
-  /**
-   * EGP-to-credit conversion rate. Default 1 (1 EGP = 1 credit).
-   * When admin grants paymentAmountEgp, garage receives paymentAmountEgp × creditRate credits.
-   * Example: rate=2 → 100 EGP buys 200 credits. rate=0.5 → 100 EGP buys 50 credits.
-   * Applies to NEW grants only — past ledger entries are immutable.
-   */
-  creditRate?: number;
+  paymentWalletNumber?: string; // Wallet number shown to garage owners for manual transfers
+  /** The admin-defined package catalog (id, name, days, price, commission). */
+  packages?: Array<{ id: string; name: string; days: number; priceEgp: number; delegateCommissionEgp: number; availableToDelegates: boolean }>;
   updatedAt?: TimestampValue;
 }

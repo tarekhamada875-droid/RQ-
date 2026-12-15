@@ -21,11 +21,11 @@ describe('D1 test double contract (Phase 2 PR 4)', () => {
   it('applies the migrations and round-trips bound reads and writes', async () => {
     const db = createTestD1();
     await db.prepare(
-      'INSERT INTO garages (id, name, credits, carsInside, updatedAt) VALUES (?, ?, ?, ?, ?)'
+      'INSERT INTO garages (id, name, packageEndsAt, carsInside, updatedAt) VALUES (?, ?, ?, ?, ?)'
     ).bind('g1', 'جراج التجربة', 12, 3, 1765000000000).run();
 
-    const row = await db.prepare('SELECT id, name, credits, carsInside FROM garages WHERE id = ?').bind('g1').first();
-    expect(row).toEqual({ id: 'g1', name: 'جراج التجربة', credits: 12, carsInside: 3 });
+    const row = await db.prepare('SELECT id, name, packageEndsAt, carsInside FROM garages WHERE id = ?').bind('g1').first();
+    expect(row).toEqual({ id: 'g1', name: 'جراج التجربة', packageEndsAt: 12, carsInside: 3 });
 
     const missing = await db.prepare('SELECT id FROM garages WHERE id = ?').bind('nope').first();
     expect(missing).toBeNull();
@@ -45,32 +45,32 @@ describe('D1 test double contract (Phase 2 PR 4)', () => {
 
   it('returns the requested single column from first(column)', async () => {
     const db = createTestD1();
-    await db.prepare('INSERT INTO garages (id, name, credits) VALUES (?, ?, ?)').bind('g1', 'A', 7).run();
-    const credits = await db.prepare('SELECT credits FROM garages WHERE id = ?').bind('g1').first('credits');
-    expect(credits).toBe(7);
+    await db.prepare('INSERT INTO garages (id, name, packageEndsAt) VALUES (?, ?, ?)').bind('g1', 'A', 7).run();
+    const packageEndsAt = await db.prepare('SELECT packageEndsAt FROM garages WHERE id = ?').bind('g1').first('packageEndsAt');
+    expect(packageEndsAt).toBe(7);
     await expect(
-      db.prepare('SELECT credits FROM garages WHERE id = ?').bind('g1').first('no_such_column')
+      db.prepare('SELECT packageEndsAt FROM garages WHERE id = ?').bind('g1').first('no_such_column')
     ).rejects.toThrow('D1_FIRST_COLUMN_NOT_FOUND');
   });
 
   it('runs batch() atomically — a failing statement rolls back the earlier ones', async () => {
     const db = createTestD1();
-    await db.prepare('INSERT INTO garages (id, name, credits) VALUES (?, ?, ?)').bind('g1', 'A', 5).run();
+    await db.prepare('INSERT INTO garages (id, name, packageEndsAt) VALUES (?, ?, ?)').bind('g1', 'A', 5).run();
 
     await expect(db.batch([
-      db.prepare('UPDATE garages SET credits = credits + 100 WHERE id = ?').bind('g1'),
+      db.prepare('UPDATE garages SET packageEndsAt = packageEndsAt + 100 WHERE id = ?').bind('g1'),
       db.prepare('INSERT INTO garages (id, name) VALUES (?, ?)').bind('g1', 'duplicate primary key')
     ])).rejects.toThrow();
 
-    const after = await db.prepare('SELECT credits FROM garages WHERE id = ?').bind('g1').first();
-    expect(after?.credits).toBe(5);
+    const after = await db.prepare('SELECT packageEndsAt FROM garages WHERE id = ?').bind('g1').first();
+    expect(after?.packageEndsAt).toBe(5);
   });
 
   it('commits a fully-valid batch and returns one result per statement', async () => {
     const db = createTestD1();
     const results = await db.batch([
-      db.prepare('INSERT INTO garages (id, name, credits) VALUES (?, ?, ?)').bind('g1', 'A', 1),
-      db.prepare('INSERT INTO garages (id, name, credits) VALUES (?, ?, ?)').bind('g2', 'B', 2)
+      db.prepare('INSERT INTO garages (id, name, packageEndsAt) VALUES (?, ?, ?)').bind('g1', 'A', 1),
+      db.prepare('INSERT INTO garages (id, name, packageEndsAt) VALUES (?, ?, ?)').bind('g2', 'B', 2)
     ]);
     expect(results).toHaveLength(2);
     expect(results.every((result) => result.success)).toBe(true);

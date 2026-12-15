@@ -45,15 +45,13 @@ const garagePost = async (path: string, body?: unknown) => {
 };
 
 async function seedD1(db: NonNullable<D1BackendTestState['db']>) {
-  await insertGarage(db, { id: 'g1', name: 'Garage One', billingModel: 'prepaid_credits' });
-  await db.prepare('UPDATE garages SET credits = ?, totalAdminRevenue = ? WHERE id = ?').bind(5, 0, 'g1').run();
+  await insertGarage(db, { id: 'g1', name: 'Garage One' });
   for (const [id, plate] of [['sub-bulk-1', 'TEST1'], ['sub-bulk-2', 'TEST2'], ['sub-bulk-3', 'TEST3']] as const) {
     await db.prepare('INSERT INTO subscribers (garageId, id, plateNumber) VALUES (?, ?, ?)').bind('g1', id, plate).run();
   }
   await db.prepare('INSERT INTO subscribers (garageId, id, plateNumber) VALUES (?, ?, ?)').bind('g1', 'sub-1', 'TEST-SUBSCRIBER').run();
   await db.prepare('INSERT INTO events (garageId, id) VALUES (?, ?)').bind('g1', 'event-1').run();
   await db.prepare('INSERT INTO activity_logs (id, garageId, actionType, timestamp) VALUES (?, ?, ?, ?)').bind('log-old', 'g1', 'old', 1700000000000).run();
-  await db.prepare('INSERT INTO credit_ledger (id, garageId, kind, amount) VALUES (?, ?, ?, ?)').bind('led-1', 'g1', 'admin_entered_grant', 600).run();
   const now = Date.now();
   await db.prepare(
     'INSERT INTO sessions (role, uid, sessionId, entityId, isActive, lastActive, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
@@ -61,9 +59,6 @@ async function seedD1(db: NonNullable<D1BackendTestState['db']>) {
   await db.prepare('INSERT INTO private_pins (id, pinLookupHash, entityType, entityId) VALUES (?, ?, ?, ?)').bind('pin-g1', 'hash-g1', 'garages', 'g1').run();
   await db.prepare('INSERT INTO private_pins (id, pinLookupHash, entityType, entityId) VALUES (?, ?, ?, ?)').bind('pin-other', 'hash-other', 'delegates', 'g1').run();
   await db.prepare('INSERT INTO pin_reservations (id, lookupHash, entityType, entityId) VALUES (?, ?, ?, ?)').bind('res-1', 'hash-res', 'garages', 'g1').run();
-  await db.prepare(
-    'INSERT INTO credit_referral_awards (id, referredGarageId, referrerGarageId, amount, status) VALUES (?, ?, ?, ?, ?)'
-  ).bind('g1', 'g1', 'g2', 10, 'awarded').run();
 }
 
 /** Drive claim → resume-with-same-token → bounded steps → completed. */
@@ -109,10 +104,8 @@ describe('Phase 3 PR 8 — garage deletion flow (D1)', () => {
     expect(await count('SELECT id FROM garages WHERE id = ?', 'g1')).toBe(0);
     expect(await count('SELECT id FROM subscribers WHERE garageId = ?', 'g1')).toBe(0);
     expect(await count('SELECT id FROM events WHERE garageId = ?', 'g1')).toBe(0);
-    expect(await count('SELECT id FROM credit_ledger WHERE garageId = ?', 'g1')).toBe(0);
     expect(await count("SELECT sessionId FROM sessions WHERE role = 'garage' AND entityId = ?", 'g1')).toBe(0);
     expect(await count('SELECT id FROM pin_reservations WHERE entityId = ?', 'g1')).toBe(0);
-    expect(await count('SELECT id FROM credit_referral_awards WHERE id = ?', 'g1')).toBe(0);
     expect(await count("SELECT id FROM private_pins WHERE id = 'pin-g1'")).toBe(0);
     expect(await count("SELECT id FROM private_pins WHERE id = 'pin-other'")).toBe(1);
     expect(await count("SELECT id FROM retired_pins WHERE id = 'hash-g1'")).toBe(1);
@@ -125,18 +118,6 @@ describe('Phase 3 PR 8 — garage deletion flow (D1)', () => {
     expect(logs[0].actionType).toBe('garage_delete');
   });
 
-  it('blocks a credit grant with the A4 fence while a deletion is in progress', async () => {
-    const db = createTestD1();
-    await seedD1(db);
-    d1State.db = db;
-    const claim = await adminPost('/api/garages/delete', { garageId: 'g1' });
-    expect(claim.status).toBe(202);
-    const fence = await adminPost('/api/garages/g1/credit-grants', {
-      amount: 600, paymentAmountEgp: 600, paymentConfirmed: true, reason: 'fence check', idempotencyKey: 'fence-key-1'
-    });
-    expect(fence.status).toBe(409);
-    expect(fence.body).toMatchObject({ success: false, error: expect.any(String) });
-  });
 
   it('enforces admin-only authority and identical not-found handling', async () => {
     const db = createTestD1();
