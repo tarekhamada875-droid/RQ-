@@ -68,7 +68,7 @@ function isAllowedWorkerOrigin(origin: string | undefined): boolean {
  * adminDb.runTransaction on EVERY money operation — the last Firestore write
  * in the hot path after the D1 cutover. If Firestore was unreachable (frozen
  * project, revoked service account, quota), every check-in / check-out /
- * credit grant returned 503 RATE_LIMITER_UNAVAILABLE. This was the active bug.
+ * the financial rate limiter returned 503 RATE_LIMITER_UNAVAILABLE. This was the active bug.
  *
  * The consume decision lives in server/db/repos/rateLimits.ts as ONE atomic
  * upsert (INSERT ... ON CONFLICT ... RETURNING count) — same window/cap

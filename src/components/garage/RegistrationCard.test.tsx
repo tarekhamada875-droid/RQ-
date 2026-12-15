@@ -45,7 +45,7 @@ vi.mock('../../services', () => {
   const _svc = {
     getVehicleDocOnce: serviceMocks.getVehicleDocOnce,
   };
-  return { garageService: _svc, garageDeletionService: _svc, vehicleService: _svc, delegateService: _svc, adminService: _svc, authService: _svc };
+  return { garageService: _svc, garageDeletionService: _svc, delegateService: _svc, adminService: _svc, authService: _svc };
 });
 
 // The inside-car lookup now reads the phone's notebook (Phase 5 sweep):

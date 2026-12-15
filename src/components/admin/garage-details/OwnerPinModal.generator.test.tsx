@@ -28,14 +28,13 @@ vi.mock('../../../services', () => {
     getDashboardSummary: vi.fn().mockResolvedValue({ entriesToday: 0 }),
     isPinTaken: vi.fn(),
     checkPinAvailability: vi.fn(),
-    subscribeToCreditGrantLogs: vi.fn(() => () => {}),
     subscribeToSubscribers: vi.fn(() => () => {}),
     subscribeToSystemConfig: vi.fn((cb) => {
       cb({ adminColor: '#16A34A' });
       return () => {};
     }),
   };
-  return { garageService: _svc, garageDeletionService: _svc, vehicleService: _svc, delegateService: _svc, adminService: _svc, authService: _svc };
+  return { garageService: _svc, garageDeletionService: _svc, delegateService: _svc, adminService: _svc, authService: _svc };
 });
 
 vi.mock('../../../services/deviceSession', () => ({

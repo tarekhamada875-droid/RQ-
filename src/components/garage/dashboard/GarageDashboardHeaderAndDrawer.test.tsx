@@ -10,7 +10,6 @@ const makeProps = () => ({
   visibleAnnouncement: null,
   onOpenAnnouncement: vi.fn(),
   expiringSubscribersCount: 2,
-  hasNewCreditGrant: false,
   onNavigateOverlay: vi.fn(),
   onLogout: vi.fn(),
 });

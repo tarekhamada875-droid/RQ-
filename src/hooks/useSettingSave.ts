@@ -11,7 +11,7 @@ import { useEffect, useRef, useState } from 'react';
  * conversions, and Arabic messages.
  *
  * Generic in T (the EDITABLE value's unit — the saver receives it and maps
- * to whatever the API wants), so the credit-rate screen keeps working in
+ * to whatever the API wants), so the package-catalog screen keeps working in
  * EGP-per-credit while the wallet screen works in raw digits.
  *
  * The options object is read through a ref: screens pass inline closures,
@@ -33,7 +33,7 @@ interface UseSettingSaveOptions<T> {
   saver: (value: T) => Promise<void | 'ok' | 'failed' | 'not_configured'>;
   /**
    * Map a loaded value onto the EDITABLE value. Return null to leave the
-   * editable value unset (e.g. the credit-rate screen only pre-selects
+   * editable value unset (e.g. the package-catalog screen only pre-selects
    * preset prices). Default: identity.
    */
   selectLoaded?: (loaded: T) => T | null;

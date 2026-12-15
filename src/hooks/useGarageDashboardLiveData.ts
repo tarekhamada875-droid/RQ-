@@ -27,7 +27,7 @@ interface UseGarageDashboardLiveDataOptions {
 
 /**
  * Owns the garage dashboard's on-demand first subscriber-page data.
- * The credit-grant history page fetches its own ledger over the Worker API
+ * The package history page fetches its own data over the Worker API
  * (single data source — the duplicate activity-log listener was removed).
  */
 export function useGarageDashboardLiveData({

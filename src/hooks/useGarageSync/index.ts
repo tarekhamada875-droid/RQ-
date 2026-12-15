@@ -134,7 +134,7 @@ export function useGarageSync({
   // The always-on stream read EVERY car inside at every login (~1 read per
   // car) plus a read per change, only to feed the retired cars-inside list
   // and the RegistrationCard inside-check — which now does a 1-read server
-  // lookup per typed plate (vehicleService.getVehicleDocOnce). A garage with
+  // lookup per typed plate (localVehicleService). A garage with
   // 73 cars inside went from ~73 reads per login to 0; each checkout costs
   // exactly 1 lookup read instead.
 
