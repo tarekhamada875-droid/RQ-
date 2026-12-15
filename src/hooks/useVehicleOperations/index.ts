@@ -145,7 +145,7 @@ export function useVehicleOperations({
     }
 
     // Keep the form pending until the Worker confirms the entry. The Worker
-    // response contains the car count, daily count, and credit balance.
+    // response contains the car count and daily count.
 
     try {
       // The key is stable per INTENT (garage + plate + type), not per
@@ -234,20 +234,13 @@ export function useVehicleOperations({
         } as Vehicle);
       }
 
-      // Apply credits + arrows SIMULTANEOUSLY with the count change.
-      // Pre-fix: a 600ms delay separated count change from credit update
+      // Apply count + arrows SIMULTANEOUSLY with the count change.
+      // Pre-fix: a 600ms delay separated count change from the update
       // to create a "staggered" effect. The user hated it — they want
       // everything to happen at once like a calculator: tap → done → next.
       // Also removed the 1800ms wait for arrows to finish —
       // the arrows play in the BACKGROUND while the user can already
       // type the next plate. They're decoration, not a blocker.
-      if (typeof serverData?.credits === 'number') {
-        setGarage(prev => prev ? {
-          ...prev,
-          credits: serverData.credits,
-          _confirmedTransactionUntil: Date.now() + 2000,
-        } : prev);
-      }
       // Intent resolved — clear the ref so a later, genuinely NEW
       // operation of the same shape always gets a fresh idempotency key.
       if (checkinIntentKeyRef.current?.idempotencyKey === idempotencyKey) checkinIntentKeyRef.current = null;
@@ -497,7 +490,7 @@ export function useVehicleOperations({
       // committed. The 2-second `_confirmedTransactionUntil` guard prevents a
       // stale Firestore snapshot from reverting the change before it catches up.
       if (isInside) {
-        // Owner rule (2026-12-04): deletion NEVER returns the credit —
+        // Owner rule (2026-12-04): deletion NEVER returns anything —
         // the Worker does not restore it either, so nothing to patch here.
         setGarage(prev => prev ? {
           ...prev,

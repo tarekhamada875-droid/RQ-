@@ -13,7 +13,6 @@ const serviceMocks = vi.hoisted(() => ({
 vi.mock('../../services', () => ({
   garageService: serviceMocks,
   garageDeletionService: serviceMocks,
-  vehicleService: serviceMocks,
   delegateService: serviceMocks,
   adminService: serviceMocks,
   authService: serviceMocks,

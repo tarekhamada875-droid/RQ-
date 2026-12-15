@@ -1,12 +1,12 @@
 /**
- * Local vehicle service — the notebook-backed twin of `vehicleService`.
+ * Local vehicle service — the notebook-backed check-in/out brain.
  *
- * Same call shapes and response envelopes as the server-backed service, so
+ * Same call shapes and response envelopes as the old server-backed service, so
  * `useVehicleOperations` can switch by flag without changing its UI logic:
- * the check-in result carries {vehicle, carsInside, dailyCount, credits},
- * where `credits` is the CHIPS REMAINING in the box — the phone's balance
- * display becomes the pocket counter, exactly the owner's "7 notes in
- * pocket" design.
+ * the check-in result carries {vehicle, carsInside, dailyCount}.
+ * No credits field (owner bug report 2026-12-19): the package model has no
+ * client-side balance, and reporting a box remainder as `credits` made the
+ * hook write it into a field that no longer exists.
  *
  * Error messages are the SAME Arabic strings the Worker sends for the same
  * domain errors (routes/helpers.ts), so the hook's existing matching — the

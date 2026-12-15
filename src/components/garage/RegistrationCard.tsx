@@ -179,7 +179,7 @@ export const RegistrationCard = memo(({
 
   // READS (PR2, 2026-11-23): the inside-car check is now a server lookup
   // instead of the always-on vehicles stream. The vehicle doc ID IS the
-  // normalized plate (see vehicleService.getVehicleDocOnce), so each
+  // normalized plate (see localVehicleService.getVehicleDocOnce), so each
   // complete-plate lookup is exactly 1 Firestore read, fired 250ms after
   // the keystrokes settle. Previously the app streamed EVERY car inside
   // (1 read per car at every login + a read per change) just to power

@@ -3,7 +3,7 @@
  *
  * Audit F-18 (Phase 4b, 2026-11-26): the app previously had ~30 inline
  * `toLocaleString` calls with THREE disagreeing locales:
- *   - `en-US` (Latin digits, "1,000") — commission heroes, requests, credit grants
+ *   - `en-US` (Latin digits, "1,000") — commission heroes, requests, package sales
  *   - `ar-EG` (Arabic-Indic digits, "١٬٠٠٠") — income view, rate previews
  *   - **bare** (`toLocaleString()`) — one call that rendered differently
  *     depending on each admin's BROWSER locale.

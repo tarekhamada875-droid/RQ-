@@ -23,7 +23,6 @@ vi.mock('../services', () => {
   return {
     garageService: svc,
     garageDeletionService: svc,
-    vehicleService: svc,
     delegateService: svc,
     adminService: svc,
     authService: svc,

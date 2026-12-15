@@ -19,13 +19,11 @@ vi.mock('../../hooks/garageDataContext', () => ({
 
 const serviceMocks = vi.hoisted(() => ({
   subscribeToSubscribers: vi.fn(),
-  getLatestCreditGrantLog: vi.fn(),
 }));
 
 vi.mock('../../services', () => ({
   garageService: serviceMocks,
   garageDeletionService: serviceMocks,
-  vehicleService: serviceMocks,
   delegateService: serviceMocks,
   adminService: serviceMocks,
   authService: serviceMocks,
@@ -119,7 +117,6 @@ beforeEach(() => {
     subscriberListeners.push(listener);
     return unsubscribe;
   });
-  serviceMocks.getLatestCreditGrantLog.mockResolvedValue(null);
   Object.defineProperty(globalThis, 'IntersectionObserver', {
     configurable: true,
     value: class {

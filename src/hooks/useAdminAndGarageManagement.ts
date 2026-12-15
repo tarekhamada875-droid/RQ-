@@ -224,7 +224,7 @@ showToast('تعذر تسجيل الدخول. يرجى المحاولة مرة أ
       const data: any = Object.fromEntries(formData.entries());
 
       // Trial credits are no longer set at creation — the Worker forces
-      // isTrial: false and grants 50 trial credits automatically on admin approval.
+      // isTrial: false and grants a 7-day trial package automatically on admin approval.
       data.hasMonthlySubscribers = false;
 
       const isDelegateCreation = Boolean(delegate && delegate.id);

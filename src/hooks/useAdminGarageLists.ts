@@ -21,7 +21,7 @@ import { useBackHandler } from './backHandler';
  *   - approvedGarages, pendingGarages, displayedGarages — derived lists.
  *   - mainScrollRef + scroll-to-top-on-tab-change effect.
  *   - One useBackHandler entry: pressing back from a sub-tab (admin-pin,
- *     active_sessions, wallet_settings, etc.) returns to 'catalog_settings'.
+ *     active_sessions, etc.) returns to 'catalog_settings'.
  *
  * Extracted Stage 4 of the structural refactor. Previously these
  * 5 useState + 4 useMemo + 2 useEffect + 1 useBackHandler lived inline
@@ -31,14 +31,12 @@ import { useBackHandler } from './backHandler';
 type AdminTab =
   | 'overview' | 'garages' | 'packages' | 'people' | 'delegates'
   | 'requests' | 'trial_leads' | 'admin-pin'
-  | 'catalog_settings' | 'active_sessions' | 'wallet_settings'
-  | 'credit_rate_settings' | 'income';
+  | 'catalog_settings' | 'active_sessions'
+  | 'income';
 
 const SUB_TABS_RETURNING_TO_CATALOG: ReadonlySet<AdminTab> = new Set([
   'admin-pin',
   'active_sessions',
-  'wallet_settings',
-  'credit_rate_settings',
   'income',
 ]);
 
