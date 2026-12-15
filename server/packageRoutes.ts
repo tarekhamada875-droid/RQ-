@@ -8,6 +8,7 @@
  *   GET  /api/delegates/package-requests        — delegate's own requests
  *   POST /api/admin/package-requests/:id/approve|reject
  *   GET  /api/admin/package-sales               — income history (paged)
+ *   GET  /api/garages/package-sales             — the garage's own purchase history (paged)
  */
 
 import type { WorkerApp, WorkerUser } from './cloudflareWorker';
@@ -18,7 +19,7 @@ import { createRequestFingerprint } from './idempotencyKeys';
 import { parsePackageCatalog, packageDaysRemaining, parsePackageCatalogJson } from './domain/packages';
 import {
   activatePackageDoor, approvePackageRequestDoor, createPackageRequestDoor,
-  listDelegatePackageRequestsD1, listPackageSalesD1, listPackagesD1,
+  listDelegatePackageRequestsD1, listGaragePackageSalesD1, listPackageSalesD1, listPackagesD1,
   queryAdminPackageRequestsD1, rejectPackageRequestDoor, savePackageCatalogD1,
   totalPackageRevenueD1
 } from './db/writePort/packageWrites';
@@ -216,6 +217,28 @@ export function registerPackageRoutes(app: WorkerApp): void {
       nextCursor: hasMore && last ? String(last.createdAt) : null
     });
   }));
+
+  // The garage's own purchase history (the "تاريخ الشحن" page). A garage can
+  // only ever read its own sales — the garageId comes from the session, never
+  // from the query string.
+  app.get('/api/garages/package-sales', requireWorkerAuth, async (c: any) => {
+    if (!c.env.DB) return c.json(packageErrorResponse('D1_NOT_CONFIGURED'), 500);
+    const user = c.get('user') as WorkerUser;
+    if (user?.role !== 'garage' || !user?.uid) {
+      return c.json(packageErrorResponse('FORBIDDEN'), 403);
+    }
+    const limit = Math.min(100, Math.max(1, validateNumber(c.req.query('limit') ?? 50, 'limit', { min: 1, max: 100, integerOnly: true })));
+    const beforeRaw = c.req.query('before');
+    const before = beforeRaw ? validateNumber(beforeRaw, 'before', { min: 0, integerOnly: true }) : null;
+    const { sales, hasMore } = await listGaragePackageSalesD1(c.env.DB, String(user.uid), limit, before);
+    const last = sales.at(-1);
+    return c.json({
+      success: true,
+      sales,
+      hasMore,
+      nextCursor: hasMore && last ? String(last.createdAt) : null
+    });
+  });
 }
 
 // Re-exported for the pending-queues route (admin Requests view badge).

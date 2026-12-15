@@ -314,3 +314,33 @@ export async function totalPackageRevenueD1(db: D1Db): Promise<number> {
   const row = await firstRow(db, 'SELECT COALESCE(SUM(priceEgp), 0) AS total FROM package_sales');
   return Number(row?.total ?? 0);
 }
+
+/** One garage's own purchase history (the garage-side charge-history page). */
+export async function listGaragePackageSalesD1(
+  db: D1Db,
+  garageId: string,
+  limit = 50,
+  createdBefore?: number | null
+): Promise<{ sales: PackageSaleEntry[]; hasMore: boolean }> {
+  const before = typeof createdBefore === 'number' && Number.isFinite(createdBefore) ? createdBefore : Date.now() + 1;
+  const result = await db.prepare(
+    `SELECT id, garageId, delegateId, packageId, packageName, days, priceEgp, commissionEgp, createdAt
+     FROM package_sales WHERE garageId = ? AND createdAt < ? ORDER BY createdAt DESC LIMIT ?`
+  ).bind(garageId, before, limit + 1).all();
+  const rows = ((result.results || []) as Row[]);
+  const hasMore = rows.length > limit;
+  return {
+    sales: rows.slice(0, limit).map((row) => ({
+      id: String(row.id),
+      garageId: String(row.garageId ?? garageId),
+      garageName: garageId,
+      delegateId: row.delegateId === null || row.delegateId === undefined ? null : String(row.delegateId),
+      packageName: typeof row.packageName === 'string' ? row.packageName : '',
+      days: Number(row.days ?? 0),
+      priceEgp: Number(row.priceEgp ?? 0),
+      commissionEgp: Number(row.commissionEgp ?? 0),
+      createdAt: Number(row.createdAt ?? 0)
+    })),
+    hasMore
+  };
+}

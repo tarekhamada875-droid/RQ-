@@ -5,9 +5,17 @@ import { validateGarageCreation } from '../domain/garage/validation';
 import { listenerTracker } from '../utils/listenerTracker';
 import { getCairoDateKey } from '../../server/projections';
 
+export interface GaragePackageSale {
+  id: string;
+  garageId: string;
+  packageName: string;
+  days: number;
+  priceEgp: number;
+  createdAt: number;
+}
+
 export interface GarageDashboardSummary {
-  activeVehicleCount: number;
-  entriesToday: number;
+  activeVehicleCount: number;  entriesToday: number;
   exitsToday: number;
   grossRevenue: number;
   refundTotal: number;
@@ -44,6 +52,16 @@ export const garageService = {
   getDashboardSummary: async (garageId: string): Promise<GarageDashboardSummary> => {
     const response = await apiFetch<{ data: { summary: GarageDashboardSummary } }>(`/api/garages/${encodeURIComponent(garageId)}/dashboard-summary`);
     return response.data.summary;
+  },
+
+  // The garage's own package purchase history ("تاريخ الشحن" page). The
+  // server derives the garage from the session — a garage can never read
+  // another garage's sales.
+  getMyPackageSales: async (before?: number | null): Promise<{ sales: GaragePackageSale[]; hasMore: boolean; nextCursor: string | null }> => {
+    const params = new URLSearchParams({ limit: '50' });
+    if (before) params.set('before', String(before));
+    const response = await apiFetch<{ success: boolean; sales: GaragePackageSale[]; hasMore: boolean; nextCursor: string | null }>(`/api/garages/package-sales?${params.toString()}`);
+    return { sales: response.sales ?? [], hasMore: response.hasMore ?? false, nextCursor: response.nextCursor ?? null };
   },
 
   getAdminGaragesPage: async (pageSize = 50, lastDocRef: GaragePageCursor | null = null): Promise<GaragePage> => {

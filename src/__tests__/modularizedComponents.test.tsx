@@ -231,7 +231,7 @@ describe('Modularized Garage Dashboard Components Integrity', () => {
     expect(container.firstChild).toBeNull();
   });
 
-  it('shows the package days remaining and the package name while active', () => {
+  it('shows only the days remaining, name dropped and days on one line', () => {
     const pkgGarage = {
       ...mockGarage,
       packageEndsAt: Date.now() + 20 * 24 * 60 * 60 * 1000,
@@ -239,8 +239,12 @@ describe('Modularized Garage Dashboard Components Integrity', () => {
     } as any;
 
     renderWithTheme(<GarageSubscriptionCard garage={pkgGarage} />);
-    expect(screen.getByText('شهر كامل')).toBeDefined();
-    expect(screen.getByText('يوم متبقي')).toBeDefined();
+    expect(screen.queryByText('شهر كامل')).toBeNull();
+    const counter = screen.getByRole('status').querySelector('[aria-live="polite"]') as HTMLElement;
+    expect(counter).toBeDefined();
+    expect(counter.children).toHaveLength(2);
+    expect(counter.firstChild?.textContent).toBe('20');
+    expect(screen.getByText('يوم متبقي').parentElement).toBe(counter);
     expect(screen.queryByTestId('package-warning-indicator')).toBeNull();
   });
 

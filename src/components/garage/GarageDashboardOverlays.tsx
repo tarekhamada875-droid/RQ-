@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { AlertTriangle } from "lucide-react";
 import { SubscribersView } from "./SubscribersView";
+import { GaragePackageHistoryView } from "./GaragePackageHistoryView";
 import { lazyWithRetry } from "../../utils/lazyWithRetry";
 import { DelayedFallback, ModalSuspenseBackdrop, PageSkeleton } from "../layout/LoadingFallbacks";
 import type { Garage } from "../../types";
@@ -16,10 +17,12 @@ interface GarageDashboardOverlaysProps {
   isSubscribersOpen: boolean;
   subscriberPage: SharedSubscriberPage | null;
   isReportsOpen: boolean;
+  isPackageHistoryOpen: boolean;
   showTermsModal: boolean;
   showToast: (msg: string, type?: 'success' | 'error' | 'info') => void;
   onCloseSubscribers: () => void;
   onCloseReports: () => void;
+  onClosePackageHistory: () => void;
   onCloseTerms: () => void;
 }
 
@@ -29,10 +32,12 @@ export const GarageDashboardOverlays = ({
   isSubscribersOpen,
   subscriberPage,
   isReportsOpen,
+  isPackageHistoryOpen,
   showTermsModal,
   showToast,
   onCloseSubscribers,
   onCloseReports,
+  onClosePackageHistory,
   onCloseTerms,
 }: GarageDashboardOverlaysProps) => {
 
@@ -63,6 +68,9 @@ export const GarageDashboardOverlays = ({
             onClose={onCloseReports}
           />
         </Suspense>
+      )}
+      {isPackageHistoryOpen && (
+        <GaragePackageHistoryView onClose={onClosePackageHistory} />
       )}
       {showTermsModal && (
         <Suspense fallback={<DelayedFallback><ModalSuspenseBackdrop /></DelayedFallback>}>
