@@ -19,6 +19,7 @@ import { useToast } from '../../hooks/toast';
 import { AdminGarageSettingsSection } from './AdminGarageSettingsSection';
 import { AdminGarageHeroAndStats } from './garage-details/AdminGarageHeroAndStats';
 import { AdminGarageFinancialsSection } from './garage-details/AdminGarageFinancialsSection';
+import { AdminGaragePackageCharge } from './garage-details/AdminGaragePackageCharge';
 import { AdminGarageZoneHead } from './garage-details/AdminGarageZoneHead';
 import { AdminGarageModals } from './garage-details/AdminGarageModals';
 
@@ -161,6 +162,18 @@ export const AdminGarageDetailsView = memo(({
         {/* Zone 2: Package & billing */}
         <section className="space-y-3">
           <AdminGarageZoneHead icon={Package} label={'الباقة والفوترة'} />
+          <AdminGaragePackageCharge
+            garage={selectedGarageForDetails}
+            onCharged={(updated) => {
+              setSelectedGarageForDetails({
+                ...selectedGarageForDetails,
+                packageEndsAt: updated.packageEndsAt,
+                packageId: updated.packageId,
+                packageName: updated.packageName,
+              });
+              void onRefreshAdminLists?.();
+            }}
+          />
           <AdminGarageFinancialsSection
             garage={selectedGarageForDetails}
             onToggleMonthlySubscribers={actions.handleToggleMonthlySubscribers}
