@@ -4,7 +4,6 @@ import { getCleanPlate, getRawPlate, getPlateParts, isPlateValid, formatArabicDi
 import { Garage, Vehicle } from '../../types';
 import { LicensePlateKeyboard } from './LicensePlateKeyboard';
 import { notebookGetVehicleDoc } from '../../offline/localVehicleService';
-import { useBoxBalance } from '../../hooks/useBoxBalance';
 import { CheckoutReceipt } from "./CheckoutReceipt";
 
 interface RegistrationCardProps {
@@ -220,21 +219,9 @@ export const RegistrationCard = memo(({
   const rawPlate = useMemo(() => getRawPlate(deferredPlate), [deferredPlate]);
   const isPlateValidMemo = useMemo(() => isPlateValid(deferredPlate), [deferredPlate]);
 
-  // Owner rule (2026-12-04): at 0 prepaid credit the check-in buttons are dead
-  // ends — the Worker rejects every regular check-in with INSUFFICIENT_CREDITS —
-  // so they are hidden instead of teaching users to press buttons that error.
-  // Checkout is untouched (it never debits). Same depletion formula as
-  // GarageDashboardView.
-  // Local-first: with an active chip-box the server wallet is 0 BY DESIGN —
-  // the spendable credit lives in the box on this phone. Reading the server
-  // wallet alone hid the ساعة/مبيت buttons at a garage with money in its box
-  // (owner report: offline plate typing showed no buttons). Same box-aware
-  // total as the balance card.
-  const prepaidCreditsEnabled = garage?.billingModel === 'prepaid_credits' || typeof garage?.credits === 'number';
-  const boxRemaining = useBoxBalance(garage?.id, prepaidCreditsEnabled);
-  const serverWalletCredits = Number(garage?.credits ?? 0);
-  const spendableCredits = boxRemaining === null ? serverWalletCredits : boxRemaining + serverWalletCredits;
-  const isBalanceDepleted = prepaidCreditsEnabled && spendableCredits <= 0;
+  // Package model: check-in buttons stay available whenever the package is
+  // active. An expired package refuses check-ins with PACKAGE_EXPIRED (the
+  // server or the offline notebook answers), while check-outs always work.
 
   useEffect(() => {
     // Only complete, valid plates are worth a read. Anything else resets
@@ -663,7 +650,6 @@ export const RegistrationCard = memo(({
               />
             ) : (isInputFocused || (newPlateNumber && isPlateValidMemo)) ? (
                   <div className="overflow-hidden">
-                    {!isBalanceDepleted && (
                     <div className="flex gap-4 mt-1">
                       {(showBoth || showOnlyHourly) && (
                         <button 
@@ -706,7 +692,6 @@ export const RegistrationCard = memo(({
                         </button>
                       )}
                     </div>
-                    )}
 
                     {isInputFocused && (
                       <div className="mt-4 md:mt-8">

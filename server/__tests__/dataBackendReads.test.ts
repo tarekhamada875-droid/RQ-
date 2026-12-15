@@ -10,9 +10,6 @@ import { MockFirestore, installDefaultWorkerTestSessionHeaders } from '../worker
 import { installD1BackendEnv, type D1BackendTestState } from '../workerTestD1';
 import { createTestD1 } from '../db/testD1';
 import { insertDelegate } from '../db/repos/delegates';
-import { insertGarage, updateGarageFields } from '../db/repos/garages';
-import { insertLedgerEntry } from '../db/repos/creditLedger';
-import { insertAdminSummary } from '../db/repos/adminSummary';
 
 const mockDb = new MockFirestore();
 
@@ -29,10 +26,6 @@ const adminGet = (path: string) => api.fetch(new Request(`http://localhost${path
 const T0 = new Date('2026-12-01T10:00:00.000Z').getTime();
 
 /** Opaque page cursors embed a TTL — compare their decoded payload, not their bytes. */
-function decodeCursorPayload(cursor: string): any {
-  const padded = cursor.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - cursor.length % 4) % 4);
-  return JSON.parse(atob(padded));
-}
 
 interface DelegateSeed {
   id: string;
@@ -66,36 +59,6 @@ async function seedD1Delegates(db: NonNullable<D1BackendTestState['db']>) {
   }
 }
 
-async function seedD1Income(db: NonNullable<D1BackendTestState['db']>) {
-  await insertGarage(db, { id: 'g1', name: 'Garage One' });
-  await insertGarage(db, { id: 'g2', name: 'Garage Two' });
-  await insertGarage(db, { id: 'g3', name: 'Garage Three' });
-  await updateGarageFields(db, 'g1', { totalAdminRevenue: 100 });
-  await updateGarageFields(db, 'g2', { totalAdminRevenue: 250 });
-  await insertAdminSummary(db, { totalAdminRevenue: 200, totalGarages: 3 });
-
-  await insertLedgerEntry(db, {
-    id: 'lg-1', garageId: 'g1', garageName: 'Garage One', kind: 'paid_grant',
-    amount: 10, balanceBefore: 0, balanceAfter: 10, occurredAt: '2026-12-01T10:00:00.000Z',
-    reason: 'credit_grant', source: 'request-approval', paymentConfirmed: true, paymentAmountEgp: 10
-  });
-  await insertLedgerEntry(db, {
-    id: 'lg-2', garageId: 'g2', garageName: null, kind: 'paid_grant',
-    amount: 5, balanceBefore: 0, balanceAfter: 5, occurredAt: '2026-12-02T10:00:00.000Z',
-    reason: 'credit_grant', source: 'request-approval', paymentConfirmed: true, paymentAmountEgp: 5
-  });
-  await insertLedgerEntry(db, {
-    id: 'lg-3', garageId: 'g1', garageName: 'Garage One', kind: 'paid_grant',
-    amount: 2, balanceBefore: 0, balanceAfter: 2, occurredAt: '2026-12-03T10:00:00.000Z',
-    reason: 'credit_grant', source: 'request-approval', paymentConfirmed: true, paymentAmountEgp: 2
-  });
-  await insertLedgerEntry(db, {
-    id: 'lg-4', garageId: 'g1', garageName: 'Garage One', kind: 'debit',
-    amount: 1, balanceBefore: 2, balanceAfter: 1, occurredAt: '2026-12-03T11:00:00.000Z',
-    reason: 'regular_vehicle_entry', paymentConfirmed: false
-  });
-}
-
 describe('Phase 3 PR 6 — admin read doors (D1-only)', () => {
   beforeEach(() => {
     mockDb.clear();
@@ -124,47 +87,4 @@ describe('Phase 3 PR 6 — admin read doors (D1-only)', () => {
     });
   });
 
-  describe('GET /api/admin/income/summary', () => {
-    it('aligns an undercounting summary once, then serves O(1)', async () => {
-      // Firebase erasure PR 2 batch 10 (2026-12-08): the income routes are
-      // D1-only, so the scenario runs against D1 only. The pinned values are
-      // the ones the deleted fs leg used to produce.
-      const db = createTestD1();
-      await seedD1Income(db);
-      d1State.db = db;
-      const first = await (await adminGet('/api/admin/income/summary')).json();
-      expect(first).toMatchObject({ success: true, data: { totalIncomeEgp: 350, recounted: true } });
-      const second = await (await adminGet('/api/admin/income/summary')).json();
-      expect(second).toMatchObject({ success: true, data: { totalIncomeEgp: 350, recounted: false } });
-    });
-
-    it('never lowers the total — money already received from deleted garages stays', async () => {
-      const db = createTestD1();
-      await seedD1Income(db);
-      await insertAdminSummary(db, { totalAdminRevenue: 500, totalGarages: 3 });
-      d1State.db = db;
-      const body = await (await adminGet('/api/admin/income/summary')).json();
-      expect(body.data.totalIncomeEgp).toBe(500);
-    });
-  });
-
-  describe('GET /api/admin/income/history', () => {
-    it('returns paid_grant-only pages with legacy name resolution', async () => {
-      // Firebase erasure PR 2 batch 10 (2026-12-08): D1 only.
-      const db = createTestD1();
-      await seedD1Income(db);
-      d1State.db = db;
-      const page1 = await (await adminGet('/api/admin/income/history?limit=2')).json();
-      expect(page1.success).toBe(true);
-      expect(page1.data.rows.map((r: any) => r.id)).toEqual(['lg-3', 'lg-2']);
-      expect(page1.data.hasMore).toBe(true);
-      expect(page1.data.rows.find((r: any) => r.id === 'lg-2').garageName).toBe('Garage Two');
-      expect(page1.data.rows.some((r: any) => r.id === 'lg-4')).toBe(false);
-
-      const page2 = await (await adminGet(`/api/admin/income/history?limit=2&cursor=${page1.data.nextCursor}`)).json();
-      expect(page2.data.rows.map((r: any) => r.id)).toEqual(['lg-1']);
-      expect(page2.data.hasMore).toBe(false);
-      expect(decodeCursorPayload(page1.data.nextCursor).scope).toBe('income-history');
-    });
-  });
 });

@@ -2,16 +2,14 @@ import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { AdminGaragesTabView } from './AdminGaragesTabView';
 
-// Owner decision 2026-11-18: garages pinned to their own credit rate carry
-// creditRateOverride and must be visibly marked in the admin garages list —
-// amber "سعر مخصص" pill showing the 2-decimal EGP-per-credit price (never the
-// raw stored inverse). Garages following the global price show no pill.
+// Package model (owner decision 2026-12-19): a garage with a stamped
+// package expiry carries a green "باقة حتى <date>" pill in the admin
+// garages list. Garages without a stamp show no pill.
 
 const garageBase: any = {
   id: 'g-1',
   name: 'جراح العبئة 11',
   isLocked: false,
-  billingModel: 'prepaid_credits',
 };
 
 const renderList = (garages: any[]) =>
@@ -25,19 +23,14 @@ const renderList = (garages: any[]) =>
     />,
   );
 
-describe('AdminGaragesTabView custom-price badge', () => {
-  it('marks garages with a rate override, showing the rounded price', () => {
-    renderList([{ ...garageBase, creditRateOverride: 1 / 0.75 }]);
-    expect(screen.getByText('سعر مخصص: 0.75')).toBeInTheDocument();
+describe('AdminGaragesTabView package badge', () => {
+  it('marks garages with a stamped package expiry, showing the date', () => {
+    renderList([{ ...garageBase, packageEndsAt: '2030-01-15T00:00:00.000Z' }]);
+    expect(screen.getByText(/باقة حتى/)).toBeInTheDocument();
   });
 
-  it('shows no badge for garages following the global price', () => {
+  it('shows no badge for garages without a package stamp', () => {
     renderList([garageBase]);
-    expect(screen.queryByText(/سعر مخصص/)).not.toBeInTheDocument();
-  });
-
-  it('treats an invalid override as absent rather than crashing', () => {
-    renderList([{ ...garageBase, creditRateOverride: 0 }]);
-    expect(screen.queryByText(/سعر مخصص/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/باقة حتى/)).not.toBeInTheDocument();
   });
 });

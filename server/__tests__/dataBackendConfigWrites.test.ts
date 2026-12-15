@@ -29,7 +29,7 @@ const authedFetch = (method: string, path: string, body?: unknown) => api.fetch(
   ...(body !== undefined ? { body: JSON.stringify(body) } : {})
 }), workerEnv);
 
-const SEED_CONFIG = { adminColor: '#123456', paymentWalletNumber: '0123456789', creditRate: 1.5 };
+const SEED_CONFIG = { adminColor: '#123456', paymentWalletNumber: '0123456789' };
 
 async function seedD1Config(db: NonNullable<D1BackendTestState['db']>) {
   await upsertSystemConfigFields(db, { ...SEED_CONFIG });
@@ -48,12 +48,12 @@ describe('Phase 3 PR 7 — config write (D1-only)', () => {
     const db = createTestD1();
     await seedD1Config(db);
     d1State.db = db;
-    const d1Post = await (await authedFetch('POST', '/api/admin/update-system-config', { creditRate: 2, adminColor: '#00FF00' })).json();
+    const d1Post = await (await authedFetch('POST', '/api/admin/update-system-config', { adminColor: '#00FF00' })).json();
     expect(d1Post).toEqual({ success: true, cacheSync: 'not_configured' });
     const d1Get = await (await authedFetch('GET', '/api/system-config')).json();
     expect(d1Get).toEqual({
       success: true,
-      config: { adminColor: '#00FF00', paymentWalletNumber: '0123456789', creditRate: 2 }
+      config: { adminColor: '#00FF00', paymentWalletNumber: '0123456789' }
     });
   });
 
@@ -68,8 +68,8 @@ describe('Phase 3 PR 7 — config write (D1-only)', () => {
     d1State.db = db;
     const retired = await (await authedFetch('POST', '/api/admin/update-system-config', { subscriptionPrices: { a: 1 } })).json();
     expect(retired.success).toBe(false);
-    const range = await (await authedFetch('POST', '/api/admin/update-system-config', { creditRate: 0 })).json();
-    expect(range.success).toBe(false);
+    const retiredCreditRate = await (await authedFetch('POST', '/api/admin/update-system-config', { creditRate: 0 })).json();
+    expect(retiredCreditRate.success).toBe(false);
   });
 
   it('serves the default config when nothing was ever written', async () => {
@@ -82,7 +82,7 @@ describe('Phase 3 PR 7 — config write (D1-only)', () => {
     const getDefault = await (await authedFetch('GET', '/api/system-config')).json();
     expect(getDefault).toEqual({
       success: true,
-      config: { adminColor: '#16A34A', paymentWalletNumber: '', creditRate: 1 }
+      config: { adminColor: '#16A34A', paymentWalletNumber: '' }
     });
   });
 });

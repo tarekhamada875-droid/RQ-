@@ -10,22 +10,20 @@ interface DelegateDashboardData {
 
 type DelegateDashboardSection = 'createdGarages' | 'referredGarages';
 
-export interface DelegateCreditRequest {
+export interface DelegatePackageRequest {
   id: string;
   garageId: string;
   garageName: string;
   delegateId: string;
   delegateName: string;
-  /** EGP the delegate collected from the garage (request unit). */
-  amount: number;
-  /**
-   * Per-garage pricing (owner decision 2026-11-18): credits approval will
-   * grant for `amount`, converted with THIS garage's pinned price (or the
-   * global one). Attached server-side on the admin pending list only —
-   * absent when the price can't be resolved, so the UI must treat it as
-   * optional and never display it as 0.
-   */
-  creditsPreview?: number;
+  packageId: string;
+  packageName: string;
+  /** Days the package adds to the garage's expiry when approved. */
+  days: number;
+  /** EGP the delegate collects from the garage for the package. */
+  priceEgp: number;
+  /** The delegate's flat commission, credited to the unsettled balance on approval. */
+  commissionEgp: number;
   status: 'pending' | 'approved' | 'rejected';
   /** Optional note the admin typed when rejecting (audit 2026-12-14). */
   rejectionReason?: string | null;
@@ -161,18 +159,23 @@ export const delegateService = {
     }
   },
 
-  // ── Credit requests (delegate → admin) ──────────────────────────────
-  createCreditRequest: async (garageId: string, amount: number): Promise<{ id: string }> => {
-    const res = await apiFetch<{ success: boolean; id: string }>('/api/delegates/credit-requests', {
+  // ── Package requests (delegate → admin) ──────────────────────────────
+  createPackageRequest: async (garageId: string, packageId: string): Promise<{ id: string }> => {
+    const res = await apiFetch<{ success: boolean; id: string }>('/api/delegates/package-requests', {
       method: 'POST',
-      body: { garageId, amount },
+      body: { garageId, packageId },
     });
     return { id: res.id };
   },
 
-  listMyCreditRequests: async (): Promise<DelegateCreditRequest[]> => {
-    const res = await apiFetch<{ success: boolean; requests: DelegateCreditRequest[] }>('/api/delegates/credit-requests');
+  listMyPackageRequests: async (): Promise<DelegatePackageRequest[]> => {
+    const res = await apiFetch<{ success: boolean; requests: DelegatePackageRequest[] }>('/api/delegates/package-requests');
     return res.requests || [];
+  },
+
+  listPackages: async (): Promise<Array<{ id: string; name: string; days: number; priceEgp: number; delegateCommissionEgp: number; availableToDelegates: boolean }>> => {
+    const res = await apiFetch<{ success: boolean; packages: Array<{ id: string; name: string; days: number; priceEgp: number; delegateCommissionEgp: number; availableToDelegates: boolean }> }>('/api/packages');
+    return res.packages || [];
   },
 
 };

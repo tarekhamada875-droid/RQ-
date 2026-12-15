@@ -15,10 +15,10 @@ vi.mock('../modals/TermsAndConditionsModal', () => ({ TermsAndConditionsModal: (
 
 // Deterministic credit-request badge fetch (fail-loud regression, owner audit
 // finding #2): the dashboard must never read a failed fetch as "no requests".
-const listMyCreditRequestsMock = vi.fn().mockResolvedValue([]);
+const listMyPackageRequestsMock = vi.fn().mockResolvedValue([]);
 vi.mock('../../services/delegateService', () => ({
   delegateService: {
-    listMyCreditRequests: (...args: unknown[]) => listMyCreditRequestsMock(...args),
+    listMyPackageRequests: (...args: unknown[]) => listMyPackageRequestsMock(...args),
   },
 }));
 
@@ -102,7 +102,7 @@ describe('DelegateDashboardView garage application access', () => {
       onRetryDelegateDashboard
     });
 
-    expect(screen.getByRole('alert')).toHaveTextContent('تعذر تحميل جراجاتك');
+    expect(screen.getAllByRole('alert')[0]).toHaveTextContent('تعذر تحميل جراجاتك');
     fireEvent.click(screen.getByRole('button', { name: 'إعادة المحاولة' }));
     expect(onRetryDelegateDashboard).toHaveBeenCalledOnce();
     expect(screen.queryByText('لا توجد جراجات مطابقة للبحث')).not.toBeInTheDocument();
@@ -118,7 +118,7 @@ describe('DelegateDashboardView garage application access', () => {
       onLoadMoreDelegateGarages: vi.fn()
     });
 
-    expect(screen.getByRole('alert')).toHaveTextContent('تعذر تحميل المزيد من الجراجات');
+    expect(screen.getAllByRole('alert').find(a => a.textContent?.includes('تعذر تحميل المزيد من الجراجات'))).toBeTruthy();
     expect(screen.getByRole('button', { name: 'عرض المزيد من الجراجات' })).toBeInTheDocument();
   });
 
@@ -189,19 +189,19 @@ describe('DelegateDashboardView garage application access', () => {
 
 describe('DelegateDashboardView fail-loud credit-request badges (owner audit finding #2)', () => {
   it('shows an explicit retry strip when the credit-request fetch fails — never a silent all-clear', async () => {
-    listMyCreditRequestsMock.mockClear();
-    listMyCreditRequestsMock.mockRejectedValueOnce(new Error('NETWORK'));
+    listMyPackageRequestsMock.mockClear();
+    listMyPackageRequestsMock.mockRejectedValueOnce(new Error('NETWORK'));
     renderDelegateDashboard();
 
     expect(await screen.findByRole('alert')).toBeInTheDocument();
     const retry = screen.getByRole('button', { name: 'إعادة المحاولة' });
-    listMyCreditRequestsMock.mockResolvedValueOnce([]);
+    listMyPackageRequestsMock.mockResolvedValueOnce([]);
     fireEvent.click(retry);
-    await waitFor(() => expect(listMyCreditRequestsMock).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(listMyPackageRequestsMock).toHaveBeenCalledTimes(2));
   });
 
   it('keeps the garage cards usable while showing the badge error strip', async () => {
-    listMyCreditRequestsMock.mockRejectedValueOnce(new Error('NETWORK'));
+    listMyPackageRequestsMock.mockRejectedValueOnce(new Error('NETWORK'));
     renderDelegateDashboard(true);
 
     expect(await screen.findByRole('alert')).toBeInTheDocument();

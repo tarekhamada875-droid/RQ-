@@ -8,11 +8,11 @@ vi.mock('../../services/adminBillingService', () => ({
     getPendingQueues: vi.fn().mockResolvedValue({
       pendingGarages: [],
       garagesHasMore: false,
-      creditRequests: [],
-      creditRequestsHasMore: false,
+      packageRequests: [],
+      packageRequestsHasMore: false,
     }),
-    approveCreditRequest: vi.fn().mockResolvedValue(undefined),
-    rejectCreditRequest: vi.fn().mockResolvedValue(undefined),
+    approvePackageRequest: vi.fn().mockResolvedValue(undefined),
+    rejectPackageRequest: vi.fn().mockResolvedValue(undefined),
   },
 }));
 
@@ -84,12 +84,16 @@ describe('AdminRequestsView unified queue', () => {
         {...baseQueueProps}
         creditRequests={[
           {
-            id: 'credit-1',
+            id: 'pkg-1',
             garageId: 'g2',
             garageName: 'جراج الرصيد',
             delegateId: 'd1',
             delegateName: 'مندوب الرصيد',
-            amount: 500,
+            packageId: 'pkg_month',
+            packageName: 'شهر كامل',
+            days: 30,
+            priceEgp: 450,
+            commissionEgp: 50,
             status: 'pending',
             // Newer than the garage request (2026-10-23T08:00:00Z)
             createdAt: new Date('2026-10-24T08:00:00Z').getTime(),
@@ -102,7 +106,7 @@ describe('AdminRequestsView unified queue', () => {
     );
 
     // Both cards render with their own approve promise.
-    expect(await screen.findByText('موافقة وإضافة الرصيد')).toBeInTheDocument();
+    expect(await screen.findByText('موافقة وتفعيل الباقة')).toBeInTheDocument();
     expect(screen.getByText('تأكيد وتفعيل الجراج')).toBeInTheDocument();
 
     // Newest (credit request) appears before the older garage request.
@@ -114,7 +118,7 @@ describe('AdminRequestsView unified queue', () => {
 
     // One queue, one header — no per-section empty states.
     expect(screen.queryByText('لا توجد طلبات معلقة')).not.toBeInTheDocument();
-    expect(container.textContent).toContain('طلبات الرصيد');
+    expect(container.textContent).toContain('طلبات الباقات');
   });
 
   it('shows a single empty state when nothing is pending', async () => {

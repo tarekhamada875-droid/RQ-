@@ -2,7 +2,7 @@
  * Events repo — D1 access for the events table (Phase 3 PR 7).
  *
  * The money-note event ledger (owner decision D5): subscriber lifecycle,
- * delegate settlements, commissions, credit grants/requests. The D1 insert
+ * delegate settlements, commissions, package activations. The D1 insert
  * mirrors server/events.ts recordDomainEventInTransaction byte-for-byte on
  * the envelope — same eventId shape, same validation, same redaction — so
  * event-derived engines read identical rows after import (migration PR 9).

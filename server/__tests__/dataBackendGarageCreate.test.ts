@@ -68,16 +68,12 @@ describe('Phase 3 completion — garage create (D1-only)', () => {
       nameKey: normalizeArabicNameKey('جراج التسوية'),
       phone: '01000000001',
       hourlyRate: 10,
-      billingModel: 'prepaid_credits',
       status: 'approved',
-      credits: 50,
+      packageId: 'trial_7d',
       carsInside: 0
     });
     expect(garage.isTrial).toBe(1);
-    const ledger = await db.prepare('SELECT kind, amount, balanceAfter, source FROM credit_ledger WHERE garageId = ?')
-      .bind(res.id).all();
-    expect(ledger.results?.length).toBe(1);
-    expect(ledger.results?.[0]).toMatchObject({ kind: 'trial_grant', amount: 50, balanceAfter: 50, source: 'garage_creation_trial' });
+    expect(garage.packageEndsAt).toBeGreaterThan(Date.now());
     const summary = await db.prepare('SELECT carsInside, schemaVersion, name FROM maintained_summary WHERE garageId = ? AND docId = ?')
       .bind(res.id, 'current').first() as any;
     expect(summary).toMatchObject({ carsInside: 0, schemaVersion: 1, name: 'جراج التسوية' });

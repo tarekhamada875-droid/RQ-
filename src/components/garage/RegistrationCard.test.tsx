@@ -777,45 +777,18 @@ describe('RegistrationCard fly-to-plate slots (owner spec 2026-12-02)', () => {
     });
   });
 
-  describe('box-aware check-in buttons (local-first)', () => {
-    it('keeps the ساعة/مبيت buttons visible when the wallet lives in a chip-box (server credits 0)', async () => {
-      setLocalFirstEnabled(true);
-      const storage = createMemoryNotebookStorage();
-      await act(async () => {
-        await storage.putBox({
-          boxId: 'box-1',
-          token: 'token-1',
-          chips: 40,
-          deviceId: 'device-1',
-          issuedAt: 1000,
-          burnedSeqs: [1, 2],
-          burnedPlates: { 1: 'a', 2: 'b' }
-        });
-      });
-      setNotebookForTests(storage);
-
-      renderRegistrationCard({
-        isInputFocused: true,
-        garage: { id: 'garage-accessibility-test', hourlyRate: 10, overnightRate: 20, billingModel: 'prepaid_credits', credits: 0 } as any,
-      });
-      typePlateSa5();
-
-      // Server wallet is 0 BY DESIGN (the whole wallet became chips on the
-      // phone) — the buttons must read the box, not the wallet.
-      await waitFor(() => expect(screen.getByRole('button', { name: /^ساعة/ })).toBeInTheDocument());
-    });
-
-    it('still hides the buttons at a truly empty wallet (no box, credits 0)', async () => {
+  describe('package-model check-in buttons', () => {
+    it('keeps the ساعة/مبيت buttons visible with no money context at all (the package model keeps none on the phone)', async () => {
       setLocalFirstEnabled(true);
       setNotebookForTests(createMemoryNotebookStorage());
 
       renderRegistrationCard({
         isInputFocused: true,
-        garage: { id: 'garage-accessibility-test', hourlyRate: 10, overnightRate: 20, billingModel: 'prepaid_credits', credits: 0 } as any,
+        garage: { id: 'garage-accessibility-test', hourlyRate: 10, overnightRate: 20 } as any,
       });
       typePlateSa5();
 
-      await waitFor(() => expect(screen.queryByRole('button', { name: /^ساعة/ })).toBeNull());
+      await waitFor(() => expect(screen.getByRole('button', { name: /^ساعة/ })).toBeInTheDocument());
     });
   });
 });

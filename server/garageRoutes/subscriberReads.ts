@@ -1,6 +1,6 @@
 /**
- * GET /api/garages/:id/subscribers, /api/garages/:id/subscribers/by-plate, and
- * GET /api/garages/:id/credit-grant-logs/latest — BFF reads replacing the
+ * GET /api/garages/:id/subscribers and /api/garages/:id/subscribers/by-plate —
+ * BFF reads replacing the
  * browser's direct Firestore subscriber listeners and activity-log lookups.
  *
  * Firebase erasure PR 2 batch 5 (2026-12-08): the Firestore fallback
@@ -13,7 +13,7 @@ import { requireWorkerAuth } from '../sessionInfrastructure';
 import { canManageGarageScopedData as decideGarageScope } from '../domain/authorization';
 import { parseFirestorePageRequest } from '../firestorePagination';
 import { validateId } from '../validation';
-import { creditGrantLogsLatestDoor, subscriberByPlateDoor, subscribersPageDoor } from '../db/readPort/garageSubscriberReads';
+import { subscriberByPlateDoor, subscribersPageDoor } from '../db/readPort/garageSubscriberReads';
 
 export function registerGarageSubscriberReads(app: WorkerApp): void {
 app.get('/api/garages/:id/subscribers', requireWorkerAuth, withErrorHandler(async (c) => {
@@ -50,16 +50,5 @@ app.get('/api/garages/:id/subscribers/by-plate', requireWorkerAuth, withErrorHan
   // branch was deleted. D1 is the only backend.
   if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
   return c.json({ success: true, data: await subscriberByPlateDoor(c.env.DB, garageId, rawPlate) });
-}, 'Garage'));
-
-app.get('/api/garages/:id/credit-grant-logs/latest', requireWorkerAuth, withErrorHandler(async (c) => {
-  const garageId = validateId(c.req.param('id'), 'garageId', true);
-  const user = c.get('user');
-  if (!decideGarageScope(user, garageId)) return c.json({ success: false, error: 'FORBIDDEN: Garage scope required' }, 403);
-
-  // Firebase erasure PR 2 batch 5 (2026-12-08): the Firestore fallback
-  // branch was deleted. D1 is the only backend.
-  if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
-  return c.json({ success: true, data: await creditGrantLogsLatestDoor(c.env.DB, garageId) });
 }, 'Garage'));
 }

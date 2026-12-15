@@ -4,7 +4,6 @@ import { FullScreenSheet } from '../ui/FullScreenSheet';
 import { apiFetch } from '../../api/apiClient';
 import { useBackHandler } from '../../hooks/backHandler';
 import { useAsyncAction } from '../../hooks/useAsyncAction';
-import { formatEgpPerCredit, rateToEgpPerCredit } from '../../utils/creditRate';
 
 /**
  * Owner's manual "sync now" page (perf plan 2026-11-21).
@@ -30,7 +29,7 @@ import { formatEgpPerCredit, rateToEgpPerCredit } from '../../utils/creditRate';
 interface SyncResult {
   ok: boolean;
   message: string;
-  config?: { creditRate?: number; paymentWalletNumber?: string };
+  config?: { paymentWalletNumber?: string };
 }
 
 export const AdminConfigSyncView: React.FC<{ onBack: () => void }> = ({ onBack }) => {
@@ -45,7 +44,7 @@ export const AdminConfigSyncView: React.FC<{ onBack: () => void }> = ({ onBack }
     if (isSyncing) return;
     setResult(null);
     await runSync(async () => {
-      const data = await apiFetch<{ success?: boolean; config?: { creditRate?: number; paymentWalletNumber?: string }; cacheSync?: string }>(
+      const data = await apiFetch<{ success?: boolean; config?: { paymentWalletNumber?: string }; cacheSync?: string }>(
         '/api/admin/sync-system-config-cache',
         { method: 'POST' }
       );
@@ -130,16 +129,8 @@ export const AdminConfigSyncView: React.FC<{ onBack: () => void }> = ({ onBack }
               <p className={`text-sm font-bold leading-relaxed ${result.ok ? 'text-amber-700 dark:text-amber-300' : 'text-amber-700 dark:text-amber-300'}`}>
                 {result.message}
               </p>
-              {result.ok && result.config && (result.config.creditRate != null || !!result.config.paymentWalletNumber) && (
+              {result.ok && result.config && !!result.config.paymentWalletNumber && (
                 <div className="pt-2 space-y-1.5 border-t border-amber-200/70 dark:border-amber-500/30">
-                  {result.config.creditRate != null && (
-                    <p className="text-xs font-bold text-slate-600 dark:text-slate-300">
-                      سعر الرصيد:{' '}
-                      <span className="text-slate-900 dark:text-white">
-                        {formatEgpPerCredit(rateToEgpPerCredit(result.config.creditRate))} جنيه للرصيد الواحد
-                      </span>
-                    </p>
-                  )}
                   {!!result.config.paymentWalletNumber && (
                     <p className="text-xs font-bold text-slate-600 dark:text-slate-300">
                       محفظة الدفع:{' '}

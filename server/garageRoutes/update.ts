@@ -1,7 +1,7 @@
 /**
  * Handler 2: Update Garage (POST /api/garages/update), including the
  * server-side 30-day rate-change cooldown and the transactional
- * trial-credit grant on approval.
+ * trial package stamp on approval.
  *
  * Firebase erasure PR 2 batch 4 (2026-12-08): the Firestore fallback
  * branch was deleted. D1 is the only backend.
@@ -90,8 +90,6 @@ app.post('/api/garages/update', requireWorkerAuth, withErrorHandler(withAdmin(as
         (err as any).statusCode = 400;
         throw err;
       }
-      case 'trial-grant-error':
-        throw new Error(outcome.error);
       case 'updated':
         return c.json({ success: true });
     }

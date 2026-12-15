@@ -20,7 +20,6 @@ import { registerGarageReportReads } from './reportReads';
 import { registerGarageSubscriberReads } from './subscriberReads';
 import { registerGarageDetail } from './detail';
 import { registerDelegateRoutes } from '../delegateRoutes';
-import { registerCreditGrantRoutes } from '../creditGrantRoutes';
 
 // 10. Garage Management & System Hardening (CF8)
 export function registerGarageRoutes(app: WorkerApp): void {
@@ -35,5 +34,4 @@ export function registerGarageRoutes(app: WorkerApp): void {
 
   // Delegate and credit-grant routes are split into focused modules.
   registerDelegateRoutes(app);
-  registerCreditGrantRoutes(app);
 }

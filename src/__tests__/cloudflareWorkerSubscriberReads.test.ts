@@ -3,7 +3,6 @@ import { MockFirestore, installDefaultWorkerTestSessionHeaders } from '../../ser
 import { installD1BackendEnv, type D1BackendTestState } from '../../server/workerTestD1';
 import { createTestD1 } from '../../server/db/testD1';
 import { insertGarage } from '../../server/db/repos/garages';
-import { insertActivityLog } from '../../server/db/repos/activityLogs';
 
 const mockDb = new MockFirestore();
 const d1State: D1BackendTestState = { db: null };
@@ -90,43 +89,4 @@ describe('BFF garage subscriber reads — Worker-served subscribers and credit-g
     expect(hit.data.subscriber).toMatchObject({ plateNumberRaw: 'ABC123' });
   });
 
-  it('GET /api/garages/:id/credit-grant-logs/latest returns the newest credit_grant activity log or null', async () => {
-    await insertActivityLog(d1State.db!, {
-      id: 'log-old', garageId, actionType: 'credit_grant', actorUid: null, actorRole: null,
-      timestamp: new Date('2026-11-01T10:00:00.000Z').getTime(), expireAt: null, createdAt: new Date('2026-11-01T10:00:00.000Z').getTime(),
-      payload: { amount: 50 }
-    });
-    await insertActivityLog(d1State.db!, {
-      id: 'log-new', garageId, actionType: 'credit_grant', actorUid: null, actorRole: null,
-      timestamp: new Date('2026-11-02T10:00:00.000Z').getTime(), expireAt: null, createdAt: new Date('2026-11-02T10:00:00.000Z').getTime(),
-      payload: { amount: 120 }
-    });
-    await insertActivityLog(d1State.db!, {
-      id: 'log-other-action', garageId, actionType: 'vehicle_entry', actorUid: null, actorRole: null,
-      timestamp: new Date('2026-11-03T10:00:00.000Z').getTime(), expireAt: null, createdAt: new Date('2026-11-03T10:00:00.000Z').getTime(),
-      payload: {}
-    });
-    await insertActivityLog(d1State.db!, {
-      id: 'log-other-garage', garageId: 'some-other-garage', actionType: 'credit_grant', actorUid: null, actorRole: null,
-      timestamp: new Date('2026-11-04T10:00:00.000Z').getTime(), expireAt: null, createdAt: new Date('2026-11-04T10:00:00.000Z').getTime(),
-      payload: { amount: 999 }
-    });
-
-    const res = await api.fetch(new Request(`http://localhost/api/garages/${garageId}/credit-grant-logs/latest`, {
-      headers: { 'Authorization': 'Bearer valid-admin-token' }
-    }), workerEnv);
-    expect(res.status).toBe(200);
-    const body = await res.json() as any;
-    expect(body.success).toBe(true);
-    expect(body.data.log).toMatchObject({ id: 'log-new' });
-
-    // Empty case: fresh D1
-    d1State.db = createTestD1();
-    await insertGarage(d1State.db!, { id: garageId, name: 'Worker Test Garage', createdAt: Date.now(), updatedAt: Date.now() });
-    const emptyRes = await api.fetch(new Request(`http://localhost/api/garages/${garageId}/credit-grant-logs/latest`, {
-      headers: { 'Authorization': 'Bearer valid-admin-token' }
-    }), workerEnv);
-    expect(emptyRes.status).toBe(200);
-    expect(((await emptyRes.json()) as any).data.log).toBeNull();
-  });
 });

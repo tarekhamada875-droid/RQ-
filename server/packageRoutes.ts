@@ -1,0 +1,222 @@
+/**
+ * Subscription-package routes (owner decision 2026-12-19) — the whole
+ * billing surface after credits:
+ *   GET  /api/packages                          — the catalog (any signed-in role)
+ *   POST /api/admin/packages                    — the admin saves the catalog
+ *   POST /api/admin/activate-package            — admin puts days on a garage
+ *   POST /api/delegates/package-requests        — delegate asks for a package
+ *   GET  /api/delegates/package-requests        — delegate's own requests
+ *   POST /api/admin/package-requests/:id/approve|reject
+ *   GET  /api/admin/package-sales               — income history (paged)
+ */
+
+import type { WorkerApp, WorkerUser } from './cloudflareWorker';
+import { requireWorkerAuth } from './sessionInfrastructure';
+import { withAdmin } from './routes/combinators';
+import { validateId, validateIdempotencyKey, validateNumber, sanitizePayload } from './validation';
+import { createRequestFingerprint } from './idempotencyKeys';
+import { parsePackageCatalog, packageDaysRemaining, parsePackageCatalogJson } from './domain/packages';
+import {
+  activatePackageDoor, approvePackageRequestDoor, createPackageRequestDoor,
+  listDelegatePackageRequestsD1, listPackageSalesD1, listPackagesD1,
+  queryAdminPackageRequestsD1, rejectPackageRequestDoor, savePackageCatalogD1,
+  totalPackageRevenueD1
+} from './db/writePort/packageWrites';
+import { bumpSystemConfigCacheVersion } from './systemConfigCache';
+
+const PACKAGE_ERROR_STATUS: Record<string, number> = {
+  GARAGE_NOT_FOUND: 404,
+  PACKAGE_NOT_FOUND: 404,
+  REQUEST_NOT_FOUND: 404,
+  GARAGE_NOT_APPROVED: 409,
+  REQUEST_ALREADY_PENDING: 409,
+  REQUEST_NOT_PENDING: 409,
+  GARAGE_DELETION_IN_PROGRESS: 409,
+  PACKAGE_NOT_AVAILABLE_TO_DELEGATES: 403,
+  PACKAGES_MUST_BE_LIST: 400,
+  TOO_MANY_PACKAGES: 400,
+  INVALID_PACKAGE_NAME: 400,
+  INVALID_PACKAGE_DAYS: 400,
+  INVALID_PACKAGE_PRICE: 400,
+  INVALID_PACKAGE_COMMISSION: 400,
+  DUPLICATE_PACKAGE_ID: 400,
+  IDEMPOTENCY_KEY_REQUIRED: 400,
+  IDEMPOTENCY_KEY_REUSE: 500,
+  D1_NOT_CONFIGURED: 500
+};
+
+function packageErrorResponse(error: string) {
+  return { success: false, error, message: error };
+}
+
+export function registerPackageRoutes(app: WorkerApp): void {
+  // The catalog — every signed-in role may READ it (the garage's package card
+  // and the delegate's request picker both render from this one list).
+  app.get('/api/packages', requireWorkerAuth, async (c) => {
+    if (!c.env.DB) return c.json(packageErrorResponse('D1_NOT_CONFIGURED'), 500);
+    const packages = await listPackagesD1(c.env.DB);
+    return c.json({ success: true, packages });
+  });
+
+  // The admin saves the WHOLE catalog in one call (create/edit/retire).
+  app.post('/api/admin/packages', requireWorkerAuth, withAdmin(async (c: any) => {
+    if (!c.env.DB) return c.json(packageErrorResponse('D1_NOT_CONFIGURED'), 500);
+    const body = await c.req.json().catch(() => ({}));
+    let packages;
+    try {
+      packages = parsePackageCatalog(body?.packages);
+    } catch (error: any) {
+      return c.json(packageErrorResponse(error?.code || 'INVALID_PACKAGES'), 400);
+    }
+    await savePackageCatalogD1(c.env.DB, packages);
+    // The catalog rides the system-config edge cache — bump the version board
+    // so every colo drops its stale copy (same mechanism as update-system-config).
+    await bumpSystemConfigCacheVersion(c.env);
+    return c.json({ success: true, packages });
+  }));
+
+  // Admin puts days on a garage directly (walk-in sale).
+  app.post('/api/admin/activate-package', requireWorkerAuth, withAdmin(async (c: any) => {
+    if (!c.env.DB) return c.json(packageErrorResponse('D1_NOT_CONFIGURED'), 500);
+    const body = await c.req.json().catch(() => ({}));
+    const sanitized = sanitizePayload(body, ['garageId', 'packageId', 'delegateId', 'idempotencyKey'], false);
+    let garageId: string;
+    let packageId: string;
+    try {
+      garageId = validateId(sanitized.garageId, 'garageId', true)!;
+      packageId = validateId(sanitized.packageId, 'packageId', true)!;
+    } catch {
+      return c.json(packageErrorResponse('GARAGE_ID_AND_PACKAGE_ID_REQUIRED'), 400);
+    }
+    const delegateId = typeof sanitized.delegateId === 'string' && sanitized.delegateId.trim()
+      ? validateId(sanitized.delegateId, 'delegateId', true)!
+      : null;
+    const idempotencyKey = validateIdempotencyKey(
+      sanitized.idempotencyKey || c.req.header('idempotency-key') || c.req.header('x-idempotency-key')
+    );
+    if (!idempotencyKey) return c.json(packageErrorResponse('IDEMPOTENCY_KEY_REQUIRED'), 400);
+
+    const user = c.get('user') as WorkerUser;
+    const outcome = await activatePackageDoor(c.env.DB, {
+      garageId,
+      packageId,
+      delegateId,
+      actorUid: user?.uid ?? null,
+      actorRole: 'admin',
+      idempotencyKey,
+      requestFingerprint: createRequestFingerprint({ garageId, packageId, delegateId })
+    });
+    if (outcome.status === 'duplicate') return c.json((outcome.cachedResult as any) || { success: true });
+    if (outcome.status === 'reuse-error') return c.json(packageErrorResponse('IDEMPOTENCY_KEY_REUSE'), 500);
+    if (outcome.status === 'not-found') {
+      return c.json(packageErrorResponse(outcome.error), PACKAGE_ERROR_STATUS[outcome.error] ?? 404);
+    }
+    return c.json(outcome.resultData);
+  }));
+
+  // ── Delegate: ask for a package for a garage ─────────────────────────
+  app.post('/api/delegates/package-requests', requireWorkerAuth, async (c) => {
+    const user = c.get('user') as WorkerUser;
+    if (user?.role !== 'delegate') {
+      return c.json(packageErrorResponse('FORBIDDEN: Delegate role required'), 403);
+    }
+    if (!c.env.DB) return c.json(packageErrorResponse('D1_NOT_CONFIGURED'), 500);
+    const body = await c.req.json().catch(() => ({}));
+    const { garageId: rawGarageId, packageId: rawPackageId } = body || {};
+    if (!rawGarageId || !rawPackageId) return c.json(packageErrorResponse('GARAGE_ID_AND_PACKAGE_ID_REQUIRED'), 400);
+    let garageId: string;
+    let packageId: string;
+    try {
+      garageId = validateId(rawGarageId, 'garageId', true)!;
+      packageId = validateId(rawPackageId, 'packageId', true)!;
+    } catch {
+      return c.json(packageErrorResponse('GARAGE_ID_AND_PACKAGE_ID_REQUIRED'), 400);
+    }
+    const delegateId = user.entityId || user.uid;
+    const outcome = await createPackageRequestDoor(c.env.DB, { delegateId, garageId, packageId });
+    if (!outcome.ok) {
+      return c.json(packageErrorResponse(outcome.error), (PACKAGE_ERROR_STATUS[outcome.error] ?? 400) as any);
+    }
+    return c.json({ success: true, id: outcome.id });
+  });
+
+  app.get('/api/delegates/package-requests', requireWorkerAuth, async (c) => {
+    const user = c.get('user') as WorkerUser;
+    if (user?.role !== 'delegate') {
+      return c.json(packageErrorResponse('FORBIDDEN: Delegate role required'), 403);
+    }
+    if (!c.env.DB) return c.json(packageErrorResponse('D1_NOT_CONFIGURED'), 500);
+    const requests = await listDelegatePackageRequestsD1(c.env.DB, user.entityId || user.uid);
+    return c.json({ success: true, requests });
+  });
+
+  // ── Admin decides a delegate's package request ───────────────────────
+  app.post('/api/admin/package-requests/:id/approve', requireWorkerAuth, withAdmin(async (c: any) => {
+    if (!c.env.DB) return c.json(packageErrorResponse('D1_NOT_CONFIGURED'), 500);
+    let requestId: string;
+    try {
+      requestId = validateId(c.req.param('id'), 'requestId', true)!;
+    } catch {
+      return c.json(packageErrorResponse('REQUEST_ID_REQUIRED'), 400);
+    }
+    const idempotencyKey = validateIdempotencyKey(c.req.header('idempotency-key') || c.req.header('x-idempotency-key'));
+    const user = c.get('user') as WorkerUser;
+    const outcome = await approvePackageRequestDoor(c.env.DB, {
+      requestId,
+      actorUid: user?.uid ?? null,
+      idempotencyKey
+    });
+    if (outcome.status === 'request-not-found') return c.json(packageErrorResponse('REQUEST_NOT_FOUND'), 404);
+    if (outcome.status === 'request-not-pending') return c.json(packageErrorResponse('REQUEST_NOT_PENDING'), 409);
+    if (outcome.status === 'duplicate') return c.json((outcome.cachedResult as any) || { success: true });
+    if (outcome.status === 'reuse-error') return c.json(packageErrorResponse('IDEMPOTENCY_KEY_REUSE'), 500);
+    if (outcome.status === 'not-found') {
+      return c.json(packageErrorResponse(outcome.error), PACKAGE_ERROR_STATUS[outcome.error] ?? 404);
+    }
+    return c.json(outcome.resultData);
+  }));
+
+  app.post('/api/admin/package-requests/:id/reject', requireWorkerAuth, withAdmin(async (c: any) => {
+    if (!c.env.DB) return c.json(packageErrorResponse('D1_NOT_CONFIGURED'), 500);
+    let requestId: string;
+    try {
+      requestId = validateId(c.req.param('id'), 'requestId', true)!;
+    } catch {
+      return c.json(packageErrorResponse('REQUEST_ID_REQUIRED'), 400);
+    }
+    const body = await c.req.json().catch(() => ({}));
+    const reason = typeof body?.reason === 'string' ? body.reason.trim().slice(0, 200) || null : null;
+    const user = c.get('user') as WorkerUser;
+    const outcome = await rejectPackageRequestDoor(c.env.DB, {
+      requestId,
+      reason,
+      actorUid: user?.uid ?? null
+    });
+    if (outcome.status === 'request-not-found') return c.json(packageErrorResponse('REQUEST_NOT_FOUND'), 404);
+    if (outcome.status === 'request-not-pending') return c.json(packageErrorResponse('REQUEST_NOT_PENDING'), 409);
+    return c.json({ success: true });
+  }));
+
+  // ── Income: package sales history (paged, on demand) ─────────────────
+  app.get('/api/admin/package-sales', requireWorkerAuth, withAdmin(async (c: any) => {
+    if (!c.env.DB) return c.json(packageErrorResponse('D1_NOT_CONFIGURED'), 500);
+    const limit = Math.min(200, Math.max(1, validateNumber(c.req.query('limit') ?? 50, 'limit', { min: 1, max: 200, integerOnly: true })));
+    const beforeRaw = c.req.query('before');
+    const before = beforeRaw ? validateNumber(beforeRaw, 'before', { min: 0, integerOnly: true }) : null;
+    const [{ sales, hasMore }, total] = await Promise.all([
+      listPackageSalesD1(c.env.DB, limit, before),
+      totalPackageRevenueD1(c.env.DB)
+    ]);
+    const last = sales.at(-1);
+    return c.json({
+      success: true,
+      totalRevenueEgp: total,
+      sales,
+      hasMore,
+      nextCursor: hasMore && last ? String(last.createdAt) : null
+    });
+  }));
+}
+
+// Re-exported for the pending-queues route (admin Requests view badge).
+export { queryAdminPackageRequestsD1, packageDaysRemaining, parsePackageCatalogJson };

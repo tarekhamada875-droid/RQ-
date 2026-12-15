@@ -9,10 +9,8 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { MockFirestore, installDefaultWorkerTestSessionHeaders } from '../workerTestFirestore';
 import { installD1BackendEnv, type D1BackendTestState } from '../workerTestD1';
 import { createTestD1 } from '../db/testD1';
-import { insertGarage, getGarageDoc } from '../db/repos/garages';
+import { insertGarage } from '../db/repos/garages';
 import { insertSubscriber } from '../db/repos/subscribers';
-import { getDailyStatsDoc } from '../db/repos/dailyStats';
-import { getCairoDateKey } from '../projections';
 import { validatePlate } from '../validation';
 
 const mockDb = new MockFirestore();
@@ -33,23 +31,13 @@ const authedFetch = (method: string, path: string, body?: unknown) => api.fetch(
   ...(body !== undefined ? { body: JSON.stringify(body) } : {})
 }), workerEnv);
 
-const todayKey = getCairoDateKey(new Date());
 const { plateNumber: PLATE_NUMBER, plateRaw: PLATE_RAW } = validatePlate('أ ب ج 1234');
 const SUB_ID = `plate_${Buffer.from(PLATE_RAW).toString('base64url')}`;
 const CURRENT_DATES = { startDate: '2026-11-01', endDate: '2026-11-30' };
 const NEW_DATES = { startDate: '2026-12-01', endDate: '2026-12-31' };
 
 async function seedD1Garage(db: NonNullable<D1BackendTestState['db']>, overrides: Record<string, unknown> = {}) {
-  await insertGarage(db, { id: 'g1', name: 'Garage One', billingModel: 'prepaid_credits' });
-  await db.prepare(
-    'UPDATE garages SET credits = ?, totalRevenue = ?, todayRevenue = ?, lastTransactionDate = ? WHERE id = ?'
-  ).bind(
-    overrides.credits ?? 5,
-    overrides.totalRevenue ?? 100,
-    overrides.todayRevenue ?? 0,
-    overrides.lastTransactionDate ?? '2026-01-01',
-    'g1'
-  ).run();
+  await insertGarage(db, { id: 'g1', name: 'Garage One', ...overrides });
 }
 
 async function seedD1Subscriber(db: NonNullable<D1BackendTestState['db']>) {
@@ -65,7 +53,7 @@ async function seedD1Subscriber(db: NonNullable<D1BackendTestState['db']>) {
   });
 }
 
-describe('Phase 3 PR 7 — subscriber write routes (D1-only, money path)', () => {
+describe('Phase 3 PR 7 — subscriber write routes (D1-only)', () => {
   beforeEach(() => {
     mockDb.clear();
     d1State.db = null;
@@ -87,7 +75,7 @@ describe('Phase 3 PR 7 — subscriber write routes (D1-only, money path)', () =>
     expect(dup).toEqual({ success: false, error: 'هذا المشترك مسجل بالفعل' });
   });
 
-  it('runs the renewal money path (debit, ledger, counters, daily stats)', async () => {
+  it('renews the dates with no money movement — packages ended the renewal debit', async () => {
     const db = createTestD1();
     await seedD1Garage(db);
     await seedD1Subscriber(db);
@@ -95,31 +83,11 @@ describe('Phase 3 PR 7 — subscriber write routes (D1-only, money path)', () =>
     const renew = await (await authedFetch('POST', '/api/subscribers/renew', {
       garageId: 'g1', subscriberId: SUB_ID, newDates: NEW_DATES
     })).json();
-    expect(renew.success).toBe(true);
-    expect(renew.credits).toBe(4);
-    expect(renew.creditDebit.amount).toBe(1);
-    expect(renew.creditDebit.ledgerEntryId).toContain('g1:subscriber_renewal_debit:');
+    expect(renew).toEqual({ success: true });
     const noop = await (await authedFetch('POST', '/api/subscribers/renew', {
       garageId: 'g1', subscriberId: SUB_ID, newDates: NEW_DATES
     })).json();
-    expect(noop).toEqual({ success: true, credits: 4 });
-    const garage = await getGarageDoc(db, 'g1');
-    expect(garage?.credits).toBe(4);
-    expect(garage?.totalRevenue).toBe(101);
-    expect(garage?.todayRevenue).toBe(1);
-    const stats = await getDailyStatsDoc(db, 'g1', todayKey);
-    expect(stats?.revenue).toBe(1);
-  });
-
-  it('rejects a renewal without credits', async () => {
-    const db = createTestD1();
-    await seedD1Garage(db, { credits: 0 });
-    await seedD1Subscriber(db);
-    d1State.db = db;
-    const broke = await (await authedFetch('POST', '/api/subscribers/renew', {
-      garageId: 'g1', subscriberId: SUB_ID, newDates: NEW_DATES
-    })).json();
-    expect(broke.success).toBe(false);
+    expect(noop).toEqual({ success: true });
   });
 
   it('enforces the update immutability rules and the missing-record contract', async () => {

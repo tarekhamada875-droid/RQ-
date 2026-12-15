@@ -1,10 +1,9 @@
 /**
  * D1 read port — the garage subscriber BFF doors (Phase 3 PR 6):
- * paginated subscribers, by-plate lookup, credit-grant-logs/latest.
+ * paginated subscribers and by-plate lookup.
  */
 import type { D1Db, Row } from '../repos/rows';
 import { getSubscriberDocByPlateRaw, listSubscribersPage } from '../repos/subscribers';
-import { latestActivityLogByActionType } from '../repos/activityLogs';
 import { encodeFirestorePageCursor } from '../../firestorePagination';
 
 export interface SubscribersPayload {
@@ -41,11 +40,4 @@ export async function subscriberByPlateDoor(
   return { garageId, subscriber };
 }
 
-/** GET /api/garages/:id/credit-grant-logs/latest — newest credit_grant log. */
-export async function creditGrantLogsLatestDoor(
-  db: D1Db,
-  garageId: string
-): Promise<{ garageId: string; log: Row | null }> {
-  const log = await latestActivityLogByActionType(db, garageId, 'credit_grant');
-  return { garageId, log };
-}
+

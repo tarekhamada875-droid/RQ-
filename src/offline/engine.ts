@@ -3,14 +3,13 @@
  * (local-first Phase 3, hidden behind a feature flag until Phase 4).
  *
  * It runs the ONE canonical car rules from shared/domain (the exact modules
- * the server doors run — Phase 1 made that possible), spends the chip box,
- * and keeps the garage's private history. It never touches the network.
+ * the server doors run — Phase 1 made that possible) and keeps the garage's
+ * private history. It never touches the network.
  *
- * Money rule: a subscriber-authoritative entry is free (no chip burned) —
- * identical to the server door, which skips the debit for monthly
- * subscribers. Every other entry burns one chip; with no active box or an
- * empty one the engine refuses the entry (BOX_EMPTY) — the owner's
- * "block new cars when credits finish" rule.
+ * Package rule (subscription-package model, owner decision 2026-12-19): the
+ * phone holds only the immutable expiry date stamped in the notebook. A new
+ * check-in is refused once the package has expired (PACKAGE_EXPIRED — renew
+ * to continue); check-outs always work, expired or not.
  */
 
 import { decideVehicleCheckIn } from '../../shared/domain/vehicleCheckIn';
@@ -26,7 +25,6 @@ import type {
   NotebookStorage,
   NotebookSubscriber
 } from './types';
-import { notifyNotebookChanged } from './notebookEvents';
 
 function isSubscriberAuthoritative(subscriber: NotebookSubscriber | null, today: string): boolean {
   if (!subscriber) return false;
@@ -79,25 +77,11 @@ export async function notebookCheckIn(
   if (decision.ok === false) return { ok: false, error: decision.error };
   const { isNewDay } = decision.value;
 
-  let chipSeq: number | null = null;
-  let chipsRemaining: number | null = null;
-  // Reaching this line means the plate is NOT an active monthly subscriber
-  // (that decision above already refused those with
-  // MONTHLY_SUBSCRIBER_NOT_CHECKED_IN — owner decision 1B, subscriber
-  // check-in is refused, never free). Every accepted entry burns one chip.
-  let box = await storage.getBox();
-  if (!box || box.chips - box.burnedSeqs.length <= 0) {
-    return { ok: false, error: 'BOX_EMPTY' };
+  // The package gate: expired (or never stamped) blocks NEW check-ins —
+  // the only money rule left on the phone, and it needs no balance math.
+  if (!profile.packageEndsAt || input.now >= profile.packageEndsAt) {
+    return { ok: false, error: 'PACKAGE_EXPIRED' };
   }
-  chipSeq = box.burnedSeqs.length + 1;
-  box = {
-    ...box,
-    burnedSeqs: [...box.burnedSeqs, chipSeq],
-    burnedPlates: { ...box.burnedPlates, [chipSeq]: input.plateRaw }
-  };
-  chipsRemaining = box.chips - box.burnedSeqs.length;
-  await storage.putBox(box);
-  notifyNotebookChanged();
 
   const car: NotebookCarRecord = {
     id: input.plateRaw,
@@ -112,8 +96,7 @@ export async function notebookCheckIn(
     enteredByUid: input.actor.uid,
     enteredByEntityId: input.actor.entityId,
     enteredByRole: input.actor.role,
-    enteredByName: input.actor.staffName,
-    chipSeq
+    enteredByName: input.actor.staffName
   };
   await storage.putCar(car);
 
@@ -123,7 +106,7 @@ export async function notebookCheckIn(
     lastTransactionDate: input.today
   });
 
-  return { ok: true, car, chipSeq, chipsRemaining, isNewDay };
+  return { ok: true, car, isNewDay };
 }
 
 export interface NotebookCheckOutInput {

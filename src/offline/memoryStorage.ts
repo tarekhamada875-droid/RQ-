@@ -7,7 +7,6 @@
  */
 
 import type {
-  ChipBoxState,
   NotebookCarRecord,
   NotebookGarageProfile,
   NotebookStorage,
@@ -18,7 +17,6 @@ export function createMemoryNotebookStorage(): NotebookStorage {
   let profile: NotebookGarageProfile | null = null;
   const cars = new Map<string, NotebookCarRecord>();
   let subscribers: NotebookSubscriber[] = [];
-  let box: ChipBoxState | null = null;
 
   return {
     async getGarageProfile() {
@@ -47,15 +45,6 @@ export function createMemoryNotebookStorage(): NotebookStorage {
     },
     async replaceSubscribers(next) {
       subscribers = next.map((subscriber) => ({ ...subscriber }));
-    },
-    async getBox() {
-      return box ? { ...box, burnedSeqs: [...box.burnedSeqs], burnedPlates: { ...box.burnedPlates } } : null;
-    },
-    async putBox(next) {
-      box = { ...next, burnedSeqs: [...next.burnedSeqs], burnedPlates: { ...next.burnedPlates } };
-    },
-    async clearBox() {
-      box = null;
     }
   };
 }

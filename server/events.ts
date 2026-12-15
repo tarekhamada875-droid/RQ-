@@ -1,5 +1,4 @@
 import { parseMoneyAmount } from './money';
-import { creditGrantPayloadRule } from './domain/prepaidCreditLedger';
 
 export type DomainEventType =
   | 'vehicle_deleted'
@@ -9,10 +8,9 @@ export type DomainEventType =
   | 'subscriber_deleted'
   | 'delegate_settled'
   | 'commission_earned'
-  | 'prepaid_credit_grant_paid'
-  | 'credit_request_approved';
+  | 'package_activated';
 
-type AggregateType = 'vehicle' | 'subscriber' | 'delegate' | 'credit_grant' | 'credit_request';
+type AggregateType = 'vehicle' | 'subscriber' | 'delegate' | 'garage';
 export type EventPayload = Record<string, unknown>;
 
 export interface DelegateSettledPayload extends EventPayload {
@@ -24,8 +22,6 @@ export interface DelegateSettledPayload extends EventPayload {
 export interface CommissionEarnedPayload extends EventPayload {
   delegateId: string;
   commissionAmount: number;
-  /** Commissions are earned from a garage's paid credit grant. */
-  sourceCreditGrantId?: string;
   earnedAt: string;
 }
 
@@ -63,8 +59,8 @@ export interface CreateEventParams {
 const EVENT_AGGREGATE_TYPES: Record<DomainEventType, AggregateType> = {
   vehicle_deleted: 'vehicle',
   subscriber_created: 'subscriber', subscriber_renewed: 'subscriber', subscriber_updated: 'subscriber', subscriber_deleted: 'subscriber',
-  delegate_settled: 'delegate', commission_earned: 'delegate', prepaid_credit_grant_paid: 'credit_grant',
-  credit_request_approved: 'credit_request'
+  delegate_settled: 'delegate', commission_earned: 'delegate',
+  package_activated: 'garage'
 };
 const SENSITIVE_KEYS = /^(pin|password|token|secret|privatekey|serviceaccount|authorization)$/i;
 
@@ -75,8 +71,7 @@ type MoneyEventRule = {
 
 const MONEY_EVENT_RULES: Partial<Record<DomainEventType, MoneyEventRule>> = {
   delegate_settled: { required: ['previousRechargedAmount'], errorCode: 'INVALID_DELEGATE_SETTLEMENT_PAYLOAD' },
-  commission_earned: { required: ['commissionAmount'], errorCode: 'INVALID_COMMISSION_PAYLOAD' },
-  prepaid_credit_grant_paid: { required: ['amount'], errorCode: 'INVALID_CREDIT_GRANT_PAYMENT_PAYLOAD' }
+  commission_earned: { required: ['commissionAmount'], errorCode: 'INVALID_COMMISSION_PAYLOAD' }
 };
 
 function isValidEventMoneyAmount(value: unknown): value is number {
@@ -105,13 +100,6 @@ export function validateEventParams(params: CreateEventParams): void {
   }
   if (params.eventType === 'commission_earned') {
     const p = params.payload as Partial<CommissionEarnedPayload>;
-    if (!p.delegateId || typeof p.commissionAmount !== 'number' || !p.sourceCreditGrantId || !p.earnedAt) throw new Error('INVALID_COMMISSION_PAYLOAD');
-  }
-  if (params.eventType === 'prepaid_credit_grant_paid') {
-    // Audit A2 (Phase 3, 2026-11-06): one shared creditGrantPayloadRule
-    // from domain/prepaidCreditLedger.ts validates the shape everywhere.
-    if (creditGrantPayloadRule(params.payload).ok === false) {
-      throw new Error('INVALID_CREDIT_GRANT_PAYMENT_PAYLOAD');
-    }
+    if (!p.delegateId || typeof p.commissionAmount !== 'number' || !p.earnedAt) throw new Error('INVALID_COMMISSION_PAYLOAD');
   }
 }

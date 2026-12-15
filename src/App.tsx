@@ -23,7 +23,7 @@ import { FullScreenStatus } from './components/layout/FullScreenStatus';
 import { AppRoutes } from './components/app/AppRoutes';
 import { AppOverlays } from './components/app/AppOverlays';
 import { useTheme } from './utils/ThemeContext';
-import { isLocalFirstEnabled, isPrepaidGarage } from './offline/flag';
+import { isLocalFirstEnabled } from './offline/flag';
 
 export default function App() {
   const app = useGarageApp();
@@ -97,7 +97,7 @@ export default function App() {
   // running local-first. The check-out of cars already inside is the
   // operation this protects — it is exactly what a garage needs when the
   // internet dies mid-day.
-  const offlineBlockable = !(view === 'garage' && isLocalFirstEnabled() && isPrepaidGarage(garage));
+  const offlineBlockable = !(view === 'garage' && isLocalFirstEnabled());
   if (showOfflineScreen && offlineBlockable) return <OfflineView />;
   // Initial-sync gate (fixes the reopen-refresh race): for the garage view
   // only, keep the loading screen up until both Firestore listeners have

@@ -50,7 +50,7 @@ function createHarness() {
 }
 
 async function seedPendingGarage(id: string, createdAt: number) {
-  await insertGarage(db, { id, name: `جراج ${id}`, billingModel: 'prepaid_credits' });
+  await insertGarage(db, { id, name: `جراج ${id}` });
   await db.prepare("UPDATE garages SET status = 'pending', createdAt = ? WHERE id = ?").bind(createdAt, id).run();
 }
 
@@ -68,8 +68,8 @@ describe('GET /api/admin/pending-queues', () => {
     expect(res.data.pendingGarages).toHaveLength(1);
     expect(res.data.pendingGarages[0]).toMatchObject({ id: 'garage-61', status: 'pending' });
     expect(res.data.garagesHasMore).toBe(false);
-    expect(res.data.creditRequests).toEqual([]);
-    expect(res.data.creditRequestsHasMore).toBe(false);
+    expect(res.data.packageRequests).toEqual([]);
+    expect(res.data.packageRequestsHasMore).toBe(false);
   });
 
   it('flags garagesHasMore when the pending garage queue exceeds its cap instead of silently truncating', async () => {

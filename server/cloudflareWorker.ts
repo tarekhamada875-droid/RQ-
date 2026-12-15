@@ -6,10 +6,9 @@ import { registerReadRoutes } from './readRoutes';
 import { registerSubscriberRoutes } from './subscriberRoutes';
 import { registerFinancialRoutes } from './financialRoutes';
 import { registerGarageRoutes } from './garageRoutes';
-import { registerCreditRequestRoutes } from './creditRequestRoutes';
-import { registerBoxRoutes } from './boxRoutes';
+import { registerPackageRoutes } from './packageRoutes';
+import { registerPeoplePinRoutes } from './peoplePinRoutes';
 import { registerAdminPendingQueues } from './adminPendingQueues';
-import { registerIncomeRoutes } from './incomeRoutes';
 import { registerAdminEventsRoutes } from './adminEventsRoutes';
 
 import { PinRateLimiterNamespace } from './workerPinRateLimiter';
@@ -273,9 +272,6 @@ registerReadRoutes(workerApp);
 registerSubscriberRoutes(workerApp);
 // 9. Financial Transactions, Recharge Requests, Delegate Commissions & Reporting (CF7)
 registerFinancialRoutes(workerApp);
-// 9b. Chip-box bank counter (local-first Phase 2): cut + settle the offline
-// money boxes — the only garage-phone conversations about money.
-registerBoxRoutes(workerApp);
 // 10. Garage Management & System Hardening (CF8)
 registerGarageRoutes(workerApp);
 // Activity Logs Placeholder (Server generated only)
@@ -285,16 +281,16 @@ workerApp.post('/api/activity-logs/add', requireWorkerAuth, async (c) => {
 
 // All production API routes are implemented directly on the Fetch-native Hono app.
 
-// 11. Credit Request Routes (delegate → admin credit request flow)
-registerCreditRequestRoutes(workerApp);
+// 11. Subscription-package routes (the whole billing surface after credits)
+registerPackageRoutes(workerApp);
+// 11b. People PIN change (POST /api/people/update-pin)
+registerPeoplePinRoutes(workerApp);
 
 // 11b. Admin pending queues (Phase 1 fix, owner audit 2026-12-05):
-// server-authoritative pending garages + credit requests for the admin
+// server-authoritative pending garages + package requests for the admin
 // Requests view + tab badge — never derived from a paginated UI list.
 registerAdminPendingQueues(workerApp);
 
-// 12. Admin Income page (lifetime total + paged paid_grant history, on demand)
-registerIncomeRoutes(workerApp);
 
 // 13. Admin events-retention (size summary + archival export, on demand)
 registerAdminEventsRoutes(workerApp);

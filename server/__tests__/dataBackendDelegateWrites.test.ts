@@ -1,5 +1,5 @@
 /**
- * Phase 3 PR 7 — delegate write routes and the per-garage credit-rate route
+ * Phase 3 PR 7 — delegate write routes
  * (D1-only after Firebase erasure).
  *
  * Firebase erasure PR 2 (2026-12-08): the Firestore fallback branches were
@@ -11,7 +11,6 @@ import { MockFirestore, installDefaultWorkerTestSessionHeaders } from '../worker
 import { installD1BackendEnv, type D1BackendTestState } from '../workerTestD1';
 import { createTestD1 } from '../db/testD1';
 import { insertDelegate } from '../db/repos/delegates';
-import { insertGarage, getGarageDoc } from '../db/repos/garages';
 import { saveEntityPinD1 } from '../db/writePort/pinRepo';
 import { computeLookupHash } from '../pinCrypto';
 
@@ -67,7 +66,7 @@ async function seedD1Delegates(db: NonNullable<D1BackendTestState['db']>, seeds:
   }
 }
 
-describe('Phase 3 PR 7 — delegate + credit-rate writes (D1-only)', () => {
+describe('Phase 3 PR 7 — delegate writes (D1-only)', () => {
   beforeEach(() => {
     mockDb.clear();
     d1State.db = null;
@@ -121,25 +120,4 @@ describe('Phase 3 PR 7 — delegate + credit-rate writes (D1-only)', () => {
     expect(d1Gone).toEqual({ success: false, error: 'DELEGATE_NOT_FOUND' });
   });
 
-  it('sets and clears a per-garage credit rate on D1', async () => {
-    const db = createTestD1();
-    await insertGarage(db, { id: 'g1', name: 'Garage One', billingModel: 'prepaid_credits' });
-    await insertGarage(db, { id: 'g2', name: 'Garage Two', billingModel: 'per_car' });
-    d1State.db = db;
-    const d1Set = await (await authedFetch('POST', '/api/garages/g1/credit-rate', { egpPerCredit: 3.5 })).json();
-    expect(d1Set.success).toBe(true);
-    expect(d1Set.cleared).toBe(false);
-    expect(d1Set.egpPerCredit).toBe(3.5);
-    expect(typeof d1Set.creditRate).toBe('number');
-    const d1Row = await getGarageDoc(db, 'g1');
-    expect(d1Row?.creditRateOverride).toBe(d1Set.creditRate);
-    const d1Clear = await (await authedFetch('POST', '/api/garages/g1/credit-rate', { clear: true })).json();
-    expect(d1Clear).toEqual({ success: true, cleared: true });
-    const d1ClearedRow = await getGarageDoc(db, 'g1');
-    expect(d1ClearedRow?.creditRateOverride ?? null).toBeNull();
-    const d1NotPrepaid = await (await authedFetch('POST', '/api/garages/g2/credit-rate', { egpPerCredit: 2 })).json();
-    expect(d1NotPrepaid).toEqual({ success: false, error: 'GARAGE_NOT_PREPAID' });
-    const d1Missing = await (await authedFetch('POST', '/api/garages/ghost/credit-rate', { egpPerCredit: 2 })).json();
-    expect(d1Missing).toEqual({ success: false, error: 'GARAGE_NOT_FOUND' });
-  });
 });

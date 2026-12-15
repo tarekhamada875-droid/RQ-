@@ -107,10 +107,9 @@ describe('delegate daily garage creation limit', () => {
 
     expect(response.status).toBe(200);
     expect(response.body).toMatchObject({ success: true });
-    // The new garage is pending and charged no trial credits.
-    const garage = await db.prepare('SELECT status, isTrial, credits FROM garages WHERE id = ?').bind(response.body.id).first() as any;
+    const garage = await db.prepare('SELECT status, isTrial, packageId FROM garages WHERE id = ?').bind(response.body.id).first() as any;
     expect(garage.status).toBe('pending');
     expect(Number(garage.isTrial)).toBe(0);
-    expect(Number(garage.credits)).toBe(0);
+    expect(garage.packageId).toBeNull();
   });
 });

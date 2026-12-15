@@ -4,13 +4,13 @@
  * Firebase erasure PR 2 batch 7 (2026-12-08): the Firestore fallback
  * branch was deleted. D1 is the only backend.
  */
-import { requireWorkerAuth } from '../sessionInfrastructure';
-import { ValidationError, validateNewPin } from '../validation';
-import { checkPinAvailabilityAcrossAllD1, saveEntityPinD1 } from '../db/writePort/pinRepo';
-import { getSessionTokenSecret } from '../sessionTokens';
-import { checkWorkerPinRateLimit, resetWorkerPinRateLimit } from '../workerPinRateLimiter';
-import { canUpdateEntityPin } from '../domain/authorization';
-import type { WorkerApp } from '../cloudflareWorker';
+import { requireWorkerAuth } from './sessionInfrastructure';
+import { ValidationError, validateNewPin } from './validation';
+import { checkPinAvailabilityAcrossAllD1, saveEntityPinD1 } from './db/writePort/pinRepo';
+import { getSessionTokenSecret } from './sessionTokens';
+import { checkWorkerPinRateLimit, resetWorkerPinRateLimit } from './workerPinRateLimiter';
+import { canUpdateEntityPin } from './domain/authorization';
+import type { WorkerApp } from './cloudflareWorker';
 
 export function registerPeoplePinRoutes(app: WorkerApp): void {
   app.post('/api/people/update-pin', requireWorkerAuth, async (c) => {

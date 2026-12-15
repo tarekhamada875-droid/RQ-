@@ -1,6 +1,6 @@
 import React, { Suspense } from 'react';
 import { Garage, Delegate } from '../../types';
-import type { DelegateCreditRequest } from '../../services/delegateService';
+import type { DelegatePackageRequest } from '../../services/delegateService';
 import { useAdmin } from '../../hooks/adminContext';
 import { DelayedFallback } from '../layout/LoadingFallbacks';
 import {
@@ -11,8 +11,7 @@ import {
   Key,
   ChevronRight,
   ShieldCheck,
-  Wallet,
-  Coins,
+  Package,
   Banknote
 } from 'lucide-react';
 
@@ -25,8 +24,7 @@ const AdminGaragesTabView = React.lazy(() => import('./AdminGaragesTabView').the
 const AdminRequestsView = React.lazy(() => import('./AdminRequestsView').then(m => ({ default: m.AdminRequestsView })));
 const AdminPinSettingsView = React.lazy(() => import('./AdminPinSettingsView').then(m => ({ default: m.AdminPinSettingsView })));
 const AdminActiveSessionsView = React.lazy(() => import('./AdminActiveSessionsView').then(m => ({ default: m.AdminActiveSessionsView })));
-const AdminWalletSettingsView = React.lazy(() => import('./AdminWalletSettingsView').then(m => ({ default: m.AdminWalletSettingsView })));
-const AdminCreditRateSettingsView = React.lazy(() => import('./AdminCreditRateSettingsView').then(m => ({ default: m.AdminCreditRateSettingsView })));
+const AdminPackagesView = React.lazy(() => import('./AdminPackagesView').then(m => ({ default: m.AdminPackagesView })));
 const AdminIncomeView = React.lazy(() => import('./AdminIncomeView').then(m => ({ default: m.AdminIncomeView })));
 
 // UX-C: loading fallback shown while a lazy tab chunk is fetching. Static
@@ -50,8 +48,8 @@ interface AdminNavigationAndViewsProps {
   /** Server-authoritative pending garages (Worker /api/admin/pending-queues) —
       NOT derived from the paginated UI list (Phase 1 fix, owner audit #1). */
   pendingGarages: Garage[];
-  /** Server-authoritative pending credit requests (same endpoint). */
-  creditRequests: DelegateCreditRequest[];
+  /** Server-authoritative pending package requests (same endpoint). */
+  creditRequests: DelegatePackageRequest[];
   queuesLoading: boolean;
   queuesError: boolean;
   queuesTruncated: boolean;
@@ -161,12 +159,12 @@ export const AdminNavigationAndViews: React.FC<AdminNavigationAndViewsProps> = (
               type="button"
               onClick={() => setActiveTab('catalog_settings')}
               className={`flex shrink-0 snap-start items-center justify-center sm:flex-1 gap-2.5 px-4 py-2.5 rounded-xl font-black text-xs cursor-pointer ${
-                  activeTab === 'catalog_settings' || activeTab === 'admin-pin' || activeTab === 'active_sessions' || activeTab === 'wallet_settings' || activeTab === 'credit_rate_settings' || activeTab === 'income'
+                  activeTab === 'catalog_settings' || activeTab === 'admin-pin' || activeTab === 'active_sessions' || activeTab === 'packages' || activeTab === 'income'
                   ? 'bg-slate-900 dark:bg-amber-400 text-amber-400 dark:text-slate-950 '
                   : 'text-slate-500 '
               }`}
             >
-              <SettingsIcon className={`w-4 h-4 ${(activeTab === 'catalog_settings' || activeTab === 'admin-pin' || activeTab === 'active_sessions' || activeTab === 'wallet_settings' || activeTab === 'credit_rate_settings' || activeTab === 'income') ? 'text-current' : 'text-sky-500'}`} />
+              <SettingsIcon className={`w-4 h-4 ${(activeTab === 'catalog_settings' || activeTab === 'admin-pin' || activeTab === 'active_sessions' || activeTab === 'packages' || activeTab === 'income') ? 'text-current' : 'text-sky-500'}`} />
               <span>{'الإعدادات'}</span>
             </button>
           </div>
@@ -230,36 +228,19 @@ export const AdminNavigationAndViews: React.FC<AdminNavigationAndViewsProps> = (
               </div>
             </div>
 
-            {/* Payment Wallet Number */}
+            {/* Packages — the whole billing surface: garages buy TIME */}
             <div
-              onClick={() => setActiveTab('wallet_settings')}
+              onClick={() => setActiveTab('packages')}
               className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 rounded-2xl cursor-pointer flex flex-col justify-between h-36 group "
             >
               <div className="flex items-center justify-between">
-                <h3 className="font-black text-slate-900 dark:text-white text-base">رقم محفظة الدفع</h3>
+                <h3 className="font-black text-slate-900 dark:text-white text-base">باقات الجراجات</h3>
                 <div className="w-11 h-11 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0">
-                  <Wallet className="w-5 h-5" />
+                  <Package className="w-5 h-5" />
                 </div>
               </div>
               <div className="flex items-center justify-between text-xs text-slate-400 font-bold">
-                <span>يُعرض لأصحاب الجراجات عند نفاد الرصيد</span>
-                <ChevronRight className={`w-4 h-4 text-slate-400 rotate-180`} />
-              </div>
-            </div>
-
-            {/* Credit Rate */}
-            <div
-              onClick={() => setActiveTab('credit_rate_settings')}
-              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 rounded-2xl cursor-pointer flex flex-col justify-between h-36 group "
-            >
-              <div className="flex items-center justify-between">
-                <h3 className="font-black text-slate-900 dark:text-white text-base">سعر الرصيد</h3>
-                <div className="w-11 h-11 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0">
-                  <Coins className="w-5 h-5" />
-                </div>
-              </div>
-              <div className="flex items-center justify-between text-xs text-slate-400 font-bold">
-                <span>كم جنيه يدفع الجراج مقابل رصيد واحد</span>
+                <span>مدّد اشتراك أي جراج أو عدّل الباقات</span>
                 <ChevronRight className={`w-4 h-4 text-slate-400 rotate-180`} />
               </div>
             </div>
@@ -315,10 +296,8 @@ export const AdminNavigationAndViews: React.FC<AdminNavigationAndViewsProps> = (
         />
       ) : activeTab === 'active_sessions' ? (
         <AdminActiveSessionsView onLogout={onLogout} onImmediateLogout={onImmediateLogout} onBack={() => setActiveTab('catalog_settings')} showToast={showToast} />
-      ) : activeTab === 'wallet_settings' ? (
-        <AdminWalletSettingsView onBack={() => setActiveTab('catalog_settings')} />
-      ) : activeTab === 'credit_rate_settings' ? (
-        <AdminCreditRateSettingsView onBack={() => setActiveTab('catalog_settings')} />
+      ) : activeTab === 'packages' ? (
+        <AdminPackagesView onBack={() => setActiveTab('catalog_settings')} showToast={showToast} />
       ) : activeTab === 'income' ? (
         <AdminIncomeView onBack={() => setActiveTab('catalog_settings')} showToast={showToast} />
       ) : activeTab === 'admin-pin' ? (

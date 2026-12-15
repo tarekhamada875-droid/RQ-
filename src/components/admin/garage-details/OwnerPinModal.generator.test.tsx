@@ -71,7 +71,7 @@ const mockGarage: Garage = {
   phone: '01012345678',
   pin: '12345',
   ownerPin: '12345',
-  credits: 1500,
+  packageEndsAt: Date.now() + 20 * 24 * 60 * 60 * 1000,
   isLocked: false,
   isSuspended: false,
   carsInside: 12,

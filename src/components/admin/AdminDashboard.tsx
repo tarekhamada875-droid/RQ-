@@ -145,9 +145,9 @@ export const AdminDashboard = memo(({
   // useAdminGarageLists for the garages tab's own rendering.
   const {
     pendingGarages,
-    creditRequests,
+    packageRequests,
     garagesHasMore,
-    creditRequestsHasMore,
+    packageRequestsHasMore,
     isLoading: queuesLoading,
     error: queuesError,
     refresh: refreshPendingQueues,
@@ -207,10 +207,10 @@ export const AdminDashboard = memo(({
           setActiveTab={setActiveTab}
           delegates={delegates}
           pendingGarages={pendingGarages}
-          creditRequests={creditRequests}
+          creditRequests={packageRequests}
           queuesLoading={queuesLoading}
           queuesError={queuesError}
-          queuesTruncated={garagesHasMore || creditRequestsHasMore}
+          queuesTruncated={garagesHasMore || packageRequestsHasMore}
           onRetryQueues={refreshPendingQueues}
           approvedGarages={approvedGarages}
           displayedGarages={effectiveDisplayedGarages}

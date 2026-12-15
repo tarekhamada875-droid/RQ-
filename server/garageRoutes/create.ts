@@ -47,7 +47,7 @@ app.post('/api/garages/create', requireWorkerAuth, enforceWorkerFinancialRateLim
       || sanitized.isTrial === 'on'
       || sanitized.isTrial === '1';
     if (requestedTrial && callerRole !== 'admin') {
-      return c.json({ success: false, error: 'FORBIDDEN: Trial credits require Admin approval' }, 403);
+      return c.json({ success: false, error: 'FORBIDDEN: Trial activation requires Admin approval' }, 403);
     }
     const name = validateString(sanitized.name, 'name', { min: 2, max: 100, required: true })!;
 

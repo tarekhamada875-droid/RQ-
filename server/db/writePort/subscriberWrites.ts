@@ -2,15 +2,12 @@
  * Subscriber write doors — D1 counterparts of the /api/subscribers/*
  * routes (Phase 3 PR 7). Same contracts as server/subscriberRoutes.ts:
  * the pure domain decision helpers (decideSubscriber*) are reused as-is,
- * the renewal debit goes through the guarded credit debit + deterministic
- * ledger entry, and daily_stats / maintained summaries / the event ledger
- * are all written in the same logical step.
+ * the event ledger is written in the same logical step.
  */
 import { firstRow, runStmt, type D1Db, type D1PreparedStatement, type Row } from '../repos/rows';
 import { SUBSCRIBER_DOC_SPEC, rowToDoc } from '../docShape';
 import { insertSubscriber, updateSubscriberFields, deleteSubscriber, lookupSubscriberByPlate } from '../repos/subscribers';
 import { claimIdempotencyRecord, saveIdempotencyResult } from '../repos/idempotency';
-import { insertLedgerEntry } from '../repos/creditLedger';
 import { insertDomainEventD1 } from '../repos/events';
 import { getGarageDoc } from '../repos/garages';
 import { MAINTAINED_SUMMARY_VERSION } from '../../workerMaintenance';
@@ -18,14 +15,10 @@ import { canMutateGarageOwnedData } from '../../domain/authorization';
 import {
   decideSubscriberAdd, decideSubscriberDelete, decideSubscriberRenew, decideSubscriberUpdate,
 } from '../../domain/subscriberLifecycle';
-import { debitSubscriberRenewal, materializeCreditLedgerEntry } from '../../domain/prepaidCreditLedger';
 import {
   addRequestToCommand, subscriberDocumentToState, transitionToSubscriberUpdate, updateRequestToCommand,
 } from '../../adapters/subscriberLifecycleAdapter';
 import { validatePlate, validateDateRange } from '../../validation';
-import { getCairoDateKey } from '../../projections';
-import { addMoneyRounded } from '../../money';
-import { emptyDailyReportAggregate } from '../../reportAggregate';
 import type { SubscriberDates } from '../../domain/subscriberLifecycle';
 
 export interface SubscriberWriteActor {
@@ -192,7 +185,7 @@ export interface RenewSubscriberDoorArgs extends SubscriberWriteActor {
 
 export type RenewSubscriberOutcome =
   | { status: 'renewed'; resultData: Row }
-  | { status: 'no-op'; credits: number }
+  | { status: 'no-op' }
   | IdempotentOutcome;
 
 export async function renewSubscriberDoor(
@@ -215,80 +208,11 @@ export async function renewSubscriberDoor(
   const decision = decideSubscriberRenew(currentState, args.dates);
   if (decision.ok === false) throw new Error(decision.error);
 
-  const garageData: Row = garageDoc || {};
-  const prepaidCreditsEnabled = garageData.billingModel === 'prepaid_credits' || typeof garageData.credits === 'number';
-
   if (
-    prepaidCreditsEnabled
-    && currentState.startDate === args.dates.startDate
+    currentState.startDate === args.dates.startDate
     && currentState.endDate === args.dates.endDate
   ) {
-    return { status: 'no-op', credits: Number(garageData.credits ?? 0) };
-  }
-
-  let creditDebit: { balance: number; entry: Row & { entryId: string; amount: number } } | null = null;
-  if (prepaidCreditsEnabled) {
-    const renewalKey = args.idempotencyKey || `subscriber-renewal:${args.subscriberId}:${args.dates.startDate}:${args.dates.endDate}`;
-    const creditResult = debitSubscriberRenewal({
-      balance: Number(garageData.credits ?? 0),
-      amount: 1,
-      garageId: args.garageId,
-      actorUid: args.actorUid,
-      actorRole: args.actorRole,
-      reason: 'monthly_subscriber_renewal',
-      occurredAt: new Date().toISOString(),
-      idempotencyKey: renewalKey,
-    });
-    if (creditResult.ok === false) throw new Error(creditResult.error);
-    const materialized = materializeCreditLedgerEntry(creditResult.value.entry);
-    if (materialized.ok === false) throw new Error(materialized.error);
-    creditDebit = { ...creditResult.value, entry: materialized.value as unknown as Row & { entryId: string; amount: number } };
-    await insertLedgerEntry(db, {
-      id: materialized.value.entryId,
-      garageId: materialized.value.garageId,
-      garageName: null,
-      kind: materialized.value.kind,
-      amount: materialized.value.amount,
-      balanceBefore: materialized.value.balanceBefore,
-      balanceAfter: materialized.value.balanceAfter,
-      actorUid: materialized.value.actorUid,
-      actorRole: materialized.value.actorRole,
-      reason: materialized.value.reason,
-      occurredAt: materialized.value.occurredAt,
-      idempotencyKey: materialized.value.idempotencyKey,
-      extra: { entryId: materialized.value.entryId }
-    });
-
-    const todayKey = getCairoDateKey(new Date());
-    const isNewRevenueDay = garageData.lastTransactionDate !== todayKey;
-    await runStmt(
-      db,
-      'UPDATE garages SET credits = ?, totalRevenue = ?, todayRevenue = ?, lastTransactionDate = ? WHERE id = ?',
-      creditDebit.balance,
-      addMoneyRounded(garageData.totalRevenue as number, creditDebit.entry.amount),
-      isNewRevenueDay ? creditDebit.entry.amount : addMoneyRounded(garageData.todayRevenue as number, creditDebit.entry.amount),
-      todayKey,
-      args.garageId
-    );
-
-    const statsRow = await firstRow(
-      db, 'SELECT revenue FROM daily_stats WHERE garageId = ? AND dateId = ?', args.garageId, todayKey
-    );
-    if (!statsRow) {
-      await runStmt(
-        db,
-        `INSERT INTO daily_stats (garageId, dateId, count, revenue, reportAggregateVersion, reportJson, createdAt)
-         VALUES (?, ?, 0, ?, 1, ?, ?)`,
-        args.garageId, todayKey, creditDebit.entry.amount, JSON.stringify(emptyDailyReportAggregate()), Date.now()
-      );
-    } else {
-      await runStmt(
-        db,
-        'UPDATE daily_stats SET revenue = ? WHERE garageId = ? AND dateId = ?',
-        addMoneyRounded(Number(statsRow.revenue ?? 0), creditDebit.entry.amount), args.garageId, todayKey
-      );
-    }
-    await bumpMaintainedGarageDailyDelta(db, args.garageId, todayKey, { todayRevenue: creditDebit.entry.amount });
+    return { status: 'no-op' };
   }
 
   await runStmt(
@@ -310,25 +234,11 @@ export async function renewSubscriberDoor(
     idempotencyKey: args.idempotencyKey || undefined,
     payload: {
       startDate: args.dates.startDate,
-      endDate: args.dates.endDate,
-      ...(creditDebit ? {
-        creditAmount: creditDebit.entry.amount,
-        creditLedgerEntryId: creditDebit.entry.entryId,
-        cost: creditDebit.entry.amount,
-      } : {})
+      endDate: args.dates.endDate
     }
   });
 
-  const resultData: Row = {
-    success: true,
-    ...(creditDebit ? {
-      credits: creditDebit.balance,
-      creditDebit: {
-        amount: creditDebit.entry.amount,
-        ledgerEntryId: creditDebit.entry.entryId,
-      },
-    } : {}),
-  };
+  const resultData: Row = { success: true };
   if (claim.status === 'claimed' && claim.id) {
     await saveIdempotencyResult(db, claim.id, resultData);
   }

@@ -31,18 +31,13 @@ export interface NotebookGarageProfile {
   /** Lifetime cash the garage collected — garage-private. */
   totalRevenue: number;
   totalVehiclesOut: number;
-}
-
-export interface ChipBoxState {
-  readonly boxId: string;
-  readonly token: string;
-  readonly chips: number;
-  readonly deviceId: string;
-  readonly issuedAt: number;
-  /** Burned chip sequence numbers, in burn order. Length = chips spent. */
-  readonly burnedSeqs: number[];
-  /** Which plate burned which chip — the settlement receipt. */
-  readonly burnedPlates: Record<number, string>;
+  /**
+   * The immutable expiry date stamped in the notebook (subscription-package
+   * model, owner decision 2026-12-19): the phone knows ONLY this date, no
+   * money lives on the device. Check-ins are refused once it passes; check-
+   * outs always work.
+   */
+  packageEndsAt: number | null;
 }
 
 export interface NotebookCarRecord {
@@ -59,8 +54,6 @@ export interface NotebookCarRecord {
   readonly enteredByEntityId: string | null;
   readonly enteredByRole: string;
   readonly enteredByName: string;
-  /** Which chip of the active box this entry burned (1-based). Null for subscriber (free) entries. */
-  readonly chipSeq: number | null;
 }
 
 export interface NotebookSubscriber {
@@ -84,19 +77,10 @@ export interface NotebookStorage {
   listSubscribers(): Promise<NotebookSubscriber[]>;
   /** Full replace — used by the online-moments sync and by tests. */
   replaceSubscribers(subscribers: NotebookSubscriber[]): Promise<void>;
-  getBox(): Promise<ChipBoxState | null>;
-  putBox(box: ChipBoxState): Promise<void>;
-  clearBox(): Promise<void>;
 }
 
 export type NotebookCheckInOutcome =
-  | {
-      ok: true;
-      car: NotebookCarRecord;
-      chipSeq: number | null;
-      chipsRemaining: number | null;
-      isNewDay: boolean;
-    }
+  | { ok: true; car: NotebookCarRecord; isNewDay: boolean }
   | { ok: false; error: string };
 
 export type NotebookCheckOutOutcome =

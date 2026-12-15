@@ -33,9 +33,9 @@ async function seedEvents(db: NonNullable<D1BackendTestState['db']>) {
     payload: { plateNumber: 'أ ب ج 123' }
   });
   await insertDomainEventD1(db, {
-    garageId: 'g1', aggregateType: 'credit_grant', aggregateId: 'cg1',
-    eventType: 'prepaid_credit_grant_paid', actorUid: 'admin-1', actorRole: 'admin',
-    payload: { amount: 100, creditAmount: 100, creditLedgerEntryId: 'lg-1' }
+    garageId: 'g1', aggregateType: 'garage', aggregateId: 'g1',
+    eventType: 'package_activated', actorUid: 'admin-1', actorRole: 'admin',
+    payload: { packageId: 'p-30', packageName: 'شهري', days: 30, priceEgp: 450, packageEndsAt: 1767225600000 }
   });
   await insertDomainEventD1(db, {
     garageId: 'g2', aggregateType: 'delegate', aggregateId: 'd1',

@@ -77,26 +77,26 @@ describe('System-config edge cache (owner plan: 30-day TTL + version board)', ()
   });
 
   it('falls back to a fresh D1 read when no version board is configured', async () => {
-    await upsertSystemConfigFields(d1State.db!, { creditRate: 3 });
+    await upsertSystemConfigFields(d1State.db!, { paymentWalletNumber: '01000000000' });
     const res = await getConfig(); // no env → no PIN_RATE_LIMITER
     expect(res.status).toBe(200);
     const body = await res.json() as any;
     expect(body.success).toBe(true);
-    expect(body.config.creditRate).toBe(3);
+    expect(body.config.paymentWalletNumber).toBe('01000000000');
     expect(res.headers.get('x-rq-config-cache')).toBeNull();
   });
 
   it('serves the second caller from the cache without another config read', async () => {
     (globalThis as { caches?: unknown }).caches = { default: new FakeEdgeCache() };
     const env = makeEnv();
-    await upsertSystemConfigFields(d1State.db!, { creditRate: 3 });
+    await upsertSystemConfigFields(d1State.db!, { paymentWalletNumber: '01000000000' });
 
     // First-ever GET = MISS: the config read populates the edge cache.
     await getConfig(env);
     const missRes = await getConfig(env);
     expect(missRes.headers.get('x-rq-config-cache')).toBe('hit');
     const missBody = await missRes.json() as any;
-    expect(missBody.config.creditRate).toBe(3);
+    expect(missBody.config.paymentWalletNumber).toBe('01000000000');
 
     // A later GET = HIT: served from the edge cache, identical body.
     const hitBody = await (await getConfig(env)).json() as any;
@@ -109,19 +109,19 @@ describe('System-config edge cache (owner plan: 30-day TTL + version board)', ()
     // Firebase erasure PR 2 (2026-12-08): update-system-config is D1-only,
     // so the whole scenario runs against D1.
     const db = createTestD1();
-    await upsertSystemConfigFields(db, { creditRate: 1 });
+    await upsertSystemConfigFields(db, { paymentWalletNumber: '01000000000' });
     d1State.db = db;
     const ns = env.PIN_RATE_LIMITER;
 
-    await getConfig(env); // warm v0 (creditRate 1)
+    await getConfig(env); // warm v0 (wallet 01000000000)
     const staleHit = await getConfig(env);
     expect(staleHit.headers.get('x-rq-config-cache')).toBe('hit');
-    expect((await staleHit.json() as any).config.creditRate).toBe(1);
+    expect((await staleHit.json() as any).config.paymentWalletNumber).toBe('01000000000');
 
     const save = await api.fetch(new Request('http://localhost/api/admin/update-system-config', {
       method: 'POST',
       headers: { ...ADMIN_AUTH, 'content-type': 'application/json' },
-      body: JSON.stringify({ creditRate: 2 }),
+      body: JSON.stringify({ paymentWalletNumber: '01111111111' }),
     }), env);
     expect(save.status).toBe(200);
     const saveBody = await save.json() as any;
@@ -134,14 +134,14 @@ describe('System-config edge cache (owner plan: 30-day TTL + version board)', ()
     // Same colo: eagerly warmed during the save → instant hit with NEW value.
     const sameColo = await getConfig(env);
     expect(sameColo.headers.get('x-rq-config-cache')).toBe('hit');
-    expect((await sameColo.json() as any).config.creditRate).toBe(2);
+    expect((await sameColo.json() as any).config.paymentWalletNumber).toBe('01111111111');
 
     // A colo that did NOT perform the save (fresh empty edge cache) sees the
     // new version key → MISS → one fresh config read → NEW value.
     (globalThis as { caches?: unknown }).caches = { default: new FakeEdgeCache() };
     const otherColo = await getConfig(env);
     expect(otherColo.headers.get('x-rq-config-cache')).toBe('miss');
-    expect((await otherColo.json() as any).config.creditRate).toBe(2);
+    expect((await otherColo.json() as any).config.paymentWalletNumber).toBe('01111111111');
     const otherColoWarm = await getConfig(env);
     expect(otherColoWarm.headers.get('x-rq-config-cache')).toBe('hit');
   });
@@ -186,10 +186,10 @@ describe('System-config edge cache (owner plan: 30-day TTL + version board)', ()
   it('falls back to a fresh read when the board is configured but the cache global is missing', async () => {
     // Board present, no `caches` global (e.g. unexpected runtime): must still
     // serve correctly — never break the endpoint because caching is absent.
-    await upsertSystemConfigFields(d1State.db!, { creditRate: 5 });
+    await upsertSystemConfigFields(d1State.db!, { paymentWalletNumber: '01222222222' });
     const res = await getConfig(makeEnv());
     expect(res.status).toBe(200);
     expect(res.headers.get('x-rq-config-cache')).toBeNull();
-    expect((await res.json() as any).config.creditRate).toBe(5);
+    expect((await res.json() as any).config.paymentWalletNumber).toBe('01222222222');
   });
 });

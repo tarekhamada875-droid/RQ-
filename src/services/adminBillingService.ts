@@ -1,82 +1,103 @@
 import { apiCall } from '../api/apiCall';
-import type { DelegateCreditRequest } from './delegateService';
+import type { DelegatePackageRequest } from './delegateService';
 import type { Garage } from '../types';
 
 export interface PendingQueuesSnapshot {
   pendingGarages: Garage[];
   garagesHasMore: boolean;
-  creditRequests: DelegateCreditRequest[];
-  creditRequestsHasMore: boolean;
+  packageRequests: DelegatePackageRequest[];
+  packageRequestsHasMore: boolean;
+}
+
+export interface PackageDefLike {
+  id: string;
+  name: string;
+  days: number;
+  priceEgp: number;
+  delegateCommissionEgp: number;
+  availableToDelegates: boolean;
+}
+
+export interface PackageSale {
+  id: string;
+  garageId: string;
+  garageName: string;
+  delegateId: string | null;
+  packageId: string | null;
+  packageName: string | null;
+  days: number;
+  priceEgp: number;
+  commissionEgp: number;
+  createdAt: number;
 }
 
 export const adminBillingService = {
-  adminGrantGarageCredits: async (garageId: string, command: { amount?: number; paymentAmountEgp: number; reason: string; paymentConfirmed: boolean; idempotencyKey: string }): Promise<any> => {
-    return apiCall(`/api/garages/${encodeURIComponent(garageId)}/credit-grants`, {
+  // ── Package catalog (admin-defined; the whole billing surface) ────────
+  getPackages: async (): Promise<PackageDefLike[]> => {
+    const res = await apiCall<{ success: boolean; packages: PackageDefLike[] }>('/api/packages');
+    return res.packages || [];
+  },
+
+  adminSavePackages: async (packages: PackageDefLike[]): Promise<void> => {
+    await apiCall('/api/admin/packages', {
       method: 'POST',
-      body: command
+      body: { packages }
     });
   },
 
-  adminCorrectGarageCredits: async (garageId: string, command: { amount: number; reason: string; idempotencyKey: string }): Promise<any> => {
-    return apiCall(`/api/garages/${encodeURIComponent(garageId)}/credit-corrections`, {
+  // Admin puts days on a garage directly (walk-in sale).
+  adminActivatePackage: async (garageId: string, packageId: string, idempotencyKey: string): Promise<any> => {
+    return apiCall('/api/admin/activate-package', {
       method: 'POST',
-      body: command
+      body: { garageId, packageId, idempotencyKey }
     });
   },
 
-  // Per-garage credit price (owner decision 2026-11-18): admin-only, preset-only.
-  // `egpPerCredit` is the DISPLAY unit (e.g. 0.75); the Worker stores its inverse
-  // as garages/{id}.creditRateOverride. `clear: true` removes the override so the
-  // garage follows the global rate again. Garages never see this value.
-  setGarageCreditRate: async (garageId: string, command: { egpPerCredit?: number; clear?: boolean }): Promise<any> => {
-    return apiCall(`/api/garages/${encodeURIComponent(garageId)}/credit-rate`, {
-      method: 'POST',
-      body: command
-    });
-  },
-
-  getGarageCreditLedger: async (garageId: string): Promise<any[]> => {
-    // PERF (owner debug audit 2026-11-17, finding F5): the recharge-history
-    // screen only renders paid_grant rows — ask the server to filter so the
-    // other ledger kinds never cross the wire (measured 24KB → mostly waste).
-    return apiCall<any[]>(`/api/garages/${encodeURIComponent(garageId)}/credit-ledger?limit=50&kind=paid_grant`);
-  },
-
-  // ── Credit requests (delegate → admin) ───────────────────────────────
+  // ── Package requests (delegate → admin) ──────────────────────────────
   getPendingQueues: async (): Promise<PendingQueuesSnapshot> => {
-    // Server-authoritative pending queues (Phase 1 fix, owner audit
-    // 2026-12-05): one call feeds the admin Requests view AND the tab badge.
-    // The Worker queries both collections directly by status — the pending
-    // garages queue is complete no matter what the paginated UI list has
-    // loaded, and both queues carry an explicit hasMore signal instead of
-    // silently truncating.
+    // Server-authoritative pending queues: one call feeds the admin
+    // Requests view AND the tab badge. The Worker queries both collections
+    // directly by status — the pending garages queue is complete no matter
+    // what the paginated UI list has loaded, and both queues carry an
+    // explicit hasMore signal instead of silently truncating.
     const res = await apiCall<{
       pendingGarages: Garage[];
       garagesHasMore: boolean;
-      creditRequests: DelegateCreditRequest[];
-      creditRequestsHasMore: boolean;
+      packageRequests: DelegatePackageRequest[];
+      packageRequestsHasMore: boolean;
     }>('/api/admin/pending-queues');
     return {
       pendingGarages: res.pendingGarages || [],
       garagesHasMore: res.garagesHasMore === true,
-      creditRequests: res.creditRequests || [],
-      creditRequestsHasMore: res.creditRequestsHasMore === true,
+      packageRequests: res.packageRequests || [],
+      packageRequestsHasMore: res.packageRequestsHasMore === true,
     };
   },
 
-  // Per-garage pricing: the response carries the real conversion —
-  // `creditsGranted` = round(paymentAmountEgp × this garage's rate), plus the
-  // resulting balance, so the UI never has to guess the 1:1 assumption.
-  approveCreditRequest: async (requestId: string): Promise<{ credits: number; creditsGranted?: number; paymentAmountEgp?: number; commissionGranted: boolean; commissionAmount: number }> => {
-    return apiCall(`/api/admin/credit-requests/${encodeURIComponent(requestId)}/approve`, {
+  approvePackageRequest: async (requestId: string, idempotencyKey: string): Promise<any> => {
+    return apiCall(`/api/admin/package-requests/${encodeURIComponent(requestId)}/approve`, {
       method: 'POST',
+      body: {},
+      headers: { 'idempotency-key': idempotencyKey },
     });
   },
 
-  rejectCreditRequest: async (requestId: string, rejectionReason?: string): Promise<void> => {
-    await apiCall(`/api/admin/credit-requests/${encodeURIComponent(requestId)}/reject`, {
+  rejectPackageRequest: async (requestId: string, rejectionReason?: string): Promise<void> => {
+    await apiCall(`/api/admin/package-requests/${encodeURIComponent(requestId)}/reject`, {
       method: 'POST',
       body: rejectionReason ? { reason: rejectionReason } : {},
     });
+  },
+
+  // ── Income: package sales history (paged, on demand) ──────────────────
+  getPackageSales: async (limit = 50, before?: number | null): Promise<{ sales: PackageSale[]; hasMore: boolean; nextCursor: string | null; totalRevenueEgp: number }> => {
+    const query = before ? `?limit=${limit}&before=${before}` : `?limit=${limit}`;
+    const res = await apiCall<{ success: boolean; totalRevenueEgp: number; sales: PackageSale[]; hasMore: boolean; nextCursor: string | null }>(`/api/admin/package-sales${query}`);
+    return {
+      sales: res.sales || [],
+      hasMore: res.hasMore === true,
+      nextCursor: res.nextCursor ?? null,
+      totalRevenueEgp: Number(res.totalRevenueEgp ?? 0)
+    };
   },
 };
