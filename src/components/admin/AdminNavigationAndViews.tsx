@@ -49,7 +49,7 @@ interface AdminNavigationAndViewsProps {
       NOT derived from the paginated UI list (Phase 1 fix, owner audit #1). */
   pendingGarages: Garage[];
   /** Server-authoritative pending package requests (same endpoint). */
-  creditRequests: DelegatePackageRequest[];
+  packageRequests: DelegatePackageRequest[];
   queuesLoading: boolean;
   queuesError: boolean;
   queuesTruncated: boolean;
@@ -76,7 +76,7 @@ export const AdminNavigationAndViews: React.FC<AdminNavigationAndViewsProps> = (
   setActiveTab,
   delegates,
   pendingGarages,
-  creditRequests,
+  packageRequests,
   queuesLoading,
   queuesError,
   queuesTruncated,
@@ -129,13 +129,13 @@ export const AdminNavigationAndViews: React.FC<AdminNavigationAndViewsProps> = (
             >
               <Zap className={`w-4 h-4 ${activeTab === 'requests' ? 'text-current' : 'text-rose-500'}`} />
               <span>{'الطلبات والمراجعات'}</span>
-              {pendingGarages.length + creditRequests.length > 0 && (
+              {pendingGarages.length + packageRequests.length > 0 && (
                 <span className={`px-2 py-0.5 rounded-full text-[10px] font-black shrink-0 ${
                   activeTab === 'requests'
                     ? 'bg-amber-400 text-slate-900 dark:bg-slate-950 dark:text-amber-400'
                     : 'bg-rose-500 text-white'
                 }`}>
-                  {pendingGarages.length + creditRequests.length}
+                  {pendingGarages.length + packageRequests.length}
                 </span>
               )}
             </button>
@@ -286,7 +286,7 @@ export const AdminNavigationAndViews: React.FC<AdminNavigationAndViewsProps> = (
       ) : activeTab === 'requests' ? (
         <AdminRequestsView
           pendingGarages={pendingGarages}
-          creditRequests={creditRequests}
+          packageRequests={packageRequests}
           queuesLoading={queuesLoading}
           queuesError={queuesError}
           queuesTruncated={queuesTruncated}
