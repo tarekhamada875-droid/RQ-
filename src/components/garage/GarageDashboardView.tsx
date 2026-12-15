@@ -25,6 +25,7 @@ import { GarageSubscriptionCard } from "./dashboard/GarageSubscriptionCard";
 import { GarageActiveCountCard } from "./dashboard/GarageActiveCountCard";
 import { useGarageDashboardLiveData } from "../../hooks/useGarageDashboardLiveData";
 import { useOnlineMoments } from "../../hooks/useOnlineMoments";
+import { useBoxBalance } from "../../hooks/useBoxBalance";
 import { getCairoDateKey } from "../../domain/garage/businessDay";
 import type { Garage } from "../../types";
 
@@ -163,7 +164,14 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
   // the Worker rejects it with INSUFFICIENT_CREDITS anyway). While the keypad
   // is open it hides (same rule as the persistent balance card) — the owner
   // is mid-typing and the wall would only push the keypad around.
-  const prepaidCreditTotal = Number(garage?.credits ?? 0);
+  // Local-first: when a chip-box is active, the server wallet is 0 by design
+  // (the whole wallet became chips on this phone), so the spendable balance
+  // is the box's remaining chips plus anything granted into the wallet since
+  // (a mid-box grant waits in the wallet until the box settles). With no box,
+  // the wallet itself is the balance.
+  const boxRemaining = useBoxBalance(garage?.id, prepaidCreditsEnabled);
+  const serverWalletCredits = Number(garage?.credits ?? 0);
+  const prepaidCreditTotal = boxRemaining === null ? serverWalletCredits : boxRemaining + serverWalletCredits;
   const isBalanceDepleted = prepaidCreditsEnabled && prepaidCreditTotal <= 0;
   const shouldShowSmartPrompt = isBalanceDepleted;
   const systemConfig = useSystemConfig();
@@ -202,7 +210,7 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
         }`}
       >
         {!isInputFocused && !isBalanceDepleted && (
-          <GarageSubscriptionCard garage={garage} />
+          <GarageSubscriptionCard garage={garage} creditsOverride={prepaidCreditTotal} />
         )}
 
         {shouldShowSmartPrompt && !isInputFocused && (
