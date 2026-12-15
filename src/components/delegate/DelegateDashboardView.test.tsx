@@ -19,6 +19,7 @@ const listMyPackageRequestsMock = vi.fn().mockResolvedValue([]);
 vi.mock('../../services/delegateService', () => ({
   delegateService: {
     listMyPackageRequests: (...args: unknown[]) => listMyPackageRequestsMock(...args),
+    listMyPackageSales: () => Promise.resolve([]),
   },
 }));
 
