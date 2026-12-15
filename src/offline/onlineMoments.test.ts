@@ -31,22 +31,14 @@ vi.mock('./boxService', () => ({
   settleChipBox: vi.fn()
 }));
 
-vi.mock('../services/vehicleService', () => ({
-  vehicleService: {
-    getInsideVehicles: vi.fn()
-  }
-}));
-
 import { garageService } from '../services/garageService';
 import { adminSubscriberService } from '../services/adminSubscriberService';
-import { vehicleService } from '../services/vehicleService';
 import { cutChipBox, settleChipBox } from './boxService';
 
 const mockedGetGarage = vi.mocked(garageService.getGarageById);
 const mockedGetSubscribers = vi.mocked(adminSubscriberService.getMoreSubscribers);
 const mockedCut = vi.mocked(cutChipBox);
 const mockedSettle = vi.mocked(settleChipBox);
-const mockedGetInside = vi.mocked(vehicleService.getInsideVehicles);
 
 async function seedProfile(storage: NotebookStorage, overrides: Partial<NotebookGarageProfile> = {}): Promise<void> {
   const profile: NotebookGarageProfile = {
@@ -121,20 +113,6 @@ describe('runOnlineMoment', () => {
       lastDoc: null,
       hasMore: false
     });
-    mockedGetInside.mockResolvedValue([
-      {
-        id: 'xyz789',
-        plateNumber: 'xyz 789',
-        plateNumberRaw: 'xyz789',
-        type: 'hourly',
-        status: 'inside',
-        entryTime: new Date(Date.now() - 30 * 60 * 1000).toISOString(),
-        isSubscriber: false,
-        staffName: 'Ali',
-        enteredByEntityId: garageId,
-        enteredByRole: 'garage'
-      }
-    ] as any);
     mockedCut.mockResolvedValue({ ok: true, box: {} as any, walletAfter: 0 });
 
     const summary = await runOnlineMoment(garageId);
@@ -151,9 +129,7 @@ describe('runOnlineMoment', () => {
     expect(profile?.lastTransactionDate).toBe('2026-12-13');
 
     const imported = await storage.getCar('xyz789');
-    expect(imported?.status).toBe('inside');
-    expect(imported?.enteredByEntityId).toBe(garageId);
-    expect(imported?.chipSeq).toBeNull();
+    expect(imported).toBeNull();
 
     const subs = await storage.listSubscribers();
     expect(subs).toHaveLength(1);

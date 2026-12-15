@@ -30,7 +30,6 @@ const stubGarageData: GarageDataContextValue = {
   loadMoreAdminDelegates: vi.fn().mockResolvedValue(undefined),
   refreshAdminLists: vi.fn().mockResolvedValue(undefined),
   isInitialSyncComplete: true,
-  garageLiveStatus: 'connecting',
 };
 
 function Consumer() {

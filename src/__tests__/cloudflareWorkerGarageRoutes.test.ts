@@ -75,11 +75,11 @@ describe('CF8 — Cloudflare Worker Garage Management & Final Hardening Routes',
   const countRows = async (db: TestD1, sql: string, ...bind: unknown[]) =>
     ((await db.prepare(sql).bind(...bind).all()).results || []).length;
 
-  async function seedDeletionGarage(db: TestD1, garageId: string, vehicleCount = 0) {
+  async function seedDeletionGarage(db: TestD1, garageId: string, subscriberCount = 0) {
     await insertGarage(db, { id: garageId, name: 'Existing Hardening Garage', billingModel: 'prepaid_credits' });
-    for (let index = 0; index < vehicleCount; index += 1) {
-      await db.prepare('INSERT INTO vehicles (garageId, id, plateNumber) VALUES (?, ?, ?)')
-        .bind(garageId, `vehicle-${index}`, `TEST${index}`).run();
+    for (let index = 0; index < subscriberCount; index += 1) {
+      await db.prepare('INSERT INTO subscribers (garageId, id, plateNumber) VALUES (?, ?, ?)')
+        .bind(garageId, `subscriber-bulk-${index}`, `TEST${index}`).run();
     }
     await db.prepare('INSERT INTO subscribers (garageId, id, plateNumber) VALUES (?, ?, ?)')
       .bind(garageId, 'subscriber-1', 'TEST-SUBSCRIBER').run();
@@ -246,7 +246,7 @@ describe('CF8 — Cloudflare Worker Garage Management & Final Hardening Routes',
     const body = await deleteRes.json() as any;
     expect(body).toMatchObject({ success: true, garageId: testGarageId, status: 'running', phase: 'preparing', processedRecords: 0 });
     expect(body.jobToken).toMatch(/^[0-9a-f-]{36}$/i);
-    expect(await countRows(db, 'SELECT id FROM vehicles WHERE garageId = ?', testGarageId)).toBe(401);
+    expect(await countRows(db, 'SELECT id FROM subscribers WHERE garageId = ?', testGarageId)).toBe(402);
     const jobRow = (await db.prepare('SELECT * FROM garage_deletion_jobs WHERE id = ?').bind(testGarageId).first()) as any;
     expect(jobRow.executionMode).toBe('client_steps');
 
@@ -259,7 +259,6 @@ describe('CF8 — Cloudflare Worker Garage Management & Final Hardening Routes',
     expect(completed).toMatchObject({ success: true, status: 'completed', phase: 'complete' });
 
     expect(await countRows(db, 'SELECT id FROM garages WHERE id = ?', testGarageId)).toBe(0);
-    expect(await countRows(db, 'SELECT id FROM vehicles WHERE garageId = ?', testGarageId)).toBe(0);
     expect(await countRows(db, 'SELECT id FROM subscribers WHERE garageId = ?', testGarageId)).toBe(0);
     expect(await countRows(db, "SELECT sessionId FROM sessions WHERE role = 'garage' AND entityId = ?", testGarageId)).toBe(0);
     expect(await countRows(db, "SELECT id FROM private_pins WHERE id = 'garage-pin'")).toBe(0);
@@ -323,12 +322,12 @@ describe('CF8 — Cloudflare Worker Garage Management & Final Hardening Routes',
     expect(((await db.prepare('SELECT status FROM garage_deletion_jobs WHERE id = ?').bind(testGarageId).first()) as any).status).toBe('running');
 
     const firstStep = await stepDeletion(testGarageId, startBody.jobToken);
-    expect(await firstStep.json()).toMatchObject({ status: 'running', phase: 'deleting', processedRecords: 3 });
+    expect(await firstStep.json()).toMatchObject({ status: 'running', phase: 'deleting', processedRecords: 4 });
     const status = await api.fetch(new Request(`http://localhost/api/garages/delete-status?garageId=${testGarageId}`, {
       headers: { Authorization: 'Bearer valid-admin-token' }
     }), envWithD1());
     expect(status.status).toBe(200);
-    expect(await status.json()).toMatchObject({ success: true, garageId: testGarageId, status: 'running', phase: 'deleting', processedRecords: 3 });
+    expect(await status.json()).toMatchObject({ success: true, garageId: testGarageId, status: 'running', phase: 'deleting', processedRecords: 4 });
 
     await completeDeletion(testGarageId, startBody.jobToken);
     const completedStatus = await api.fetch(new Request(`http://localhost/api/garages/delete-status?garageId=${testGarageId}`, {
@@ -435,8 +434,8 @@ describe('CF8 — Cloudflare Worker Garage Management & Final Hardening Routes',
       status: 'failed', phase: 'failed', errorCode: 'GARAGE_DELETION_FAILED', processedRecords: 200
     });
     expect(await countRows(db, 'SELECT id FROM garages WHERE id = ?', testGarageId)).toBe(1);
-    expect(await countRows(db, "SELECT id FROM vehicles WHERE garageId = ? AND id = 'vehicle-0'", testGarageId)).toBe(0);
-    expect(await countRows(db, "SELECT id FROM vehicles WHERE garageId = ? AND id = 'vehicle-400'", testGarageId)).toBe(1);
+    expect(await countRows(db, "SELECT id FROM subscribers WHERE garageId = ? AND id = 'subscriber-bulk-0'", testGarageId)).toBe(0);
+    expect(await countRows(db, "SELECT id FROM subscribers WHERE garageId = ? AND id = 'subscriber-bulk-400'", testGarageId)).toBe(1);
     expect(await countRows(db, 'SELECT id FROM garages WHERE id = ?', 'other-garage')).toBe(1);
 
     const retried = await startDeletion(testGarageId);

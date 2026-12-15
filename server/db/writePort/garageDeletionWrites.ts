@@ -197,7 +197,6 @@ export interface GarageDeletionActor {
  * sessions table keyed by (role='garage', entityId).
  */
 const SWEEP_TARGETS: ReadonlyArray<{ table: string; where: string; keyColumns?: ReadonlyArray<string> }> = [
-  { table: 'vehicles', where: 'garageId = ?' },
   { table: 'subscribers', where: 'garageId = ?' },
   { table: 'daily_stats', where: 'garageId = ?', keyColumns: ['garageId', 'dateId'] },
   { table: 'events', where: 'garageId = ?' },

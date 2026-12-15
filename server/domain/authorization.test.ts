@@ -1,13 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ADMIN_ONLY_GARAGE_MAINTENANCE_OPERATIONS,
-  authorizeVehicleGarageScope,
   canSubmitGarageApplication,
   canInvalidateAllSessions,
   canUpdateEntityPin,
   canManageDelegates,
-  canManageGarageScopedData,
-  canRunGarageMaintenance
+  canManageGarageScopedData
 } from './authorization';
 
 describe('garage-scoped authorization policy', () => {
@@ -77,64 +74,5 @@ describe('garage application authorization policy', () => {
     }
     expect(canSubmitGarageApplication(undefined)).toBe(false);
     expect(canSubmitGarageApplication(null)).toBe(false);
-  });
-});
-
-describe('garage reconciliation and projection maintenance authorization', () => {
-  it.each(ADMIN_ONLY_GARAGE_MAINTENANCE_OPERATIONS)('allows admins to run %s', (operation) => {
-    expect(canRunGarageMaintenance({ role: 'admin' }, operation)).toBe(true);
-  });
-
-  it.each(ADMIN_ONLY_GARAGE_MAINTENANCE_OPERATIONS)('denies non-admins from running %s', (operation) => {
-    for (const role of ['garage', 'delegate', 'backend-operator', 'viewer', 'worker']) {
-      expect(canRunGarageMaintenance({ role }, operation)).toBe(false);
-    }
-    expect(canRunGarageMaintenance(undefined, operation)).toBe(false);
-    expect(canRunGarageMaintenance(null, operation)).toBe(false);
-  });
-});
-
-describe('vehicle operation garage-scope authorization', () => {
-  it('uses the session garage for garage owners and permits only a matching requested scope', () => {
-    expect(authorizeVehicleGarageScope({ role: 'garage', garageId: 'garage_1' }, undefined)).toEqual({
-      allowed: true,
-      garageId: 'garage_1'
-    });
-    expect(authorizeVehicleGarageScope({ role: 'garage', garageId: 'garage_1' }, 'garage_1')).toEqual({
-      allowed: true,
-      garageId: 'garage_1'
-    });
-    expect(authorizeVehicleGarageScope({ role: 'garage', garageId: 'garage_1' }, 'garage_2')).toEqual({
-      allowed: false,
-      reason: 'garage_scope_mismatch'
-    });
-  });
-
-  it('preserves the distinct missing-session-garage denial', () => {
-    expect(authorizeVehicleGarageScope({ role: 'garage' }, 'garage_1')).toEqual({
-      allowed: false,
-      reason: 'garage_id_missing'
-    });
-  });
-
-  it('allows admins to target the requested garage and denies unsupported roles', () => {
-    expect(authorizeVehicleGarageScope({ role: 'admin' }, 'garage_2')).toEqual({
-      allowed: true,
-      garageId: 'garage_2'
-    });
-    expect(authorizeVehicleGarageScope({ role: 'admin' }, undefined)).toEqual({
-      allowed: true,
-      garageId: undefined
-    });
-    for (const role of ['delegate', 'backend-operator']) {
-      expect(authorizeVehicleGarageScope({ role, garageId: 'garage_1' }, 'garage_1')).toEqual({
-        allowed: false,
-        reason: 'role_not_authorized'
-      });
-    }
-    expect(authorizeVehicleGarageScope(undefined, undefined)).toEqual({
-      allowed: false,
-      reason: 'role_not_authorized'
-    });
   });
 });

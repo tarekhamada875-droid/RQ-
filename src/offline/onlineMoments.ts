@@ -22,12 +22,11 @@
 import { ApiError } from '../api/apiClient';
 import { garageService } from '../services/garageService';
 import { adminSubscriberService } from '../services/adminSubscriberService';
-import { vehicleService } from '../services/vehicleService';
 import { isLocalFirstEnabled, isPrepaidGarage } from './flag';
 import { getNotebook } from './notebookInstance';
 import { cutChipBox, settleChipBox } from './boxService';
 import type { Garage } from '../types';
-import type { NotebookCarRecord, NotebookGarageProfile, NotebookSubscriber } from './types';
+import type { NotebookGarageProfile, NotebookSubscriber } from './types';
 
 const MAX_SUBSCRIBER_PAGES = 20;
 
@@ -46,16 +45,6 @@ function isAuthError(err: unknown): boolean {
 
 function errText(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
-}
-
-function toMillis(value: Garage['createdAt']): number {
-  if (typeof value === 'number') return value;
-  if (typeof value === 'string' || typeof value === 'object') {
-    if (value && typeof value === 'object' && 'toDate' in value) return value.toDate().getTime();
-    const parsed = Date.parse(String(value));
-    if (Number.isFinite(parsed)) return parsed;
-  }
-  return Date.now();
 }
 
 async function syncGarageFlags(
@@ -145,32 +134,10 @@ async function bootstrapNotebook(garageId: string, garage: Garage): Promise<{ er
   };
   await storage.putGarageProfile(profile);
 
-  try {
-    const inside = await vehicleService.getInsideVehicles(garageId);
-    for (const v of inside) {
-      const raw = v.plateNumberRaw || v.plateNumber;
-      if (!raw || v.status !== 'inside') continue;
-      const car: NotebookCarRecord = {
-        id: raw,
-        plateNumber: v.plateNumber,
-        plateNumberRaw: raw,
-        type: v.type,
-        status: 'inside',
-        isSubscriber: Boolean(v.isSubscriber),
-        entryTime: toMillis(v.entryTime),
-        exitTime: null,
-        totalCost: typeof v.totalCost === 'number' ? v.totalCost : null,
-        enteredByUid: v.staffId || garageId,
-        enteredByEntityId: v.enteredByEntityId || garageId,
-        enteredByRole: v.enteredByRole || 'garage',
-        enteredByName: v.staffName || '',
-        chipSeq: null
-      };
-      await storage.putCar(car);
-    }
-  } catch (err) {
-    errors.push(`insideCars: ${errText(err)}`);
-  }
+  // Phase 5 sweep: the server car system is gone — there are no server-side
+  // inside cars to import. Fresh notebooks start empty; every car from now
+  // on is born in the notebook.
+  void garageId;
 
   return { errors };
 }

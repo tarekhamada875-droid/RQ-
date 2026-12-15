@@ -76,7 +76,6 @@ export const GarageDashboardOverlays = ({
           <GarageReportsLazy
             garage={garage}
             onClose={onCloseReports}
-            showToast={showToast}
           />
         </Suspense>
       )}

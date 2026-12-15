@@ -1,9 +1,10 @@
 /**
  * Local vehicle service tests (Phase 4a) — pins the ENVELOPE contract the
  * hook depends on: check-in returns {success, data:{vehicle, carsInside,
- * dailyCount, credits}}, where credits is the chips remaining; errors carry
- * the SAME Arabic strings the Worker sends so the hook's phrase matching
- * behaves identically offline.
+ * dailyCount}} with NO wallet `credits` (owner bug 2026-12-19: reporting the
+ * box remainder as credits double-counted the balance, -2 per car); errors
+ * carry the SAME Arabic strings the Worker sends so the hook's phrase
+ * matching behaves identically offline.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryNotebookStorage } from './memoryStorage';
@@ -47,7 +48,7 @@ describe('localVehicleService', () => {
     storage = storageRef;
   });
 
-  it('check-in returns the hook envelope with chips remaining as credits', async () => {
+  it('check-in returns the hook envelope and never touches the wallet credits field', async () => {
     await seedProfile(storage);
     await storage.putBox({
       boxId: 'box_1',
@@ -67,7 +68,7 @@ describe('localVehicleService', () => {
 
     expect(res.success).toBe(true);
     const data = (res as { success: true; data: Record<string, unknown> }).data;
-    expect(data.credits).toBe(4);
+    expect(data.credits).toBeUndefined();
     expect(data.carsInside).toBe(1);
     expect(data.dailyCount).toBe(1);
     expect((data.vehicle as { plateNumberRaw: string }).plateNumberRaw).toBe('abc123');

@@ -12,7 +12,6 @@ import {
 import { useBackHandler } from "../../hooks/backHandler";
 import { useGarageInput } from "../../hooks/garageInput";
 import { useVehicleOps } from "../../hooks/vehicleOpsContext";
-import { useGarageData } from "../../hooks/garageDataContext";
 import { ensureDeviceSession, getDeviceSessionUser } from "../../services/deviceSession";
 import { useSystemConfig } from '../../hooks/useSystemConfig';
 import { rateToEgpPerCredit } from '../../utils/creditRate';
@@ -57,7 +56,6 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
   const { plateInputRef, inputRef, isInputFocused, setIsInputFocused } = useGarageInput();
 
   const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const { garageLiveStatus } = useGarageData();
   const shimmerColor = garage?.shimmerColor || '#16a34a';
   const [isCreditGrantHistoryOpen, setIsCreditGrantHistoryOpen] = useState(false);
   const [isReportsOpen, setIsReportsOpen] = useState(false);
@@ -201,7 +199,6 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
         hasNewCreditGrant={hasNewCreditGrant}
         onNavigateOverlay={handleNavigateOverlay}
         onLogout={onLogout}
-        liveStatus={garageLiveStatus}
       />
 
       <main

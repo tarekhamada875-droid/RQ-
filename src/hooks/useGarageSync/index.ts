@@ -110,7 +110,7 @@ export function useGarageSync({
     setDelegate,
     setAllGarages,
   });
-  const { isInitialSyncComplete, resetGate, liveStatus } = useGarageFeed({
+  const { isInitialSyncComplete, resetGate } = useGarageFeed({
     isAuthReady,
     view,
     garage,
@@ -172,7 +172,6 @@ export function useGarageSync({
     loadMoreDelegateGarages,
     delegateGarages,
     isInitialSyncComplete,
-    garageLiveStatus: liveStatus,
   // AUDIT F-1b (2026-11-26): the return object is memoized so the hook's host
   // (useGarageApp) can spread it into the memoized GarageDataProvider bucket
   // without busting that memo on every render. Before, every host render
@@ -182,5 +181,5 @@ export function useGarageSync({
     adminListsLoading, adminListsError, loadAdminGaragePage, loadAdminDelegatePage,
     refreshAdminLists, delegatePagination, delegateListsLoading,
     delegateListsError, delegateDashboardLoading, delegateDashboardError, retryDelegateDashboard,
-    loadMoreDelegateGarages, delegateGarages, isInitialSyncComplete, liveStatus]);
+    loadMoreDelegateGarages, delegateGarages, isInitialSyncComplete]);
 }

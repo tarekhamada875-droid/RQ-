@@ -203,40 +203,6 @@ describe('Phase 3 PR 6 — garage-scoped read doors (D1-only)', () => {
     expect(grant.success).toBe(true);
   });
 
-  it('vehicle doors: inside, by-plate (hit and miss), day history', async () => {
-    const db = createTestD1();
-    await seedD1All(db);
-    const { start } = getCairoDayBounds(TODAY);
-    const vehicles = [
-      { id: 'ABC 123', status: 'inside', entryMs: start.getTime() + 30000, exitMs: null, cost: null, isSubscriber: true, debit: { creditsUsed: 0 } },
-      { id: 'XYZ 999', status: 'inside', entryMs: start.getTime() + 90000, exitMs: null, cost: null, isSubscriber: false, debit: null },
-      { id: 'OLD 001', status: 'exited', entryMs: start.getTime() - 60000, exitMs: start.getTime() + 120000, cost: 10, isSubscriber: false, debit: null }
-    ];
-    for (const v of vehicles) {
-      await db.prepare(
-        `INSERT INTO vehicles (garageId, id, plate, plateNumber, plateNumberRaw, type, status, isSubscriber,
-           entryTime, exitTime, totalCost, staffId, staffName, enteredByUid, enteredByEntityId, enteredByRole,
-           operationId, operationVersion, creditDebitJson)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      ).bind(
-        'g1', v.id, v.id, v.id.replace(/\s+/g, ''), v.id, 'car', v.status, v.isSubscriber ? 1 : 0,
-        v.entryMs, v.exitMs, v.cost, 'admin-uid', 'Admin', 'admin-uid', 'auth_pin', 'admin',
-        `op-${v.id}`, 1, v.debit ? JSON.stringify(v.debit) : null
-      ).run();
-    }
-    d1State.db = db;
-    const inside = await (await adminGet('/api/vehicles/inside?garageId=g1')).json();
-    expect(inside.vehicles.map((v: any) => v.id)).toEqual(['XYZ 999', 'ABC 123']);
-    expect(inside.count).toBe(2);
-    expect(inside.truncated).toBe(false);
-    const plate = await (await adminGet('/api/vehicles/by-plate?garageId=g1&plate=ABC%20123')).json();
-    expect(plate.success).toBe(true);
-    const plateMiss = await (await adminGet('/api/vehicles/by-plate?garageId=g1&plate=NOPE')).json();
-    expect(plateMiss.success).toBe(true);
-    const history = await (await adminGet('/api/vehicles/history?garageId=g1&limit=3')).json();
-    expect(history.logs.map((l: any) => l.id)).toEqual(['log-credit', 'log-3', 'log-2']);
-  });
-
   it('GET /api/garages/:id/credit-ledger pages for admins, with kind filter', async () => {
     const db = createTestD1();
     await seedD1All(db);

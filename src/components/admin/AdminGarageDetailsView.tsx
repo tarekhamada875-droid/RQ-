@@ -22,7 +22,6 @@ import { AdminGarageHeroAndStats } from './garage-details/AdminGarageHeroAndStat
 import { AdminGarageFinancialsSection } from './garage-details/AdminGarageFinancialsSection';
 import { AdminGarageZoneHead } from './garage-details/AdminGarageZoneHead';
 import { AdminGarageModals } from './garage-details/AdminGarageModals';
-import { AdminGarageMaintenanceSection } from './garage-details/AdminGarageMaintenanceSection';
 import { AdminCreditGrantPanel } from './AdminCreditGrantPanel';
 import { AdminGarageCreditRateSection } from './AdminGarageCreditRateSection';
 import { CreditGrantHistoryView } from '../garage/CreditGrantHistoryView';
@@ -211,14 +210,6 @@ export const AdminGarageDetailsView = memo(({
             hasRateChanges={actions.hasRateChanges}
             isSavingRates={actions.isSavingRates}
             handleSaveRates={actions.handleSaveRates}
-          />
-
-          {/* Phase 2 (owner connected-audit plan): maintenance healer — the
-              server recounts inside vehicles from the records and heals both
-              counter copies (garage doc + maintained summary). */}
-          <AdminGarageMaintenanceSection
-            garage={selectedGarageForDetails}
-            onRefreshAdminLists={onRefreshAdminLists}
           />
         </section>
       </div>

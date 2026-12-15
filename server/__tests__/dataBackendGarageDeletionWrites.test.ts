@@ -47,8 +47,8 @@ const garagePost = async (path: string, body?: unknown) => {
 async function seedD1(db: NonNullable<D1BackendTestState['db']>) {
   await insertGarage(db, { id: 'g1', name: 'Garage One', billingModel: 'prepaid_credits' });
   await db.prepare('UPDATE garages SET credits = ?, totalAdminRevenue = ? WHERE id = ?').bind(5, 0, 'g1').run();
-  for (const [id, plate] of [['v1', 'TEST1'], ['v2', 'TEST2'], ['v3', 'TEST3']] as const) {
-    await db.prepare('INSERT INTO vehicles (garageId, id, plateNumber) VALUES (?, ?, ?)').bind('g1', id, plate).run();
+  for (const [id, plate] of [['sub-bulk-1', 'TEST1'], ['sub-bulk-2', 'TEST2'], ['sub-bulk-3', 'TEST3']] as const) {
+    await db.prepare('INSERT INTO subscribers (garageId, id, plateNumber) VALUES (?, ?, ?)').bind('g1', id, plate).run();
   }
   await db.prepare('INSERT INTO subscribers (garageId, id, plateNumber) VALUES (?, ?, ?)').bind('g1', 'sub-1', 'TEST-SUBSCRIBER').run();
   await db.prepare('INSERT INTO events (garageId, id) VALUES (?, ?)').bind('g1', 'event-1').run();
@@ -107,7 +107,6 @@ describe('Phase 3 PR 8 — garage deletion flow (D1)', () => {
     const count = async (sql: string, ...bind: unknown[]) =>
       ((await db.prepare(sql).bind(...bind).all()).results || []).length;
     expect(await count('SELECT id FROM garages WHERE id = ?', 'g1')).toBe(0);
-    expect(await count('SELECT id FROM vehicles WHERE garageId = ?', 'g1')).toBe(0);
     expect(await count('SELECT id FROM subscribers WHERE garageId = ?', 'g1')).toBe(0);
     expect(await count('SELECT id FROM events WHERE garageId = ?', 'g1')).toBe(0);
     expect(await count('SELECT id FROM credit_ledger WHERE garageId = ?', 'g1')).toBe(0);

@@ -16,8 +16,6 @@ import {
 } from 'lucide-react';
 import { Garage } from '../../../types';
 import { IconButton } from '../../ui/IconButton';
-import { useOnlineStatus } from '../../../hooks/useOnlineStatus';
-import { isLocalFirstEnabled, isPrepaidGarage } from '../../../offline/flag';
 
 interface GarageDashboardHeaderAndDrawerProps {
   garage: Garage;
@@ -28,7 +26,6 @@ interface GarageDashboardHeaderAndDrawerProps {
   hasNewCreditGrant: boolean;
   onNavigateOverlay: (overlay: string) => void;
   onLogout: () => void;
-  liveStatus?: 'connecting' | 'live' | 'reconnecting';
 }
 
 export const GarageDashboardHeaderAndDrawer = memo(({
@@ -40,14 +37,7 @@ export const GarageDashboardHeaderAndDrawer = memo(({
   hasNewCreditGrant,
   onNavigateOverlay,
   onLogout,
-  liveStatus,
 }: GarageDashboardHeaderAndDrawerProps) => {
-  // Owner request (2026-12-15): the connection pill must not keep alarming
-  // while offline. For a local-first garage, offline is normal life — cars
-  // keep working from the notebook — so the «جاري إعادة الاتصال» pill hides
-  // when the device is actually offline and the dots never pulse.
-  const { isOnline } = useOnlineStatus();
-  const offlineIsNormal = !isOnline && isLocalFirstEnabled() && isPrepaidGarage(garage);
   return (
     <>
       {/* Slim header (owner request, 2026-12-05): ~half the old height so
@@ -62,27 +52,6 @@ export const GarageDashboardHeaderAndDrawer = memo(({
                   {garage?.name}
                 </span>
               </div>
-              {/* PR N: live-status pill moved here from GarageActiveCountCard.
-                  Sized text-[10px] py-0.5 with no vertical margins so the
-                  slim header height does not grow by even 1px. */}
-              {liveStatus === 'live' && (
-                <span
-                  className="inline-flex items-center gap-1 rounded-full bg-white/85 px-2 py-0.5 text-[10px] font-bold text-amber-700"
-                  aria-label="مباشر"
-                >
-                  <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
-                  {'مباشر'}
-                </span>
-              )}
-              {liveStatus === 'reconnecting' && !offlineIsNormal && (
-                <span
-                  className="inline-flex items-center gap-1 rounded-full bg-white/85 px-2 py-0.5 text-[10px] font-bold text-slate-500"
-                  aria-label="جاري إعادة الاتصال"
-                >
-                  <span className="h-1.5 w-1.5 rounded-full bg-slate-400" />
-                  {'جاري إعادة الاتصال'}
-                </span>
-              )}
             </div>
 
             <div className="flex items-center gap-2">

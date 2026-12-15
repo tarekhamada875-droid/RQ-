@@ -13,7 +13,6 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { createTestD1 } from '../testD1';
 import type { TestD1 } from '../testD1';
 import * as garages from './garages';
-import * as vehicles from './vehicles';
 import * as subscribers from './subscribers';
 import * as dailyStats from './dailyStats';
 import * as idempotency from './idempotency';
@@ -114,53 +113,6 @@ describe('garages repo', () => {
   });
 });
 
-describe('vehicles repo', () => {
-  it('upserts with merge semantics: omitted columns keep their values', async () => {
-    await seedGarage();
-    await vehicles.upsertVehicle(db, 'g1', 'ABC123', {
-      plateNumber: 'ABC 123',
-      plateNumberRaw: 'ABC123',
-      type: 'car',
-      status: 'inside',
-      entryTime: NOW,
-      isSubscriber: false
-    });
-    await vehicles.upsertVehicle(db, 'g1', 'ABC123', { status: 'outside', exitTime: NOW + 1000 });
-    const vehicle = await vehicles.getVehicle(db, 'g1', 'ABC123');
-    expect(vehicle!.status).toBe('outside');
-    expect(vehicle!.type).toBe('car');
-    expect(vehicle!.entryTime).toBe(NOW);
-    expect(vehicle!.exitTime).toBe(NOW + 1000);
-    expect(vehicle!.plateNumberRaw).toBe('ABC123');
-  });
-
-  it('finds vehicles by plate and by status', async () => {
-    await seedGarage();
-    await vehicles.upsertVehicle(db, 'g1', 'A1', { plateNumberRaw: 'A1', status: 'inside', entryTime: NOW });
-    await vehicles.upsertVehicle(db, 'g1', 'B2', { plateNumberRaw: 'B2', status: 'outside', entryTime: NOW + 1 });
-    expect((await vehicles.findVehicleByPlateRaw(db, 'g1', 'B2'))!.id).toBe('B2');
-    const inside = await vehicles.queryVehiclesByStatus(db, 'g1', 'inside');
-    expect(inside.map((v) => v.id)).toEqual(['A1']);
-  });
-
-  it('transitionVehicleStatus only moves vehicles in the expected state', async () => {
-    await seedGarage();
-    await vehicles.upsertVehicle(db, 'g1', 'A1', { status: 'outside' });
-    const moved = await vehicles.transitionVehicleStatus(db, 'g1', 'A1', 'outside', 'inside', { entryTime: NOW });
-    expect(moved).toBe(true);
-    const blocked = await vehicles.transitionVehicleStatus(db, 'g1', 'A1', 'outside', 'inside');
-    expect(blocked).toBe(false);
-    expect((await vehicles.getVehicle(db, 'g1', 'A1'))!.status).toBe('inside');
-  });
-
-  it('deletes vehicles', async () => {
-    await seedGarage();
-    await vehicles.upsertVehicle(db, 'g1', 'A1', { status: 'inside' });
-    expect(await vehicles.deleteVehicle(db, 'g1', 'A1')).toBe(1);
-    expect(await vehicles.getVehicle(db, 'g1', 'A1')).toBeNull();
-  });
-});
-
 describe('subscribers repo', () => {
   it('looks a subscriber up by plateRaw first, then by normalized number', async () => {
     await seedGarage();
@@ -219,7 +171,7 @@ describe('dailyStats repo', () => {
 });
 
 describe('idempotency repo — the concurrency guard', () => {
-  const endpoint = '/api/vehicles/check-in';
+  const endpoint = '/api/subscribers/add';
 
   it('claims a fresh key and returns the duplicate with the cached result afterwards', async () => {
     const id = idempotency.idempotencyRecordId('key-1', endpoint, 'user-1');
@@ -441,7 +393,7 @@ describe('activityLogs repo', () => {
 });
 
 describe('the check-in write batch — full transaction discipline', () => {
-  const endpoint = '/api/vehicles/check-in';
+  const endpoint = '/api/subscribers/add';
 
   it('commits the whole guarded write set when every guard passes', async () => {
     await seedGarage({ credits: 3 });
@@ -452,9 +404,9 @@ describe('the check-in write batch — full transaction discipline', () => {
       db.prepare(claim.sql).bind(...claim.params),
       db.prepare('UPDATE garages SET credits = credits - 1, updatedAt = ? WHERE id = ?').bind(NOW, 'g1'),
       db.prepare(
-        `INSERT INTO vehicles (garageId, id, plateNumberRaw, status, entryTime, isSubscriber)
-         VALUES ('g1', 'A1', 'A1', 'inside', ?, 0)
-         ON CONFLICT (garageId, id) DO UPDATE SET status = excluded.status, entryTime = excluded.entryTime`
+        `INSERT INTO maintained_summary (garageId, docId, carsInside, updatedAt)
+         VALUES ('g1', 'current', 1, ?)
+         ON CONFLICT (garageId, docId) DO UPDATE SET carsInside = excluded.carsInside, updatedAt = excluded.updatedAt`
       ).bind(NOW),
       db.prepare(
         `UPDATE garages SET carsInside = MAX(0, carsInside + 1), todayCount = todayCount + 1, lastTransactionDate = '2026-12-07' WHERE id = 'g1'`
@@ -465,8 +417,8 @@ describe('the check-in write batch — full transaction discipline', () => {
     const garage = await garages.getGarage(db, 'g1');
     expect(garage!.credits).toBe(2);
     expect(garage!.carsInside).toBe(1);
-    const vehicle = await vehicles.getVehicle(db, 'g1', 'A1');
-    expect(vehicle!.status).toBe('inside');
+    const summaryRow = await db.prepare('SELECT carsInside FROM maintained_summary WHERE garageId = ? AND docId = ?').bind('g1', 'current').first() as any;
+    expect(Number(summaryRow.carsInside)).toBe(1);
     const dup = await idempotency.claimIdempotencyRecord(db, { idempotencyKey: 'key-1', endpoint, actorUid: 'u1', requestFingerprint: 'fp-1' }, NOW + 1);
     expect(dup.status).toBe('duplicate');
   });
@@ -481,16 +433,16 @@ describe('the check-in write batch — full transaction discipline', () => {
       db.prepare(claim.sql).bind(...claim.params),
       db.prepare('UPDATE garages SET credits = credits - 1, updatedAt = ? WHERE id = ?').bind(NOW, 'g1'),
       db.prepare(
-        `INSERT INTO vehicles (garageId, id, plateNumberRaw, status, entryTime, isSubscriber)
-         VALUES ('g1', 'A1', 'A1', 'inside', ?, 0)
-         ON CONFLICT (garageId, id) DO UPDATE SET status = excluded.status, entryTime = excluded.entryTime`
+        `INSERT INTO maintained_summary (garageId, docId, carsInside, updatedAt)
+         VALUES ('g1', 'current', 1, ?)
+         ON CONFLICT (garageId, docId) DO UPDATE SET carsInside = excluded.carsInside, updatedAt = excluded.updatedAt`
       ).bind(NOW)
     ])).rejects.toThrow('D1_GUARD_INSUFFICIENT_CREDITS');
 
     const garage = await garages.getGarage(db, 'g1');
     expect(garage!.credits).toBe(0);
     expect(garage!.carsInside).toBe(0);
-    expect(await vehicles.getVehicle(db, 'g1', 'A1')).toBeNull();
+    expect(await db.prepare('SELECT carsInside FROM maintained_summary WHERE garageId = ? AND docId = ?').bind('g1', 'current').first()).toBeNull();
     expect(await idempotency.getIdempotencyRecord(db, claimId)).toBeNull();
   });
 
