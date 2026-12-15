@@ -13,7 +13,7 @@ import { useBackHandler } from './backHandler';
  * Responsibilities:
  *   - activeTab state (persisted to localStorage) + legacy-tab migration
  *     effect (older browser storage may point at retired tabs like
- *     'overview' / 'packages' / 'trial_leads' — those
+ *     'overview' / 'trial_leads' — those
  *     values are normalized to their successors on mount).
  *   - adminSearch state (keystrokes from AdminHeader's search field).
  *   - Pre-normalized search index (searchableGarages) — built once when
@@ -54,17 +54,19 @@ interface UseAdminGarageListsResult {
 }
 
 export function useAdminGarageLists(allGarages: Garage[]): UseAdminGarageListsResult {
-  // `activeTab` includes retired values ('overview' | 'packages' | 'trial_leads')
+  // `activeTab` includes retired values ('overview' | 'trial_leads')
   // so the redirect effect below can detect and migrate them out
   // of older browsers' localStorage. They have no UI surface.
+  // ('packages' used to be retired too — the subscription-packages view
+  // now owns it, so it stays a live tab.)
   const [activeTab, setActiveTab] = useLocalStorageState<AdminTab>('app_admin_tab', 'garages');
   const [adminSearch, setAdminSearch] = useState<string>('');
 
   // Older browser storage may point at retired tabs. Normalize these saved
-  // values without touching user data.
+  // values without touching user data. ('packages' is a live tab again —
+  // the subscription-packages view — so it must NOT be migrated.)
   useEffect(() => {
     if (activeTab === 'trial_leads' || activeTab === 'overview') setActiveTab('garages');
-    else if (activeTab === 'packages') setActiveTab('catalog_settings');
   }, [activeTab, setActiveTab]);
 
   // ── Back-handler for sub-tabs ──────────────────────────────────────
