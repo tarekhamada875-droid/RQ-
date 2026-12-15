@@ -33,8 +33,8 @@ async function seedLocalD1(): Promise<void> {
     "INSERT OR IGNORE INTO admin_settings (id, isActive, updatedAt) VALUES ('auth_pin', 1, ?)"
   ).bind(now).run();
   await localD1.prepare(
-    "INSERT OR IGNORE INTO garages (id, name, phone, hourlyRate, credits, billingModel, totalRevenue, status, updatedAt) VALUES ('ui-fixture-garage', 'UI Fixture Garage', '01000000000', 25, 500, 'prepaid_credits', 875, 'active', ?)"
-  ).bind(now).run();
+    "INSERT OR IGNORE INTO garages (id, name, phone, hourlyRate, packageEndsAt, packageId, packageName, status, updatedAt) VALUES ('ui-fixture-garage', 'UI Fixture Garage', '01000000000', 25, ?, 'fixture_30d', 'باقة تجريبية 30 يوم', 'active', ?)"
+  ).bind(now + 30 * 86_400_000, now).run();
   await localD1.prepare(
     "INSERT OR IGNORE INTO delegates (id, name, phone, status, updatedAt) VALUES ('ui-fixture-delegate', 'UI Fixture Delegate', '01000000001', 'active', ?)"
   ).bind(now).run();
