@@ -16,6 +16,9 @@ import {
   buildGarageReportStatsFromDailyStats,
   pickReportsNoticeState,
 } from './reports/garageReportStats';
+import { isLocalFirstEnabled, isPrepaidGarage } from '../../offline/flag';
+import { getNotebook } from '../../offline/notebookInstance';
+import { notebookDailyReport, notebookMonthlyReport } from '../../offline/notebookReports';
 
 type ReportViewMode = 'initial' | 'daily' | 'monthly';
 
@@ -50,6 +53,11 @@ export const GarageReportsView = memo(({
   const [monthlyError, setMonthlyError] = useState(false);
   const [monthlyDaysWithData, setMonthlyDaysWithData] = useState(0);
 
+  // Local-first garages (credit garages, Phase 4b) report from the phone's
+  // notebook — the garage-private history IS the truth, and it works with
+  // zero network. Everyone else keeps the server fetches.
+  const useNotebookReports = isLocalFirstEnabled() && isPrepaidGarage(garage);
+
   // ── Daily report: fetch server summary + one-doc fallback ──────
   // Only runs when viewMode === 'daily'. This replaces the old on-demand
   // activity-log listener (which cost ~50 reads per reports visit and could
@@ -81,15 +89,49 @@ export const GarageReportsView = memo(({
 
   useEffect(() => {
     if (viewMode !== 'daily' || !garage?.id) return;
+    if (useNotebookReports) {
+      let active = true;
+      setIsInitialLoad(true);
+      void getNotebook().then((storage) => notebookDailyReport(storage)).then((report) => {
+        if (!active) return;
+        setDashboardSummary(null);
+        setFallbackStats({
+          totalExited: report.totalExited,
+          hourlyExited: report.hourlyExited,
+          overnightExited: report.overnightExited,
+          todayRevenue: report.todayRevenue
+        });
+        setIsInitialLoad(false);
+      });
+      return () => { active = false; };
+    }
     setIsInitialLoad(true);
     // PR E: no listener anymore — refreshFromFirestore fetches the summary
     // AND the one-doc fallback in one parallel batch.
     refreshFromFirestore();
-  }, [viewMode, garage?.id, refreshFromFirestore]);
+  }, [viewMode, garage?.id, refreshFromFirestore, useNotebookReports]);
 
   // ── Monthly report: fetch 30-day revenue from daily_stats ──────────
   useEffect(() => {
     if (viewMode !== 'monthly' || !garage?.id) return;
+    if (useNotebookReports) {
+      let active = true;
+      setMonthlyLoading(true);
+      setMonthlyError(false);
+      void getNotebook().then((storage) => notebookMonthlyReport(storage)).then((report) => {
+        if (!active) return;
+        setMonthlyRevenue(report.totalRevenue);
+        setMonthlyDaysWithData(report.daysWithData);
+      })
+        .catch(() => {
+          if (!active) return;
+          setMonthlyError(true);
+        })
+        .finally(() => {
+          if (active) setMonthlyLoading(false);
+        });
+      return () => { active = false; };
+    }
     let active = true;
     setMonthlyLoading(true);
     setMonthlyError(false);
@@ -107,7 +149,7 @@ export const GarageReportsView = memo(({
         if (active) setMonthlyLoading(false);
       });
     return () => { active = false; };
-  }, [viewMode, garage?.id]);
+  }, [viewMode, garage?.id, useNotebookReports]);
 
   // ── Back button: daily/monthly → initial, initial → close ─────────
   const handleBack = () => {

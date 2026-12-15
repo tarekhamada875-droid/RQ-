@@ -91,6 +91,10 @@ export function createIndexedDbNotebookStorage(db?: IDBDatabase): NotebookStorag
       const all = await withStore<NotebookCarRecord[]>(await getDb(), CAR_STORE, 'readonly', (store) => store.getAll() as IDBRequest<NotebookCarRecord[]>);
       return all.filter((car) => car.status === 'inside');
     },
+    async listCars() {
+      const all = await withStore<NotebookCarRecord[]>(await getDb(), CAR_STORE, 'readonly', (store) => store.getAll() as IDBRequest<NotebookCarRecord[]>);
+      return all.map((car) => ({ ...car }));
+    },
     async listSubscribers() {
       return withStore<NotebookSubscriber[]>(await getDb(), SUBSCRIBER_STORE, 'readonly', (store) => store.getAll() as IDBRequest<NotebookSubscriber[]>);
     },
