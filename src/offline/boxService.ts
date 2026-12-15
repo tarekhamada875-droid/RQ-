@@ -14,6 +14,7 @@
 import { apiFetch } from '../api/apiClient';
 import { generateIdempotencyKey } from '../types/apiContracts';
 import { getCanonicalSessionId } from '../services/deviceSession';
+import { notifyNotebookChanged } from './notebookEvents';
 import type { ChipBoxState, NotebookStorage } from './types';
 
 interface CutResponse {
@@ -76,6 +77,7 @@ export async function cutChipBox(storage: NotebookStorage): Promise<{ ok: true; 
     });
     const box = boxFromCutResult(res.data, now);
     await storage.putBox(box);
+    notifyNotebookChanged();
     return { ok: true, box, walletAfter: res.data.credits ?? 0 };
   } catch (err) {
     return { ok: false, error: err };
@@ -101,8 +103,24 @@ export async function settleChipBox(
     });
     if (!res.data?.settled) return { ok: false, error: 'BOX_SETTLE_FAILED' };
     await storage.clearBox();
+    notifyNotebookChanged();
     return { ok: true, chipsReturned: res.data.chipsReturned ?? 0 };
   } catch (err) {
     return { ok: false, error: err };
   }
+}
+
+/**
+ * Bank-desk bridge: a server operation that debits the wallet (subscriber
+ * add/renewal) cannot run while the wallet lives in a box — the wallet is 0
+ * by design. Settling the active box hands the burned list home and refunds
+ * every unused chip, so the wallet is whole again and the debit can happen.
+ * Best-effort: when it fails (offline), the box stays intact and the debit
+ * fails with its normal insufficient-credit error — nothing is lost, the
+ * next online moment retries the settle.
+ */
+export async function settleActiveBoxForBankDebit(storage: NotebookStorage): Promise<void> {
+  const box = await storage.getBox();
+  if (!box) return;
+  await settleChipBox(storage);
 }

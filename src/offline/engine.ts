@@ -26,6 +26,7 @@ import type {
   NotebookStorage,
   NotebookSubscriber
 } from './types';
+import { notifyNotebookChanged } from './notebookEvents';
 
 function isSubscriberAuthoritative(subscriber: NotebookSubscriber | null, today: string): boolean {
   if (!subscriber) return false;
@@ -96,6 +97,7 @@ export async function notebookCheckIn(
   };
   chipsRemaining = box.chips - box.burnedSeqs.length;
   await storage.putBox(box);
+  notifyNotebookChanged();
 
   const car: NotebookCarRecord = {
     id: input.plateRaw,

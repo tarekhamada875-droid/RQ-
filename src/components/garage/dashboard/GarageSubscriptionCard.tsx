@@ -7,14 +7,20 @@ import { CRITICAL_CREDIT_THRESHOLD, LOW_CREDIT_WARNING_THRESHOLD } from '../../.
 
 interface GarageSubscriptionCardProps {
   garage: Garage;
+  /**
+   * Local-first: when a chip-box is active the server wallet is 0 by design,
+   * so the dashboard passes the box-aware spendable total here. When absent,
+   * the card reads the server wallet as before.
+   */
+  creditsOverride?: number;
 }
 
 // The five falling tracks, center-out: center (0s) → inner pair (0.12s) →
 // outer pair (0.24s). The digital-rain costume rides these frozen tracks.
 const DEBIT_RAIN_POSITIONS = ["center", "inner-left", "inner-right", "outer-left", "outer-right"] as const;
 
-export const GarageSubscriptionCard = memo(({ garage }: GarageSubscriptionCardProps) => {
-  const totalCredits = Math.max(0, Number(garage.credits ?? 0));
+export const GarageSubscriptionCard = memo(({ garage, creditsOverride }: GarageSubscriptionCardProps) => {
+  const totalCredits = Math.max(0, Number(creditsOverride ?? garage.credits ?? 0));
   const isLowCredit = totalCredits <= LOW_CREDIT_WARNING_THRESHOLD;
   const isCriticalCredit = totalCredits <= CRITICAL_CREDIT_THRESHOLD;
   const previousCredits = useRef<number | null>(null);
