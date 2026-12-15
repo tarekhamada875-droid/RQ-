@@ -205,7 +205,7 @@ export async function notebookCostPreview(plateRaw: string): Promise<number | nu
 }
 
 /**
- * Notebook twin of `vehicleService.getVehicleDocOnce` — answers the typed
+ * Notebook twin of the old server vehicle lookup — answers the typed
  * plate from the phone itself so the red checkout button works with zero
  * network (RegistrationCard's debounced verification seam).
  */

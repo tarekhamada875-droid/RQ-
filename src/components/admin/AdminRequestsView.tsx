@@ -63,9 +63,9 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
   // Package request action state — the LIST itself is owned by the
   // useAdminPendingQueues hook (server-authoritative, fail-loud) and arrives
   // via props; this view only tracks in-flight actions + action errors.
-  const [processingPackageRequestId, setProcessingCreditRequestId] = useState<string | null>(null);
-  const [processingPackageRequestAction, setProcessingCreditRequestAction] = useState<'approve' | 'reject' | null>(null);
-  const [packageRequestError, setCreditRequestError] = useState<string | null>(null);
+  const [processingPackageRequestId, setProcessingPackageRequestId] = useState<string | null>(null);
+  const [processingPackageRequestAction, setProcessingPackageRequestAction] = useState<'approve' | 'reject' | null>(null);
+  const [packageRequestError, setPackageRequestError] = useState<string | null>(null);
 
   // One-tap irreversible actions get the shared confirm dialog first (audit
   // 2026-12-14): rejecting a garage discards the delegate's work, approving
@@ -125,15 +125,15 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
     }
   };
 
-  const processCreditRequest = async (
+  const processPackageRequest = async (
     request: DelegatePackageRequest,
     action: 'approve' | 'reject',
     rejectionReason?: string,
   ) => {
     if (processingPackageRequestId) return;
-    setProcessingCreditRequestId(request.id);
-    setProcessingCreditRequestAction(action);
-    setCreditRequestError(null);
+    setProcessingPackageRequestId(request.id);
+    setProcessingPackageRequestAction(action);
+    setPackageRequestError(null);
     try {
       if (action === 'approve') {
         await adminBillingService.approvePackageRequest(request.id, `apr_${request.id}`);
@@ -143,12 +143,12 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
       handleRetryQueues();
     } catch (error) {
       console.error(`Failed to ${action} package request:`, error);
-      setCreditRequestError(action === 'approve'
+      setPackageRequestError(action === 'approve'
         ? 'تعذر الموافقة على طلب الباقة. يرجى المحاولة مرة أخرى.'
         : 'تعذر رفض طلب الباقة. يرجى المحاولة مرة أخرى.');
     } finally {
-      setProcessingCreditRequestId(null);
-      setProcessingCreditRequestAction(null);
+      setProcessingPackageRequestId(null);
+      setProcessingPackageRequestAction(null);
     }
   };
 
@@ -162,11 +162,11 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
     await processGarage(garage, action);
   };
 
-  const runConfirmedCredit = async (request: DelegatePackageRequest, action: 'approve' | 'reject') => {
+  const runConfirmedPackage = async (request: DelegatePackageRequest, action: 'approve' | 'reject') => {
     const reason = action === 'reject' ? rejectReason.trim() : undefined;
     setConfirmTarget(null);
     setRejectReason('');
-    await processCreditRequest(request, action, reason);
+    await processPackageRequest(request, action, reason);
   };
 
   return (
@@ -396,7 +396,7 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
             </>
           )}
           confirmText="موافقة وتفعيل الباقة"
-          onConfirm={() => runConfirmedCredit(confirmTarget.request, 'approve')}
+          onConfirm={() => runConfirmedPackage(confirmTarget.request, 'approve')}
           onCancel={() => setConfirmTarget(null)}
         />
       )}
@@ -413,7 +413,7 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
             </>
           )}
           confirmText="تأكيد الرفض"
-          onConfirm={() => runConfirmedCredit(confirmTarget.request, 'reject')}
+          onConfirm={() => runConfirmedPackage(confirmTarget.request, 'reject')}
           onCancel={() => setConfirmTarget(null)}
         >
           <div className="space-y-1.5 text-right">
