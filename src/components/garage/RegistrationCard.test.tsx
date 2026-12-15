@@ -48,6 +48,34 @@ vi.mock('../../services', () => {
   return { garageService: _svc, garageDeletionService: _svc, vehicleService: _svc, delegateService: _svc, adminService: _svc, authService: _svc };
 });
 
+// The inside-car lookup now reads the phone's notebook (Phase 5 sweep):
+// tests seed a memory notebook instead of mocking a server read.
+const makeNotebookCar = (v: Vehicle, overrides: Record<string, unknown> = {}) => ({
+  id: v.plateNumberRaw,
+  plateNumber: v.plateNumber,
+  plateNumberRaw: v.plateNumberRaw,
+  type: v.type === 'overnight' ? 'overnight' : 'hourly',
+  status: 'inside',
+  isSubscriber: false,
+  entryTime: typeof v.entryTime === 'number' ? v.entryTime : new Date(v.entryTime as any).getTime(),
+  exitTime: null,
+  totalCost: null,
+  enteredByUid: 'test-uid',
+  enteredByEntityId: 'garage-accessibility-test',
+  enteredByRole: 'garage',
+  enteredByName: 'Garage',
+  chipSeq: null,
+  ...overrides,
+});
+
+const seedNotebook = async (cars: ReturnType<typeof makeNotebookCar>[] = []) => {
+  const storage = createMemoryNotebookStorage();
+  for (const car of cars) {
+    await storage.putCar(car as any);
+  }
+  setNotebookForTests(storage);
+};
+
 const INSIDE_VEHICLE: Vehicle = {
   id: 'س5',
   plateNumber: 'س 5',
@@ -108,14 +136,14 @@ const typePlateSa5 = () => {
 };
 
 describe('RegistrationCard accessible plate input', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.stubGlobal('ResizeObserver', class {
       observe() {}
       unobserve() {}
       disconnect() {}
     });
-    // Default: the garage has never seen this plate (no doc).
-    serviceMocks.getVehicleDocOnce.mockResolvedValue(null);
+    // Default: the notebook has never seen any plate (fresh memory storage).
+    await seedNotebook();
   });
 
   afterEach(() => {
@@ -142,15 +170,14 @@ describe('RegistrationCard accessible plate input', () => {
   });
 });
 
-describe('RegistrationCard already-inside mode (server lookup, PR2 2026-11-23)', () => {
-  beforeEach(() => {
+describe('RegistrationCard already-inside mode (notebook lookup, phase 5 sweep 2026-12-19)', () => {
+  beforeEach(async () => {
     vi.stubGlobal('ResizeObserver', class {
       observe() {}
       unobserve() {}
       disconnect() {}
     });
-    serviceMocks.getVehicleDocOnce.mockReset();
-    serviceMocks.getVehicleDocOnce.mockResolvedValue(null);
+    await seedNotebook();
   });
 
   afterEach(() => {
@@ -200,9 +227,9 @@ describe('RegistrationCard already-inside mode (server lookup, PR2 2026-11-23)',
     expect(getPlateText()).toBe('');
   });
 
-  it('shows the checkout receipt when the server says the typed plate is inside', async () => {
+  it('shows the checkout receipt when the notebook says the typed plate is inside', async () => {
     const onConfirmCheckOut = vi.fn();
-    serviceMocks.getVehicleDocOnce.mockResolvedValue(INSIDE_VEHICLE);
+    await seedNotebook([makeNotebookCar(INSIDE_VEHICLE)]);
     renderRegistrationCard({ isInputFocused: true, onConfirmCheckOut, receiptCoolDownMs: 0 });
 
     typePlateSa5();
@@ -210,8 +237,6 @@ describe('RegistrationCard already-inside mode (server lookup, PR2 2026-11-23)',
     // The lookup is debounced 250ms, then the in-place receipt renders
     // (option C: the receipt replaces the red-button strip, no modal detour).
     await screen.findByRole('button', { name: RECEIPT_PAPER });
-    // The lookup hit the server exactly once with the normalized plate.
-    expect(serviceMocks.getVehicleDocOnce).toHaveBeenCalledWith('garage-accessibility-test', '\u06335');
 
     // Owner-approved flow: tap the paper once to arm, once more to confirm.
     const paper = screen.getByRole('button', { name: RECEIPT_PAPER });
@@ -219,7 +244,9 @@ describe('RegistrationCard already-inside mode (server lookup, PR2 2026-11-23)',
     expect(paper.className).toContain('receipt-paper-armed');
     fireEvent.click(paper);
     expect(onConfirmCheckOut).toHaveBeenCalledTimes(1);
-    expect(onConfirmCheckOut).toHaveBeenCalledWith(INSIDE_VEHICLE);
+    expect(onConfirmCheckOut).toHaveBeenCalledWith(
+      expect.objectContaining({ plateNumberRaw: 'س5', status: 'inside' }),
+    );
     expect(getPlateText()).toBe('');
   });
 
@@ -234,7 +261,7 @@ describe('RegistrationCard already-inside mode (server lookup, PR2 2026-11-23)',
       entryTime: new Date(Date.now() + 6 * 60 * 60 * 1000 - 60 * 1000) as any,
     };
     const onConfirmCheckOut = vi.fn();
-    serviceMocks.getVehicleDocOnce.mockResolvedValue(graceVehicle);
+    await seedNotebook([makeNotebookCar(graceVehicle)]);
     renderRegistrationCard({ isInputFocused: true, onConfirmCheckOut, receiptCoolDownMs: 0 });
 
     typePlateSa5();
@@ -248,15 +275,14 @@ describe('RegistrationCard already-inside mode (server lookup, PR2 2026-11-23)',
     expect(onConfirmCheckOut).not.toHaveBeenCalled();
   });
 
-  it('shows the ساعة/مبيت buttons when the server has no inside car for the typed plate', async () => {
+  it('shows the ساعة/مبيت buttons when the notebook has no inside car for the typed plate', async () => {
     renderRegistrationCard({ isInputFocused: true });
 
     typePlateSa5();
 
-    await waitFor(() => {
-      expect(serviceMocks.getVehicleDocOnce).toHaveBeenCalled();
-    });
-    // No doc for this plate → check-in buttons stay (never the red button).
+    // Let the debounced notebook lookup settle (250ms) — it answers null.
+    await new Promise((resolve) => setTimeout(resolve, 350));
+    // No record for this plate → check-in buttons stay (never the red button).
     expect(screen.queryByText('إصدار فاتورة خروج')).toBeNull();
     expect(screen.getByRole('button', { name: /^ساعة/ })).toBeInTheDocument();
   });
@@ -294,14 +320,13 @@ describe('RegistrationCard already-inside mode (server lookup, PR2 2026-11-23)',
 });
 
 describe('RegistrationCard instant echo checkout (owner perf plan 2026-12-01)', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.stubGlobal('ResizeObserver', class {
       observe() {}
       unobserve() {}
       disconnect() {}
     });
-    serviceMocks.getVehicleDocOnce.mockReset();
-    serviceMocks.getVehicleDocOnce.mockResolvedValue(null);
+    await seedNotebook();
   });
 
   afterEach(() => {
@@ -310,8 +335,8 @@ describe('RegistrationCard instant echo checkout (owner perf plan 2026-12-01)', 
 
   it('shows the checkout receipt on the keystroke itself when the plate is locally known \u2014 with no server read before it', async () => {
     const onConfirmCheckOut = vi.fn();
-    // The server verification agrees with the echo (the car really is inside).
-    serviceMocks.getVehicleDocOnce.mockResolvedValue(INSIDE_VEHICLE);
+    // The notebook verification agrees with the echo (the car really is inside).
+    await seedNotebook([makeNotebookCar(ECHO_VEHICLE)]);
     renderRegistrationCard({
       isInputFocused: true,
       onConfirmCheckOut,
@@ -324,15 +349,11 @@ describe('RegistrationCard instant echo checkout (owner perf plan 2026-12-01)', 
     // Same beat as the keystroke \u2014 synchronous, no waitFor, no debounce,
     // no network wait.
     expect(screen.getByRole('button', { name: RECEIPT_PAPER })).toBeInTheDocument();
-    // Zero reads were needed to produce the instant receipt.
-    expect(serviceMocks.getVehicleDocOnce).not.toHaveBeenCalled();
 
-    // The debounced server verification still runs afterwards for the same
-    // plate (authoritative correction pass \u2014 read count unchanged vs before).
-    await waitFor(() => {
-      expect(serviceMocks.getVehicleDocOnce).toHaveBeenCalledWith('garage-accessibility-test', '\u06335');
-    });
-    // The server agrees \u2014 the receipt persists (now backed by the real doc).
+    // The debounced notebook verification still runs afterwards for the same
+    // plate (authoritative correction pass). Let it settle (250ms debounce).
+    await new Promise((resolve) => setTimeout(resolve, 350));
+    // The notebook agrees \u2014 the receipt persists (now backed by the real doc).
     expect(screen.getByRole('button', { name: RECEIPT_PAPER })).toBeInTheDocument();
 
     // The checkout intent goes through the paper double-tap and carries
@@ -340,14 +361,16 @@ describe('RegistrationCard instant echo checkout (owner perf plan 2026-12-01)', 
     const paper = screen.getByRole('button', { name: RECEIPT_PAPER });
     fireEvent.click(paper);
     fireEvent.click(paper);
-    expect(onConfirmCheckOut).toHaveBeenCalledWith(INSIDE_VEHICLE);
+    expect(onConfirmCheckOut).toHaveBeenCalledWith(
+      expect.objectContaining({ plateNumberRaw: 'س5', status: 'inside' }),
+    );
   });
 
   it('swallows the reflex tap right after the receipt appears (owner report 2026-12-05)', async () => {
     // The receipt replaces the keypad strip exactly where the typing finger
     // rests, so the first tap must be inert: the 700ms tap-guard eats it.
     const onConfirmCheckOut = vi.fn();
-    serviceMocks.getVehicleDocOnce.mockResolvedValue(INSIDE_VEHICLE);
+    await seedNotebook([makeNotebookCar(INSIDE_VEHICLE)]);
     renderRegistrationCard({ isInputFocused: true, onConfirmCheckOut });
 
     typePlateSa5();
@@ -451,13 +474,13 @@ describe('RegistrationCard instant echo checkout (owner perf plan 2026-12-01)', 
 });
 
 describe('RegistrationCard fly-to-plate slots (owner spec 2026-12-02)', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.stubGlobal('ResizeObserver', class {
       observe() {}
       unobserve() {}
       disconnect() {}
     });
-    serviceMocks.getVehicleDocOnce.mockResolvedValue(null);
+    await seedNotebook();
   });
 
   afterEach(() => {
@@ -533,7 +556,7 @@ describe('RegistrationCard fly-to-plate slots (owner spec 2026-12-02)', () => {
   describe('unmount teardown (audit 2026-12-02)', () => {
     const fakeAnims: Array<{ cancel: ReturnType<typeof vi.fn> }> = [];
 
-    beforeEach(() => {
+    beforeEach(async () => {
       // jsdom has no Element.animate — install a stub that records cancel()s.
       (HTMLElement.prototype as any).animate = function () {
         const anim = { finished: { catch: () => {} }, cancel: vi.fn(), onfinish: null };
@@ -580,11 +603,11 @@ describe('RegistrationCard fly-to-plate slots (owner spec 2026-12-02)', () => {
       vi.useRealTimers();
     });
 
-    const renderInsideReceipt = () => {
-      // The receipt renders from the echo instantly; the debounced server
+    const renderInsideReceipt = async () => {
+      // The receipt renders from the echo instantly; the debounced notebook
       // verification must AGREE (otherwise it corrects the echo away and
       // unmounts the receipt mid-test).
-      serviceMocks.getVehicleDocOnce.mockResolvedValue(INSIDE_A);
+      await seedNotebook([makeNotebookCar(INSIDE_A)]);
       return renderRegistrationCard({
         isInputFocused: true,
         knownInsideVehicles: [INSIDE_A],
@@ -603,7 +626,7 @@ describe('RegistrationCard fly-to-plate slots (owner spec 2026-12-02)', () => {
     };
 
     it('two taps on the paper fire the checkout exactly once, and the seal is one line', async () => {
-      const { props } = renderInsideReceipt();
+      const { props } = await renderInsideReceipt();
       typePlateSa5();
       const paper = await screen.findByRole('button', { name: RECEIPT_PAPER });
       const confirmSpy = props.onConfirmCheckOut as ReturnType<typeof vi.fn>;
@@ -617,11 +640,13 @@ describe('RegistrationCard fly-to-plate slots (owner spec 2026-12-02)', () => {
       // Second tap: exactly one confirm with the authoritative vehicle.
       fireEvent.click(paper);
       expect(confirmSpy).toHaveBeenCalledTimes(1);
-      expect(confirmSpy).toHaveBeenCalledWith(INSIDE_A);
+      expect(confirmSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ plateNumberRaw: '\u06335', status: 'inside' }),
+      );
     });
 
     it('the first tap alone never fires; after 4s the arm reverts with a shake', async () => {
-      const { props } = renderInsideReceipt();
+      const { props } = await renderInsideReceipt();
       typePlateSa5();
       const paper = await screen.findByRole('button', { name: RECEIPT_PAPER });
       const confirmSpy = props.onConfirmCheckOut as ReturnType<typeof vi.fn>;
@@ -652,7 +677,7 @@ describe('RegistrationCard fly-to-plate slots (owner spec 2026-12-02)', () => {
     });
 
     it('delete: dragging past 60% and LIFTING the finger fires exactly once', async () => {
-      const { props } = renderInsideReceipt();
+      const { props } = await renderInsideReceipt();
       typePlateSa5();
       await screen.findByRole('button', { name: RECEIPT_PAPER });
       mockSlideWidths();
@@ -670,11 +695,13 @@ describe('RegistrationCard fly-to-plate slots (owner spec 2026-12-02)', () => {
       await waitFor(() => {
         expect(deleteSpy).toHaveBeenCalledTimes(1);
       });
-      expect(deleteSpy).toHaveBeenCalledWith(INSIDE_A);
+      expect(deleteSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ plateNumberRaw: '\u06335', status: 'inside' }),
+      );
     });
 
     it('delete: lifting before 60% never fires — rubber-band snap back', async () => {
-      const { props } = renderInsideReceipt();
+      const { props } = await renderInsideReceipt();
       typePlateSa5();
       await screen.findByRole('button', { name: RECEIPT_PAPER });
       mockSlideWidths();
@@ -694,7 +721,7 @@ describe('RegistrationCard fly-to-plate slots (owner spec 2026-12-02)', () => {
     });
 
     it('mutual exclusion: arming the paper folds the slide away; grabbing the knob cancels the arm', async () => {
-      const { props } = renderInsideReceipt();
+      const { props } = await renderInsideReceipt();
       typePlateSa5();
       const paper = await screen.findByRole('button', { name: RECEIPT_PAPER });
       const deleteSpy = props.onDeleteVehicle as ReturnType<typeof vi.fn>;
@@ -733,7 +760,7 @@ describe('RegistrationCard fly-to-plate slots (owner spec 2026-12-02)', () => {
     });
 
     it('renders NO trace of the retired hold system (rings, rail, hold labels)', async () => {
-      renderInsideReceipt();
+      await renderInsideReceipt();
       typePlateSa5();
       await screen.findByRole('button', { name: RECEIPT_PAPER });
 

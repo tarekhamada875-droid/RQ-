@@ -4,7 +4,6 @@ import { installD1BackendEnv, type D1BackendTestState } from '../../server/worke
 import { createTestD1 } from '../../server/db/testD1';
 import { insertDelegate } from '../../server/db/repos/delegates';
 import { insertGarage } from '../../server/db/repos/garages';
-import { upsertVehicle } from '../../server/db/repos/vehicles';
 
 const mockDb = new MockFirestore();
 const d1State: D1BackendTestState = { db: null };
@@ -225,34 +224,6 @@ describe('Worker Route Parity Suite', () => {
         .bind('garage-target').first() as any;
       expect(target.referredByGarageId).toBe('garage-referrer');
       expect(target.referredByGarageName).toBe('Referrer Garage');
-    });
-
-    it('recalculates cars inside count accurately', async () => {
-      // Firebase erasure PR 2 batch 7 (2026-12-08): the route is D1-only.
-      const db = createTestD1();
-      const now = Date.now();
-      await insertGarage(db, {
-        id: 'garage-a', name: 'Garage Alpha', status: 'active',
-        createdByDelegateId: null, referrerId: null, createdAt: now, updatedAt: now
-      });
-      await db.prepare('UPDATE garages SET carsInside = 99 WHERE id = ?').bind('garage-a').run();
-      await upsertVehicle(db, 'garage-a', 'v1', { plateNumber: 'abc', status: 'inside', entryTime: now });
-      await upsertVehicle(db, 'garage-a', 'v2', { plateNumber: 'abd', status: 'inside', entryTime: now });
-      await upsertVehicle(db, 'garage-a', 'v3', { plateNumber: 'abe', status: 'outside', entryTime: now, exitTime: now });
-      d1State.db = db;
-
-      const res = await call('/api/garages/recalculate-cars-inside', tokens.admin, {
-        method: 'POST',
-        body: JSON.stringify({ garageId: 'garage-a' })
-      });
-      expect(res.status).toBe(200);
-      const body = await res.json();
-      expect(body).toEqual({ success: true, count: 2 });
-      const garage = await db.prepare('SELECT carsInside FROM garages WHERE id = ?').bind('garage-a').first() as any;
-      expect(Number(garage.carsInside)).toBe(2);
-      const summary = await db.prepare('SELECT carsInside FROM maintained_summary WHERE garageId = ? AND docId = ?')
-        .bind('garage-a', 'current').first() as any;
-      expect(Number(summary.carsInside)).toBe(2);
     });
 
     it('rejects client-written activity logs with 403', async () => {

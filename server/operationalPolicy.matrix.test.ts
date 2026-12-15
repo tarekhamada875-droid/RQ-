@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { decideGarageDeletion } from './domain/garageDeletion';
 import {
-  ADMIN_ONLY_GARAGE_MAINTENANCE_OPERATIONS,
   canManageGarageScopedData,
-  canRunGarageMaintenance,
 } from './domain/authorization';
+
 
 const garage = { exists: true, name: 'Synthetic Garage' };
 const missingGarage = { exists: false, name: '' };
@@ -24,17 +23,11 @@ describe('non-financial operational policy matrix', () => {
         ok: false,
         error: 'FORBIDDEN_ADMIN_REQUIRED',
       });
-      for (const operation of ADMIN_ONLY_GARAGE_MAINTENANCE_OPERATIONS) {
-        expect(canRunGarageMaintenance({ role }, operation)).toBe(false);
-      }
     }
     expect(decideGarageDeletion({ callerRole: 'admin', garageId: 'garage_1' }, garage, noJob)).toMatchObject({
       ok: true,
       value: { kind: 'delete', resume: false },
     });
-    for (const operation of ADMIN_ONLY_GARAGE_MAINTENANCE_OPERATIONS) {
-      expect(canRunGarageMaintenance({ role: 'admin' }, operation)).toBe(true);
-    }
   });
 
   it('preserves safe deletion recovery for missing and already-completed jobs', () => {

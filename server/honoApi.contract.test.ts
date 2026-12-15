@@ -45,7 +45,7 @@ describe('Hono API contracts', () => {
   it('requires authentication for protected mutation routes', async () => {
     const paths = [
       '/api/subscribers/add', '/api/subscribers/renew', '/api/subscribers/update', '/api/subscribers/delete',
-      '/api/vehicles/check-in', '/api/vehicles/check-out', '/api/auth/verify-pin',
+      '/api/auth/verify-pin',
       '/api/auth/check-pin-availability', '/api/auth/verify-admin-pin', '/api/auth/claim-admin-session',
       '/api/auth/release-admin-session', '/api/admin/update-pin'
     ];
@@ -78,7 +78,7 @@ describe('Hono API contracts', () => {
           'x-backend-operator-token': 'hono-synthetic-operator-token'
         }
       };
-      for (const path of ['/api/subscribers/add', '/api/vehicles/check-in']) {
+      for (const path of ['/api/subscribers/add', '/api/subscribers/renew']) {
         const response = await honoRequest(path, init);
         expect(response.status, path).toBe(403);
         expect(response.body).toMatchObject({ success: false });

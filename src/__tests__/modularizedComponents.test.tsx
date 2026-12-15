@@ -197,7 +197,7 @@ describe('Modularized Admin Components Integrity', () => {
 });
 
 describe('Modularized Garage Dashboard Components Integrity', () => {
-  it('renders the live pill in the slim header next to the garage name (PR N relocation)', () => {
+  it('renders NO live/reconnecting pill at all (Phase 5: live room deleted)', () => {
     const headerGarage = { ...mockGarage, name: 'جراج الاختبار' } as any;
     renderWithTheme(
       <GarageDashboardHeaderAndDrawer
@@ -209,72 +209,13 @@ describe('Modularized Garage Dashboard Components Integrity', () => {
         hasNewCreditGrant={false}
         onNavigateOverlay={() => {}}
         onLogout={() => {}}
-        liveStatus="live"
-      />
-    );
-
-    const pill = screen.getByLabelText('مباشر');
-    expect(pill).toHaveTextContent('مباشر');
-    expect(pill).toHaveClass('bg-white/85');
-    // The pill lives next to the garage-name chip, inside the header row.
-    const nameChip = screen.getByText('جراج الاختبار');
-    expect(nameChip.closest('header')).toContainElement(pill);
-  });
-
-  it('renders the reconnecting pill in the slim header with the amber state', () => {
-    renderWithTheme(
-      <GarageDashboardHeaderAndDrawer
-        garage={mockGarage}
-        isInputFocused={false}
-        isMenuOpen={false}
-        setIsMenuOpen={() => {}}
-        expiringSubscribersCount={0}
-        hasNewCreditGrant={false}
-        onNavigateOverlay={() => {}}
-        onLogout={() => {}}
-        liveStatus="reconnecting"
-      />
-    );
-
-    const pill = screen.getByLabelText('جاري إعادة الاتصال');
-    expect(pill).toHaveTextContent('جاري إعادة الاتصال');
-  });
-
-  it('renders no live pill in the header when connecting or undefined', () => {
-    const { rerender } = renderWithTheme(
-      <GarageDashboardHeaderAndDrawer
-        garage={mockGarage}
-        isInputFocused={false}
-        isMenuOpen={false}
-        setIsMenuOpen={() => {}}
-        expiringSubscribersCount={0}
-        hasNewCreditGrant={false}
-        onNavigateOverlay={() => {}}
-        onLogout={() => {}}
-        liveStatus="connecting"
       />
     );
 
     expect(screen.queryByLabelText('مباشر')).toBeNull();
     expect(screen.queryByLabelText('جاري إعادة الاتصال')).toBeNull();
-
-    // undefined should also render nothing
-    rerender(
-      <ThemeProvider>
-        <GarageDashboardHeaderAndDrawer
-          garage={mockGarage}
-          isInputFocused={false}
-          isMenuOpen={false}
-          setIsMenuOpen={() => {}}
-          expiringSubscribersCount={0}
-          hasNewCreditGrant={false}
-          onNavigateOverlay={() => {}}
-          onLogout={() => {}}
-        />
-      </ThemeProvider>
-    );
-    expect(screen.queryByLabelText('مباشر')).toBeNull();
-    expect(screen.queryByLabelText('جاري إعادة الاتصال')).toBeNull();
+    // The garage-name chip still renders in the header row.
+    expect(screen.getByText('جراج الاختبار').closest('header')).not.toBeNull();
   });
 
   it('renders NO live pill in GarageActiveCountCard (prop removed, PR N)', () => {

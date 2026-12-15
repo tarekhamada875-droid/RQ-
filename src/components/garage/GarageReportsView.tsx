@@ -1,4 +1,4 @@
-import { useState, useMemo, memo, useEffect, useCallback } from 'react';
+import { useState, useMemo, memo, useEffect } from 'react';
 import {
   ChevronRight,
   AlertTriangle,
@@ -8,15 +8,9 @@ import {
 } from 'lucide-react';
 import { FullScreenSheet } from '../ui/FullScreenSheet';
 import { Garage } from '../../types';
-import { garageService, vehicleService, GarageDashboardSummary, isFreshGarageDashboardSummary } from '../../services';
 import { formatArabicDigits } from '../../utils/plates';
 import { GarageReportStatCard } from './reports/GarageReportStatCard';
-import {
-  type GarageReportFallbackStats,
-  buildGarageReportStatsFromDailyStats,
-  pickReportsNoticeState,
-} from './reports/garageReportStats';
-import { isLocalFirstEnabled, isPrepaidGarage } from '../../offline/flag';
+import { type GarageReportFallbackStats } from './reports/garageReportStats';
 import { getNotebook } from '../../offline/notebookInstance';
 import { notebookDailyReport, notebookMonthlyReport } from '../../offline/notebookReports';
 
@@ -25,13 +19,11 @@ type ReportViewMode = 'initial' | 'daily' | 'monthly';
 interface GarageReportsViewProps {
   garage: Garage;
   onClose: () => void;
-  showToast?: (msg: string, type?: 'success' | 'error' | 'info') => void;
 }
 
 export const GarageReportsView = memo(({
   garage,
   onClose,
-  showToast,
 }: GarageReportsViewProps) => {
   // ── View mode: 'initial' shows buttons, 'daily' shows today's report,
   //    'monthly' shows 30-day total revenue. ──────────────────────────
@@ -44,8 +36,6 @@ export const GarageReportsView = memo(({
   // The old localGarage mirror state (written, never read) is retired too.
   const [fallbackStats, setFallbackStats] = useState<GarageReportFallbackStats | null>(null);
   const [isInitialLoad, setIsInitialLoad] = useState(true);
-  const [hasError, setHasError] = useState(false);
-  const [dashboardSummary, setDashboardSummary] = useState<GarageDashboardSummary | null>(null);
 
   // ── Monthly report state (new) ─────────────────────────────────────
   const [monthlyRevenue, setMonthlyRevenue] = useState<number | null>(null);
@@ -53,94 +43,39 @@ export const GarageReportsView = memo(({
   const [monthlyError, setMonthlyError] = useState(false);
   const [monthlyDaysWithData, setMonthlyDaysWithData] = useState(0);
 
-  // Local-first garages (credit garages, Phase 4b) report from the phone's
-  // notebook — the garage-private history IS the truth, and it works with
-  // zero network. Everyone else keeps the server fetches.
-  const useNotebookReports = isLocalFirstEnabled() && isPrepaidGarage(garage);
-
-  // ── Daily report: fetch server summary + one-doc fallback ──────
-  // Only runs when viewMode === 'daily'. This replaces the old on-demand
-  // activity-log listener (which cost ~50 reads per reports visit and could
-  // truncate at its 50-row cap) with ONE extra doc read on the same parallel
-  // batch. The fallback read never blocks the view: it resolves to null on
-  // failure and the view falls back to zeros honestly.
-  const refreshFromFirestore = useCallback(async () => {
-    if (!garage?.id) return;
-    setHasError(false);
-    try {
-      // The garage read intentionally has no catch: a failure here (network,
-      // revoked session) must surface as the view's error state, as before.
-      // The summary and fallback reads degrade to null and render honestly.
-      const [freshGarage, freshSummary, fallbackDoc] = await Promise.all([
-        garageService.getGarageById(garage.id),
-        garageService.getDashboardSummary(garage.id).catch(() => null),
-        vehicleService.getTodayStatsFallback(garage.id).catch(() => null)
-      ]);
-      void freshGarage; // fetched for its error signal; the view reads `garage` from props
-      setDashboardSummary(freshSummary);
-      setFallbackStats(fallbackDoc ? buildGarageReportStatsFromDailyStats(fallbackDoc) : null);
-    } catch {
-      setHasError(true);
-      showToast?.('تعذر تحديث بيانات التقارير. حاول مرة أخرى.', 'error');
-    } finally {
-      setIsInitialLoad(false);
-    }
-  }, [garage?.id, showToast]);
+  // Phase 5 sweep: the server car system is gone — the garage-private
+  // notebook history IS the truth. Reports always answer from the phone,
+  // with zero network.
+  const useNotebookReports = true as const;
 
   useEffect(() => {
     if (viewMode !== 'daily' || !garage?.id) return;
-    if (useNotebookReports) {
-      let active = true;
-      setIsInitialLoad(true);
-      void getNotebook().then((storage) => notebookDailyReport(storage)).then((report) => {
-        if (!active) return;
-        setDashboardSummary(null);
-        setFallbackStats({
-          totalExited: report.totalExited,
-          hourlyExited: report.hourlyExited,
-          overnightExited: report.overnightExited,
-          todayRevenue: report.todayRevenue
-        });
-        setIsInitialLoad(false);
-      });
-      return () => { active = false; };
-    }
+    let active = true;
     setIsInitialLoad(true);
-    // PR E: no listener anymore — refreshFromFirestore fetches the summary
-    // AND the one-doc fallback in one parallel batch.
-    refreshFromFirestore();
-  }, [viewMode, garage?.id, refreshFromFirestore, useNotebookReports]);
+    void getNotebook().then((storage) => notebookDailyReport(storage)).then((report) => {
+      if (!active) return;
+      setFallbackStats({
+        totalExited: report.totalExited,
+        hourlyExited: report.hourlyExited,
+        overnightExited: report.overnightExited,
+        todayRevenue: report.todayRevenue
+      });
+      setIsInitialLoad(false);
+    });
+    return () => { active = false; };
+  }, [viewMode, garage?.id]);
 
   // ── Monthly report: fetch 30-day revenue from daily_stats ──────────
   useEffect(() => {
     if (viewMode !== 'monthly' || !garage?.id) return;
-    if (useNotebookReports) {
-      let active = true;
-      setMonthlyLoading(true);
-      setMonthlyError(false);
-      void getNotebook().then((storage) => notebookMonthlyReport(storage)).then((report) => {
-        if (!active) return;
-        setMonthlyRevenue(report.totalRevenue);
-        setMonthlyDaysWithData(report.daysWithData);
-      })
-        .catch(() => {
-          if (!active) return;
-          setMonthlyError(true);
-        })
-        .finally(() => {
-          if (active) setMonthlyLoading(false);
-        });
-      return () => { active = false; };
-    }
     let active = true;
     setMonthlyLoading(true);
     setMonthlyError(false);
-    vehicleService.getMonthlyRevenue(garage.id)
-      .then((result) => {
-        if (!active) return;
-        setMonthlyRevenue(result.totalRevenue);
-        setMonthlyDaysWithData(result.daysWithData);
-      })
+    void getNotebook().then((storage) => notebookMonthlyReport(storage)).then((report) => {
+      if (!active) return;
+      setMonthlyRevenue(report.totalRevenue);
+      setMonthlyDaysWithData(report.daysWithData);
+    })
       .catch(() => {
         if (!active) return;
         setMonthlyError(true);
@@ -162,19 +97,14 @@ export const GarageReportsView = memo(({
 
   // ── Daily stats computation ──────────────────────────────────
   const stats = useMemo(() => {
-    const freshSummaryIsUsable = isFreshGarageDashboardSummary(dashboardSummary);
-    const reportAggregate = freshSummaryIsUsable ? dashboardSummary.report : undefined;
     const fallback = fallbackStats ?? { totalExited: 0, hourlyExited: 0, overnightExited: 0, todayRevenue: 0 };
-
     return {
-      totalExited: freshSummaryIsUsable ? dashboardSummary.exitsToday : fallback.totalExited,
-      hourlyExited: reportAggregate?.hourlyExited ?? fallback.hourlyExited,
-      overnightExited: reportAggregate?.overnightExited ?? fallback.overnightExited,
-      todayRevenue: freshSummaryIsUsable
-        ? dashboardSummary.netRevenue
-        : fallback.todayRevenue
+      totalExited: fallback.totalExited,
+      hourlyExited: fallback.hourlyExited,
+      overnightExited: fallback.overnightExited,
+      todayRevenue: fallback.todayRevenue
     };
-  }, [dashboardSummary, fallbackStats]);
+  }, [fallbackStats]);
 
   // ────────────────────────────────────────────────────────────────────
   //  RENDER
@@ -285,33 +215,11 @@ export const GarageReportsView = memo(({
                 </div>
                 <div className="h-32 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900" />
               </div>
-            ) : hasError ? (
-              <div className="rounded-2xl border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/30 px-5 py-8 text-center">
-                <AlertTriangle className="mx-auto h-10 w-10 text-rose-500" aria-hidden="true" />
-                <p className="mt-3 font-bold text-rose-700 dark:text-rose-300">مش قادرين نحمّل التقارير دلوقتي.</p>
-                <p className="mt-1 text-xs text-rose-600/80 dark:text-rose-400/80">جرّب تحديث الصفحة تاني.</p>
-                <button
-                  onClick={() => setViewMode('initial')}
-                  className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-4 py-2 text-xs font-black text-white cursor-pointer"
-                >
-                  حاول تاني
-                </button>
-              </div>
             ) : (
               <>
                 {(() => {
-                  const freshSummaryAvailable = isFreshGarageDashboardSummary(dashboardSummary) && !!dashboardSummary.report;
-                  const noticeState = pickReportsNoticeState(freshSummaryAvailable);
-                  if (noticeState === 'fresh_summary') {
-                    return (
-                      <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold leading-relaxed text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300">
-                        الإحصاءات اليومية محسوبة من ملخص موثوق ومحدث مباشرة مع كل عملية خروج.
-                      </p>
-                    );
-                  }
-                  // PR E: the fallback reads ONE authoritative doc (the day's
-                  // daily_stats) — never a truncated feed, so the old "might
-                  // be incomplete" warning state is gone entirely.
+                  // Phase 5: the notebook history is the only source — the
+                  // "fresh server summary" notice state is retired with it.
                   return (
                     <p className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold leading-relaxed text-slate-600 dark:border-slate-800 dark:bg-slate-900/40 dark:text-slate-400">
                       الإحصائيات محسوبة من سجل حركة اليوم الموثق. الملخص المحدَّث مباشرة مش متاح دلوقتي.
