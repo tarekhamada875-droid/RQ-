@@ -140,8 +140,12 @@ export function createLocalVehicleService(getStorage: () => Promise<NotebookStor
           },
           carsInside: (await storage.listCarsInside()).length,
           dailyCount: profile?.todayCount ?? 0,
-          lastTransactionDate: profile?.lastTransactionDate ?? getCairoDateKey(new Date()),
-          credits: result.chipsRemaining
+          lastTransactionDate: profile?.lastTransactionDate ?? getCairoDateKey(new Date())
+          // NO `credits` here on purpose (owner bug report 2026-12-19): the
+          // chip burn already refreshed the box card via the notebook change
+          // signal. Reporting the box remainder as `credits` made the hook
+          // write it into the SERVER wallet field, so the balance showed
+          // box + box and dropped by 2 per car.
         }
       };
     },

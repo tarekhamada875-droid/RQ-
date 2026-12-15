@@ -91,7 +91,15 @@ export function useVehicleOperations({
     // reached the server. A swallowed tap must restore the plate instead
     // (the retryable-error contract), so the worker sees that nothing
     // happened and can simply tap again.
-    if (isTransactionLocked()) return formatted;
+    // Owner bug report 2026-12-19 ("it may not register the plate till I
+    // type another one"): offline ops are instant, so a fast operator taps
+    // inside the 3s feedback window constantly — and the silent restore
+    // reads as a dead button. The swallow must SAY so.
+    if (isTransactionLocked()) {
+      showToast('ثانية واحدة — الحركة اللي فاتت لسه بتتسجل، اضغط تاني', 'info');
+      soundManager.play('error');
+      return formatted;
+    }
 
     // Cache fix: removed client-side "already inside" check.
     // Pre-fix: vehicles.find(v => v.plateNumberRaw === raw) checked the
