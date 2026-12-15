@@ -10,7 +10,7 @@
  * The session coordinator effect (claim → heartbeat → session-guard
  * snapshot) stays here — it threads through every cluster.
  */
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { Garage } from '../../types';
 import { ensureDeviceSession, getDeviceSessionUser, type DeviceSessionUser } from '../../services/deviceSession';
 import {
@@ -23,6 +23,7 @@ import {
 import { debugRecorder } from '../../debug/debugRecorder';
 
 import { hasValidStoredEntity } from './storedEntity';
+import { isLocalFirstEnabled, isPrepaidGarage } from '../../offline/flag';
 import { useAuthListener } from './useAuthListener';
 import { useLogoutFlow } from './useLogoutFlow';
 import { useSessionWatchdog } from './sessionWatchdog';
@@ -64,6 +65,12 @@ export function useGarageSession({
   const [isAuthReady, setIsAuthReady] = useState(false);
   const [sessionId] = useState(() => getCanonicalSessionId());
   const [isSessionReady, setIsSessionReady] = useState(false);
+  // Offline reopen (local-first): the claim needs the bank, but the phone's
+  // notebook does not. When the claim fails while offline, the gate opens on
+  // the device session and the claim is RETRIED the moment the connection
+  // returns (nonce re-runs the coordinator effect).
+  const [claimRetryNonce, setClaimRetryNonce] = useState(0);
+  const pendingOfflineClaimRef = useRef(false);
 
   useAuthListener(setUser, setIsAuthReady);
 
@@ -238,7 +245,20 @@ export function useGarageSession({
           showLogoutToastOnce('انتهت الجلسة لعدم النشاط، يرجى تسجيل الدخول مجدداً');
           handleLogout(true);
           return;
-        } else {
+        }
+        if (
+          typeof navigator !== 'undefined' && !navigator.onLine &&
+          scopeRole === 'garage' && isLocalFirstEnabled() && isPrepaidGarage(garage)
+        ) {
+          debugRecorder.sessionEvent('coordinator_claim_offline_deferred', {
+            role: activeRole,
+            entityId: activeEntityId,
+          });
+          pendingOfflineClaimRef.current = true;
+          if (isMounted) setIsSessionReady(true);
+          return;
+        }
+        {
           showToast('تعذر تهيئة الجلسة. يرجى تسجيل الدخول مرة أخرى', 'error');
 
           // The claim may have reached the server even if its response was lost.
@@ -338,7 +358,20 @@ export function useGarageSession({
         document.removeEventListener('visibilitychange', visibilityHandler);
       }
     };
-  }, [isPublicSessionView, scopeRole, scopeEntityId, isAuthReady, sessionId]);
+  }, [isPublicSessionView, scopeRole, scopeEntityId, isAuthReady, sessionId, claimRetryNonce]);
+
+  // Offline-claim retry: when the connection returns, re-run the coordinator
+  // so the deferred claim (and heartbeat) happen normally.
+  useEffect(() => {
+    const onOnline = () => {
+      if (pendingOfflineClaimRef.current) {
+        pendingOfflineClaimRef.current = false;
+        setClaimRetryNonce((n) => n + 1);
+      }
+    };
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
+  }, []);
 
   useSessionWatchdog(isAuthReady, isSessionReady, view);
 

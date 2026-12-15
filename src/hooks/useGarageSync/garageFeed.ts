@@ -7,6 +7,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { Garage } from '../../types';
 import { garageService } from '../../services';
+import { isLocalFirstEnabled, isPrepaidGarage } from '../../offline/flag';
 import { applyLiveEventToGarage, connectGarageLiveRoom, type GarageLiveStatus } from '../../services/garageLiveService';
 
 interface UseGarageFeedProps {
@@ -221,6 +222,22 @@ export function useGarageFeed({
           });
         })
       : () => {};
+
+    // Local-first offline reopen: the garage identity was restored from
+    // localStorage and the notebook is the truth for everything the
+    // dashboard does — waiting 10s for a network snapshot that cannot
+    // arrive only delays the inevitable. Open the gate immediately; the
+    // poll opens it normally when the connection returns.
+    if (
+      !garageFirstSnapshotReceivedRef.current &&
+      typeof navigator !== 'undefined' &&
+      !navigator.onLine &&
+      isLocalFirstEnabled() &&
+      isPrepaidGarage(garage)
+    ) {
+      garageFirstSnapshotReceivedRef.current = true;
+      setIsInitialSyncComplete(true);
+    }
 
     // 10-second safety timeout: if Firestore cannot deliver a fresh snapshot
     // (e.g. flaky network at reopen), unlock the dashboard anyway so the user
