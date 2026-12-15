@@ -8,6 +8,8 @@
  *   GET  /api/delegates/package-requests        — delegate's own requests
  *   POST /api/admin/package-requests/:id/approve|reject
  *   GET  /api/admin/package-sales               — income history (paged)
+ *   GET  /api/admin/income/summary              — lifetime money-in (package sales)
+ *   GET  /api/admin/income/history              — income history rows (paged)
  *   GET  /api/garages/package-sales             — the garage's own purchase history (paged)
  */
 
@@ -19,7 +21,7 @@ import { createRequestFingerprint } from './idempotencyKeys';
 import { parsePackageCatalog, packageDaysRemaining, parsePackageCatalogJson } from './domain/packages';
 import {
   activatePackageDoor, approvePackageRequestDoor, createPackageRequestDoor,
-  listDelegatePackageRequestsD1, listGaragePackageSalesD1, listPackageSalesD1, listPackagesD1,
+  listDelegatePackageRequestsD1, listDelegatePackageSalesD1, listGaragePackageSalesD1, listPackageSalesD1, listPackagesD1,
   queryAdminPackageRequestsD1, rejectPackageRequestDoor, savePackageCatalogD1,
   totalPackageRevenueD1
 } from './db/writePort/packageWrites';
@@ -203,7 +205,7 @@ export function registerPackageRoutes(app: WorkerApp): void {
     if (!c.env.DB) return c.json(packageErrorResponse('D1_NOT_CONFIGURED'), 500);
     const limit = Math.min(200, Math.max(1, validateNumber(c.req.query('limit') ?? 50, 'limit', { min: 1, max: 200, integerOnly: true })));
     const beforeRaw = c.req.query('before');
-    const before = beforeRaw ? validateNumber(beforeRaw, 'before', { min: 0, integerOnly: true }) : null;
+    const before = beforeRaw ? validateNumber(beforeRaw, 'before', { min: 0, max: 8.64e15, integerOnly: true }) : null;
     const [{ sales, hasMore }, total] = await Promise.all([
       listPackageSalesD1(c.env.DB, limit, before),
       totalPackageRevenueD1(c.env.DB)
@@ -229,7 +231,7 @@ export function registerPackageRoutes(app: WorkerApp): void {
     }
     const limit = Math.min(100, Math.max(1, validateNumber(c.req.query('limit') ?? 50, 'limit', { min: 1, max: 100, integerOnly: true })));
     const beforeRaw = c.req.query('before');
-    const before = beforeRaw ? validateNumber(beforeRaw, 'before', { min: 0, integerOnly: true }) : null;
+    const before = beforeRaw ? validateNumber(beforeRaw, 'before', { min: 0, max: 8.64e15, integerOnly: true }) : null;
     const { sales, hasMore } = await listGaragePackageSalesD1(c.env.DB, String(user.uid), limit, before);
     const last = sales.at(-1);
     return c.json({
@@ -239,6 +241,55 @@ export function registerPackageRoutes(app: WorkerApp): void {
       nextCursor: hasMore && last ? String(last.createdAt) : null
     });
   });
+
+  // The delegate's own sales record: every package this delegate sold. The
+  // delegateId comes from the session — a delegate can never read another
+  // delegate's sales.
+  app.get('/api/delegates/package-sales', requireWorkerAuth, async (c: any) => {
+    if (!c.env.DB) return c.json(packageErrorResponse('D1_NOT_CONFIGURED'), 500);
+    const user = c.get('user') as WorkerUser;
+    if (user?.role !== 'delegate' || !user?.uid) {
+      return c.json(packageErrorResponse('FORBIDDEN'), 403);
+    }
+    const { sales } = await listDelegatePackageSalesD1(c.env.DB, String(user.uid), 20, null);
+    return c.json({ success: true, sales });
+  });
+
+  // Admin income (الدخل) — rebuilt on package_sales after the credit model
+  // was retired. Same response shape the client service has always consumed,
+  // so the Income page and its print/CSV export keep working unchanged.
+  app.get('/api/admin/income/summary', requireWorkerAuth, withAdmin(async (c: any) => {
+    if (!c.env.DB) return c.json(packageErrorResponse('D1_NOT_CONFIGURED'), 500);
+    const total = await totalPackageRevenueD1(c.env.DB);
+    return c.json({ success: true, totalIncomeEgp: total });
+  }));
+
+  app.get('/api/admin/income/history', requireWorkerAuth, withAdmin(async (c: any) => {
+    if (!c.env.DB) return c.json(packageErrorResponse('D1_NOT_CONFIGURED'), 500);
+    const limit = Math.min(100, Math.max(1, validateNumber(c.req.query('limit') ?? 50, 'limit', { min: 1, max: 100, integerOnly: true })));
+    const cursorRaw = c.req.query('cursor');
+    const before = cursorRaw ? validateNumber(cursorRaw, 'cursor', { min: 0, max: 8.64e15, integerOnly: true }) : null;
+    const { sales, hasMore } = await listPackageSalesD1(c.env.DB, limit, before);
+    const rows = sales.map((sale) => ({
+      id: sale.id,
+      garageId: sale.garageId,
+      garageName: sale.garageName,
+      occurredAt: new Date(sale.createdAt).toISOString(),
+      paymentAmountEgp: sale.priceEgp,
+      amount: sale.days,
+      packageName: sale.packageName,
+      days: sale.days,
+      source: 'package_sale',
+      reason: sale.delegateId ? 'بيع عبر مندوب' : undefined
+    }));
+    const last = sales.at(-1);
+    return c.json({
+      success: true,
+      rows,
+      hasMore,
+      nextCursor: hasMore && last ? String(last.createdAt) : null
+    });
+  }));
 }
 
 // Re-exported for the pending-queues route (admin Requests view badge).

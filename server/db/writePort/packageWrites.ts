@@ -316,8 +316,7 @@ export async function totalPackageRevenueD1(db: D1Db): Promise<number> {
 }
 
 /** One garage's own purchase history (the garage-side charge-history page). */
-export async function listGaragePackageSalesD1(
-  db: D1Db,
+export async function listGaragePackageSalesD1(  db: D1Db,
   garageId: string,
   limit = 50,
   createdBefore?: number | null
@@ -335,6 +334,37 @@ export async function listGaragePackageSalesD1(
       garageId: String(row.garageId ?? garageId),
       garageName: garageId,
       delegateId: row.delegateId === null || row.delegateId === undefined ? null : String(row.delegateId),
+      packageName: typeof row.packageName === 'string' ? row.packageName : '',
+      days: Number(row.days ?? 0),
+      priceEgp: Number(row.priceEgp ?? 0),
+      commissionEgp: Number(row.commissionEgp ?? 0),
+      createdAt: Number(row.createdAt ?? 0)
+    })),
+    hasMore
+  };
+}
+
+/** One delegate's own sales history (the delegate-side sales record). */
+export async function listDelegatePackageSalesD1(
+  db: D1Db,
+  delegateId: string,
+  limit = 20,
+  createdBefore?: number | null
+): Promise<{ sales: Array<PackageSaleEntry & { garageName: string }>; hasMore: boolean }> {
+  const before = typeof createdBefore === 'number' && Number.isFinite(createdBefore) ? createdBefore : Date.now() + 1;
+  const result = await db.prepare(
+    `SELECT s.*, g.name AS garageName FROM package_sales s
+     LEFT JOIN garages g ON g.id = s.garageId
+     WHERE s.delegateId = ? AND s.createdAt < ? ORDER BY s.createdAt DESC LIMIT ?`
+  ).bind(delegateId, before, limit + 1).all();
+  const rows = ((result.results || []) as Row[]);
+  const hasMore = rows.length > limit;
+  return {
+    sales: rows.slice(0, limit).map((row) => ({
+      id: String(row.id),
+      garageId: String(row.garageId ?? ''),
+      garageName: typeof row.garageName === 'string' && row.garageName ? row.garageName : String(row.garageId ?? ''),
+      delegateId,
       packageName: typeof row.packageName === 'string' ? row.packageName : '',
       days: Number(row.days ?? 0),
       priceEgp: Number(row.priceEgp ?? 0),

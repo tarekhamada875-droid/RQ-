@@ -25,9 +25,10 @@ const CAIRO_TZ = 'Africa/Cairo';
 
 /** One source of truth for income source labels (UI chips, CSV, print). */
 export const incomeSourceLabel = (source: string | undefined): string => {
+  if (source === 'package_sale') return 'بيع باقة';
   if (source === 'credit_request_approval') return 'طلب مندوب';
   if (source === 'admin_entered_grant') return 'إضافة يدوية';
-  return 'شحن رصيد';
+  return 'شحن باقة';
 };
 
 const roundMoney2 = (value: number): number => Math.round(value * 100) / 100;
@@ -72,7 +73,7 @@ const escapeCsvCell = (value: unknown): string => {
  * sortable and filterable in Excel.
  */
 export const buildIncomeCsv = (rows: AdminIncomeRow[]): string => {
-  const headers = ['التاريخ', 'الجراج', 'المبلغ (ج.م)', 'الرصيد المضاف', 'المصدر', 'البيان'];
+  const headers = ['التاريخ', 'الجراج', 'المبلغ (ج.م)', 'الأيام المضافة', 'المصدر', 'البيان'];
   const lines = rows.map((row) => [
     formatCsvTimestamp(row.occurredAt),
     row.garageName || 'جراج',
@@ -180,7 +181,7 @@ export const buildIncomeStatementHtml = ({ rows, lifetimeTotalEgp, generatedAt, 
   </div>
   <table>
     <thead>
-      <tr><th>التاريخ</th><th>الجراج</th><th>المبلغ (ج.م)</th><th>الرصيد المضاف</th><th>المصدر</th><th>البيان</th></tr>
+      <tr><th>التاريخ</th><th>الجراج</th><th>المبلغ (ج.م)</th><th>الأيام المضافة</th><th>المصدر</th><th>البيان</th></tr>
     </thead>
     <tbody>
       ${bodyRows}

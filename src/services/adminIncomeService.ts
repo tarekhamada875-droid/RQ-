@@ -26,6 +26,8 @@ export interface AdminIncomeRow {
   occurredAt?: string;
   reason?: string;
   source?: string;
+  packageName?: string;
+  days?: number;
 }
 
 interface AdminIncomeHistoryPage {

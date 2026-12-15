@@ -29,7 +29,7 @@ import type { NotebookActor, NotebookStorage, NotebookSubscriber } from './types
 const SERVER_MESSAGES: Record<string, string> = {
   VEHICLE_ALREADY_INSIDE: 'هذه السيارة موجودة بالفعل بالداخل',
   MONTHLY_SUBSCRIBER_NOT_CHECKED_IN: 'هذه السيارة مسجلة كمشترك شهري',
-  BOX_EMPTY: 'رصيد غير كافٍ لإتمام هذه العملية',
+  PACKAGE_EXPIRED: 'انتهت الباقة — جدّد الباقة قبل إدخال سيارات جديدة',
   GARAGE_CHECK_IN_LOCKED: 'تسجيل الدخول معطل حالياً لهذا الجراج',
   GARAGE_DELETION_IN_PROGRESS: 'الجراج في وضعية حذف حالياً',
   GARAGE_NOT_FOUND: 'لم يتم العثور على الجراج',

@@ -301,8 +301,8 @@ export function useVehicleOperations({
           return formatted; // keep the plate — red checkout takes over
         }
         return null; // no payload — user needs to type a different plate (unchanged)
-      } else if (message.includes('INSUFFICIENT_ELIGIBLE_CREDITS') || message.includes('INSUFFICIENT_PAID_CREDITS') || message.includes('رصيدك خلص')) {
-        showToast('رصيدك خلص — يرجى شحن الرصيد قبل إدخال سيارات جديدة', 'error');
+      } else if (message.includes('PACKAGE_EXPIRED') || message.includes('انتهت الباقة')) {
+        showToast('انتهت الباقة — جدّد الباقة قبل إدخال سيارات جديدة', 'error');
         return formatted;
       } else if (message.includes('permission') || message.includes('PERMISSION_DENIED') || message === 'UNAUTHORIZED') {
         showToast('انتهت الجلسة لعدم النشاط، يرجى تسجيل الدخول مجدداً', 'error');

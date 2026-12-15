@@ -26,7 +26,7 @@ import { DelayedFallback, ModalSuspenseBackdrop } from '../layout/LoadingFallbac
 // PR-G: lazy-load TermsAndConditionsModal
 const TermsAndConditionsModal = lazyWithRetry(() => import('../modals/TermsAndConditionsModal').then(m => ({ default: m.TermsAndConditionsModal })));
 import { DelegateDashboardOverlays } from './DelegateDashboardOverlays';
-import { delegateService, type DelegatePackageRequest } from '../../services/delegateService';
+import { delegateService, type DelegatePackageRequest, type DelegatePackageSale } from '../../services/delegateService';
 import { formatNumberEn } from '../../utils/money';
 import { useDelegateDashboard } from '../../hooks/delegateDashboardContext';
 import { useToast } from '../../hooks/toast';
@@ -63,6 +63,16 @@ export const DelegateDashboardView = memo(({
   // wrong badge and the admin would never hear about the payment. The view
   // renders an explicit retry strip instead of a false all-clear.
   const [creditRequestsError, setCreditRequestsError] = useState(false);
+  // The delegate's own sales record (fetched on mount, fail-quiet: an empty
+  // history is a normal state, the section simply stays hidden).
+  const [mySales, setMySales] = useState<DelegatePackageSale[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    delegateService.listMyPackageSales()
+      .then((sales) => { if (!cancelled) setMySales(sales); })
+      .catch(() => { /* section stays hidden — the commission totals stay authoritative */ });
+    return () => { cancelled = true; };
+  }, []);
   const [showCreditRequestModal, setShowCreditRequestModal] = useState(false);
   const [creditRequestGarage, setCreditRequestGarage] = useState<Garage | null>(null);
   const [availablePackages, setAvailablePackages] = useState<Array<{ id: string; name: string; days: number; priceEgp: number; delegateCommissionEgp: number }>>([]);
@@ -333,6 +343,29 @@ export const DelegateDashboardView = memo(({
           </div>
         </div>
 
+        {/* MY SALES — every package this delegate sold (session-scoped) */}
+        {mySales.length > 0 && (
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-2 elev-panel">
+            <h3 className="text-[12.5px] font-black text-slate-900 dark:text-white">{'سجل مبيعاتك'}</h3>
+            <ul className="space-y-2">
+              {mySales.map((sale) => (
+                <li key={sale.id} className="flex items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-2 last:border-0 last:pb-0">
+                  <div className="min-w-0">
+                    <p className="text-[13px] font-black text-slate-900 dark:text-white truncate">{sale.packageName || 'باقة'}</p>
+                    <p className="text-[11px] font-bold text-slate-400 truncate">{sale.garageName}</p>
+                  </div>
+                  <div className="text-left shrink-0">
+                    <p className="text-sm font-black font-mono text-amber-600 dark:text-amber-400 leading-none">{`${formatNumberEn(sale.priceEgp)} ج.م`}</p>
+                    <p className="text-[10px] font-bold text-slate-400 mt-1">
+                      {new Date(sale.createdAt).toLocaleDateString('ar-EG')}
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
         {/* CREATE GARAGE — big obvious button, the delegate's main job */}
         <button
           type="button"
@@ -373,7 +406,7 @@ export const DelegateDashboardView = memo(({
           {creditRequestsError && !delegateDashboardError && (
             <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 dark:border-amber-900/60 dark:bg-amber-950/30">
               <p className="text-xs font-black text-amber-800 dark:text-amber-300">
-                {'تعذّر تحميل حالة طلبات الرصيد — قد تكون اللوائح المعروضة قديمة.'}
+                {'تعذّر تحميل حالة طلبات الباقات — قد تكون اللوائح المعروضة قديمة.'}
               </p>
               <button
                 type="button"
@@ -385,7 +418,7 @@ export const DelegateDashboardView = memo(({
             </div>
           )}
 
-          {/* Garage cards — tappable to request credits (active garages only) */}
+          {/* Garage cards — tappable to request a package (active garages only) */}
           {myGarages.map(g => {
             const isPendingCreation = g.status === 'pending';
             // Find the latest credit request for this garage (if any)

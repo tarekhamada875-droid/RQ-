@@ -10,6 +10,17 @@ interface DelegateDashboardData {
 
 type DelegateDashboardSection = 'createdGarages' | 'referredGarages';
 
+export interface DelegatePackageSale {
+  id: string;
+  garageId: string;
+  garageName: string;
+  packageName: string;
+  days: number;
+  priceEgp: number;
+  commissionEgp: number;
+  createdAt: number;
+}
+
 export interface DelegatePackageRequest {
   id: string;
   garageId: string;
@@ -171,6 +182,13 @@ export const delegateService = {
   listMyPackageRequests: async (): Promise<DelegatePackageRequest[]> => {
     const res = await apiFetch<{ success: boolean; requests: DelegatePackageRequest[] }>('/api/delegates/package-requests');
     return res.requests || [];
+  },
+
+  // The delegate's own sales record: every package they sold. The server
+  // derives the delegate from the session.
+  listMyPackageSales: async (): Promise<DelegatePackageSale[]> => {
+    const res = await apiFetch<{ success: boolean; sales: DelegatePackageSale[] }>('/api/delegates/package-sales');
+    return res.sales || [];
   },
 
   listPackages: async (): Promise<Array<{ id: string; name: string; days: number; priceEgp: number; delegateCommissionEgp: number; availableToDelegates: boolean }>> => {
