@@ -57,12 +57,12 @@ export const DelegateDashboardView = memo(({
 
   // Package requests — fetched on mount so the delegate sees pending/rejected
   // badges on their garage cards.
-  const [packageRequests, setCreditRequests] = useState<DelegatePackageRequest[]>([]);
+  const [packageRequests, setPackageRequests] = useState<DelegatePackageRequest[]>([]);
   // Fail-loud (owner audit finding #2, 2026-12-05): a failed badge fetch must
   // never silently read as "no requests pending" — the delegate would trust a
   // wrong badge and the admin would never hear about the payment. The view
   // renders an explicit retry strip instead of a false all-clear.
-  const [packageRequestsError, setCreditRequestsError] = useState(false);
+  const [packageRequestsError, setPackageRequestsError] = useState(false);
   // The delegate's own sales record (fetched on mount, fail-quiet: an empty
   // history is a normal state, the section simply stays hidden).
   const [mySales, setMySales] = useState<DelegatePackageSale[]>([]);
@@ -73,42 +73,42 @@ export const DelegateDashboardView = memo(({
       .catch(() => { /* section stays hidden — the commission totals stay authoritative */ });
     return () => { cancelled = true; };
   }, []);
-  const [showCreditRequestModal, setShowCreditRequestModal] = useState(false);
-  const [packageRequestGarage, setCreditRequestGarage] = useState<Garage | null>(null);
+  const [showPackageRequestModal, setShowPackageRequestModal] = useState(false);
+  const [packageRequestGarage, setPackageRequestGarage] = useState<Garage | null>(null);
   const [availablePackages, setAvailablePackages] = useState<Array<{ id: string; name: string; days: number; priceEgp: number; delegateCommissionEgp: number }>>([]);
   const [selectedPackageId, setSelectedPackageId] = useState('');
-  const [packageRequestError, setCreditRequestError] = useState<string | null>(null);
-  const { isLoading: submittingPackageRequest, run: runCreditRequestSubmit } = useAsyncAction();
+  const [packageRequestError, setPackageRequestError] = useState<string | null>(null);
+  const { isLoading: submittingPackageRequest, run: runPackageRequestSubmit } = useAsyncAction();
 
   // ── Back-handler registrations ──────────────────────────────────────
-  useBackHandler(() => { setShowCreditRequestModal(false); setCreditRequestGarage(null); return true; }, showCreditRequestModal);
+  useBackHandler(() => { setShowPackageRequestModal(false); setPackageRequestGarage(null); return true; }, showPackageRequestModal);
   useBackHandler(() => { setShowAddGarage(false); return true; }, showAddGarage);
   useBackHandler(() => { setShowTermsModal(false); return true; }, showTermsModal);
   useBackHandler(() => { setShowSettings(false); return true; }, showSettings);
 
-  const refreshCreditRequests = useCallback(async () => {
+  const refreshPackageRequests = useCallback(async () => {
     try {
       const requests = await delegateService.listMyPackageRequests();
-      setCreditRequests(requests);
-      setCreditRequestsError(false);
+      setPackageRequests(requests);
+      setPackageRequestsError(false);
     } catch {
       // Fail loud — stale badges are worse than visible ones. The poll and
       // the retry strip recover; a transient failure must not toast.
-      console.warn('[DelegateDashboard] credit-requests fetch failed');
-      setCreditRequestsError(true);
+      console.warn('[DelegateDashboard] package-requests fetch failed');
+      setPackageRequestsError(true);
     }
   }, []);
 
   // Initial fetch + 30-second polling (only when the page is visible).
-  // This keeps credit request badges fresh without requiring a manual refresh.
+  // This keeps package request badges fresh without requiring a manual refresh.
   useEffect(() => {
-    void refreshCreditRequests();
+    void refreshPackageRequests();
 
     let intervalId: ReturnType<typeof setInterval> | null = null;
 
     const startPolling = () => {
       if (intervalId) return;
-      intervalId = setInterval(() => void refreshCreditRequests(), 300_000); // 5 min — was 30s
+      intervalId = setInterval(() => void refreshPackageRequests(), 300_000); // 5 min — was 30s
     };
     const stopPolling = () => {
       if (intervalId) {
@@ -118,7 +118,7 @@ export const DelegateDashboardView = memo(({
     };
     const handleVisibility = () => {
       if (document.visibilityState === 'visible') {
-        void refreshCreditRequests();
+        void refreshPackageRequests();
         startPolling();
       } else {
         stopPolling();
@@ -134,9 +134,9 @@ export const DelegateDashboardView = memo(({
       stopPolling();
       document.removeEventListener('visibilitychange', handleVisibility);
     };
-  }, [refreshCreditRequests]);
+  }, [refreshPackageRequests]);
 
-  useBodyScrollLock(Boolean(showAddGarage || showCreditRequestModal));
+  useBodyScrollLock(Boolean(showAddGarage || showPackageRequestModal));
 
   const settingsRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -172,11 +172,11 @@ export const DelegateDashboardView = memo(({
     setShowAddGarage(true);
   };
 
-  const handleOpenCreditRequest = async (garage: Garage) => {
-    setCreditRequestGarage(garage);
+  const handleOpenPackageRequest = async (garage: Garage) => {
+    setPackageRequestGarage(garage);
     setSelectedPackageId('');
-    setCreditRequestError(null);
-    setShowCreditRequestModal(true);
+    setPackageRequestError(null);
+    setShowPackageRequestModal(true);
     try {
       const all = await delegateService.listPackages();
       setAvailablePackages(all.filter((p) => p.availableToDelegates));
@@ -185,7 +185,7 @@ export const DelegateDashboardView = memo(({
     }
   };
 
-  const handleSubmitCreditRequest = async (e: React.FormEvent) => {
+  const handleSubmitPackageRequest = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!packageRequestGarage || submittingPackageRequest) return;
     // A request sells a WHOLE package — no free-form amount anymore. The
@@ -193,15 +193,15 @@ export const DelegateDashboardView = memo(({
     // commission come from the catalog, so nothing can be mistyped.
     const pkg = availablePackages.find((p) => p.id === selectedPackageId);
     if (!pkg) {
-      setCreditRequestError('اختر الباقة اللي الجراج دفع فيها');
+      setPackageRequestError('اختر الباقة اللي الجراج دفع فيها');
       return;
     }
-    setCreditRequestError(null);
-    await runCreditRequestSubmit(async () => {
+    setPackageRequestError(null);
+    await runPackageRequestSubmit(async () => {
       await delegateService.createPackageRequest(packageRequestGarage.id, pkg.id);
-      await refreshCreditRequests();
-      setShowCreditRequestModal(false);
-      setCreditRequestGarage(null);
+      await refreshPackageRequests();
+      setShowPackageRequestModal(false);
+      setPackageRequestGarage(null);
     }, (err: unknown) => {
       const msg = (err as { message?: string })?.message || '';
       if (msg.includes('PENDING_REQUEST_EXISTS')) {
@@ -410,7 +410,7 @@ export const DelegateDashboardView = memo(({
               </p>
               <button
                 type="button"
-                onClick={() => void refreshCreditRequests()}
+                onClick={() => void refreshPackageRequests()}
                 className="cursor-pointer rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-black text-white"
               >
                 {'إعادة المحاولة'}
@@ -421,10 +421,10 @@ export const DelegateDashboardView = memo(({
           {/* Garage cards — tappable to request a package (active garages only) */}
           {myGarages.map(g => {
             const isPendingCreation = g.status === 'pending';
-            // Find the latest credit request for this garage (if any)
+            // Find the latest package request for this garage (if any)
             const latestRequest = packageRequests.find(r => r.garageId === g.id);
-            const hasPendingCreditRequest = latestRequest?.status === 'pending';
-            const hasRejectedCreditRequest = latestRequest?.status === 'rejected';
+            const hasPendingPackageRequest = latestRequest?.status === 'pending';
+            const hasRejectedPackageRequest = latestRequest?.status === 'rejected';
             return (
               <div
                 key={g.id}
@@ -453,14 +453,14 @@ export const DelegateDashboardView = memo(({
                       نشط
                     </span>
 
-                    {/* Credit request status badges */}
-                    {hasPendingCreditRequest && (
+                    {/* Package request status badges */}
+                    {hasPendingPackageRequest && (
                       <div className="flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1.5 rounded-lg bg-yellow-100 dark:bg-yellow-950/40 text-yellow-700 dark:text-yellow-400">
                         <Clock className="w-3 h-3" />
                         طلب باقة قيد المراجعة ({latestRequest?.packageName})
                       </div>
                     )}
-                    {hasRejectedCreditRequest && (
+                    {hasRejectedPackageRequest && (
                       <div className="flex flex-col gap-1 text-[11px] font-bold px-2.5 py-1.5 rounded-lg bg-rose-100 dark:bg-rose-950/40 text-rose-700 dark:text-rose-400">
                         <span className="flex items-center gap-1.5">
                           <XCircle className="w-3 h-3 shrink-0" />
@@ -473,10 +473,10 @@ export const DelegateDashboardView = memo(({
                     )}
 
                     {/* Request package button — hidden if a pending request exists */}
-                    {!hasPendingCreditRequest && (
+                    {!hasPendingPackageRequest && (
                       <button
                         type="button"
-                        onClick={() => void handleOpenCreditRequest(g)}
+                        onClick={() => void handleOpenPackageRequest(g)}
                         className="self-start inline-flex items-center gap-1.5 text-xs font-black px-3 py-2 rounded-xl bg-slate-900 dark:bg-amber-500 text-amber-400 dark:text-slate-950 cursor-pointer"
                       >
                         <Package className="w-3.5 h-3.5" />
@@ -531,10 +531,10 @@ export const DelegateDashboardView = memo(({
         </Suspense>
       )}
 
-      {/* Credit Request Modal */}
-      {showCreditRequestModal && packageRequestGarage && (
+      {/* Package Request Modal */}
+      {showPackageRequestModal && packageRequestGarage && (
         <ModalShell
-          onClose={() => setShowCreditRequestModal(false)}
+          onClose={() => setShowPackageRequestModal(false)}
           zIndex="z-50"
           overlayClassName="overflow-y-auto"
           panelClassName="bg-white dark:bg-slate-900 w-full max-w-md rounded-2xl p-6 sm:p-8 relative my-auto border border-slate-200 dark:border-slate-800"
@@ -551,7 +551,7 @@ export const DelegateDashboardView = memo(({
               </div>
               <button
                 type="button"
-                onClick={() => setShowCreditRequestModal(false)}
+                onClick={() => setShowPackageRequestModal(false)}
                 className="w-9 h-9 bg-red-500/10 text-red-500 rounded-xl flex shrink-0 items-center justify-center outline-none cursor-pointer"
               >
                 <X className="w-5 h-5" />
@@ -562,7 +562,7 @@ export const DelegateDashboardView = memo(({
               اختر الباقة اللي الجراج دفع فيها. الطلب بيروح للإدارة للمراجعة، والباقة تنفّع بعد الموافقة.
             </p>
 
-            <form onSubmit={handleSubmitCreditRequest} className="space-y-4 text-right">
+            <form onSubmit={handleSubmitPackageRequest} className="space-y-4 text-right">
               <div className="space-y-1.5">
                 <label className="text-xs font-bold text-slate-500 dark:text-slate-400 mr-1">الباقة</label>
                 {availablePackages.length === 0 ? (

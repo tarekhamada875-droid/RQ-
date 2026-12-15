@@ -38,12 +38,6 @@ export const DELEGATE_DOC_SPEC: TableDocSpec = {
   jsonSpread: ['extraJson']
 };
 
-export const VEHICLE_DOC_SPEC: TableDocSpec = {
-  timestamps: ['entryTime', 'exitTime'],
-  booleans: ['isSubscriber'],
-  jsonNested: { creditDebitJson: 'creditDebit' }
-};
-
 export const SUBSCRIBER_DOC_SPEC: TableDocSpec = {
   timestamps: ['createdAt', 'updatedAt'],
   booleans: [],
