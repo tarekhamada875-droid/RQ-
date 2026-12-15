@@ -44,6 +44,24 @@ export const AdminPackagesView: React.FC<AdminPackagesViewProps> = ({ onBack, sh
 
   useEffect(() => { void load(); }, [load]);
 
+  // Every change (create, edit, delete) persists to the server IMMEDIATELY.
+  // The catalog used to be local-only until a separate "save all" tap —
+  // leaving the page silently threw the change away.
+  const persistPackages = useCallback(async (next: PackageDefLike[], successMessage: string) => {
+    if (isSaving) return false;
+    setIsSaving(true);
+    try {
+      await adminBillingService.adminSavePackages(next);
+      showToast?.(successMessage, 'success');
+      return true;
+    } catch {
+      showToast?.('تعذر حفظ الباقات على السيرفر — حاول مرة أخرى', 'error');
+      return false;
+    } finally {
+      setIsSaving(false);
+    }
+  }, [isSaving, showToast]);
+
   const handleSaveDraft = () => {
     if (!draft) return;
     if (!draft.name.trim() || draft.days <= 0 || draft.priceEgp < 0 || draft.delegateCommissionEgp < 0) {
@@ -51,25 +69,23 @@ export const AdminPackagesView: React.FC<AdminPackagesViewProps> = ({ onBack, sh
       return;
     }
     const id = draft.id.trim() || `pkg_${Date.now()}`;
-    setPackages((prev) => {
-      const exists = prev.some((p) => p.id === id);
-      const entry: PackageDefLike = { ...draft, id, name: draft.name.trim() };
-      return exists ? prev.map((p) => (p.id === id ? entry : p)) : [...prev, entry];
-    });
+    const exists = packages.some((p) => p.id === id);
+    const entry: PackageDefLike = { ...draft, id, name: draft.name.trim() };
+    const next = exists ? packages.map((p) => (p.id === id ? entry : p)) : [...packages, entry];
+    setPackages(next);
     setDraft(null);
+    void persistPackages(next, exists ? 'تم تحديث الباقة' : 'تم إضافة الباقة');
+  };
+
+  const handleDelete = (id: string) => {
+    const next = packages.filter((x) => x.id !== id);
+    setPackages(next);
+    void persistPackages(next, 'تم حذف الباقة');
   };
 
   const handleSaveAll = async () => {
-    if (isSaving) return;
-    setIsSaving(true);
-    try {
-      await adminBillingService.adminSavePackages(packages);
-      showToast?.('تم حفظ الباقات', 'success');
-    } catch {
-      showToast?.('تعذر حفظ الباقات', 'error');
-    } finally {
-      setIsSaving(false);
-    }
+    const saved = await persistPackages(packages, 'تم حفظ الباقات');
+    if (!saved) void load();
   };
 
   return (
@@ -153,7 +169,7 @@ export const AdminPackagesView: React.FC<AdminPackagesViewProps> = ({ onBack, sh
               className="flex-1 min-h-11 rounded-xl bg-slate-900 dark:bg-amber-400 dark:text-slate-950 text-white text-sm font-black flex items-center justify-center gap-2"
             >
               <Save className="w-4 h-4" />
-              {'حفظ الباقة في القائمة'}
+              {'حفظ الباقة'}
             </button>
             <button
               type="button"
@@ -198,7 +214,7 @@ export const AdminPackagesView: React.FC<AdminPackagesViewProps> = ({ onBack, sh
               </button>
               <button
                 type="button"
-                onClick={() => setPackages((prev) => prev.filter((x) => x.id !== p.id))}
+                onClick={() => handleDelete(p.id)}
                 className="w-9 h-9 rounded-lg bg-rose-500/10 text-rose-600 dark:text-rose-400 flex items-center justify-center"
                 aria-label="حذف الباقة"
               >
