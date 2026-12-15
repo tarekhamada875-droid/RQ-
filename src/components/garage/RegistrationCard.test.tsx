@@ -4,6 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RegistrationCard } from './RegistrationCard';
 import { CheckoutReceipt, CHECKOUT_PAPER_ARIA, DELETE_KNOB_ARIA } from './CheckoutReceipt';
 import type { Vehicle } from '../../types';
+import { createMemoryNotebookStorage } from '../../offline/memoryStorage';
+import { setNotebookForTests } from '../../offline/notebookInstance';
+import { setLocalFirstEnabled } from '../../offline/flag';
 
 vi.mock('../../utils/ThemeContext', () => ({
   useTheme: () => ({ theme: 'light' }),
@@ -744,6 +747,48 @@ describe('RegistrationCard fly-to-plate slots (owner spec 2026-12-02)', () => {
       // The retired two-tap arm labels (different strings from the new hint) too.
       expect(screen.queryByText('\u0627\u0636\u063a\u0637 \u062a\u0627\u0646\u064a \u0644\u0644\u062a\u0623\u0643\u064a\u062f')).toBeNull();
       expect(screen.queryByText('\u062a\u0623\u0643\u064a\u062f \u0627\u0644\u062d\u0630\u0641')).toBeNull();
+    });
+  });
+
+  describe('box-aware check-in buttons (local-first)', () => {
+    it('keeps the ساعة/مبيت buttons visible when the wallet lives in a chip-box (server credits 0)', async () => {
+      setLocalFirstEnabled(true);
+      const storage = createMemoryNotebookStorage();
+      await act(async () => {
+        await storage.putBox({
+          boxId: 'box-1',
+          token: 'token-1',
+          chips: 40,
+          deviceId: 'device-1',
+          issuedAt: 1000,
+          burnedSeqs: [1, 2],
+          burnedPlates: { 1: 'a', 2: 'b' }
+        });
+      });
+      setNotebookForTests(storage);
+
+      renderRegistrationCard({
+        isInputFocused: true,
+        garage: { id: 'garage-accessibility-test', hourlyRate: 10, overnightRate: 20, billingModel: 'prepaid_credits', credits: 0 } as any,
+      });
+      typePlateSa5();
+
+      // Server wallet is 0 BY DESIGN (the whole wallet became chips on the
+      // phone) — the buttons must read the box, not the wallet.
+      await waitFor(() => expect(screen.getByRole('button', { name: /^ساعة/ })).toBeInTheDocument());
+    });
+
+    it('still hides the buttons at a truly empty wallet (no box, credits 0)', async () => {
+      setLocalFirstEnabled(true);
+      setNotebookForTests(createMemoryNotebookStorage());
+
+      renderRegistrationCard({
+        isInputFocused: true,
+        garage: { id: 'garage-accessibility-test', hourlyRate: 10, overnightRate: 20, billingModel: 'prepaid_credits', credits: 0 } as any,
+      });
+      typePlateSa5();
+
+      await waitFor(() => expect(screen.queryByRole('button', { name: /^ساعة/ })).toBeNull());
     });
   });
 });

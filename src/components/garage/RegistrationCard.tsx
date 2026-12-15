@@ -6,6 +6,7 @@ import { LicensePlateKeyboard } from './LicensePlateKeyboard';
 import { vehicleService } from '../../services';
 import { isLocalFirstEnabled, isPrepaidGarage } from '../../offline/flag';
 import { notebookGetVehicleDoc } from '../../offline/localVehicleService';
+import { useBoxBalance } from '../../hooks/useBoxBalance';
 import { CheckoutReceipt } from "./CheckoutReceipt";
 
 interface RegistrationCardProps {
@@ -226,8 +227,16 @@ export const RegistrationCard = memo(({
   // so they are hidden instead of teaching users to press buttons that error.
   // Checkout is untouched (it never debits). Same depletion formula as
   // GarageDashboardView.
+  // Local-first: with an active chip-box the server wallet is 0 BY DESIGN —
+  // the spendable credit lives in the box on this phone. Reading the server
+  // wallet alone hid the ساعة/مبيت buttons at a garage with money in its box
+  // (owner report: offline plate typing showed no buttons). Same box-aware
+  // total as the balance card.
   const prepaidCreditsEnabled = garage?.billingModel === 'prepaid_credits' || typeof garage?.credits === 'number';
-  const isBalanceDepleted = prepaidCreditsEnabled && Number(garage?.credits ?? 0) <= 0;
+  const boxRemaining = useBoxBalance(garage?.id, prepaidCreditsEnabled);
+  const serverWalletCredits = Number(garage?.credits ?? 0);
+  const spendableCredits = boxRemaining === null ? serverWalletCredits : boxRemaining + serverWalletCredits;
+  const isBalanceDepleted = prepaidCreditsEnabled && spendableCredits <= 0;
   // The plate lookup answers from the notebook only for credit garages
   // running local-first (same gate as the vehicle operations).
   const useNotebook = useMemo(() => isLocalFirstEnabled() && isPrepaidGarage(garage), [garage]);
