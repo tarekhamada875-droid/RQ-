@@ -9,10 +9,10 @@
  * the existing settlement flow already pays out — no new money machinery.
  */
 import { firstRow, type D1Db, type Row } from '../repos/rows';
-import { claimIdempotencyRecord, saveIdempotencyResult } from '../repos/idempotency';
+import { claimIdempotencyRecord, deleteStaleIdempotencyClaim, saveIdempotencyResult } from '../repos/idempotency';
 import { insertActivityLog } from '../repos/activityLogs';
 import { insertDomainEventD1 } from '../repos/events';
-import { nextPackageExpiry, packageDaysRemaining, parsePackageCatalogJson, type PackageDef } from '../../domain/packages';
+import { packageExpiryFrom, packageDaysRemaining, parsePackageCatalogJson, type PackageDef } from '../../domain/packages';
 
 export type PackageSaleEntry = {
   id: string;
@@ -84,6 +84,23 @@ async function delegateNameOf(db: D1Db, delegateId: string): Promise<string> {
   return typeof row?.name === 'string' ? row.name : '';
 }
 
+/**
+ * Audit F6: the admin activate-package route accepts a client-supplied
+ * `delegateId`. A valid-format but non-existent id used to silently record
+ * `commissionEgp > 0` on the sale row (and in the activity log + domain
+ * event) even though no delegate earned it — the `UPDATE delegates` touched
+ * 0 rows so the balance was unaffected, but the audit trail lied. We now
+ * resolve the delegate up front and treat a non-existent id as "no delegate"
+ * (commission 0, delegateId null on the sale row).
+ */
+async function resolveDelegate(db: D1Db, delegateId: string | null | undefined): Promise<{ id: string; name: string } | null> {
+  const trimmed = delegateId?.trim();
+  if (!trimmed) return null;
+  const name = await delegateNameOf(db, trimmed);
+  if (!name) return null;
+  return { id: trimmed, name };
+}
+
 interface ActivateArgs {
   garageId: string;
   packageId: string;
@@ -100,7 +117,28 @@ export type ActivatePackageOutcome =
   | { status: 'not-found'; error: string }
   | { status: 'ok'; resultData: Row };
 
-/** The single write path that puts days on a garage. Every sale goes through here. */
+/**
+ * The single write path that puts days on a garage. Every sale goes through here.
+ *
+ * Audit F4 (lost-update on packageEndsAt): the original read-then-write let
+ * two concurrent activations on the same garage both compute `newEndsAt`
+ * from the same base and the second UPDATE silently overwrote the first —
+ * the first sale's days vanished from the garage state while its sale row,
+ * revenue and commission were still recorded (books said 2× revenue, garage
+ * got 1× days). We now extend `packageEndsAt` with an optimistic CAS
+ * (`WHERE packageEndsAt = <base we read>`), retrying when another writer
+ * moved the base underneath us. The stacking math stays in TS so the Cairo
+ * end-of-day rounding in `packageExpiryFrom` is unchanged.
+ *
+ * Audit F6 (commission integrity): a client-supplied `delegateId` that is
+ * valid-format but non-existent used to record `commissionEgp > 0` on the
+ * sale row + activity log + domain event even though no delegate earned it.
+ * We resolve the delegate first; a non-existent id is treated as "no
+ * delegate" (commission 0, null delegateId on the sale row).
+ */
+const ACTIVATE_CAS_MAX_ATTEMPTS = 4;
+const ACTIVATE_CAS_BUSY_ERROR = 'PACKAGE_ACTIVATE_BUSY';
+
 export async function activatePackageDoor(db: D1Db, args: ActivateArgs): Promise<ActivatePackageOutcome> {
   const now = Date.now();
   let claimId: string | null = null;
@@ -116,86 +154,137 @@ export async function activatePackageDoor(db: D1Db, args: ActivateArgs): Promise
     claimId = claim.id;
   }
 
-  const garageRow = await firstRow(db, 'SELECT id, name, packageEndsAt, isDeleting FROM garages WHERE id = ?', args.garageId);
-  if (!garageRow) return { status: 'not-found', error: 'GARAGE_NOT_FOUND' };
-  if (Number(garageRow.isDeleting ?? 0) === 1) return { status: 'not-found', error: 'GARAGE_DELETION_IN_PROGRESS' };
+  // F6: resolve the delegate ONCE, before any write. A non-existent
+  // delegate id collapses to null — no commission is recorded for it.
+  const delegate = await resolveDelegate(db, args.delegateId);
 
-  const packages = await listPackagesD1(db);
-  const pkg = packages.find((candidate) => candidate.id === args.packageId);
-  if (!pkg) return { status: 'not-found', error: 'PACKAGE_NOT_FOUND' };
+  // F4: optimistic CAS retry loop. We re-read packageEndsAt each attempt;
+  // the UPDATE only lands if the base hasn't moved. On 0 changes we loop.
+  let lastError: string | null = null;
+  for (let attempt = 0; attempt < ACTIVATE_CAS_MAX_ATTEMPTS; attempt++) {
+    const attemptNow = Date.now();
+    const garageRow = await firstRow(
+      db, 'SELECT id, packageEndsAt, isDeleting FROM garages WHERE id = ?', args.garageId
+    );
+    if (!garageRow) { lastError = 'GARAGE_NOT_FOUND'; break; }
+    if (Number(garageRow.isDeleting ?? 0) === 1) { lastError = 'GARAGE_DELETION_IN_PROGRESS'; break; }
 
-  const newEndsAt = nextPackageExpiry(garageRow.packageEndsAt, pkg.days, now);
-  const daysRemaining = packageDaysRemaining(newEndsAt, now);
-  const delegateId = args.delegateId?.trim() || null;
-  const commission = delegateId ? pkg.delegateCommissionEgp : 0;
-  const delegateName = delegateId ? await delegateNameOf(db, delegateId) : '';
+    const packages = await listPackagesD1(db);
+    const pkg = packages.find((candidate) => candidate.id === args.packageId);
+    if (!pkg) { lastError = 'PACKAGE_NOT_FOUND'; break; }
 
-  await db.prepare(
-    'UPDATE garages SET packageEndsAt = ?, packageId = ?, packageName = ?, updatedAt = ? WHERE id = ?'
-  ).bind(newEndsAt, pkg.id, pkg.name, now, args.garageId).run();
+    const observedEndsAt = garageRow.packageEndsAt === null || garageRow.packageEndsAt === undefined
+      ? null
+      : Number(garageRow.packageEndsAt);
+    const baseForStacking = (Number.isFinite(observedEndsAt as number) && (observedEndsAt as number) > attemptNow)
+      ? (observedEndsAt as number)
+      : attemptNow;
+    const newEndsAt = packageExpiryFrom(baseForStacking, pkg.days);
+    const daysRemaining = packageDaysRemaining(newEndsAt, attemptNow);
+    const commission = delegate ? pkg.delegateCommissionEgp : 0;
+    const delegateId = delegate?.id ?? null;
+    const delegateName = delegate?.name ?? '';
 
-  const saleId = crypto.randomUUID().replace(/-/g, '').slice(0, 20);
-  await db.prepare(
-    `INSERT INTO package_sales (id, garageId, delegateId, packageId, packageName, days, priceEgp, commissionEgp, createdAt)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).bind(saleId, args.garageId, delegateId, pkg.id, pkg.name, pkg.days, pkg.priceEgp, commission, now).run();
+    // CAS: only update if packageEndsAt is still what we read (or still
+    // null/missing). A concurrent activation that already wrote a new
+    // expiry yields 0 changes → we loop, re-read the moved base, recompute.
+    // Param order matches the SQL: SET(4) then WHERE id(1) then CAS(0 or 1).
+    const casClause = observedEndsAt === null
+      ? 'packageEndsAt IS NULL'
+      : 'packageEndsAt = ?';
+    const casParams: (number | string)[] = [newEndsAt, pkg.id, pkg.name, attemptNow, args.garageId];
+    if (observedEndsAt !== null) casParams.push(observedEndsAt);
+    const updateResult = await db.prepare(
+      `UPDATE garages SET packageEndsAt = ?, packageId = ?, packageName = ?, updatedAt = ? WHERE id = ? AND ${casClause}`
+    ).bind(...casParams).run();
+    const changes = updateResult.meta.changes ?? 0;
+    if (changes === 0) {
+      // Lost the race — another writer moved packageEndsAt. Retry.
+      lastError = ACTIVATE_CAS_BUSY_ERROR;
+      continue;
+    }
 
-  // The delegate's unsettled commission accumulates in the SAME field the
-  // existing settle-account flow pays out (delegates.totalRechargedAmount).
-  if (delegateId && commission > 0) {
-    await db.prepare('UPDATE delegates SET totalRechargedAmount = totalRechargedAmount + ?, updatedAt = ? WHERE id = ?')
-      .bind(commission, now, delegateId).run();
+    const saleId = crypto.randomUUID().replace(/-/g, '').slice(0, 20);
+    await db.prepare(
+      `INSERT INTO package_sales (id, garageId, delegateId, packageId, packageName, days, priceEgp, commissionEgp, createdAt)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).bind(saleId, args.garageId, delegateId, pkg.id, pkg.name, pkg.days, pkg.priceEgp, commission, attemptNow).run();
+
+    // The delegate's unsettled commission accumulates in the SAME field the
+    // existing settle-account flow pays out (delegates.totalRechargedAmount).
+    // Audit F8: COALESCE guards against a NULL accumulator — `insertDelegate`
+    // leaves totalRechargedAmount NULL when not explicitly seeded, and
+    // `NULL + N = NULL` in SQLite would silently erase every commission
+    // payment to such a delegate (the settlement door would then see 0
+    // unsettled and never pay out). COALESCE(..., 0) makes the increment
+    // safe regardless of how the delegate row was created.
+    if (delegateId && commission > 0) {
+      await db.prepare('UPDATE delegates SET totalRechargedAmount = COALESCE(totalRechargedAmount, 0) + ?, updatedAt = ? WHERE id = ?')
+        .bind(commission, attemptNow, delegateId).run();
+    }
+
+    await insertActivityLog(db, {
+      id: `log_${saleId}`,
+      garageId: args.garageId,
+      actionType: 'package_sold',
+      actorUid: args.actorUid,
+      actorRole: args.actorRole ?? 'admin',
+      timestamp: attemptNow,
+      payload: {
+        packageName: pkg.name,
+        packageId: pkg.id,
+        days: pkg.days,
+        amount: pkg.priceEgp,
+        commission,
+        packageEndsAt: newEndsAt,
+        delegateId,
+        delegateName
+      }
+    });
+
+    await insertDomainEventD1(db, {
+      garageId: args.garageId,
+      aggregateType: 'garage',
+      aggregateId: args.garageId,
+      eventType: 'package_activated',
+      actorUid: args.actorUid ?? 'admin',
+      actorRole: args.actorRole ?? 'admin',
+      idempotencyKey: args.idempotencyKey ?? undefined,
+      eventCollectionPath: `garages/${args.garageId}/events`,
+      payload: {
+        packageId: pkg.id,
+        packageName: pkg.name,
+        days: pkg.days,
+        priceEgp: pkg.priceEgp,
+        packageEndsAt: newEndsAt,
+        delegateId
+      }
+    });
+
+    const resultData: Row = {
+      success: true,
+      saleId,
+      packageEndsAt: newEndsAt,
+      daysRemaining,
+      packageName: pkg.name,
+      priceEgp: pkg.priceEgp,
+      commissionEgp: commission
+    };
+    if (claimId) await saveIdempotencyResult(db, claimId, resultData);
+    return { status: 'ok', resultData };
   }
 
-  await insertActivityLog(db, {
-    id: `log_${saleId}`,
-    garageId: args.garageId,
-    actionType: 'package_sold',
-    actorUid: args.actorUid,
-    actorRole: args.actorRole ?? 'admin',
-    timestamp: now,
-    payload: {
-      packageName: pkg.name,
-      packageId: pkg.id,
-      days: pkg.days,
-      amount: pkg.priceEgp,
-      commission,
-      packageEndsAt: newEndsAt,
-      delegateId,
-      delegateName
-    }
-  });
-
-  await insertDomainEventD1(db, {
-    garageId: args.garageId,
-    aggregateType: 'garage',
-    aggregateId: args.garageId,
-    eventType: 'package_activated',
-    actorUid: args.actorUid ?? 'admin',
-    actorRole: args.actorRole ?? 'admin',
-    idempotencyKey: args.idempotencyKey ?? undefined,
-    eventCollectionPath: `garages/${args.garageId}/events`,
-    payload: {
-      packageId: pkg.id,
-      packageName: pkg.name,
-      days: pkg.days,
-      priceEgp: pkg.priceEgp,
-      packageEndsAt: newEndsAt,
-      delegateId
-    }
-  });
-
-  const resultData: Row = {
-    success: true,
-    saleId,
-    packageEndsAt: newEndsAt,
-    daysRemaining,
-    packageName: pkg.name,
-    priceEgp: pkg.priceEgp,
-    commissionEgp: commission
-  };
-  if (claimId) await saveIdempotencyResult(db, claimId, resultData);
-  return { status: 'ok', resultData };
+  // Exhausted retries or hit a hard not-found. If we claimed an idempotency
+  // record but produced no result, drop the stale claim so a retry with the
+  // same key doesn't see a "duplicate" with no cached result.
+  if (claimId) await deleteStaleIdempotencyClaim(db, claimId);
+  if (lastError === ACTIVATE_CAS_BUSY_ERROR) {
+    // Extremely unlikely (4 retries on a sub-second window), but surface it
+    // so the client can retry with a fresh idempotency key rather than
+    // silently losing the sale.
+    return { status: 'not-found', error: 'PACKAGE_ACTIVATE_BUSY' };
+  }
+  return { status: 'not-found', error: (lastError ?? 'PACKAGE_NOT_FOUND') as string };
 }
 
 export async function createPackageRequestDoor(
@@ -212,22 +301,33 @@ export async function createPackageRequestDoor(
   if (!pkg) return { ok: false, error: 'PACKAGE_NOT_FOUND' };
   if (!pkg.availableToDelegates) return { ok: false, error: 'PACKAGE_NOT_AVAILABLE_TO_DELEGATES' };
 
-  const duplicate = await firstRow(
-    db,
-    "SELECT id FROM package_requests WHERE delegateId = ? AND garageId = ? AND packageId = ? AND status = 'pending'",
-    args.delegateId, args.garageId, args.packageId
-  );
-  if (duplicate) return { ok: false, error: 'REQUEST_ALREADY_PENDING' };
-
   const id = crypto.randomUUID().replace(/-/g, '').slice(0, 20);
-  await db.prepare(
+  const delegateName = await delegateNameOf(db, args.delegateId);
+  const garageName = typeof garageRow.name === 'string' ? garageRow.name : '';
+
+  // Audit F5: the original SELECT-then-INSERT duplicate check was a TOCTOU
+  // race — two concurrent requests from the same delegate for the same
+  // garage+package both saw no pending row, both inserted, and the admin
+  // could then approve both → double sale. We collapse the check + insert
+  // into a single atomic `INSERT ... SELECT ... WHERE NOT EXISTS (...)`
+  // statement: exactly one of the racing requests wins (1 row inserted),
+  // the other gets 0 changes → REQUEST_ALREADY_PENDING. SQLite/D1 evaluate
+  // the NOT EXISTS at statement-commit time, so the guard is race-proof.
+  const insertResult = await db.prepare(
     `INSERT INTO package_requests (id, delegateId, delegateName, garageId, garageName, packageId, packageName, days, priceEgp, commissionEgp, status, createdAt)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)`
+     SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?
+     WHERE NOT EXISTS (
+       SELECT 1 FROM package_requests
+       WHERE delegateId = ? AND garageId = ? AND packageId = ? AND status = 'pending'
+     )`
   ).bind(
-    id, args.delegateId, await delegateNameOf(db, args.delegateId), args.garageId,
-    typeof garageRow.name === 'string' ? garageRow.name : '',
-    pkg.id, pkg.name, pkg.days, pkg.priceEgp, pkg.delegateCommissionEgp, now
+    id, args.delegateId, delegateName, args.garageId, garageName,
+    pkg.id, pkg.name, pkg.days, pkg.priceEgp, pkg.delegateCommissionEgp, now,
+    args.delegateId, args.garageId, args.packageId
   ).run();
+  if ((insertResult.meta.changes ?? 0) === 0) {
+    return { ok: false, error: 'REQUEST_ALREADY_PENDING' };
+  }
   return { ok: true, id };
 }
 
@@ -247,6 +347,24 @@ export async function queryAdminPackageRequestsD1(db: D1Db, status: string, limi
   return { requests: rows.slice(0, limit).map(listEntryFromRequestRow), hasMore };
 }
 
+/**
+ * Audit F2 + F7: the original approve door read `status === 'pending'` and
+ * later did a plain `UPDATE ... SET status = 'approved'` with no CAS guard.
+ * Two concurrent approves (different admins / different idempotency keys)
+ * both passed the check, both called `activatePackageDoor`, and both
+ * inserted a sale + stacked days + paid commission — only one
+ * `status='approved'` row survived, but the money was moved twice.
+ *
+ * Fix: claim the request with an atomic conditional UPDATE
+ * (`pending → approved` only `WHERE status = 'pending'`) BEFORE activating.
+ * Exactly one approver wins (1 change); the loser gets `request-not-pending`
+ * before any sale/commission write happens. If activation then fails (e.g.
+ * garage was deleted or package retired between request creation and
+ * approval — F7), we revert the request back to `pending` with another CAS
+ * (`approved → pending`) so an admin can retry / investigate instead of
+ * being left with an "approved" request that has no sale. The revert is
+ * safe because no other approver could have won the original claim.
+ */
 export async function approvePackageRequestDoor(
   db: D1Db,
   args: { requestId: string; actorUid: string | null; idempotencyKey?: string | null }
@@ -254,7 +372,18 @@ export async function approvePackageRequestDoor(
   const now = Date.now();
   const requestRow = await firstRow(db, 'SELECT * FROM package_requests WHERE id = ?', args.requestId);
   if (!requestRow) return { status: 'request-not-found' };
-  if (String(requestRow.status ?? '') !== 'pending') return { status: 'request-not-pending' };
+
+  // Atomic claim: pending → approved. 0 changes means another reviewer
+  // (approve OR reject) already finalized this request.
+  const claim = await db.prepare(
+    "UPDATE package_requests SET status = 'approved', reviewedAt = ?, reviewedBy = ? WHERE id = ? AND status = 'pending'"
+  ).bind(now, args.actorUid ?? 'admin', args.requestId).run();
+  if ((claim.meta.changes ?? 0) === 0) {
+    // The row may have been deleted between the SELECT and the UPDATE.
+    const stillThere = await firstRow(db, 'SELECT status FROM package_requests WHERE id = ?', args.requestId);
+    if (!stillThere) return { status: 'request-not-found' };
+    return { status: 'request-not-pending' };
+  }
 
   const outcome = await activatePackageDoor(db, {
     garageId: String(requestRow.garageId),
@@ -265,23 +394,43 @@ export async function approvePackageRequestDoor(
     idempotencyKey: args.idempotencyKey,
     requestFingerprint: args.requestId
   });
-  if (outcome.status !== 'ok') return outcome;
 
-  await db.prepare('UPDATE package_requests SET status = ?, reviewedAt = ?, reviewedBy = ? WHERE id = ?')
-    .bind('approved', now, args.actorUid ?? 'admin', args.requestId).run();
+  // F7: activation failed after we claimed the request. Revert to pending so
+  // the request isn't stranded as "approved with no sale". The idempotency
+  // claim inside activatePackageDoor is already cleaned up by the door
+  // itself (deleteStaleIdempotencyClaim on non-ok), so a retry with the same
+  // key will re-claim cleanly.
+  if (outcome.status !== 'ok') {
+    await db.prepare(
+      "UPDATE package_requests SET status = 'pending', reviewedAt = NULL, reviewedBy = NULL WHERE id = ? AND status = 'approved'"
+    ).bind(args.requestId).run();
+    return outcome;
+  }
   return outcome;
 }
 
+/**
+ * Audit F3: the original reject door read `status === 'pending'` then did a
+ * plain `UPDATE ... SET status = 'rejected'`. A concurrent approve could
+ * run between the read and the write — the approve's side-effects (sale +
+ * days + commission) would land, and then reject would overwrite the status
+ * to 'rejected', hiding the fact that money was moved. The CAS
+ * `WHERE status = 'pending'` makes reject atomic with approve: exactly one
+ * wins, the other sees `request-not-pending`.
+ */
 export async function rejectPackageRequestDoor(
   db: D1Db,
   args: { requestId: string; reason: string | null; actorUid: string | null }
 ): Promise<{ status: 'request-not-found' } | { status: 'request-not-pending' } | { status: 'ok' }> {
   const now = Date.now();
-  const requestRow = await firstRow(db, 'SELECT status FROM package_requests WHERE id = ?', args.requestId);
-  if (!requestRow) return { status: 'request-not-found' };
-  if (String(requestRow.status ?? '') !== 'pending') return { status: 'request-not-pending' };
-  await db.prepare('UPDATE package_requests SET status = ?, rejectionReason = ?, reviewedAt = ?, reviewedBy = ? WHERE id = ?')
-    .bind('rejected', args.reason, now, args.actorUid ?? 'admin', args.requestId).run();
+  const result = await db.prepare(
+    "UPDATE package_requests SET status = 'rejected', rejectionReason = ?, reviewedAt = ?, reviewedBy = ? WHERE id = ? AND status = 'pending'"
+  ).bind(args.reason, now, args.actorUid ?? 'admin', args.requestId).run();
+  if ((result.meta.changes ?? 0) === 0) {
+    const stillThere = await firstRow(db, 'SELECT status FROM package_requests WHERE id = ?', args.requestId);
+    if (!stillThere) return { status: 'request-not-found' };
+    return { status: 'request-not-pending' };
+  }
   return { status: 'ok' };
 }
 

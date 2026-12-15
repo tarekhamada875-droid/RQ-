@@ -6,6 +6,8 @@ The Worker verifies session tokens (HMAC-signed by the Worker's own secret, with
 
 Credit balances, ledger entries, subscriber renewals, vehicle billing, commissions, settlements, events, and projections are not client-authoritative. Financial requests require idempotency and request-fingerprint protection.
 
+Subscription-package state (expiry, sales rows, delegate commission) is server-owned and written only through the package write doors. `activatePackageDoor` extends `garages.packageEndsAt` under an optimistic compare-and-set retry (concurrent activations stack days rather than overwriting), resolves the delegate before paying commission (a non-existent delegate id yields zero commission, not a phantom sale), and guards its idempotency claim with `deleteStaleIdempotencyClaim` on failure so a retry with the same key re-claims cleanly. `approvePackageRequestDoor` and `rejectPackageRequestDoor` finalize the request with an atomic conditional `UPDATE ... WHERE status = 'pending'`, so concurrent reviewers cannot both move money; the approve route additionally requires an idempotency key (it is a money path). `createPackageRequestDoor` collapses its duplicate-pending check and insert into one `INSERT ... SELECT ... WHERE NOT EXISTS`, eliminating the TOCTOU race that let two identical requests through.
+
 Subscriber lookup and management must not expose owner names, phone numbers, notes, or dates outside authorized garage scope. Public endpoints must return minimum necessary data and have abuse controls.
 
 ## Required abuse tests
