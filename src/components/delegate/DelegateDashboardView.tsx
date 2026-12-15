@@ -57,12 +57,12 @@ export const DelegateDashboardView = memo(({
 
   // Package requests — fetched on mount so the delegate sees pending/rejected
   // badges on their garage cards.
-  const [creditRequests, setCreditRequests] = useState<DelegatePackageRequest[]>([]);
+  const [packageRequests, setCreditRequests] = useState<DelegatePackageRequest[]>([]);
   // Fail-loud (owner audit finding #2, 2026-12-05): a failed badge fetch must
   // never silently read as "no requests pending" — the delegate would trust a
   // wrong badge and the admin would never hear about the payment. The view
   // renders an explicit retry strip instead of a false all-clear.
-  const [creditRequestsError, setCreditRequestsError] = useState(false);
+  const [packageRequestsError, setCreditRequestsError] = useState(false);
   // The delegate's own sales record (fetched on mount, fail-quiet: an empty
   // history is a normal state, the section simply stays hidden).
   const [mySales, setMySales] = useState<DelegatePackageSale[]>([]);
@@ -74,11 +74,11 @@ export const DelegateDashboardView = memo(({
     return () => { cancelled = true; };
   }, []);
   const [showCreditRequestModal, setShowCreditRequestModal] = useState(false);
-  const [creditRequestGarage, setCreditRequestGarage] = useState<Garage | null>(null);
+  const [packageRequestGarage, setCreditRequestGarage] = useState<Garage | null>(null);
   const [availablePackages, setAvailablePackages] = useState<Array<{ id: string; name: string; days: number; priceEgp: number; delegateCommissionEgp: number }>>([]);
   const [selectedPackageId, setSelectedPackageId] = useState('');
-  const [creditRequestError, setCreditRequestError] = useState<string | null>(null);
-  const { isLoading: submittingCreditRequest, run: runCreditRequestSubmit } = useAsyncAction();
+  const [packageRequestError, setCreditRequestError] = useState<string | null>(null);
+  const { isLoading: submittingPackageRequest, run: runCreditRequestSubmit } = useAsyncAction();
 
   // ── Back-handler registrations ──────────────────────────────────────
   useBackHandler(() => { setShowCreditRequestModal(false); setCreditRequestGarage(null); return true; }, showCreditRequestModal);
@@ -187,7 +187,7 @@ export const DelegateDashboardView = memo(({
 
   const handleSubmitCreditRequest = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!creditRequestGarage || submittingCreditRequest) return;
+    if (!packageRequestGarage || submittingPackageRequest) return;
     // A request sells a WHOLE package — no free-form amount anymore. The
     // delegate picks the package the garage paid for; the price and the
     // commission come from the catalog, so nothing can be mistyped.
@@ -198,7 +198,7 @@ export const DelegateDashboardView = memo(({
     }
     setCreditRequestError(null);
     await runCreditRequestSubmit(async () => {
-      await delegateService.createPackageRequest(creditRequestGarage.id, pkg.id);
+      await delegateService.createPackageRequest(packageRequestGarage.id, pkg.id);
       await refreshCreditRequests();
       setShowCreditRequestModal(false);
       setCreditRequestGarage(null);
@@ -403,7 +403,7 @@ export const DelegateDashboardView = memo(({
             </div>
           )}
 
-          {creditRequestsError && !delegateDashboardError && (
+          {packageRequestsError && !delegateDashboardError && (
             <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 dark:border-amber-900/60 dark:bg-amber-950/30">
               <p className="text-xs font-black text-amber-800 dark:text-amber-300">
                 {'تعذّر تحميل حالة طلبات الباقات — قد تكون اللوائح المعروضة قديمة.'}
@@ -422,7 +422,7 @@ export const DelegateDashboardView = memo(({
           {myGarages.map(g => {
             const isPendingCreation = g.status === 'pending';
             // Find the latest credit request for this garage (if any)
-            const latestRequest = creditRequests.find(r => r.garageId === g.id);
+            const latestRequest = packageRequests.find(r => r.garageId === g.id);
             const hasPendingCreditRequest = latestRequest?.status === 'pending';
             const hasRejectedCreditRequest = latestRequest?.status === 'rejected';
             return (
@@ -532,7 +532,7 @@ export const DelegateDashboardView = memo(({
       )}
 
       {/* Credit Request Modal */}
-      {showCreditRequestModal && creditRequestGarage && (
+      {showCreditRequestModal && packageRequestGarage && (
         <ModalShell
           onClose={() => setShowCreditRequestModal(false)}
           zIndex="z-50"
@@ -546,7 +546,7 @@ export const DelegateDashboardView = memo(({
                 </div>
                 <div>
                   <h2 className="text-lg font-black text-slate-900 dark:text-white">طلب باقة</h2>
-                  <p className="text-xs font-bold text-slate-400">{creditRequestGarage.name}</p>
+                  <p className="text-xs font-bold text-slate-400">{packageRequestGarage.name}</p>
                 </div>
               </div>
               <button
@@ -590,19 +590,19 @@ export const DelegateDashboardView = memo(({
                     ))}
                   </div>
                 )}
-                {creditRequestError && (
+                {packageRequestError && (
                   <p role="alert" className="text-xs font-black text-rose-600 dark:text-rose-400">
-                    {creditRequestError}
+                    {packageRequestError}
                   </p>
                 )}
               </div>
 
               <button
                 type="submit"
-                disabled={submittingCreditRequest || availablePackages.length === 0}
+                disabled={submittingPackageRequest || availablePackages.length === 0}
                 className="w-full bg-slate-900 dark:bg-amber-500 text-amber-400 dark:text-slate-950 rounded-xl py-3.5 font-black text-base disabled:opacity-50 mt-2 flex items-center justify-center gap-2"
               >
-                {submittingCreditRequest ? <Loader2 className="w-5 h-5 animate-spin" /> : (
+                {submittingPackageRequest ? <Loader2 className="w-5 h-5 animate-spin" /> : (
                   <>
                     <Package className="w-4 h-4" />
                     <span>إرسال الطلب</span>

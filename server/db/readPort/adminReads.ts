@@ -49,7 +49,7 @@ export async function incomeSummaryDoor(db: D1Db): Promise<IncomeSummaryPayload>
   const summaryRevenue = Number((summary?.totalAdminRevenue as number | undefined) ?? 0);
 
   if (!summary || !summary.incomeRecountAt) {
-    // One-time alignment (see incomeRoutes.ts header): Σ the authoritative
+    // One-time alignment: Σ the authoritative
     // per-garage counter, never lower the stored total, stamp the recount.
     const sum = await sumGarageTotalAdminRevenue(db);
     const missing = Math.max(0, Math.round((sum - summaryRevenue) * 100) / 100);

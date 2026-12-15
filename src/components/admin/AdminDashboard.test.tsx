@@ -30,8 +30,8 @@ vi.mock('../../services/adminBillingService', () => ({
     getPendingQueues: vi.fn().mockResolvedValue({
       pendingGarages: [],
       garagesHasMore: false,
-      creditRequests: [],
-      creditRequestsHasMore: false,
+      packageRequests: [],
+      packageRequestsHasMore: false,
     }),
   },
 }));

@@ -29,9 +29,6 @@ const sourceChip = (source: string | undefined): { label: string; className: str
   if (source === 'package_sale') {
     return { label: incomeSourceLabel(source), className: 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300' };
   }
-  if (source === 'credit_request_approval') {
-    return { label: incomeSourceLabel(source), className: 'bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300' };
-  }
   if (source === 'admin_entered_grant') {
     return { label: incomeSourceLabel(source), className: 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300' };
   }

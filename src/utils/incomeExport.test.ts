@@ -24,9 +24,8 @@ const row = (overrides: Partial<AdminIncomeRow> = {}): AdminIncomeRow => ({
 
 describe('incomeSourceLabel', () => {
   it('maps every known source to its Arabic label', () => {
-    expect(incomeSourceLabel('credit_request_approval')).toBe('طلب مندوب');
-    expect(incomeSourceLabel('admin_entered_grant')).toBe('إضافة يدوية');
     expect(incomeSourceLabel('package_sale')).toBe('بيع باقة');
+    expect(incomeSourceLabel('admin_entered_grant')).toBe('إضافة يدوية');
     expect(incomeSourceLabel(undefined)).toBe('شحن باقة');
     expect(incomeSourceLabel('something_new')).toBe('شحن باقة');
   });

@@ -29,7 +29,7 @@ const pendingGarage: Garage = {
 
 
 const baseQueueProps = {
-  creditRequests: [] as any[],
+  packageRequests: [] as any[],
   queuesLoading: false,
   queuesError: false,
   queuesTruncated: false,
@@ -82,7 +82,7 @@ describe('AdminRequestsView unified queue', () => {
       <AdminRequestsView
         pendingGarages={[pendingGarage]}
         {...baseQueueProps}
-        creditRequests={[
+        packageRequests={[
           {
             id: 'pkg-1',
             garageId: 'g2',

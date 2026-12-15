@@ -26,7 +26,6 @@ const CAIRO_TZ = 'Africa/Cairo';
 /** One source of truth for income source labels (UI chips, CSV, print). */
 export const incomeSourceLabel = (source: string | undefined): string => {
   if (source === 'package_sale') return 'بيع باقة';
-  if (source === 'credit_request_approval') return 'طلب مندوب';
   if (source === 'admin_entered_grant') return 'إضافة يدوية';
   return 'شحن باقة';
 };

@@ -28,9 +28,9 @@ vi.mock('../../services/adminIncomeService', () => ({
 vi.mock('../../utils/incomeExport', () => ({
   INCOME_EXPORT_PAGE_SIZE: 100,
   incomeSourceLabel: (source?: string) =>
-    source === 'credit_request_approval' ? 'طلب مندوب'
+    source === 'package_sale' ? 'بيع باقة'
       : source === 'admin_entered_grant' ? 'إضافة يدوية'
-        : 'شحن رصيد',
+        : 'شحن باقة',
   incomeCsvFilename: () => 'سجل-الدخل-2026-11-23.csv',
   fetchAllIncomeRows,
   buildIncomeCsv,
@@ -82,7 +82,7 @@ describe('AdminIncomeView — admin income page (الدخل)', () => {
   it('lists income rows with garage name, source chip, and EGP amount', async () => {
     getIncomeHistoryPage.mockResolvedValue({
       rows: [
-        row({ id: 'r1', source: 'credit_request_approval', paymentAmountEgp: 1000 }),
+        row({ id: 'r1', source: 'package_sale', paymentAmountEgp: 1000 }),
         row({ id: 'r2', garageName: 'جراج المستقبل', source: 'admin_entered_grant', paymentAmountEgp: 500 })
       ],
       hasMore: false,
@@ -92,7 +92,7 @@ describe('AdminIncomeView — admin income page (الدخل)', () => {
 
     expect(await screen.findByText('جراج النور')).toBeInTheDocument();
     expect(screen.getByText('جراج المستقبل')).toBeInTheDocument();
-    expect(screen.getByText('طلب مندوب')).toBeInTheDocument();
+    expect(screen.getByText('بيع باقة')).toBeInTheDocument();
     expect(screen.getByText('إضافة يدوية')).toBeInTheDocument();
     const expectedEgp = formatNumberEn(1000);
     expect(screen.getByText(new RegExp(`\\+${expectedEgp}`))).toBeInTheDocument();

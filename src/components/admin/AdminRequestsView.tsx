@@ -12,7 +12,7 @@ interface AdminRequestsViewProps {
   /** Server-authoritative pending garages (Worker /api/admin/pending-queues). */
   pendingGarages: Garage[];
   /** Server-authoritative pending package requests (same endpoint). */
-  creditRequests: DelegatePackageRequest[];
+  packageRequests: DelegatePackageRequest[];
   queuesLoading: boolean;
   /** Fail-loud (owner audit finding #2): a failed fetch must never read as
       "nothing pending" — the view shows an explicit error + retry. */
@@ -27,18 +27,18 @@ interface AdminRequestsViewProps {
 
 /**
  * One merged, newest-first queue of everything waiting on the admin:
- * garage registration requests (blue) + delegate credit requests (amber).
+ * garage registration requests (blue) + delegate package requests (amber).
  *
  * Previously each section had its own header card + its own empty state,
  * so an all-clear page repeated "nothing pending" four times. Now one slim
  * header carries both live counters inline, and a single queue/empty state
  * follows. Card identities stay visually distinct (accent color, tag, and
- * the approve button's promise: تفعيل الجراج vs إضافة الرصيد).
+ * the approve button's promise: تفعيل الجراج vs تفعيل الباقة).
  */
 
 type QueueItem =
   | { kind: 'garage'; key: string; timestamp: number; garage: Garage }
-  | { kind: 'credit'; key: string; timestamp: number; request: DelegatePackageRequest };
+  | { kind: "package"; key: string; timestamp: number; request: DelegatePackageRequest };
 
 const garageTimestamp = (g: Garage): number => {
   if (!g?.createdAt) return 0;
@@ -48,7 +48,7 @@ const garageTimestamp = (g: Garage): number => {
 
 export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
   pendingGarages,
-  creditRequests,
+  packageRequests,
   queuesLoading,
   queuesError,
   queuesTruncated,
@@ -63,20 +63,20 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
   // Package request action state — the LIST itself is owned by the
   // useAdminPendingQueues hook (server-authoritative, fail-loud) and arrives
   // via props; this view only tracks in-flight actions + action errors.
-  const [processingCreditRequestId, setProcessingCreditRequestId] = useState<string | null>(null);
-  const [processingCreditRequestAction, setProcessingCreditRequestAction] = useState<'approve' | 'reject' | null>(null);
-  const [creditRequestError, setCreditRequestError] = useState<string | null>(null);
+  const [processingPackageRequestId, setProcessingCreditRequestId] = useState<string | null>(null);
+  const [processingPackageRequestAction, setProcessingCreditRequestAction] = useState<'approve' | 'reject' | null>(null);
+  const [packageRequestError, setCreditRequestError] = useState<string | null>(null);
 
   // One-tap irreversible actions get the shared confirm dialog first (audit
   // 2026-12-14): rejecting a garage discards the delegate's work, approving
-  // credit adds money, rejecting credit discards the request (with an
+  // package adds time, rejecting package discards the request (with an
   // optional reason the delegate will read). Approval of a garage stays
   // one-tap — it is the queue's primary action and fully reversible later
   // via the garage's service lock.
   type ConfirmTarget =
     | { kind: 'garage-reject'; garage: Garage }
-    | { kind: 'credit-approve'; request: DelegatePackageRequest }
-    | { kind: 'credit-reject'; request: DelegatePackageRequest };
+    | { kind: 'package-approve'; request: DelegatePackageRequest }
+    | { kind: 'package-reject'; request: DelegatePackageRequest };
   const [confirmTarget, setConfirmTarget] = useState<ConfirmTarget | null>(null);
   const [rejectReason, setRejectReason] = useState('');
 
@@ -96,15 +96,15 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
         timestamp: garageTimestamp(garage),
         garage,
       })),
-      ...creditRequests.map((request) => ({
-        kind: 'credit' as const,
-        key: `credit-${request.id}`,
+      ...packageRequests.map((request) => ({
+        kind: "package" as const,
+        key: `package-${request.id}`,
         timestamp: request.createdAt || 0,
         request,
       })),
     ];
     return items.sort((a, b) => b.timestamp - a.timestamp);
-  }, [pendingGarages, creditRequests]);
+  }, [pendingGarages, packageRequests]);
 
   const processGarage = async (garage: Garage, action: 'approve' | 'reject') => {
     if (processingGarageId) return;
@@ -130,7 +130,7 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
     action: 'approve' | 'reject',
     rejectionReason?: string,
   ) => {
-    if (processingCreditRequestId) return;
+    if (processingPackageRequestId) return;
     setProcessingCreditRequestId(request.id);
     setProcessingCreditRequestAction(action);
     setCreditRequestError(null);
@@ -185,7 +185,7 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
           </span>
           <span className="flex items-center gap-1.5 rounded-lg bg-yellow-500/10 px-2.5 py-1 text-[11px] font-black text-yellow-700 dark:text-yellow-400">
             <span>طلبات الباقات</span>
-            <span className="font-mono">{creditRequests.length}</span>
+            <span className="font-mono">{packageRequests.length}</span>
           </span>
         </div>
       </div>
@@ -215,9 +215,9 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
           {actionError}
         </div>
       )}
-      {creditRequestError && (
+      {packageRequestError && (
         <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-bold text-red-700 dark:border-red-900/40 dark:bg-red-950/30 dark:text-red-300">
-          {creditRequestError}
+          {packageRequestError}
         </div>
       )}
 
@@ -298,9 +298,9 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
               );
             })() : (() => {
               const request = item.request;
-              const isProcessing = processingCreditRequestId === request.id;
-              const isApproving = isProcessing && processingCreditRequestAction === 'approve';
-              const isRejecting = isProcessing && processingCreditRequestAction === 'reject';
+              const isProcessing = processingPackageRequestId === request.id;
+              const isApproving = isProcessing && processingPackageRequestAction === 'approve';
+              const isRejecting = isProcessing && processingPackageRequestAction === 'reject';
               return (
                 <div
                   key={item.key}
@@ -327,7 +327,7 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
                   </div>
 
                   {/* Show the deal BEFORE the click — approval extends the
-                      garage's expiry and credits the delegate's commission. */}
+                      garage's expiry and commissions the delegate's commission. */}
                   <div className="rounded-xl bg-amber-50 px-3 py-2 text-center text-[11px] font-black text-amber-800 dark:bg-amber-950/30 dark:text-amber-300">
                     الموافقة ستضيف{' '}
                     <span className="font-mono">{formatNumberEn(request.days)}</span> يوم{' '}
@@ -340,7 +340,7 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
                   <div className="flex items-center gap-3 pt-2">
                     <button
                       type="button"
-                      onClick={() => openConfirm({ kind: 'credit-approve', request })}
+                      onClick={() => openConfirm({ kind: 'package-approve', request })}
                       disabled={isProcessing}
                       className="flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-2xl bg-amber-600 py-3 text-xs font-black text-white shadow-sm disabled:opacity-50 sm:text-sm"
                     >
@@ -349,7 +349,7 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
                     </button>
                     <button
                       type="button"
-                      onClick={() => openConfirm({ kind: 'credit-reject', request })}
+                      onClick={() => openConfirm({ kind: 'package-reject', request })}
                       disabled={isProcessing}
                       className="flex cursor-pointer items-center justify-center gap-1.5 rounded-2xl border border-red-200 bg-red-50 px-5 py-3 text-xs font-black text-red-600 disabled:opacity-50 dark:border-red-900/40 dark:bg-red-950/30 dark:text-red-400 sm:text-sm"
                     >
@@ -382,7 +382,7 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
         />
       )}
 
-      {confirmTarget?.kind === 'credit-approve' && (
+      {confirmTarget?.kind === 'package-approve' && (
         <ConfirmDialog
           isOpen
           tone="warning"
@@ -401,7 +401,7 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
         />
       )}
 
-      {confirmTarget?.kind === 'credit-reject' && (
+      {confirmTarget?.kind === 'package-reject' && (
         <ConfirmDialog
           isOpen
           tone="danger"
@@ -417,11 +417,11 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
           onCancel={() => setConfirmTarget(null)}
         >
           <div className="space-y-1.5 text-right">
-            <label htmlFor="credit-reject-reason" className="block text-xs font-bold text-slate-500 dark:text-slate-400">
+            <label htmlFor="package-reject-reason" className="block text-xs font-bold text-slate-500 dark:text-slate-400">
               سبب الرفض (اختياري)
             </label>
             <FastInput
-              id="credit-reject-reason"
+              id="package-reject-reason"
               defaultValue={rejectReason}
               onCommit={setRejectReason}
               onLiveValue={setRejectReason}
