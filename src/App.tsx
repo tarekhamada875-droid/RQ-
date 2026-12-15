@@ -23,6 +23,7 @@ import { FullScreenStatus } from './components/layout/FullScreenStatus';
 import { AppRoutes } from './components/app/AppRoutes';
 import { AppOverlays } from './components/app/AppOverlays';
 import { useTheme } from './utils/ThemeContext';
+import { isLocalFirstEnabled, isPrepaidGarage } from './offline/flag';
 
 export default function App() {
   const app = useGarageApp();
@@ -89,7 +90,15 @@ export default function App() {
   // to main.tsx's BootSplash — one component replaces all three.
   if (isLoggingOut) return <FullScreenStatus label="جاري الخروج..." />;
   if (isLandscapeMobile) return <LandscapeMobileView garage={view === 'garage' ? garage : null} />;
-  if (showOfflineScreen) return <OfflineView />;
+  // Local-first garages (credit garages, Phase 4b) keep WORKING offline —
+  // the notebook answers check-in/out/delete from the phone, so the
+  // full-screen "no internet" guide must never replace the app for them.
+  // It still shows for login screens, admin/delegate, and any garage not
+  // running local-first. The check-out of cars already inside is the
+  // operation this protects — it is exactly what a garage needs when the
+  // internet dies mid-day.
+  const offlineBlockable = !(view === 'garage' && isLocalFirstEnabled() && isPrepaidGarage(garage));
+  if (showOfflineScreen && offlineBlockable) return <OfflineView />;
   // Initial-sync gate (fixes the reopen-refresh race): for the garage view
   // only, keep the loading screen up until both Firestore listeners have
   // delivered their first fresh (non-cached) snapshot, OR the 10s safety
