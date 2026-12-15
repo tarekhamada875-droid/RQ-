@@ -129,7 +129,7 @@ function runNightlyCleanup(db: TestD1, now: number): void {
 async function main() {
   const db = createFileBackedTestD1();
 
-  // Seed 15 garages with prepaid credits + pins.
+  // Seed 15 garages with an active package + pins.
   for (let g = 0; g < GARAGE_COUNT; g += 1) {
     const gid = `garage-${g}`;
     await insertGarage(db, {
@@ -137,10 +137,9 @@ async function main() {
       name: `Garage ${g}`,
       nameKey: `garage${g}`,
       phone: `0100000000${g}`,
-      billingModel: 'prepaid_credits',
       status: 'active',
       isTrial: false,
-      credits: 1_000_000,
+      packageEndsAt: BASE_TIME + (DAY_COUNT + 1) * DAY_MS,
       createdAt: BASE_TIME,
       updatedAt: BASE_TIME
     });
@@ -184,7 +183,7 @@ async function main() {
         const ciMs = performance.now() - ciStart;
         dayWriteLatencies.push(ciMs);
         if (ciResult.status !== 'checked-in' && ciResult.status !== 'duplicate') {
-          // Skip checkout if check-in was rejected (e.g. credits)
+          // Skip checkout if check-in was rejected (e.g. expired package)
           continue;
         }
 
