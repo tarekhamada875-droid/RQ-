@@ -39,6 +39,9 @@ export function createMemoryNotebookStorage(): NotebookStorage {
     async listCarsInside() {
       return [...cars.values()].filter((car) => car.status === 'inside');
     },
+    async listCars() {
+      return [...cars.values()].map((car) => ({ ...car }));
+    },
     async listSubscribers() {
       return subscribers.map((subscriber) => ({ ...subscriber }));
     },

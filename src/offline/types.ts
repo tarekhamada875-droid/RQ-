@@ -79,6 +79,8 @@ export interface NotebookStorage {
   putCar(car: NotebookCarRecord): Promise<void>;
   deleteCar(plateRaw: string): Promise<void>;
   listCarsInside(): Promise<NotebookCarRecord[]>;
+  /** Full history (inside + exited) — the garage-private report store. */
+  listCars(): Promise<NotebookCarRecord[]>;
   listSubscribers(): Promise<NotebookSubscriber[]>;
   /** Full replace — used by the online-moments sync and by tests. */
   replaceSubscribers(subscribers: NotebookSubscriber[]): Promise<void>;

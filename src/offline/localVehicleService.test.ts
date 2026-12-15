@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryNotebookStorage } from './memoryStorage';
 import { createLocalVehicleService } from './localVehicleService';
 import { setNotebookForTests } from './notebookInstance';
+import { getCairoDateKey } from '../../server/projections';
 import type { NotebookGarageProfile, NotebookStorage } from './types';
 
 vi.mock('../services/deviceSession', () => ({
@@ -118,13 +119,14 @@ describe('localVehicleService', () => {
     });
     // 2.5h keeps the elapsed window far from an hour boundary, so the two
     // Date.now() reads (service call vs assertion) can never straddle an
-    // hour edge and disagree on the ceil().
+    // hour edge and disagree on the ceil(). Entry day is derived, never
+    // hard-coded — a hard-coded day breaks at Cairo midnight.
     const entry = Date.now() - (2 * 60 + 30) * 60 * 1000;
     await notebookCheckIn(storage, {
       plateRaw: 'abc123',
       plateNumber: 'abc 123',
       type: 'hourly',
-      today: '2026-12-14',
+      today: getCairoDateKey(new Date(entry)),
       actor: { uid: 'garage-uid-1', role: 'garage', entityId: 'garage-1', staffName: 'مدير الجراج' },
       now: entry
     });
