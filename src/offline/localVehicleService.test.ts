@@ -89,6 +89,21 @@ describe('localVehicleService', () => {
     expect((envelope?.vehicle as { plateNumberRaw?: string })?.plateNumberRaw).toBe('abc123');
   });
 
+  it('expired package check-in carries the Arabic PACKAGE_EXPIRED message', async () => {
+    await seedProfile(storage, { packageEndsAt: Date.now() - 1000 });
+
+    const res = await service.checkInVehicle('garage-1', {
+      plateNumber: 'abc 123',
+      plateNumberRaw: 'abc123',
+      type: 'hourly'
+    });
+
+    expect(res.success).toBe(false);
+    expect((res as { success: false; error: string }).error).toBe(
+      'انتهت الباقة — جدّد الباقة قبل إدخال سيارات جديدة'
+    );
+  });
+
   it('check-out returns the flat settlement envelope the hook patches from', async () => {
     await seedProfile(storage);
     // 2.5h keeps the elapsed window far from an hour boundary, so the two

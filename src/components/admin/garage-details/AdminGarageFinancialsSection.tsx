@@ -30,7 +30,7 @@ export const AdminGarageFinancialsSection = memo(({
           <span>{'خدمة المشتركين الشهريين / الإيواء'}</span>
         </h3>
         <p className="text-[10.5px] text-slate-500 dark:text-slate-400 leading-relaxed font-bold truncate flex-1 min-w-0">
-          {'إدارة المشتركين الشهريين دون رسوم اشتراك منفصلة — تُطبق قواعد الرصيد نفسها'}
+          {'إدارة المشتركين الشهريين دون رسوم اشتراك منفصلة — بتُحسب ضمن نفس الباقة'}
         </p>
         <button
           type="button"

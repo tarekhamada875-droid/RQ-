@@ -26,6 +26,9 @@ const formatDate = (timestamp: unknown) => safeDate(timestamp).toLocaleDateStrin
 });
 
 const sourceChip = (source: string | undefined): { label: string; className: string } => {
+  if (source === 'package_sale') {
+    return { label: incomeSourceLabel(source), className: 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300' };
+  }
   if (source === 'credit_request_approval') {
     return { label: incomeSourceLabel(source), className: 'bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300' };
   }
@@ -151,7 +154,7 @@ export const AdminIncomeView: React.FC<AdminIncomeViewProps> = ({ onBack, showTo
         </button>
         <div>
           <h1 className="text-xl font-black text-slate-900 dark:text-white leading-none">{'الدخل'}</h1>
-          <p className="mt-1.5 text-xs font-bold text-slate-400">{'الفلس اللي الجراجات دفعته مقابل الرصيد'}</p>
+          <p className="mt-1.5 text-xs font-bold text-slate-400">{'الفلس اللي الجراجات دفعته مقابل الباقات'}</p>
         </div>
       </div>
 
@@ -243,7 +246,7 @@ export const AdminIncomeView: React.FC<AdminIncomeViewProps> = ({ onBack, showTo
       ) : rows.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white/60 dark:bg-slate-900/60 px-5 py-10 text-center">
           <p className="text-sm font-bold text-slate-600 dark:text-slate-300">{'لسه مفيش دخل مسجل.'}</p>
-          <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">{'أول عملية شحن رصيد هتظهر هنا.'}</p>
+          <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">{'أول بيع باقة هتظهر هنا.'}</p>
         </div>
       ) : (
         <>
@@ -251,7 +254,6 @@ export const AdminIncomeView: React.FC<AdminIncomeViewProps> = ({ onBack, showTo
             {rows.map((row) => {
               const chip = sourceChip(row.source);
               const egp = Number(row.paymentAmountEgp ?? 0);
-              const credits = Number(row.amount ?? 0);
               return (
                 <li
                   key={row.id}
@@ -274,7 +276,8 @@ export const AdminIncomeView: React.FC<AdminIncomeViewProps> = ({ onBack, showTo
                   </p>
                   <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
                     <p className="text-xs font-bold text-slate-500 dark:text-slate-400">
-                      {'الرصيد المضاف:'} <span className="font-mono text-slate-900 dark:text-slate-100">{formatNumberEn(credits)}</span>
+                      {'الباقة:'} <span className="font-mono text-slate-900 dark:text-slate-100">{row.packageName || 'باقة'}</span>
+                      {` — ${formatNumberEn(row.days ?? row.amount ?? 0)} يوم`}
                     </p>
                     {row.reason ? (
                       <p className="text-[11px] font-semibold text-slate-400 dark:text-slate-500 truncate max-w-[55%]" title={row.reason}>

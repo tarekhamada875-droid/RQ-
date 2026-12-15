@@ -26,8 +26,9 @@ describe('incomeSourceLabel', () => {
   it('maps every known source to its Arabic label', () => {
     expect(incomeSourceLabel('credit_request_approval')).toBe('طلب مندوب');
     expect(incomeSourceLabel('admin_entered_grant')).toBe('إضافة يدوية');
-    expect(incomeSourceLabel(undefined)).toBe('شحن رصيد');
-    expect(incomeSourceLabel('something_new')).toBe('شحن رصيد');
+    expect(incomeSourceLabel('package_sale')).toBe('بيع باقة');
+    expect(incomeSourceLabel(undefined)).toBe('شحن باقة');
+    expect(incomeSourceLabel('something_new')).toBe('شحن باقة');
   });
 });
 
@@ -35,7 +36,7 @@ describe('buildIncomeCsv', () => {
   it('starts with a UTF-8 BOM and Arabic headers', () => {
     const csv = buildIncomeCsv([row()]);
     expect(csv.charCodeAt(0)).toBe(0xFEFF);
-    expect(csv).toContain('"التاريخ","الجراج","المبلغ (ج.م)","الرصيد المضاف","المصدر","البيان"');
+    expect(csv).toContain('"التاريخ","الجراج","المبلغ (ج.م)","الأيام المضافة","المصدر","البيان"');
   });
 
   it('writes plain Excel-friendly numbers, not Arabic digits', () => {
