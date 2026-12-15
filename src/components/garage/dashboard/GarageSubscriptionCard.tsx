@@ -51,18 +51,13 @@ export const GarageSubscriptionCard = memo(({ garage }: GarageSubscriptionCardPr
             <span>{bannerText}</span>
           </div>
         )}
-        <span className="relative z-10 text-xs md:text-sm font-bold text-slate-500 dark:text-slate-400">
-          {garage.packageName || 'باقة الجراج'}
-        </span>
         <div
-          className={`relative z-10 py-1 text-4xl md:text-7xl font-black font-mono tabular-nums ${numberClass}`}
+          className={`relative z-10 py-1 px-4 flex items-baseline justify-center gap-2 text-4xl md:text-6xl font-black font-mono tabular-nums ${numberClass}`}
           aria-live="polite"
         >
-          {formatNumberEn(daysRemaining)}
+          <span>{formatNumberEn(daysRemaining)}</span>
+          <span className="text-sm md:text-base font-bold font-sans text-slate-500 dark:text-slate-400">{'يوم متبقي'}</span>
         </div>
-        <span className="relative z-10 text-xs md:text-sm font-bold text-slate-500 dark:text-slate-400">
-          {'يوم متبقي'}
-        </span>
         <span className="sr-only">
           {isExpired ? 'انتهت الباقة' : `متبقي ${daysRemaining} يوم حتى نهاية الباقة`}
         </span>

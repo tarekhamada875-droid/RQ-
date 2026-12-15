@@ -39,10 +39,10 @@ describe('GarageDashboardHeaderAndDrawer icon actions', () => {
     expect(screen.queryByRole('button', { name: 'الباقات' })).not.toBeInTheDocument();
   });
 
-  it('shows no charging-history action (credit model retired)', () => {
+  it('shows the package charge-history action', () => {
     const props = makeProps();
     render(<GarageDashboardHeaderAndDrawer {...props} isMenuOpen />);
 
-    expect(screen.queryByRole('button', { name: 'تاريخ الشحن' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'تاريخ الشحن' })).toBeInTheDocument();
   });
 });

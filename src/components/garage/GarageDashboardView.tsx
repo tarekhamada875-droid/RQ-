@@ -53,6 +53,7 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const shimmerColor = garage?.shimmerColor || '#16a34a';
   const [isReportsOpen, setIsReportsOpen] = useState(false);
+  const [isPackageHistoryOpen, setIsPackageHistoryOpen] = useState(false);
   const [showTermsModal, setShowTermsModal] = useState(false);
 
   // HABIT CHANGE (2026-11-23): the cars-inside list tab was retired. The
@@ -120,12 +121,14 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
   useBackHandler(() => { setIsMenuOpen(false); return true; }, isMenuOpen);
   useBackHandler(() => { setShowTermsModal(false); return true; }, showTermsModal);
   useBackHandler(() => { setIsReportsOpen(false); return true; }, isReportsOpen);
+  useBackHandler(() => { setIsPackageHistoryOpen(false); return true; }, isPackageHistoryOpen);
 
   const handleNavigateOverlay = (target: string) => {
     setIsMenuOpen(false);
     setShowSubscribers(target === "subscribers");
     setIsReportsOpen(target === "reports");
     setShowTermsModal(target === "terms");
+    setIsPackageHistoryOpen(target === "history");
   };
 
 
@@ -197,10 +200,12 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
         isSubscribersOpen={showSubscribers}
         subscriberPage={subscriberPage}
         isReportsOpen={isReportsOpen}
+        isPackageHistoryOpen={isPackageHistoryOpen}
         showTermsModal={showTermsModal}
         showToast={showToast}
         onCloseSubscribers={() => setShowSubscribers(false)}
         onCloseReports={() => setIsReportsOpen(false)}
+        onClosePackageHistory={() => setIsPackageHistoryOpen(false)}
         onCloseTerms={() => setShowTermsModal(false)}
       />
     </div>

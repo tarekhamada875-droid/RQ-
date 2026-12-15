@@ -11,6 +11,7 @@ import {
   PieChart,
   Crown,
   FileText,
+  History,
   Menu,
 } from 'lucide-react';
 import { Garage } from '../../../types';
@@ -131,6 +132,18 @@ export const GarageDashboardHeaderAndDrawer = memo(({
                         <span className="font-bold text-sm">التقارير</span>
                       </div>
                     </button>
+
+                  <button
+                    onClick={() => onNavigateOverlay('history')}
+                    className="w-full flex items-center justify-between p-2.5 bg-[#faf9f6] dark:bg-slate-900 text-slate-800 dark:text-slate-200 rounded-xl border-2 border-slate-200 dark:border-slate-800 outline-none cursor-pointer"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-8 h-8 rounded-lg bg-slate-900 dark:bg-amber-400 text-amber-400 dark:text-slate-950 flex items-center justify-center shrink-0 ">
+                        <History className="w-4 h-4 text-amber-400 dark:text-slate-950" />
+                      </div>
+                      <span className="font-bold text-sm">تاريخ الشحن</span>
+                    </div>
+                  </button>
 
                   {garage?.hasMonthlySubscribers && (
                     <button
