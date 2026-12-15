@@ -316,7 +316,8 @@ export async function totalPackageRevenueD1(db: D1Db): Promise<number> {
 }
 
 /** One garage's own purchase history (the garage-side charge-history page). */
-export async function listGaragePackageSalesD1(  db: D1Db,
+export async function listGaragePackageSalesD1(
+  db: D1Db,
   garageId: string,
   limit = 50,
   createdBefore?: number | null
@@ -343,6 +344,7 @@ export async function listGaragePackageSalesD1(  db: D1Db,
     hasMore
   };
 }
+
 
 /** One delegate's own sales history (the delegate-side sales record). */
 export async function listDelegatePackageSalesD1(
