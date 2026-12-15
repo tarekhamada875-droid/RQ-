@@ -45,6 +45,11 @@ const PACKAGE_ERROR_STATUS: Record<string, number> = {
   DUPLICATE_PACKAGE_ID: 400,
   IDEMPOTENCY_KEY_REQUIRED: 400,
   IDEMPOTENCY_KEY_REUSE: 500,
+  // Audit F4: the activate door's optimistic CAS exhausted its retries
+  // (another writer kept moving packageEndsAt). 503 tells the client to
+  // retry with a fresh idempotency key rather than treating it as a hard
+  // failure — the sale simply didn't land yet.
+  PACKAGE_ACTIVATE_BUSY: 503,
   D1_NOT_CONFIGURED: 500
 };
 
@@ -162,7 +167,18 @@ export function registerPackageRoutes(app: WorkerApp): void {
     } catch {
       return c.json(packageErrorResponse('REQUEST_ID_REQUIRED'), 400);
     }
-    const idempotencyKey = validateIdempotencyKey(c.req.header('idempotency-key') || c.req.header('x-idempotency-key'));
+    // Audit F1: approve is a money path (it triggers activatePackageDoor →
+    // sale + days + commission). The client always sends a key today, but
+    // the server MUST require it — otherwise a buggy or hostile client that
+    // omits the header bypasses idempotency entirely and can replay the
+    // approve N times for N sales. Mirrors the sibling activate-package route.
+    let idempotencyKey: string | null;
+    try {
+      idempotencyKey = validateIdempotencyKey(c.req.header('idempotency-key') || c.req.header('x-idempotency-key'));
+    } catch {
+      return c.json(packageErrorResponse('INVALID_IDEMPOTENCY_KEY'), 400);
+    }
+    if (!idempotencyKey) return c.json(packageErrorResponse('IDEMPOTENCY_KEY_REQUIRED'), 400);
     const user = c.get('user') as WorkerUser;
     const outcome = await approvePackageRequestDoor(c.env.DB, {
       requestId,
