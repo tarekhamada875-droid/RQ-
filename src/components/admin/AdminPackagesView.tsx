@@ -4,6 +4,32 @@ import { adminBillingService, type PackageDefLike } from '../../services/adminBi
 import { useBackHandler } from '../../hooks/backHandler';
 import { formatNumberEn } from '../../utils/money';
 
+// Client mirror of server/domain/packages.ts validation rules (parsePackageCatalog).
+// The server rejects mismatched values with INVALID_PACKAGE_* codes; matching
+// here means the admin sees the problem before the round trip, and the
+// optimistic update is never left desynced from the server catalog.
+const PACKAGE_NAME_MAX_LENGTH = 60;
+const PACKAGE_DAYS_MIN = 1;
+const PACKAGE_DAYS_MAX = 3650;
+const PACKAGE_PRICE_MAX_EGP = 1_000_000;
+
+interface DraftValidation {
+  ok: boolean;
+  error?: string;
+}
+function validateDraft(d: PackageDefLike): DraftValidation {
+  const name = d.name.trim();
+  if (!name) return { ok: false, error: 'اكتب اسم الباقة' };
+  if (name.length > PACKAGE_NAME_MAX_LENGTH) return { ok: false, error: `اسم الباقة طويل — حد ${PACKAGE_NAME_MAX_LENGTH} حرف` };
+  if (!Number.isInteger(d.days) || d.days < PACKAGE_DAYS_MIN || d.days > PACKAGE_DAYS_MAX)
+    return { ok: false, error: `عدد الأيام لازم يكون عدد صحيح بين ${PACKAGE_DAYS_MIN} و ${PACKAGE_DAYS_MAX}` };
+  if (!Number.isFinite(d.priceEgp) || d.priceEgp < 0 || d.priceEgp > PACKAGE_PRICE_MAX_EGP)
+    return { ok: false, error: `السعر لازم يكون بين 0 و ${PACKAGE_PRICE_MAX_EGP} ج.م` };
+  if (!Number.isFinite(d.delegateCommissionEgp) || d.delegateCommissionEgp < 0 || d.delegateCommissionEgp > d.priceEgp)
+    return { ok: false, error: 'عمولة المندوب لازم تكون بين 0 والسعر' };
+  return { ok: true };
+}
+
 interface AdminPackagesViewProps {
   onBack: () => void;
   showToast?: (message: string, type?: 'success' | 'error' | 'info') => void;
@@ -64,23 +90,27 @@ export const AdminPackagesView: React.FC<AdminPackagesViewProps> = ({ onBack, sh
 
   const handleSaveDraft = () => {
     if (!draft) return;
-    if (!draft.name.trim() || draft.days <= 0 || draft.priceEgp < 0 || draft.delegateCommissionEgp < 0) {
-      showToast?.('كمّل بيانات الباقة (الاسم والمدة والسعر)', 'error');
-      return;
-    }
+    const v = validateDraft(draft);
+    if (!v.ok) { showToast?.(v.error!, 'error'); return; }
     const id = draft.id.trim() || `pkg_${Date.now()}`;
     const exists = packages.some((p) => p.id === id);
     const entry: PackageDefLike = { ...draft, id, name: draft.name.trim() };
     const next = exists ? packages.map((p) => (p.id === id ? entry : p)) : [...packages, entry];
     setPackages(next);
     setDraft(null);
-    void persistPackages(next, exists ? 'تم تحديث الباقة' : 'تم إضافة الباقة');
+    // A1: reload from server on failure so the UI never shows a package the
+    // server rejected (e.g. the server's parsePackageCatalog caught something
+    // our mirror missed). Without this the list would desync silently.
+    void persistPackages(next, exists ? 'تم تحديث الباقة' : 'تم إضافة الباقة').then((saved) => { if (!saved) void load(); });
   };
 
   const handleDelete = (id: string) => {
     const next = packages.filter((x) => x.id !== id);
     setPackages(next);
-    void persistPackages(next, 'تم حذف الباقة');
+    // A1: same rollback — if the server reject the delete (e.g. network
+    // error mid-save), reload so the package reappears instead of staying
+    // gone in the UI while still existing on the server.
+    void persistPackages(next, 'تم حذف الباقة').then((saved) => { if (!saved) void load(); });
   };
 
   const handleSaveAll = async () => {

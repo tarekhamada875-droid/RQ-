@@ -7,7 +7,6 @@
  *   POST /api/delegates/package-requests        — delegate asks for a package
  *   GET  /api/delegates/package-requests        — delegate's own requests
  *   POST /api/admin/package-requests/:id/approve|reject
- *   GET  /api/admin/package-sales               — income history (paged)
  *   GET  /api/admin/income/summary              — lifetime money-in (package sales)
  *   GET  /api/admin/income/history              — income history rows (paged)
  *   GET  /api/garages/package-sales             — the garage's own purchase history (paged)
@@ -235,27 +234,6 @@ export function registerPackageRoutes(app: WorkerApp): void {
     if (outcome.status === 'request-not-found') return c.json(packageErrorResponse('REQUEST_NOT_FOUND'), 404);
     if (outcome.status === 'request-not-pending') return c.json(packageErrorResponse('REQUEST_NOT_PENDING'), 409);
     return c.json({ success: true });
-  }));
-
-  // ── Income: package sales history (paged, on demand) ─────────────────
-  app.get('/api/admin/package-sales', requireWorkerAuth, withAdmin(async (c: any) => {
-    if (!c.env.DB) return c.json(packageErrorResponse('D1_NOT_CONFIGURED'), 500);
-    const limit = Math.min(200, Math.max(1, validateNumber(c.req.query('limit') ?? 50, 'limit', { min: 1, max: 200, integerOnly: true })));
-    // Audit F9: the cursor is now an opaque `${createdAt}.${id}` string
-    // (composite, so same-millisecond rows are never skipped at a page
-    // boundary). The client round-trips it unchanged.
-    const cursor = decodePackageSalesCursor(c.req.query('before'));
-    const [{ sales, hasMore, nextCursor }, total] = await Promise.all([
-      listPackageSalesD1(c.env.DB, limit, cursor),
-      totalPackageRevenueD1(c.env.DB)
-    ]);
-    return c.json({
-      success: true,
-      totalRevenueEgp: total,
-      sales,
-      hasMore,
-      nextCursor
-    });
   }));
 
   // The garage's own purchase history (the "تاريخ الشحن" page). A garage can
