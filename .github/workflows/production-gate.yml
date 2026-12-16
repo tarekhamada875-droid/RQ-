@@ -97,8 +97,18 @@ jobs:
             fi
           fi
 
+          md_guarded=false
+          if [[ "$docs_only" == "true" ]]; then
+            while IFS= read -r -d '' path; do
+              case "$path" in
+                AGENTS.md|docs/PROJECT.md) md_guarded=true ;;
+              esac
+            done < "$changed_paths"
+          fi
+
           echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
-          echo "Markdown-only change: $docs_only"
+          echo "md_guarded=$md_guarded" >> "$GITHUB_OUTPUT"
+          echo "Markdown-only change: $docs_only (guarded docs touched: $md_guarded)"
 
       - name: Validate Markdown-only change
         if: steps.scope.outputs.docs_only == 'true'
@@ -114,6 +124,25 @@ jobs:
             git diff --check "$BASE_SHA" "$GITHUB_SHA"
           fi
           echo "Markdown-only validation passed; application checks and build are skipped."
+
+      # Docs-only PRs skip the full suite, but a contract test reads the
+      # guarded docs (src/__tests__/zoomLockContract.test.ts — the permanent
+      # zoom-lock phrases). A reworded phrase would otherwise merge green and
+      # only fail the next code PR (the #1135 → #1136 incident). Run the
+      # contract test here when a docs-only change touches a guarded file:
+      # ~1 minute, and the fast path stays fast for every other Markdown.
+      - name: Setup Node for guarded Markdown contracts
+        if: steps.scope.outputs.docs_only == 'true' && steps.scope.outputs.md_guarded == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Test guarded Markdown contracts
+        if: steps.scope.outputs.docs_only == 'true' && steps.scope.outputs.md_guarded == 'true'
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npx vitest run src/__tests__/zoomLockContract.test.ts
 
       - name: Setup Node
         if: steps.scope.outputs.docs_only != 'true'
@@ -218,8 +247,18 @@ jobs:
             fi
           fi
 
+          md_guarded=false
+          if [[ "$docs_only" == "true" ]]; then
+            while IFS= read -r -d '' path; do
+              case "$path" in
+                AGENTS.md|docs/PROJECT.md) md_guarded=true ;;
+              esac
+            done < "$changed_paths"
+          fi
+
           echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
-          echo "Markdown-only change: $docs_only"
+          echo "md_guarded=$md_guarded" >> "$GITHUB_OUTPUT"
+          echo "Markdown-only change: $docs_only (guarded docs touched: $md_guarded)"
 
       - name: Setup Node
         if: steps.scope.outputs.docs_only != 'true'
