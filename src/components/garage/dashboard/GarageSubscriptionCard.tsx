@@ -1,8 +1,9 @@
 import { memo } from 'react';
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, Wallet } from 'lucide-react';
 import { Garage } from '../../../types';
 import { safeDate } from '../../../utils/dates';
 import { formatNumberEn } from '../../../utils/money';
+import { useSystemConfig } from '../../../hooks/useSystemConfig';
 
 interface GarageSubscriptionCardProps {
   garage: Garage;
@@ -12,10 +13,18 @@ interface GarageSubscriptionCardProps {
 // of the active package. Green while healthy, yellow in the last 5 days,
 // red once expired — expired blocks NEW check-ins (PACKAGE_EXPIRED) but
 // check-outs always work.
+//
+// When the package is expired or about to expire, the card also shows the
+// owner's payment wallet number (from system config) so the garage owner
+// knows where to send the renewal money. The admin sets the wallet number
+// via POST /api/admin/update-system-config.
 const LOW_DAYS_WARNING_THRESHOLD = 5;
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 export const GarageSubscriptionCard = memo(({ garage }: GarageSubscriptionCardProps) => {
+  const systemConfig = useSystemConfig();
+  const walletNumber = systemConfig?.paymentWalletNumber?.trim() || '';
+
   if (garage.packageEndsAt == null) return null;
 
   const endsAt = safeDate(garage.packageEndsAt).getTime();
@@ -23,6 +32,7 @@ export const GarageSubscriptionCard = memo(({ garage }: GarageSubscriptionCardPr
   const daysRemaining = Math.max(0, Math.ceil((endsAt - now) / MS_PER_DAY));
   const isExpired = now >= endsAt;
   const isLow = !isExpired && daysRemaining <= LOW_DAYS_WARNING_THRESHOLD;
+  const showWallet = (isExpired || isLow) && walletNumber;
 
   const borderClass = isExpired
     ? 'border-rose-500 dark:border-rose-400'
@@ -58,8 +68,20 @@ export const GarageSubscriptionCard = memo(({ garage }: GarageSubscriptionCardPr
           <span>{formatNumberEn(daysRemaining)}</span>
           <span className="text-sm md:text-base font-bold font-sans text-slate-500 dark:text-slate-400">{'يوم متبقي'}</span>
         </div>
+        {showWallet && (
+          <div
+            data-testid="renewal-wallet-number"
+            className="relative z-10 mt-1 mb-1 px-3 py-1.5 rounded-xl bg-slate-900/5 dark:bg-white/5 flex items-center gap-2 max-w-full"
+            dir="ltr"
+          >
+            <Wallet className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" aria-hidden="true" />
+            <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 shrink-0" dir="rtl">للتجديد:</span>
+            <span className="text-sm font-black font-mono tabular-nums text-slate-900 dark:text-white truncate" dir="ltr">{walletNumber}</span>
+          </div>
+        )}
         <span className="sr-only">
           {isExpired ? 'انتهت الباقة' : `متبقي ${daysRemaining} يوم حتى نهاية الباقة`}
+          {showWallet ? ` — للتجديد أرسل المبلغ على المحفظة ${walletNumber}` : ''}
         </span>
       </div>
     </div>
