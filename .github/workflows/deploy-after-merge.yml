@@ -205,6 +205,7 @@ jobs:
             };
 
             const sourceSha = context.payload.workflow_run.head_sha;
+            const { owner, repo } = context.repo;
             const [sourceCommit, mergedCommit] = await Promise.all([
               requestWithRetry('Source commit lookup', () =>
                 github.rest.repos.getCommit({ owner, repo, ref: sourceSha })),
