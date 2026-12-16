@@ -1,6 +1,6 @@
 /**
  * Online-moments tests (local-first Phase 4a, package model) — the wake-up
- * pass must be calm (never throws), idempotent, and a no-op when the flag
+ * pass must be calm (never throws), idempotent, and a no-op without a garage
  * is off. The phone learns ONLY the immutable package expiry; no money
  * moves here any more (no box cut/settle exists).
  */
@@ -8,7 +8,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryNotebookStorage } from './memoryStorage';
 import { runOnlineMoment } from './onlineMoments';
 import { setNotebookForTests } from './notebookInstance';
-import { setLocalFirstEnabled } from './flag';
 import type { NotebookGarageProfile, NotebookStorage } from './types';
 
 const garageId = 'garage-1';
@@ -76,16 +75,8 @@ describe('runOnlineMoment', () => {
 
   beforeEach(() => {
     vi.resetAllMocks();
-    setLocalFirstEnabled(true);
     storage = createMemoryNotebookStorage();
     setNotebookForTests(storage);
-  });
-
-  it('is a no-op when the flag is off', async () => {
-    setLocalFirstEnabled(false);
-    const summary = await runOnlineMoment(garageId);
-    expect(summary.ran).toBe(false);
-    expect(mockedGetGarage).not.toHaveBeenCalled();
   });
 
   it('bootstraps EVERY garage on first run (all garages are local-first now)', async () => {

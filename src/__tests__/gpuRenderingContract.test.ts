@@ -97,7 +97,7 @@ describe('GPU-only rendering contract (owner perf plan 2026-12-01)', () => {
 
   it('renders live-updating numbers with tabular-nums', () => {
     const expected = [
-      'src/components/ui/FlipNumber.tsx',                                  // cars-inside counter
+      'src/components/garage/dashboard/GarageActiveCountCard.tsx',         // cars-inside counter
       'src/components/garage/dashboard/GarageSubscriptionCard.tsx',        // credit balance
       'src/components/garage/RegistrationCard.tsx',                        // plate digits
       'src/components/ui/EgyptianPlate.tsx',                               // plate digits everywhere
@@ -132,9 +132,8 @@ describe('GPU-only rendering contract (owner perf plan 2026-12-01)', () => {
     expect(indexCss).toMatch(/\.screen-arrive\s*\{[^}]*animation:\s*arrive-in-kf\s+150ms\s+ease-out\s+backwards/);
     expect(indexCss).toMatch(/\.screen-slide\s*\{[^}]*animation:\s*screen-slide-kf\s+180ms\s+ease-out\s+backwards/);
     expect(indexCss).toMatch(/\.arrive-in\s*\{[^}]*animation:\s*arrive-in-kf\s+140ms\s+ease-out\s+backwards/);
-    expect(indexCss).toMatch(/\.arrive-pending\s*\{[^}]*opacity:\s*0/);
-    expect(indexCss).toMatch(/\.digit-roll-in\s*\{[^}]*animation:\s*digit-roll-in-kf\s+130ms/);
-    for (const name of ['arrive-in-kf', 'screen-slide-kf', 'digit-roll-in-kf']) {
+    expect(indexCss).toMatch(/\.arrive-pending\s*\{\s*opacity:\s*0/);
+    for (const name of ['arrive-in-kf', 'screen-slide-kf']) {
       const keyframes = indexCss.match(new RegExp(`@keyframes ${name}\\s*\\{[\\s\\S]*?\\n\\}`))?.[0] ?? '';
       expect(keyframes).toContain('translate3d');
       expect(keyframes).toContain('opacity');
@@ -179,16 +178,15 @@ describe('GPU-only rendering contract (owner perf plan 2026-12-01)', () => {
     const occurrences = cssWithoutComments.match(/will-change:/g)?.length ?? 0;
     expect(occurrences).toBe(5);
     // The physics pass adds no will-change of its own.
-    for (const file of ['src/components/ui/Arrive.tsx', 'src/components/ui/ModalShell.tsx', 'src/components/ui/FlipNumber.tsx']) {
+    for (const file of ['src/components/ui/Arrive.tsx', 'src/components/ui/ModalShell.tsx', 'src/components/garage/dashboard/GarageActiveCountCard.tsx']) {
       expect(readFileSync(join(root, file), 'utf8')).not.toContain('will-change');
     }
   });
 
-  it('rolls FlipNumber digits into their tiles and staggers IO-gated lists', () => {
-    const flip = readFileSync(join(root, 'src/components/ui/FlipNumber.tsx'), 'utf8');
-    expect(flip).toContain('digit-roll-in');
-    // Exactly ONE digit span — the animated wrapper replaced the static one.
-    expect(flip.match(/data-testid="flip-number-digit"/g)?.length).toBe(1);
+  it('keeps the counter static and staggers IO-gated lists (owner rule: only the plate moves)', () => {
+    const countCard = readFileSync(join(root, 'src/components/garage/dashboard/GarageActiveCountCard.tsx'), 'utf8');
+    expect(countCard).not.toContain('animation');
+    expect(countCard).toContain('inside-count-digits');
     const arrive = readFileSync(join(root, 'src/components/ui/Arrive.tsx'), 'utf8');
     expect(arrive).toContain('arrive-pending');
     expect(arrive).toContain('arrive-in');

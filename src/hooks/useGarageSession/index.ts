@@ -23,7 +23,6 @@ import {
 import { debugRecorder } from '../../debug/debugRecorder';
 
 import { hasValidStoredEntity } from './storedEntity';
-import { isLocalFirstEnabled } from '../../offline/flag';
 import { useAuthListener } from './useAuthListener';
 import { useLogoutFlow } from './useLogoutFlow';
 import { useSessionWatchdog } from './sessionWatchdog';
@@ -248,7 +247,7 @@ export function useGarageSession({
         }
         if (
           typeof navigator !== 'undefined' && !navigator.onLine &&
-          scopeRole === 'garage' && isLocalFirstEnabled()
+          scopeRole === 'garage'
         ) {
           debugRecorder.sessionEvent('coordinator_claim_offline_deferred', {
             role: activeRole,

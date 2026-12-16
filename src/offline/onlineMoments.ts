@@ -25,7 +25,6 @@
 import { ApiError } from '../api/apiClient';
 import { garageService } from '../services/garageService';
 import { getSubscribersDelta } from '../services/adminSubscriberService';
-import { isLocalFirstEnabled } from './flag';
 import { getNotebook } from './notebookInstance';
 import { markNotebookBootstrapped } from './storageHealth';
 import type { NotebookGarageProfile, NotebookSubscriber } from './types';
@@ -195,7 +194,7 @@ async function bootstrapNotebook(garage: NonNullable<Awaited<ReturnType<typeof g
  */
 export async function runOnlineMoment(garageId: string): Promise<OnlineMomentSummary> {
   const summary: OnlineMomentSummary = { ran: false, bootstrapped: false, needsPin: false, errors: [] };
-  if (!isLocalFirstEnabled() || !garageId) return summary;
+  if (!garageId) return summary;
 
   const storage = await getNotebook();
   let profile = await storage.getGarageProfile();

@@ -5,6 +5,8 @@ import { Garage, Vehicle } from '../../types';
 import { LicensePlateKeyboard } from './LicensePlateKeyboard';
 import { notebookGetVehicleDoc } from '../../offline/localVehicleService';
 import { CheckoutReceipt } from "./CheckoutReceipt";
+import { launchPlateFlight, sweepAllPlateFlights, supportsPlateFlight as supportsFlight } from './plateFlight';
+import { holdCounterForLanding, releaseCounterLanding } from './dashboard/GarageActiveCountCard';
 
 interface RegistrationCardProps {
   isInputFocused: boolean;
@@ -101,47 +103,8 @@ const digitCount = (s: string) => {
 };
 // getCleanPlate output is letters+numbers only, so letters = length - digits.
 const letterCount = (s: string) => s.length - digitCount(s);
-// AUDIT (owner request 2026-12-02, low-RAM Android): the reduced-motion media
 // Owner decision 2026-12-13: animations never follow the device's
 // reduced-motion setting. The only gate left is Web Animations API support.
-const supportsFlight = () =>
-  typeof HTMLElement !== 'undefined' && typeof HTMLElement.prototype.animate === 'function';
-
-// Owner wind system (demo wind-flow, 2026-12-16): on a successful check-in
-// the typed plate flutters DOWN into the garage — it falls into the physical
-// yard and the digital list in one motion. The real plate state is already
-// cleared (state stays truth); this is a self-contained fixed-position copy
-// launched from the plate's exact rect, falling to the bottom of the screen
-// while the notebook-true counter bumps. Transform/opacity only.
-const PLATE_FLIGHT_MS = 950;
-const plateFlightSlot = (ch: string, mono: boolean) =>
-  '<div style="flex:1;height:100%;display:flex;align-items:center;justify-content:center;border-bottom:2px solid #e2e8f0">'
-  + '<span style="font-weight:900;font-size:28px;line-height:1;color:#020617;'
-  + (mono ? 'font-family:ui-monospace,monospace' : '') + '">' + ch + '</span></div>';
-const buildFlyingPlateNode = (plate: string, origin: DOMRect): HTMLElement | null => {
-  if (!supportsFlight()) return null;
-  const parts = getPlateParts(plate);
-  const nums = Array.from({ length: 4 }, (_, i) =>
-    plateFlightSlot(parts.numbers[i] ? formatArabicDigits(parts.numbers[i]) : '', true)).join('');
-  const lets = Array.from({ length: 4 }, (_, i) => plateFlightSlot(parts.letters[i] || '', false)).join('');
-  const rivet = '<span style="width:10px;height:10px;border-radius:50%;background:linear-gradient(to top right,#94a3b8,#e2e8f0);border:1px solid rgba(15,23,42,.4)"></span>';
-  const el = document.createElement('div');
-  el.dataset.rqFlight = 'plate';
-  el.setAttribute('aria-hidden', 'true');
-  el.innerHTML =
-    '<div style="width:100%;height:100%;background:#fff;border:3px solid #0f172a;border-radius:12px;overflow:hidden;display:flex;flex-direction:column">'
-    + '<div style="background:#0057b7;height:26%;display:flex;align-items:center;justify-content:space-between;padding:0 12px;flex-shrink:0">' + rivet + rivet + '</div>'
-    + '<div style="flex:1;display:flex;align-items:stretch;background:#fff">'
-    + '<div style="flex:1;display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:4px 10px;align-items:center">' + nums + '</div>'
-    + '<div style="width:2px;background:#cbd5e1;margin:8px 0;border-radius:2px"></div>'
-    + '<div style="flex:1;display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:4px 10px;align-items:center">' + lets + '</div>'
-    + '</div></div>';
-  el.style.cssText =
-    'position:fixed;top:' + origin.top + 'px;left:' + origin.left + 'px;'
-    + 'width:' + origin.width + 'px;height:' + origin.height + 'px;'
-    + 'z-index:80;pointer-events:none;transform-origin:50% 50%;';
-  return el;
-};
 
 export const RegistrationCard = memo(({
   isInputFocused,
@@ -188,7 +151,6 @@ export const RegistrationCard = memo(({
   // animations keep ticking on detached ghosts for ~300ms and their onfinish
   // closures touch state after the component is gone.
   const activeAnimsRef = useRef<Set<Animation>>(new Set());
-  const flightElsRef = useRef<Set<HTMLElement>>(new Set());
   // .finished guard: cancel() on unmount rejects the animation's finished
   // promise with the expected AbortError — silenced here, not per-call-site.
   const playTracked = useCallback((ghost: HTMLDivElement, keyframes: Keyframe[], options: KeyframeAnimationOptions): Animation => {
@@ -214,13 +176,11 @@ export const RegistrationCard = memo(({
     return null; // pool exhausted → caller lands the character instantly
   };
 
-  // READS (PR2, 2026-11-23): the inside-car check is now a server lookup
-  // instead of the always-on vehicles stream. The vehicle doc ID IS the
-  // normalized plate (see localVehicleService.getVehicleDocOnce), so each
-  // complete-plate lookup is exactly 1 Firestore read, fired 250ms after
-  // the keystrokes settle. Previously the app streamed EVERY car inside
-  // (1 read per car at every login + a read per change) just to power
-  // this check and the now-retired cars-inside list.
+  // READS (notebook era): the inside-car check reads the phone's own
+  // notebook (notebookGetVehicleDoc), fired 250ms after the keystrokes
+  // settle. Zero network — the doc IS the normalized plate. Previously the
+  // app streamed EVERY car inside from the server just to power this check
+  // and the now-retired cars-inside list.
   //
   // Race safety: a generation counter discards responses that arrive after
   // the plate changed again (backspace → retype), and the debounce timer is
@@ -297,32 +257,28 @@ export const RegistrationCard = memo(({
     return () => clearTimeout(timer);
   }, [garage?.id, isPlateValidMemo, rawPlate]);
 
-  // Launch the already-committed plate on its wind fall (owner wind system).
-  // The copy is fully self-contained (inline styles) — no Tailwind in
-  // runtime-built nodes. Tracked for deterministic teardown like every
-  // animation on this card.
-  const launchPlateFlight = useCallback((plate: string, origin: DOMRect) => {
-    const el = buildFlyingPlateNode(plate, origin);
-    if (!el) return;
-    flightElsRef.current.add(el);
-    document.body.appendChild(el);
-    const drop = window.innerHeight - origin.top;
-    const anim = el.animate(
-      [
-        { transform: 'translateY(0) rotate(0deg) scale(1)', opacity: 1 },
-        { transform: 'translateY(18%) rotate(4deg) scale(0.96)', opacity: 1, offset: 0.22 },
-        { transform: 'translateY(' + Math.round(drop * 0.55) + 'px) rotate(-5deg) scale(0.86)', opacity: 0.85, offset: 0.55 },
-        { transform: 'translateY(' + Math.round(drop * 0.9) + 'px) rotate(4deg) scale(0.74)', opacity: 0.4, offset: 0.85 },
-        { transform: 'translateY(' + (drop + 60) + 'px) rotate(-3deg) scale(0.68)', opacity: 0 }
-      ],
-      { duration: PLATE_FLIGHT_MS, easing: 'ease-in', fill: 'forwards' }
-    );
-    activeAnimsRef.current.add(anim);
-    anim.onfinish = () => {
-      activeAnimsRef.current.delete(anim);
-      el.remove();
-      flightElsRef.current.delete(el);
-    };
+  // Launch the already-committed plate on its wind fall (owner wind system,
+  // owner choreography spec 2026-12-16): the plate falls from the input INTO
+  // the counter card, the counter adds up the moment it lands, and the plate
+  // vanishes on that beat. The fall starts two frames after the tap so the
+  // keyboard-close render reveals the counter card to measure; if the card
+  // is still hidden (zero rect) the plate falls out past the viewport bottom.
+  // While the plate is airborne the counter card freezes its number
+  // (holdCounterForLanding) — the notebook-true count may already have
+  // changed underneath, but the reveal waits for the landing.
+  const windFallHandleRef = useRef<ReturnType<typeof launchPlateFlight>>(null);
+  const launchWindFall = useCallback((plate: string, origin: DOMRect) => {
+    holdCounterForLanding();
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const target = document.querySelector('[data-rq-counter]')?.getBoundingClientRect() ?? null;
+      const handle = launchPlateFlight({ plate, origin, direction: 'down', target });
+      windFallHandleRef.current = handle;
+      if (!handle) {
+        releaseCounterLanding();
+        return;
+      }
+      void handle.landed.then(releaseCounterLanding);
+    }));
   }, []);
 
   // Rate display layout — which check-in buttons to show
@@ -355,12 +311,22 @@ export const RegistrationCard = memo(({
     typeOrderRef.current = [];
     inFlightRef.current.clear(); // ghosts still flying land onto empty slots and drop
     setHiddenSlots(new Set());
+    // Owner videos (issue #1148, 2026-12-16): the fall used to wait behind
+    // `await handleCheckIn` — on a real network the plate vanished, a grey
+    // veil covered the card for seconds, and the wind moment never came. The
+    // local notebook commit is the truth and the copy is pure decoration, so
+    // it launches on the same beat as the tap. A retryable failure restores
+    // the plate (below) and sweeps the copy away — the operator is never left
+    // watching a car fall in that did not fall in.
+    if (submittedPlate && plateOrigin) {
+      launchWindFall(submittedPlate, plateOrigin);
+    }
     const restorePlate = await handleCheckIn(type, submittedPlate);
     isSubmittingRef.current = false;
     if (restorePlate) {
+      windFallHandleRef.current?.sweep();
+      windFallHandleRef.current = null;
       applyPlateChange(restorePlate);
-    } else if (submittedPlate && plateOrigin) {
-      launchPlateFlight(submittedPlate, plateOrigin);
     }
   };
 
@@ -417,9 +383,7 @@ export const RegistrationCard = memo(({
   // dropped with it, so nothing can un-hide a slot after the card is gone.
   useEffect(() => {
     const anims = activeAnimsRef.current;
-    const flightEls = flightElsRef.current;
-    for (const el of flightEls) el.remove();
-    flightEls.clear();
+    sweepAllPlateFlights();
     const claims = inFlightRef.current;
     return () => {
       for (const a of anims) {
@@ -678,7 +642,7 @@ export const RegistrationCard = memo(({
         isInputFocused
           ? 'border-slate-900 dark:border-slate-700'
           : 'border-slate-200 dark:border-slate-800'
-      } ${isLoading ? 'pointer-events-none opacity-50' : ''}`}
+      } ${isLoading ? 'pointer-events-none' : ''}`}
     >
       <div className="relative">
 

@@ -12,7 +12,6 @@ import { useRef, useCallback, useMemo } from 'react';
 import { Garage, Vehicle } from '../../types';
 import { soundManager } from '../../utils/sounds';
 import { useServerTimeGetNow } from '../serverTimeContext';
-import { generateIdempotencyKey } from '../../types/apiContracts';
 import { getRawPlate, formatPlateNumber } from '../../utils/plates';
 import { getCairoDateKey } from '../../domain/garage/businessDay';
 import { localVehicleService } from '../../offline/localVehicleService';
@@ -57,20 +56,6 @@ export function useVehicleOperations({
   const { knownInside, markCheckedIn, markLeft } = useKnownInsideVehicles();
 
   const deletingVehicleRef = useRef<string | null>(null);
-
-
-  // ── Retry-stable idempotency keys (wiring audit) ─────────────────────
-  // Each mutating intent (check-in / check-out / delete) keeps its generated
-  // idempotency key in a ref keyed by the intent's fingerprint. A retry of
-  // the SAME intent (e.g. the user taps confirm again after a network
-  // timeout) reuses the same key so the server can return the already-
-  // committed result instead of creating a duplicate transaction. The key is
-  // cleared on success, so a legitimate NEW operation of the same shape
-  // (same plate re-entering later) always gets a fresh key. Same pattern as
-  // garageCreationAttemptRef in useAdminAndGarageManagement.
-  const checkinIntentKeyRef = useRef<{ fingerprint: string; idempotencyKey: string } | null>(null);
-  const checkoutIntentKeyRef = useRef<{ fingerprint: string; idempotencyKey: string } | null>(null);
-  const deleteIntentKeyRef = useRef<{ fingerprint: string; idempotencyKey: string } | null>(null);
 
   // Check In
   // handleCheckIn takes plateValue as a parameter (the draft
@@ -144,20 +129,7 @@ export function useVehicleOperations({
       return formatted; // restore plate so user sees what triggered the warning
     }
 
-    // Keep the form pending until the Worker confirms the entry. The Worker
-    // response contains the car count and daily count.
-
     try {
-      // The key is stable per INTENT (garage + plate + type), not per
-      // attempt. If the request fails ambiguously (network timeout), the
-      // retry reuses this same key so the server can return the original
-      // committed result instead of creating a duplicate transaction.
-      const intentFingerprint = `${garage.id}:${raw}:${type}`;
-      const reusedAttempt = checkinIntentKeyRef.current?.fingerprint === intentFingerprint
-        ? checkinIntentKeyRef.current
-        : null;
-      const idempotencyKey = reusedAttempt?.idempotencyKey || generateIdempotencyKey('vehicle_checkin');
-      checkinIntentKeyRef.current = { fingerprint: intentFingerprint, idempotencyKey };
       const res = await withAsyncLock(`checkin-${garage.id}-${raw}`, () =>
         localVehicleService.checkInVehicle(garage.id, {
           plateNumber: formatted,
@@ -241,9 +213,6 @@ export function useVehicleOperations({
       // Also removed the 1800ms wait for arrows to finish —
       // the arrows play in the BACKGROUND while the user can already
       // type the next plate. They're decoration, not a blocker.
-      // Intent resolved — clear the ref so a later, genuinely NEW
-      // operation of the same shape always gets a fresh idempotency key.
-      if (checkinIntentKeyRef.current?.idempotencyKey === idempotencyKey) checkinIntentKeyRef.current = null;
       return null; // success — RegistrationCard clears the plate
     } catch (error: any) {
       if (error?.message === 'Operation already in progress') {
@@ -334,14 +303,6 @@ export function useVehicleOperations({
     overlay.setLoadingType('checkout');
     acquireTransactionLock();
     try {
-      // Key stable per INTENT (garage + vehicle), reused on ambiguous
-      // retries — see the check-in handler for the full rationale.
-      const intentFingerprint = `${garage.id}:${vehicleToOut.id}`;
-      const reusedAttempt = checkoutIntentKeyRef.current?.fingerprint === intentFingerprint
-        ? checkoutIntentKeyRef.current
-        : null;
-      const idempotencyKey = reusedAttempt?.idempotencyKey || generateIdempotencyKey('vehicle_checkout');
-      checkoutIntentKeyRef.current = { fingerprint: intentFingerprint, idempotencyKey };
       const res = await withAsyncLock(`checkout-${garage.id}-${vehicleToOut.id}`, () =>
         localVehicleService.checkOutVehicle(garage.id, vehicleToOut.id)
       );
@@ -367,9 +328,6 @@ export function useVehicleOperations({
       // instant-lookup echo so retyping the plate does not flash the red
       // checkout button for a car that is already outside.
       markLeft(vehicleToOut.id);
-      // Intent resolved — clear the ref so a later checkout of a newly
-      // re-entered vehicle always gets a fresh idempotency key.
-      if (checkoutIntentKeyRef.current?.idempotencyKey === idempotencyKey) checkoutIntentKeyRef.current = null;
     } catch (error: any) {
       if (error?.message === 'Operation already in progress') {
         return;
@@ -472,14 +430,6 @@ export function useVehicleOperations({
     acquireTransactionLock();
 
     try {
-      // Key stable per INTENT (garage + vehicle), reused on ambiguous
-      // retries — see the check-in handler for the full rationale.
-      const deleteIntentFingerprint = `${garage.id}:${vehicleToDelete.id}`;
-      const reusedDeleteAttempt = deleteIntentKeyRef.current?.fingerprint === deleteIntentFingerprint
-        ? deleteIntentKeyRef.current
-        : null;
-      const deleteIdempotencyKey = reusedDeleteAttempt?.idempotencyKey || generateIdempotencyKey('vehicle_delete');
-      deleteIntentKeyRef.current = { fingerprint: deleteIntentFingerprint, idempotencyKey: deleteIdempotencyKey };
       const success = await localVehicleService.deleteVehicle(garage.id, vehicleToDelete.id);
 
       if (!success) {
@@ -505,9 +455,6 @@ export function useVehicleOperations({
       // PERF (owner plan 2026-12-01): a deleted inside car is gone — drop
       // it from the instant-lookup echo too.
       if (isInside) markLeft(vehicleToDelete.id);
-      // Intent resolved — clear the ref so a later delete of another
-      // vehicle always gets a fresh idempotency key.
-      if (deleteIntentKeyRef.current?.idempotencyKey === deleteIdempotencyKey) deleteIntentKeyRef.current = null;
     } catch (err: any) {
       // VEHICLE_DELETE_WINDOW_EXPIRED is gone forever (Delete Anytime,
       // owner rule 2026-12-05) - the Worker can no longer return it.

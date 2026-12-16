@@ -201,13 +201,17 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
 
         {/* Owner request 2026-12-10: the counter is buried and useless while
             a receipt is open — it returns when the receipt closes (or the
-            keyboard is up for a fresh entry). */}
-        {!isInputFocused && !selectedVehicle && (
+            keyboard is up for a fresh entry).
+            Owner videos (issue #1148): hiding it by UNMOUNTING made FlipNumber
+            replay its mount flip on every return — a grey flash exactly at the
+            check-in payoff beat. Visibility-only hiding keeps the digits warm;
+            the card is the same node when it comes back. */}
+        <div className={!isInputFocused && !selectedVehicle ? 'contents' : 'hidden'}>
           <GarageActiveCountCard
             count={notebookInsideCount ?? (garage?.carsInside || 0)}
             shimmerColor={shimmerColor}
           />
-        )}
+        </div>
       </main>
 
       {/* Dashboard Overlays (Modals & Fullscreen Views) */}

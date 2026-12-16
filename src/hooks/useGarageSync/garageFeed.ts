@@ -7,7 +7,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { Garage } from '../../types';
 import { garageService } from '../../services';
-import { isLocalFirstEnabled } from '../../offline/flag';
 
 interface UseGarageFeedProps {
   isAuthReady: boolean;
@@ -216,8 +215,7 @@ export function useGarageFeed({
     if (
       !garageFirstSnapshotReceivedRef.current &&
       typeof navigator !== 'undefined' &&
-      !navigator.onLine &&
-      isLocalFirstEnabled()
+      !navigator.onLine
     ) {
       garageFirstSnapshotReceivedRef.current = true;
       setIsInitialSyncComplete(true);

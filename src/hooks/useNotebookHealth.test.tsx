@@ -126,16 +126,4 @@ describe('useNotebookHealth', () => {
 
     await waitFor(() => expect(result.current.persistenceGranted).toBe(false));
   });
-
-  it('stays idle when the notebook flag is off (non-garage or killed switch)', async () => {
-    const { setLocalFirstEnabled } = await import('../offline/flag');
-    setLocalFirstEnabled(false);
-    setNotebookForTests(createMemoryNotebookStorage());
-
-    const { result } = renderHook(() => useNotebookHealth('g1'));
-
-    expect(result.current.hasNotebookProfile).toBe(false);
-    expect(result.current.wiped).toBe(false);
-    expect(result.current.persistenceGranted).toBeNull();
-  });
 });
