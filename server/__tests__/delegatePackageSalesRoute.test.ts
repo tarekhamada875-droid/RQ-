@@ -25,7 +25,7 @@ beforeEach(async () => {
   ]);
 });
 
-function createHarness(role: string, uid: string) {
+function createHarness(role: string, uid: string, entityId?: string) {
   const routes = new Map<string, (context: any) => Promise<any>>();
   const app: any = new Proxy({}, {
     get: (_target, method: string | symbol) => (path: string, ...handlers: unknown[]) => {
@@ -40,7 +40,10 @@ function createHarness(role: string, uid: string) {
       if (!handler) throw new Error(`no route: ${path}`);
       return handler({
         env: { DB: db },
-        get: (key: string) => (key === 'user' ? { role, uid } : undefined),
+        // Production shape: `uid` is the device bootstrap identity and is DIFFERENT
+        // from the delegate doc id, which lives in `entityId` (session index).
+        // The route must scope by the entity, never by uid.
+        get: (key: string) => (key === 'user' ? { role, uid, garageId: role === 'garage' ? (entityId ?? uid) : null, entityId: entityId ?? uid } : undefined),
         req: { query: (key: string) => query[key] },
         json: (data: any, status?: number) => ({ data, status: status || 200 }),
       });
@@ -53,7 +56,7 @@ describe('GET /api/delegates/package-sales', () => {
     await activatePackageDoor(db, {
       actorUid: 'd1', actorRole: 'delegate', garageId: 'g1', packageId: 'pkg_30', delegateId: 'd1', idempotencyKey: 'k1',
     });
-    const harness = createHarness('delegate', 'd1');
+    const harness = createHarness('delegate', 'device-uid-1', 'd1');
     const res = await harness.get('/api/delegates/package-sales');
     expect(res.status).toBe(200);
     expect(res.data.sales.length).toBe(1);
@@ -69,7 +72,7 @@ describe('GET /api/delegates/package-sales', () => {
     await activatePackageDoor(db, {
       actorUid: 'd2', actorRole: 'delegate', garageId: 'g1', packageId: 'pkg_30', delegateId: 'd2', idempotencyKey: 'k2',
     });
-    const harness = createHarness('delegate', 'd1');
+    const harness = createHarness('delegate', 'device-uid-1', 'd1');
     const res = await harness.get('/api/delegates/package-sales');
     expect(res.data.sales.length).toBe(1);
   });

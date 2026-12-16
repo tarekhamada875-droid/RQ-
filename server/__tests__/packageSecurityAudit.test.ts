@@ -385,7 +385,7 @@ describe('F9: composite cursor — same-millisecond rows are not skipped', () =>
     // The delegate sales route previously hardcoded limit 20 and returned
     // only { sales }. It now exposes hasMore + nextCursor for paging.
     await insertSale(db, 'd1_a', 1_700_000_000_000, 'g1', 'd1');
-    const getHarness = createGetHarness('delegate', 'd1');
+    const getHarness = createGetHarness('delegate', 'device-uid-1', 'd1');
     const res = await getHarness.get('/api/delegates/package-sales');
     expect(res.status).toBe(200);
     expect(res.data.success).toBe(true);
@@ -396,7 +396,7 @@ describe('F9: composite cursor — same-millisecond rows are not skipped', () =>
 });
 
 // Minimal GET harness for the package routes (the approve harness only does POST).
-function createGetHarness(role: string, uid: string) {
+function createGetHarness(role: string, uid: string, entityId?: string) {
   const routes = new Map<string, (context: any) => Promise<any>>();
   const app: any = new Proxy({}, {
     get: (_target, method: string | symbol) => (path: string, ...handlers: unknown[]) => {
@@ -413,7 +413,9 @@ function createGetHarness(role: string, uid: string) {
       if (!handler) throw new Error(`no route: ${path}`);
       return handler({
         env: { DB: db },
-        get: (key: string) => (key === 'user' ? { role, uid } : undefined),
+        // Production shape: `uid` is the device bootstrap identity and is DIFFERENT
+        // from the entity doc id, which lives in `entityId` (session index).
+        get: (key: string) => (key === 'user' ? { role, uid, garageId: role === 'garage' ? (entityId ?? uid) : null, entityId: entityId ?? uid } : undefined),
         req: { query: (key: string) => query[key] },
         json: (data: any, status?: number) => ({ data, status: status || 200 }),
       });

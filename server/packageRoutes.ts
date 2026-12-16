@@ -145,7 +145,7 @@ export function registerPackageRoutes(app: WorkerApp): void {
   // ── Delegate: ask for a package for a garage ─────────────────────────
   app.post('/api/delegates/package-requests', requireWorkerAuth, async (c) => {
     const user = c.get('user') as WorkerUser;
-    if (user?.role !== 'delegate') {
+    if (user?.role !== 'delegate' || !user.entityId) {
       return c.json(packageErrorResponse('FORBIDDEN: Delegate role required'), 403);
     }
     if (!c.env.DB) return c.json(packageErrorResponse('D1_NOT_CONFIGURED'), 500);
@@ -160,7 +160,7 @@ export function registerPackageRoutes(app: WorkerApp): void {
     } catch {
       return c.json(packageErrorResponse('GARAGE_ID_AND_PACKAGE_ID_REQUIRED'), 400);
     }
-    const delegateId = user.entityId || user.uid;
+    const delegateId = user.entityId;
     const outcome = await createPackageRequestDoor(c.env.DB, { delegateId, garageId, packageId });
     if (!outcome.ok) {
       return c.json(packageErrorResponse(outcome.error), (PACKAGE_ERROR_STATUS[outcome.error] ?? 400) as any);
@@ -170,11 +170,11 @@ export function registerPackageRoutes(app: WorkerApp): void {
 
   app.get('/api/delegates/package-requests', requireWorkerAuth, async (c) => {
     const user = c.get('user') as WorkerUser;
-    if (user?.role !== 'delegate') {
+    if (user?.role !== 'delegate' || !user.entityId) {
       return c.json(packageErrorResponse('FORBIDDEN: Delegate role required'), 403);
     }
     if (!c.env.DB) return c.json(packageErrorResponse('D1_NOT_CONFIGURED'), 500);
-    const requests = await listDelegatePackageRequestsD1(c.env.DB, user.entityId || user.uid);
+    const requests = await listDelegatePackageRequestsD1(c.env.DB, user.entityId);
     return c.json({ success: true, requests });
   });
 
@@ -236,18 +236,20 @@ export function registerPackageRoutes(app: WorkerApp): void {
     return c.json({ success: true });
   }));
 
-  // The garage's own purchase history (the "تاريخ الشحن" page). A garage can
-  // only ever read its own sales — the garageId comes from the session, never
-  // from the query string.
+  // The garage's own purchase history (the "تاريخ الباقات" page). A garage can
+  // only ever read its own sales — the garage id comes from the session's
+  // entityId (the canonical entity identity, same as every other entity-scoped
+  // route), never from the query string and never from `uid`, which is the
+  // device bootstrap identity and does not equal the garage id in production.
   app.get('/api/garages/package-sales', requireWorkerAuth, async (c: any) => {
     if (!c.env.DB) return c.json(packageErrorResponse('D1_NOT_CONFIGURED'), 500);
     const user = c.get('user') as WorkerUser;
-    if (user?.role !== 'garage' || !user?.uid) {
+    if (user?.role !== 'garage' || !user?.entityId) {
       return c.json(packageErrorResponse('FORBIDDEN'), 403);
     }
     const limit = Math.min(100, Math.max(1, validateNumber(c.req.query('limit') ?? 50, 'limit', { min: 1, max: 100, integerOnly: true })));
     const cursor = decodePackageSalesCursor(c.req.query('before'));
-    const { sales, hasMore, nextCursor } = await listGaragePackageSalesD1(c.env.DB, String(user.uid), limit, cursor);
+    const { sales, hasMore, nextCursor } = await listGaragePackageSalesD1(c.env.DB, user.entityId, limit, cursor);
     return c.json({
       success: true,
       sales,
@@ -266,12 +268,12 @@ export function registerPackageRoutes(app: WorkerApp): void {
   app.get('/api/delegates/package-sales', requireWorkerAuth, async (c: any) => {
     if (!c.env.DB) return c.json(packageErrorResponse('D1_NOT_CONFIGURED'), 500);
     const user = c.get('user') as WorkerUser;
-    if (user?.role !== 'delegate' || !user?.uid) {
+    if (user?.role !== 'delegate' || !user?.entityId) {
       return c.json(packageErrorResponse('FORBIDDEN'), 403);
     }
     const limit = Math.min(100, Math.max(1, validateNumber(c.req.query('limit') ?? 20, 'limit', { min: 1, max: 100, integerOnly: true })));
     const cursor = decodePackageSalesCursor(c.req.query('before'));
-    const { sales, hasMore, nextCursor } = await listDelegatePackageSalesD1(c.env.DB, String(user.uid), limit, cursor);
+    const { sales, hasMore, nextCursor } = await listDelegatePackageSalesD1(c.env.DB, user.entityId, limit, cursor);
     return c.json({ success: true, sales, hasMore, nextCursor });
   });
 
