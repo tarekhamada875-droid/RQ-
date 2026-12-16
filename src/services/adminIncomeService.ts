@@ -3,17 +3,16 @@
  * owner feature 2026-11-23. On-demand only: both GETs fire when the screen
  * opens (no listener, no polling — read-economy rule, docs/PROJECT.md).
  *
- * Costs (Worker-side reads):
- *  - summary: 1 read warm; the first-ever call performs the one-time income
- *    alignment (pages all garage docs once) and stamps incomeRecountAt.
- *  - history: one read per returned row (+ ≤pageSize name lookups for legacy
- *    rows written before garageName stamping existed).
+ * The income total is a single SUM(priceEgp) over package_sales (D1); the
+ * history is a paginated walk of the same table. The old Firestore-era
+ * income-recount/alignment machinery and the `recounted` flag were removed
+ * when the package model replaced credits — the route no longer returns
+ * them.
  */
 import { apiCall } from '../api/apiCall';
 
 interface AdminIncomeSummary {
   totalIncomeEgp: number;
-  recounted?: boolean;
 }
 
 export interface AdminIncomeRow {
@@ -22,7 +21,6 @@ export interface AdminIncomeRow {
   garageName?: string;
   amount?: number;
   paymentAmountEgp?: number;
-  balanceAfter?: number;
   occurredAt?: string;
   reason?: string;
   source?: string;
@@ -44,7 +42,7 @@ export const adminIncomeService = {
     const cursorQuery = cursor ? `&cursor=${encodeURIComponent(cursor)}` : '';
     // The endpoint nests { rows, hasMore, nextCursor } inside data so the
     // single envelope unwrap in apiCall keeps the paging fields together.
-    // Screens use the default 50-row wallet; the export walk passes 100
+    // Screens use the default 50-row page; the export walk passes 100
     // (server max) purely to halve round trips — per-row cost is unchanged.
     const page = await apiCall<AdminIncomeHistoryPage>(`/api/admin/income/history?limit=${limit}${cursorQuery}`);
     return {

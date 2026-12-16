@@ -7,7 +7,6 @@
  *   POST /api/delegates/package-requests        — delegate asks for a package
  *   GET  /api/delegates/package-requests        — delegate's own requests
  *   POST /api/admin/package-requests/:id/approve|reject
- *   GET  /api/admin/package-sales               — income history (paged)
  *   GET  /api/admin/income/summary              — lifetime money-in (package sales)
  *   GET  /api/admin/income/history              — income history rows (paged)
  *   GET  /api/garages/package-sales             — the garage's own purchase history (paged)
@@ -21,6 +20,7 @@ import { createRequestFingerprint } from './idempotencyKeys';
 import { parsePackageCatalog, packageDaysRemaining, parsePackageCatalogJson } from './domain/packages';
 import {
   activatePackageDoor, approvePackageRequestDoor, createPackageRequestDoor,
+  decodePackageSalesCursor,
   listDelegatePackageRequestsD1, listDelegatePackageSalesD1, listGaragePackageSalesD1, listPackageSalesD1, listPackagesD1,
   queryAdminPackageRequestsD1, rejectPackageRequestDoor, savePackageCatalogD1,
   totalPackageRevenueD1
@@ -43,6 +43,8 @@ const PACKAGE_ERROR_STATUS: Record<string, number> = {
   INVALID_PACKAGE_PRICE: 400,
   INVALID_PACKAGE_COMMISSION: 400,
   DUPLICATE_PACKAGE_ID: 400,
+  INVALID_DELEGATE_ID: 400,
+  INVALID_IDEMPOTENCY_KEY: 400,
   IDEMPOTENCY_KEY_REQUIRED: 400,
   IDEMPOTENCY_KEY_REUSE: 500,
   // Audit F4: the activate door's optimistic CAS exhausted its retries
@@ -96,12 +98,30 @@ export function registerPackageRoutes(app: WorkerApp): void {
     } catch {
       return c.json(packageErrorResponse('GARAGE_ID_AND_PACKAGE_ID_REQUIRED'), 400);
     }
-    const delegateId = typeof sanitized.delegateId === 'string' && sanitized.delegateId.trim()
-      ? validateId(sanitized.delegateId, 'delegateId', true)!
-      : null;
-    const idempotencyKey = validateIdempotencyKey(
-      sanitized.idempotencyKey || c.req.header('idempotency-key') || c.req.header('x-idempotency-key')
-    );
+    // Audit F10: delegateId is optional but if present it must be a valid id.
+    // The original code called validateId OUTSIDE any try/catch — a
+    // malformed delegateId (spaces, special chars) threw ValidationError
+    // uncaught, surfacing as a 500 instead of a 400. Wrap it so format
+    // failures return a clean 400, mirroring the garageId/packageId guard.
+    let delegateId: string | null;
+    try {
+      delegateId = typeof sanitized.delegateId === 'string' && sanitized.delegateId.trim()
+        ? validateId(sanitized.delegateId, 'delegateId', true)!
+        : null;
+    } catch {
+      return c.json(packageErrorResponse('INVALID_DELEGATE_ID'), 400);
+    }
+    // Audit F10: validateIdempotencyKey throws ValidationError on a non-string
+    // or bad-length/charset key. Wrap it (matching the approve route) so a
+    // malformed key returns 400 instead of an uncaught 500.
+    let idempotencyKey: string | null;
+    try {
+      idempotencyKey = validateIdempotencyKey(
+        sanitized.idempotencyKey || c.req.header('idempotency-key') || c.req.header('x-idempotency-key')
+      );
+    } catch {
+      return c.json(packageErrorResponse('INVALID_IDEMPOTENCY_KEY'), 400);
+    }
     if (!idempotencyKey) return c.json(packageErrorResponse('IDEMPOTENCY_KEY_REQUIRED'), 400);
 
     const user = c.get('user') as WorkerUser;
@@ -216,26 +236,6 @@ export function registerPackageRoutes(app: WorkerApp): void {
     return c.json({ success: true });
   }));
 
-  // ── Income: package sales history (paged, on demand) ─────────────────
-  app.get('/api/admin/package-sales', requireWorkerAuth, withAdmin(async (c: any) => {
-    if (!c.env.DB) return c.json(packageErrorResponse('D1_NOT_CONFIGURED'), 500);
-    const limit = Math.min(200, Math.max(1, validateNumber(c.req.query('limit') ?? 50, 'limit', { min: 1, max: 200, integerOnly: true })));
-    const beforeRaw = c.req.query('before');
-    const before = beforeRaw ? validateNumber(beforeRaw, 'before', { min: 0, max: 8.64e15, integerOnly: true }) : null;
-    const [{ sales, hasMore }, total] = await Promise.all([
-      listPackageSalesD1(c.env.DB, limit, before),
-      totalPackageRevenueD1(c.env.DB)
-    ]);
-    const last = sales.at(-1);
-    return c.json({
-      success: true,
-      totalRevenueEgp: total,
-      sales,
-      hasMore,
-      nextCursor: hasMore && last ? String(last.createdAt) : null
-    });
-  }));
-
   // The garage's own purchase history (the "تاريخ الشحن" page). A garage can
   // only ever read its own sales — the garageId comes from the session, never
   // from the query string.
@@ -246,29 +246,33 @@ export function registerPackageRoutes(app: WorkerApp): void {
       return c.json(packageErrorResponse('FORBIDDEN'), 403);
     }
     const limit = Math.min(100, Math.max(1, validateNumber(c.req.query('limit') ?? 50, 'limit', { min: 1, max: 100, integerOnly: true })));
-    const beforeRaw = c.req.query('before');
-    const before = beforeRaw ? validateNumber(beforeRaw, 'before', { min: 0, max: 8.64e15, integerOnly: true }) : null;
-    const { sales, hasMore } = await listGaragePackageSalesD1(c.env.DB, String(user.uid), limit, before);
-    const last = sales.at(-1);
+    const cursor = decodePackageSalesCursor(c.req.query('before'));
+    const { sales, hasMore, nextCursor } = await listGaragePackageSalesD1(c.env.DB, String(user.uid), limit, cursor);
     return c.json({
       success: true,
       sales,
       hasMore,
-      nextCursor: hasMore && last ? String(last.createdAt) : null
+      nextCursor
     });
   });
 
   // The delegate's own sales record: every package this delegate sold. The
   // delegateId comes from the session — a delegate can never read another
-  // delegate's sales.
+  // delegate's sales. Audit F9: this endpoint now exposes the same composite
+  // cursor pagination as the admin/garage sales lists (previously it returned
+  // only the latest 20 with no cursor, so a delegate with >20 sales could
+  // never see the rest). Default page size stays 20 to preserve the existing
+  // dashboard shape; the client opts into paging via `before`.
   app.get('/api/delegates/package-sales', requireWorkerAuth, async (c: any) => {
     if (!c.env.DB) return c.json(packageErrorResponse('D1_NOT_CONFIGURED'), 500);
     const user = c.get('user') as WorkerUser;
     if (user?.role !== 'delegate' || !user?.uid) {
       return c.json(packageErrorResponse('FORBIDDEN'), 403);
     }
-    const { sales } = await listDelegatePackageSalesD1(c.env.DB, String(user.uid), 20, null);
-    return c.json({ success: true, sales });
+    const limit = Math.min(100, Math.max(1, validateNumber(c.req.query('limit') ?? 20, 'limit', { min: 1, max: 100, integerOnly: true })));
+    const cursor = decodePackageSalesCursor(c.req.query('before'));
+    const { sales, hasMore, nextCursor } = await listDelegatePackageSalesD1(c.env.DB, String(user.uid), limit, cursor);
+    return c.json({ success: true, sales, hasMore, nextCursor });
   });
 
   // Admin income (الدخل) — rebuilt on package_sales after the credit model
@@ -283,9 +287,10 @@ export function registerPackageRoutes(app: WorkerApp): void {
   app.get('/api/admin/income/history', requireWorkerAuth, withAdmin(async (c: any) => {
     if (!c.env.DB) return c.json(packageErrorResponse('D1_NOT_CONFIGURED'), 500);
     const limit = Math.min(100, Math.max(1, validateNumber(c.req.query('limit') ?? 50, 'limit', { min: 1, max: 100, integerOnly: true })));
-    const cursorRaw = c.req.query('cursor');
-    const before = cursorRaw ? validateNumber(cursorRaw, 'cursor', { min: 0, max: 8.64e15, integerOnly: true }) : null;
-    const { sales, hasMore } = await listPackageSalesD1(c.env.DB, limit, before);
+    // Audit F9: composite cursor (same opaque `${createdAt}.${id}` format as
+    // the sales endpoints) so income history never skips same-ms rows.
+    const cursor = decodePackageSalesCursor(c.req.query('cursor'));
+    const { sales, hasMore, nextCursor } = await listPackageSalesD1(c.env.DB, limit, cursor);
     const rows = sales.map((sale) => ({
       id: sale.id,
       garageId: sale.garageId,
@@ -298,12 +303,11 @@ export function registerPackageRoutes(app: WorkerApp): void {
       source: 'package_sale',
       reason: sale.delegateId ? 'بيع عبر مندوب' : undefined
     }));
-    const last = sales.at(-1);
     return c.json({
       success: true,
       rows,
       hasMore,
-      nextCursor: hasMore && last ? String(last.createdAt) : null
+      nextCursor
     });
   }));
 }

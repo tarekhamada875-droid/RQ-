@@ -18,19 +18,6 @@ export interface PackageDefLike {
   availableToDelegates: boolean;
 }
 
-export interface PackageSale {
-  id: string;
-  garageId: string;
-  garageName: string;
-  delegateId: string | null;
-  packageId: string | null;
-  packageName: string | null;
-  days: number;
-  priceEgp: number;
-  commissionEgp: number;
-  createdAt: number;
-}
-
 export const adminBillingService = {
   // ── Package catalog (admin-defined; the whole billing surface) ────────
   getPackages: async (): Promise<PackageDefLike[]> => {
@@ -87,17 +74,5 @@ export const adminBillingService = {
       method: 'POST',
       body: rejectionReason ? { reason: rejectionReason } : {},
     });
-  },
-
-  // ── Income: package sales history (paged, on demand) ──────────────────
-  getPackageSales: async (limit = 50, before?: number | null): Promise<{ sales: PackageSale[]; hasMore: boolean; nextCursor: string | null; totalRevenueEgp: number }> => {
-    const query = before ? `?limit=${limit}&before=${before}` : `?limit=${limit}`;
-    const res = await apiCall<{ success: boolean; totalRevenueEgp: number; sales: PackageSale[]; hasMore: boolean; nextCursor: string | null }>(`/api/admin/package-sales${query}`);
-    return {
-      sales: res.sales || [],
-      hasMore: res.hasMore === true,
-      nextCursor: res.nextCursor ?? null,
-      totalRevenueEgp: Number(res.totalRevenueEgp ?? 0)
-    };
   },
 };

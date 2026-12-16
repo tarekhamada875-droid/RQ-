@@ -15,7 +15,6 @@ const row = (overrides: Partial<AdminIncomeRow> = {}): AdminIncomeRow => ({
   garageName: 'جراج النور',
   amount: 100,
   paymentAmountEgp: 1000,
-  balanceAfter: 160,
   occurredAt: '2026-11-20T10:00:00.000Z',
   reason: 'دفعة نقدية',
   source: 'admin_entered_grant',

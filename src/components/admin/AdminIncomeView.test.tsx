@@ -45,7 +45,6 @@ const row = (overrides: Record<string, unknown>) => ({
   garageName: 'جراج النور',
   amount: 100,
   paymentAmountEgp: 1000,
-  balanceAfter: 160,
   occurredAt: '2026-11-20T10:00:00.000Z',
   reason: 'دفعة نقدية',
   source: 'admin_entered_grant',
@@ -57,7 +56,7 @@ import { formatNumberEn } from '../../utils/money';
 describe('AdminIncomeView — admin income page (الدخل)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    getIncomeSummary.mockResolvedValue({ totalIncomeEgp: 1234, recounted: false });
+    getIncomeSummary.mockResolvedValue({ totalIncomeEgp: 1234 });
     getIncomeHistoryPage.mockResolvedValue({ rows: [], hasMore: false, nextCursor: null });
     fetchAllIncomeRows.mockResolvedValue({ rows: [], truncated: false });
     buildIncomeCsv.mockReturnValue('CSV');

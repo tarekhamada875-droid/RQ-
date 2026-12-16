@@ -40,11 +40,10 @@ type LoadState = 'loading' | 'ready' | 'error';
 /**
  * Admin Income page (الدخل) — owner feature 2026-11-23.
  *
- * Shows the lifetime money-in (EGP garages paid for credits) plus the
- * history of every paid grant, newest first, with where it came from.
+ * Shows the lifetime money-in (EGP garages paid for packages) plus the
+ * history of every package sale, newest first, with where it came from.
  * Both loads are on-demand GETs (no listener, no polling). The lifetime
- * total reads the O(1) admin summary; the first-ever open may take a few
- * extra seconds while the Worker performs its one-time income alignment.
+ * total is a single SUM(priceEgp) over package_sales (D1, O(1) indexed).
  *
  * Print & CSV export (owner-approved step 2): two buttons walk the same
  * paged history door to the end, only when pressed — 1 read per row,

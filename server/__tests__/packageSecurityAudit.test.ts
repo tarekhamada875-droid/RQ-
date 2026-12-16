@@ -5,13 +5,16 @@
  * bugs here directly cost money or fabricate commission. Each test pins
  * one finding from the audit:
  *
- *   F1 — approve route requires an idempotency key (replay → double sale)
- *   F2 — concurrent approves produce exactly ONE sale
- *   F3 — concurrent approve + reject produce exactly ONE final state
- *   F4 — concurrent activations stack days (no lost-update on packageEndsAt)
- *   F5 — concurrent package requests produce exactly ONE pending row
- *   F6 — a bogus delegate id records no commission
- *   F7 — approve whose activation fails reverts the request to pending
+ *   F1  — approve route requires an idempotency key (replay → double sale)
+ *   F2  — concurrent approves produce exactly ONE sale
+ *   F3  — concurrent approve + reject produce exactly ONE final state
+ *   F4  — concurrent activations stack days (no lost-update on packageEndsAt)
+ *   F5  — concurrent package requests produce exactly ONE pending row
+ *   F6  — a bogus delegate id records no commission
+ *   F7  — approve whose activation fails reverts the request to pending
+ *   F8  — COALESCE commission accumulator (NULL + N = NULL was erasing payouts)
+ *   F9  — composite cursor: same-millisecond rows are not skipped at page bounds
+ *   F10 — malformed delegateId / idempotencyKey → 400, not an uncaught 500
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestD1, type TestD1 } from '../db/testD1';
@@ -24,6 +27,10 @@ import {
   approvePackageRequestDoor,
   rejectPackageRequestDoor,
   createPackageRequestDoor,
+  listPackageSalesD1,
+  listGaragePackageSalesD1,
+  listDelegatePackageSalesD1,
+  decodePackageSalesCursor,
 } from '../db/writePort/packageWrites';
 
 vi.mock('../sessionInfrastructure', () => ({
@@ -303,3 +310,166 @@ describe('F7: approvePackageRequestDoor — activation failure reverts status', 
     expect(await saleCount()).toBe(0);
   });
 });
+
+// ─── F9: composite cursor — same-millisecond rows not skipped ───────────
+
+/** Insert a sale row with a controlled createdAt and id (for cursor tests). */
+async function insertSale(db: TestD1, id: string, createdAt: number, garageId = 'g1', delegateId: string | null = null): Promise<void> {
+  await db.prepare(
+    `INSERT INTO package_sales (id, garageId, delegateId, packageId, packageName, days, priceEgp, commissionEgp, createdAt)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).bind(id, garageId, delegateId, 'pkg_30', 'p', 30, 450, 0, createdAt).run();
+}
+
+describe('F9: composite cursor — same-millisecond rows are not skipped', () => {
+  it('listPackageSalesD1 returns every same-ms row across pages (no skip)', async () => {
+    // Three sales in the SAME millisecond, with descending ids so the
+    // ORDER BY createdAt DESC, id DESC ordering is deterministic.
+    const ts = 1_700_000_000_000;
+    await insertSale(db, 'sale_c', ts);
+    await insertSale(db, 'sale_b', ts);
+    await insertSale(db, 'sale_a', ts);
+
+    const page1 = await listPackageSalesD1(db, 2, null);
+    expect(page1.sales.length).toBe(2);
+    expect(page1.hasMore).toBe(true);
+    expect(page1.nextCursor).toBeTruthy();
+    // Page 1 returns the two highest ids (DESC).
+    expect(page1.sales[0].id).toBe('sale_c');
+    expect(page1.sales[1].id).toBe('sale_b');
+
+    const cursor = decodePackageSalesCursor(page1.nextCursor);
+    expect(cursor).not.toBeNull();
+    const page2 = await listPackageSalesD1(db, 2, cursor);
+    // The third same-ms row is NOT skipped — the old `createdAt < ?` cursor
+    // would have dropped it here because createdAt equals the cursor.
+    expect(page2.sales.length).toBe(1);
+    expect(page2.sales[0].id).toBe('sale_a');
+    expect(page2.hasMore).toBe(false);
+  });
+
+  it('listGaragePackageSalesD1 keeps the composite guard scoped to the garage', async () => {
+    const ts = 1_700_000_000_000;
+    // Two same-ms sales for g1, one same-ms sale for a different garage.
+    await insertSale(db, 'g1_b', ts, 'g1');
+    await insertSale(db, 'g1_a', ts, 'g1');
+    await insertSale(db, 'g2_a', ts, 'g2');
+
+    const page1 = await listGaragePackageSalesD1(db, 'g1', 1, null);
+    expect(page1.sales.length).toBe(1);
+    expect(page1.sales[0].id).toBe('g1_b');
+    expect(page1.hasMore).toBe(true);
+
+    const cursor = decodePackageSalesCursor(page1.nextCursor);
+    const page2 = await listGaragePackageSalesD1(db, 'g1', 1, cursor);
+    expect(page2.sales.length).toBe(1);
+    // Crucially returns g1's second sale, NOT g2's (the composite guard
+    // stayed scoped to garageId — the SQL-precedence bug would have leaked).
+    expect(page2.sales[0].id).toBe('g1_a');
+  });
+
+  it('listDelegatePackageSalesD1 keeps the composite guard scoped to the delegate', async () => {
+    const ts = 1_700_000_000_000;
+    await insertSale(db, 'd1_b', ts, 'g1', 'd1');
+    await insertSale(db, 'd1_a', ts, 'g1', 'd1');
+    await insertSale(db, 'd2_a', ts, 'g1', 'd2');
+
+    const page1 = await listDelegatePackageSalesD1(db, 'd1', 1, null);
+    expect(page1.sales[0].id).toBe('d1_b');
+    const cursor = decodePackageSalesCursor(page1.nextCursor);
+    const page2 = await listDelegatePackageSalesD1(db, 'd1', 1, cursor);
+    expect(page2.sales[0].id).toBe('d1_a');
+  });
+
+  it('delegate sales route now returns hasMore + nextCursor (was unpaginated)', async () => {
+    // The delegate sales route previously hardcoded limit 20 and returned
+    // only { sales }. It now exposes hasMore + nextCursor for paging.
+    await insertSale(db, 'd1_a', 1_700_000_000_000, 'g1', 'd1');
+    const getHarness = createGetHarness('delegate', 'd1');
+    const res = await getHarness.get('/api/delegates/package-sales');
+    expect(res.status).toBe(200);
+    expect(res.data.success).toBe(true);
+    expect(Array.isArray(res.data.sales)).toBe(true);
+    expect(typeof res.data.hasMore).toBe('boolean');
+    expect('nextCursor' in res.data).toBe(true);
+  });
+});
+
+// Minimal GET harness for the package routes (the approve harness only does POST).
+function createGetHarness(role: string, uid: string) {
+  const routes = new Map<string, (context: any) => Promise<any>>();
+  const app: any = new Proxy({}, {
+    get: (_target, method: string | symbol) => (path: string, ...handlers: unknown[]) => {
+      const handler = handlers[handlers.length - 1] as any;
+      if (method === 'get') routes.set(path, handler);
+      if (method === 'post') routes.set(path, handler);
+      return app;
+    },
+  });
+  registerPackageRoutes(app as any);
+  return {
+    async get(path: string, query: Record<string, string> = {}) {
+      const handler = routes.get(path);
+      if (!handler) throw new Error(`no route: ${path}`);
+      return handler({
+        env: { DB: db },
+        get: (key: string) => (key === 'user' ? { role, uid } : undefined),
+        req: { query: (key: string) => query[key] },
+        json: (data: any, status?: number) => ({ data, status: status || 200 }),
+      });
+    },
+  };
+}
+
+// ─── F10: malformed inputs return 400, not an uncaught 500 ──────────────
+
+describe('F10: POST /api/admin/activate-package — malformed inputs → 400', () => {
+  it('returns 400 INVALID_DELEGATE_ID for a delegateId with spaces (not a 500)', async () => {
+    const harness = createPostHarness();
+    const res = await harness.postActivate({
+      garageId: 'g1', packageId: 'pkg_30',
+      delegateId: 'bad id with spaces', idempotencyKey: 'valid-key-1234567890',
+    });
+    expect(res.status).toBe(400);
+    expect(res.data.error).toBe('INVALID_DELEGATE_ID');
+    expect(await saleCount()).toBe(0);
+  });
+
+  it('returns 400 INVALID_IDEMPOTENCY_KEY for a too-short key (not a 500)', async () => {
+    const harness = createPostHarness();
+    const res = await harness.postActivate({
+      garageId: 'g1', packageId: 'pkg_30', idempotencyKey: 'short',
+    });
+    expect(res.status).toBe(400);
+    expect(res.data.error).toBe('INVALID_IDEMPOTENCY_KEY');
+  });
+});
+
+/** POST harness for /api/admin/activate-package. */
+function createPostHarness() {
+  const routes = new Map<string, (context: any) => Promise<any>>();
+  const app: any = new Proxy({}, {
+    get: (_target, method: string | symbol) => (path: string, ...handlers: unknown[]) => {
+      const handler = handlers[handlers.length - 1] as any;
+      if (method === 'post') routes.set(path, handler);
+      if (method === 'get') routes.set(path, handler);
+      return app;
+    },
+  });
+  registerPackageRoutes(app as any);
+  return {
+    async postActivate(body: Record<string, unknown>, headers: Record<string, string> = {}) {
+      const handler = routes.get('/api/admin/activate-package');
+      if (!handler) throw new Error('activate route not registered');
+      return handler({
+        env: { DB: db },
+        get: (key: string) => (key === 'user' ? { role: 'admin', uid: 'admin-1' } : undefined),
+        req: {
+          json: async () => body,
+          header: (name: string) => headers[name.toLowerCase()],
+        },
+        json: (data: any, status?: number) => ({ data, status: status || 200 }),
+      });
+    },
+  };
+}
