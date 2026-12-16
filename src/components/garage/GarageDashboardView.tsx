@@ -22,6 +22,7 @@ import { GarageActiveCountCard } from "./dashboard/GarageActiveCountCard";
 import { useGarageDashboardLiveData } from "../../hooks/useGarageDashboardLiveData";
 import { useOnlineMoments } from "../../hooks/useOnlineMoments";
 import { useNotebookHealth } from "../../hooks/useNotebookHealth";
+import { useNotebookInsideCount } from "../../hooks/useNotebookInsideCount";
 import { getCairoDateKey } from "../../domain/garage/businessDay";
 import type { Garage } from "../../types";
 
@@ -115,6 +116,9 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
 
   useOnlineMoments(garage);
   const notebookHealth = useNotebookHealth(garage?.id);
+  // The counter reads the notebook (the visit truth) while the notebook
+  // engine runs; the server field only answers for the legacy flag-off mode.
+  const notebookInsideCount = useNotebookInsideCount(garage?.id);
 
   const isLockedOrSuspended = garage?.isLocked || garage?.isSuspended || false;
 
@@ -200,7 +204,7 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
             keyboard is up for a fresh entry). */}
         {!isInputFocused && !selectedVehicle && (
           <GarageActiveCountCard
-            count={garage?.carsInside || 0}
+            count={notebookInsideCount ?? (garage?.carsInside || 0)}
             shimmerColor={shimmerColor}
           />
         )}

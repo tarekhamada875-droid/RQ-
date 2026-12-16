@@ -23,6 +23,7 @@ import {
   notebookCheckOut,
   notebookDeleteCar
 } from './engine';
+import { notifyNotebookChanged } from './notebookEvents';
 import { getNotebook } from './notebookInstance';
 import type { NotebookActor, NotebookStorage, NotebookSubscriber } from './types';
 
@@ -124,6 +125,7 @@ export function createLocalVehicleService(getStorage: () => Promise<NotebookStor
         return { success: false, error };
       }
 
+      notifyNotebookChanged();
       const profile = await storage.getGarageProfile();
       return {
         success: true,
@@ -162,6 +164,7 @@ export function createLocalVehicleService(getStorage: () => Promise<NotebookStor
       if (!result.ok) {
         return { success: false, error: serverMessage(result.error) };
       }
+      notifyNotebookChanged();
       const profile = await storage.getGarageProfile();
       return {
         success: true,
@@ -187,6 +190,7 @@ export function createLocalVehicleService(getStorage: () => Promise<NotebookStor
       if (!result.ok) {
         throw new Error(serverMessage(result.error));
       }
+      notifyNotebookChanged();
       return true;
     }
   };
