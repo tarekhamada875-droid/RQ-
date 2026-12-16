@@ -17,7 +17,7 @@ npm run ci:check
 git diff --check
 ```
 
-`npm run ci:check` performs a clean install and runs typechecking, the full Vitest suite, Firestore rules tests, production build, Worker-artifact smoke test, maintainability checks, and production artifact checks. Do not repeat those commands individually unless diagnosing a failure. Use the emulator/browser-fixture instructions under `docs/testing/` for local UI and Firestore checks. Do not point synthetic fixtures at production Firebase.
+`npm run ci:check` performs a clean install and runs typechecking, the full Vitest suite (against the local D1 test harness), production build, Worker-artifact smoke test, maintainability checks, and production artifact checks. Do not repeat those commands individually unless diagnosing a failure. Use the emulator/browser-fixture instructions under `docs/testing/` for local UI checks. Use synthetic fixture data only — never production data.
 
 ## Documentation governance
 
@@ -29,4 +29,4 @@ Push the focused branch and open a pull request to `main`. Merge only after requ
 
 Report what was wrong, what changed for the user, what was tested, and whether the work is local, in a PR, merged, deployed, or live. Do not describe copied or historical status as current.
 
-Never commit secrets. Never perform destructive Firestore operations without exact collection/predicate scope, a backup or rollback plan, verification evidence, and explicit confirmation.
+Never commit secrets. Never perform destructive database operations without exact collection/predicate scope, a backup or rollback plan, verification evidence, and explicit confirmation.
