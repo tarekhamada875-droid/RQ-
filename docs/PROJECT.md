@@ -57,7 +57,7 @@ Monthly subscribers are a garage subcollection (`subscribers` table): plate (imm
 
 Arabic is the sole supported application language, RTL, Egyptian colloquial Arabic for garage-facing copy. Time is hidden from user-facing screens; server timestamps remain authoritative internally. Preserve the visual design and Egyptian license-plate identity.
 
-- **Zoom is forbidden** app-wide (owner decision, stated twice): the `index.html` lock is intentional; `src/__tests__/zoomLockContract.test.ts` guards it.
+- **Zooming is disabled product-wide** (owner decision, stated twice): no pinch, double-tap, or wheel zoom on any device or role — the `index.html` lock is intentional; `src/__tests__/zoomLockContract.test.ts` guards it.
 - **Animations always play** — every `prefers-reduced-motion` gate was removed app-wide (owner decision 2026-12-13); do not re-gate.
 - Brand orange `#FF7000` is the sole accent (orange = live/positive, slate = transitional, rose = problem). Dark mode is an ADMIN/DELEGATE opt-in only; the garage dashboard is ALWAYS light.
 - The subscription card (`GarageSubscriptionCard`) shows days remaining — yellow at ≤ 5 days, red when expired — and the payment wallet number (`system_config.paymentWalletNumber`) when expired or low. **When the notebook profile exists, its expiry wins over the feed snapshot** so the display can never disagree with the enforcement while offline.
