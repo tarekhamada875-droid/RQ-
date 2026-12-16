@@ -188,14 +188,11 @@ export const RegistrationCard = memo(({
   const [insideVehicleForPlate, setInsideVehicleForPlate] = useState<Vehicle | null>(null);
   const lookupGenerationRef = useRef(0);
 
-  // Owner decision (demo rounds 1-2): when the typed plate turns out to be a
-  // car already inside, the plate display does not sit grayed out — it
-  // bounces once, squashes flat VERTICALLY (top and bottom edges meeting in
-  // the middle, ~1s total) and gets out of the receipt's way. When the
-  // receipt closes it expands back the same way. transform/opacity only,
-  // same GPU contract as the ghost system; without WAAPI (jsdom, old
-  // browsers) it hides/shows instantly — state stays the only truth.
-  const [plateSquashed, setPlateSquashed] = useState(false);
+  // Owner decision (2026-12-16, after live testing): NO checkout animations
+  // and NO empty hand-off space — the plate display stays visible while the
+  // receipt is open (you keep seeing the car you are checking out), and on
+  // the confirm/delete beat the receipt, the delete bar, and the draft all
+  // reset in the same frame. Calculator semantics: tap → done → next.
   const plateCardRef = useRef<HTMLDivElement | null>(null);
 
   // PERF (owner plan 2026-12-01, instant zero-delay checkout lookup):
@@ -336,6 +333,7 @@ export const RegistrationCard = memo(({
     setTimeout(() => setIsDebouncing(false), 300);
     closeKeyboard();
     setNewPlateNumber('');
+    setInsideVehicleForPlate(null);
     typeOrderRef.current = [];
     inFlightRef.current.clear();
     setHiddenSlots(new Set());
@@ -350,6 +348,7 @@ export const RegistrationCard = memo(({
     setTimeout(() => setIsDebouncing(false), 300);
     closeKeyboard();
     setNewPlateNumber('');
+    setInsideVehicleForPlate(null);
     typeOrderRef.current = [];
     inFlightRef.current.clear();
     setHiddenSlots(new Set());
@@ -393,62 +392,6 @@ export const RegistrationCard = memo(({
       claims.clear();
     };
   }, []);
-
-  // The already-inside squash (owner demo rounds 1-2): bounce once, then
-  // the top and bottom edges meet in the middle (~1s) and the plate display
-  // stands down while the checkout receipt owns the card. Receipt closed →
-  // it expands back. plateSquashedRef keeps the effect idempotent across
-  // re-renders; jsdom (no WAAPI) gets the instant honest hide/show.
-  const plateSquashedRef = useRef(false);
-  useEffect(() => {
-    const card = plateCardRef.current;
-    if (insideVehicleForPlate) {
-      if (plateSquashedRef.current) return;
-      if (!card || !supportsFlight()) {
-        plateSquashedRef.current = true;
-        setPlateSquashed(true);
-        return;
-      }
-      const bounce = card.animate(
-        [
-          { transform: 'scaleY(1)' },
-          { transform: 'scaleY(1.06)' },
-          { transform: 'scaleY(0.95)' },
-          { transform: 'scaleY(1)' }
-        ],
-        { duration: 320, easing: 'ease-in-out' }
-      );
-      activeAnimsRef.current.add(bounce);
-      bounce.onfinish = () => {
-        activeAnimsRef.current.delete(bounce);
-        const squash = card.animate(
-          [{ transform: 'scaleY(1)' }, { transform: 'scaleY(0.004)' }],
-          { duration: 680, easing: 'cubic-bezier(.55,0,.85,.45)', fill: 'forwards' }
-        );
-        activeAnimsRef.current.add(squash);
-        squash.onfinish = () => {
-          activeAnimsRef.current.delete(squash);
-          plateSquashedRef.current = true;
-          setPlateSquashed(true);
-        };
-      };
-      return;
-    }
-    if (!plateSquashedRef.current) return;
-    plateSquashedRef.current = false;
-    setPlateSquashed(false);
-    if (card && supportsFlight()) {
-      const expand = card.animate(
-        [{ transform: 'scaleY(0.004)' }, { transform: 'scaleY(1)' }],
-        { duration: 400, easing: 'cubic-bezier(.2,.8,.3,1.1)', fill: 'forwards' }
-      );
-      activeAnimsRef.current.add(expand);
-      expand.onfinish = () => {
-        activeAnimsRef.current.delete(expand);
-        try { expand.cancel(); } catch { /* fill released */ }
-      };
-    }
-  }, [insideVehicleForPlate]);
 
   // PERF (owner plan 2026-12-01): one canonical draft-update path. Besides
   // updating the draft it synchronously checks the instant-lookup echo Map
@@ -670,7 +613,7 @@ export const RegistrationCard = memo(({
                 استخدم لوحة المفاتيح الظاهرة لإدخال أحرف وأرقام اللوحة المصرية.
               </span>
 
-              <div ref={plateCardRef} style={{ visibility: plateSquashed ? 'hidden' : undefined }} className={`absolute inset-0 w-full h-full bg-white rounded-xl overflow-hidden flex flex-col z-10 ${
+              <div ref={plateCardRef} className={`absolute inset-0 w-full h-full bg-white rounded-xl overflow-hidden flex flex-col z-10 ${
                 isInputFocused ? 'border-[3px] ring-2 ring-blue-500/20' : 'border-2 md:border-[3px]'
               } ${isPlateValidMemo ? 'border-amber-600' : 'border-slate-900'}`} dir="ltr" role="textbox" aria-label="رقم لوحة السيارة" aria-describedby="registration-plate-input-description">
                 {/* Authentic Egyptian Plate Header */}

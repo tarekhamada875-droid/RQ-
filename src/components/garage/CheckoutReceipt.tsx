@@ -205,7 +205,7 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
 
   return (
     <div
-      className={`self-contained mt-2 checkout-receipt-in w-full flex flex-col gap-2.5 select-none relative`}
+      className={`self-contained mt-2 w-full flex flex-col gap-2.5 select-none relative`}
     >
       <div className={`relative w-full${armed ? ' receipt-armed-stage' : ''}`}>
         {/* THE paper — it IS the checkout button now. Tap once: armed
