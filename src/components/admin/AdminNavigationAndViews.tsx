@@ -261,11 +261,6 @@ export const AdminNavigationAndViews: React.FC<AdminNavigationAndViewsProps> = (
                 <ChevronRight className={`w-4 h-4 text-slate-400 rotate-180`} />
               </div>
             </div>
-
-            {/* System Config Sync (perf plan 2026-11-21): moved OUT of the
-                settings grid to the corner-menu drawer as a fullscreen page
-                (owner request 2026-11-21) — same activation pattern as the
-                garage dashboard's reports page. */}
           </div>
         </div>
       ) : activeTab === 'garages' ? (
