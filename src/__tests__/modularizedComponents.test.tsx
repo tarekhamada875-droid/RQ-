@@ -4,7 +4,7 @@
  */
 
 import { describe, it, expect, vi, beforeAll } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, act } from '@testing-library/react';
 import React from 'react';
 import { ThemeProvider } from '../utils/ThemeContext';
 import { ToastProvider } from '../hooks/toast';
@@ -35,7 +35,7 @@ vi.mock('../hooks/garageDataContext', () => ({
 import { LandscapeMobileView } from '../components/layout/LandscapeMobileView';
 import { ErrorBoundary } from '../components/layout/ErrorBoundary';
 import { GarageSubscriptionCard } from '../components/garage/dashboard/GarageSubscriptionCard';
-import { GarageActiveCountCard } from '../components/garage/dashboard/GarageActiveCountCard';
+import { GarageActiveCountCard, holdCounterForLanding, releaseCounterLanding } from '../components/garage/dashboard/GarageActiveCountCard';
 import { GarageDashboardHeaderAndDrawer } from '../components/garage/dashboard/GarageDashboardHeaderAndDrawer';
 import { AdminGarageHeroAndStats } from '../components/admin/garage-details/AdminGarageHeroAndStats';
 import { AdminGarageFinancialsSection } from '../components/admin/garage-details/AdminGarageFinancialsSection';
@@ -227,15 +227,20 @@ describe('Modularized Garage Dashboard Components Integrity', () => {
 
     const label = screen.getByText('السيارات بالداخل');
     expect((label.parentElement as HTMLElement).style.backgroundColor).toBe('rgb(245, 158, 11)');
-    expect(document.querySelector('.count-bump')).toBeNull();
   });
 
-  it('bumps the counter once when the count changes, never on first paint (wind payoff)', () => {
+  it('freezes the shown number while a plate is falling and reveals it on landing (owner rule: adds up once it lands)', () => {
     const { rerender } = renderWithTheme(<GarageActiveCountCard count={3} shimmerColor="#f59e0b" />);
-    expect(document.querySelector('.count-bump')).toBeNull();
+    expect(screen.getByTestId('inside-count-digits').textContent).toContain('٣');
 
+    holdCounterForLanding();
     rerender(<ThemeProvider><ToastProvider><GarageActiveCountCard count={4} shimmerColor="#f59e0b" /></ToastProvider></ThemeProvider>);
-    expect(document.querySelector('.count-bump')).not.toBeNull();
+    expect(screen.getByTestId('inside-count-digits').textContent).toContain('٣');
+
+    act(() => {
+      releaseCounterLanding();
+    });
+    expect(screen.getByTestId('inside-count-digits').textContent).toContain('٤');
   });
 
   it('renders nothing for a garage with no package expiry stamped', () => {

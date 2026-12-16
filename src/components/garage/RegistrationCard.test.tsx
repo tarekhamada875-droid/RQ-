@@ -7,6 +7,22 @@ import type { Vehicle } from '../../types';
 import { createMemoryNotebookStorage } from '../../offline/memoryStorage';
 import { setNotebookForTests } from '../../offline/notebookInstance';
 import { setLocalFirstEnabled } from '../../offline/flag';
+import { sweepAllPlateFlights } from './plateFlight';
+
+// The wind fall launches two frames after the tap (the counter card must be
+// measured first). Without this file-level sweep a finished test's pending
+// launch leaks its clone into the next test's DOM queries.
+afterEach(async () => {
+  if (!vi.isFakeTimers()) {
+    await act(async () => {
+      await new Promise<void>((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      });
+    });
+  }
+  sweepAllPlateFlights();
+  document.querySelectorAll('[data-rq-flight]').forEach((el) => el.remove());
+});
 
 vi.mock('../../utils/ThemeContext', () => ({
   useTheme: () => ({ theme: 'light' }),
@@ -346,6 +362,79 @@ describe('RegistrationCard already-inside mode (notebook lookup, phase 5 sweep 2
     expect(handleCheckIn).toHaveBeenCalledWith('hourly', expect.any(String));
     expect(getPlateText()).toBe('');
     expect(document.querySelectorAll('[data-rq-flight="plate"]')).toHaveLength(0);
+  });
+
+  // Owner videos (issue #1148, 2026-12-16): the fall used to wait behind
+  // `await handleCheckIn` — on a real network the plate vanished, the card
+  // sat dead under a grey veil, and the wind moment never came. These tests
+  // pin the corrected order: the copy launches on the tap beat itself.
+  describe('wind fall timing (issue #1148)', () => {
+    const flightClones = () => document.querySelectorAll('[data-rq-flight="plate"]');
+
+    beforeEach(() => {
+      // jsdom has no Element.animate — same stub shape as the teardown suite.
+      (HTMLElement.prototype as any).animate = function () {
+        return { finished: { catch: () => {} }, cancel: vi.fn(), onfinish: null };
+      };
+    });
+
+    afterEach(() => {
+      delete (HTMLElement.prototype as any).animate;
+      // The wind copies live outside the React root (document.body); RTL
+      // cleanup never sees them. Left behind, their classes leak into the
+      // next test's DOM queries.
+      document.querySelectorAll('[data-rq-flight]').forEach((el) => el.remove());
+    });
+
+    // The fall starts two frames after the tap (the keyboard-close render
+    // must reveal the counter card first so the fall can target it).
+    const flushFlightFrames = () => act(async () => {
+      await new Promise<void>((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      });
+    });
+
+    it('launches the falling plate two frames after the tap, not after the write answers', async () => {
+      let resolveCheckIn!: (value: string | null) => void;
+      const handleCheckIn = vi.fn(() => new Promise<string | null>((resolve) => {
+        resolveCheckIn = resolve;
+      }));
+      renderRegistrationCard({ isInputFocused: true, handleCheckIn });
+
+      typePlateSa5();
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /^ساعة/ }));
+      });
+      expect(flightClones()).toHaveLength(0); // waiting for the measure frames
+      await flushFlightFrames();
+      expect(flightClones()).toHaveLength(1);
+      await act(async () => {
+        resolveCheckIn(null);
+      });
+      // Success lets the fall run; its own onfinish removes the copy.
+      expect(flightClones()).toHaveLength(1);
+    });
+
+    it('sweeps the falling copy away when a retryable failure restores the plate', async () => {
+      let resolveCheckIn!: (value: string | null) => void;
+      const handleCheckIn = vi.fn(() => new Promise<string | null>((resolve) => {
+        resolveCheckIn = resolve;
+      }));
+      renderRegistrationCard({ isInputFocused: true, handleCheckIn, knownInsideVehicles: [] });
+
+      typePlateSa5();
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /^ساعة/ }));
+      });
+      await flushFlightFrames();
+      expect(flightClones()).toHaveLength(1);
+
+      await act(async () => {
+        resolveCheckIn('س 5');
+      });
+      expect(flightClones()).toHaveLength(0);
+      expect(getPlateText()).toContain('س');
+    });
   });
 
   it('restores the echo state with the restored plate (no stale red button)', async () => {
@@ -692,6 +781,38 @@ describe('RegistrationCard fly-to-plate slots (owner spec 2026-12-02)', () => {
       expect(confirmSpy).toHaveBeenCalledWith(
         expect.objectContaining({ plateNumberRaw: '\u06335', status: 'inside' }),
       );
+    });
+
+    // Owner wind system, owner choreography spec (2026-12-16): the receipt
+    // and the delete bar stay completely still on confirmation — only the
+    // car's PLATE flutters up off the screen as a body clone, and the confirm
+    // fires on the tap beat.
+    it('only the plate flutters up as a body clone and the confirm fires on the tap beat (issue #1148)', async () => {
+      (HTMLElement.prototype as any).animate = function () {
+        return { finished: { catch: () => {} }, cancel: vi.fn(), onfinish: null };
+      };
+      const rectSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+        top: 120, left: 40, width: 300, height: 220, right: 340, bottom: 340, x: 40, y: 120, toJSON: () => ({}),
+      } as DOMRect);
+      const { props } = await renderInsideReceipt();
+      typePlateSa5();
+      const paper = await screen.findByRole('button', { name: RECEIPT_PAPER });
+      const confirmSpy = props.onConfirmCheckOut as ReturnType<typeof vi.fn>;
+
+      fireEvent.click(paper); // arm
+      fireEvent.click(paper); // confirm
+
+      expect(confirmSpy).toHaveBeenCalledTimes(1);
+      const clones = document.querySelectorAll('[data-rq-flight="plate"]');
+      expect(clones).toHaveLength(1);
+      // The flying copy is the bare plate — no receipt paper, no red delete
+      // slide, no knob inside it.
+      expect(clones[0].querySelector('.receipt-dtrack')).toBeNull();
+      expect(clones[0].querySelector('.receipt-paper')).toBeNull();
+      expect(clones[0].querySelector('.receipt-price')).toBeNull();
+      rectSpy.mockRestore();
+      delete (HTMLElement.prototype as any).animate;
+      document.querySelectorAll('[data-rq-flight]').forEach((el) => el.remove());
     });
 
     it('the first tap alone never fires; after 4s the arm reverts with a shake', async () => {
