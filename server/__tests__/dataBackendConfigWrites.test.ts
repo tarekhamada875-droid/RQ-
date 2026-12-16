@@ -29,7 +29,7 @@ const authedFetch = (method: string, path: string, body?: unknown) => api.fetch(
   ...(body !== undefined ? { body: JSON.stringify(body) } : {})
 }), workerEnv);
 
-const SEED_CONFIG = { adminColor: '#123456', paymentWalletNumber: '0123456789' };
+const SEED_CONFIG = { adminColor: '#123456' };
 
 async function seedD1Config(db: NonNullable<D1BackendTestState['db']>) {
   await upsertSystemConfigFields(db, { ...SEED_CONFIG });
@@ -49,11 +49,11 @@ describe('Phase 3 PR 7 — config write (D1-only)', () => {
     await seedD1Config(db);
     d1State.db = db;
     const d1Post = await (await authedFetch('POST', '/api/admin/update-system-config', { adminColor: '#00FF00' })).json();
-    expect(d1Post).toEqual({ success: true, cacheSync: 'not_configured' });
+    expect(d1Post).toEqual({ success: true });
     const d1Get = await (await authedFetch('GET', '/api/system-config')).json();
     expect(d1Get).toEqual({
       success: true,
-      config: { adminColor: '#00FF00', paymentWalletNumber: '0123456789' }
+      config: { adminColor: '#00FF00' }
     });
   });
 
@@ -70,6 +70,8 @@ describe('Phase 3 PR 7 — config write (D1-only)', () => {
     expect(retired.success).toBe(false);
     const retiredCreditRate = await (await authedFetch('POST', '/api/admin/update-system-config', { creditRate: 0 })).json();
     expect(retiredCreditRate.success).toBe(false);
+    const retiredWallet = await (await authedFetch('POST', '/api/admin/update-system-config', { paymentWalletNumber: 'x' })).json();
+    expect(retiredWallet.success).toBe(false);
   });
 
   it('serves the default config when nothing was ever written', async () => {
@@ -82,7 +84,7 @@ describe('Phase 3 PR 7 — config write (D1-only)', () => {
     const getDefault = await (await authedFetch('GET', '/api/system-config')).json();
     expect(getDefault).toEqual({
       success: true,
-      config: { adminColor: '#16A34A', paymentWalletNumber: '' }
+      config: { adminColor: '#16A34A' }
     });
   });
 });

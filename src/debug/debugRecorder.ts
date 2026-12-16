@@ -77,8 +77,9 @@ const MAX_BODY_STRING_FOR_PARSE = 64 * 1024;
 const FORBIDDEN_KEY_RE = /token|pin|password|secret|salt|authorization|cookie|firebaseidtoken/i;
 // Keys whose string VALUES are personal data even if they look technically
 // safe (a phone number is just digits; a name is a short string). AUDIT FIX
-// (2026-11-17): `number` singular — the owner's file leaked
-// paymentWalletNumber because the old pattern only matched plural `numbers`.
+// (2026-11-17): `number` singular was added after the owner's debug file
+// leaked a wallet-number field verbatim — the old pattern only matched the
+// plural `numbers`. `wallet` covers any wallet-related field the same way.
 const PII_KEY_RE = /phone|mobile|whatsapp|name|email|address|notes?|plate|letters|number|customer|driver|subscriber|owner|display|wallet/i;
 
 const SAFE_STRING_RE = /^[A-Za-z0-9_.:\-/@+]+$/;

@@ -3,8 +3,7 @@ import { requireWorkerAuth } from './sessionInfrastructure';
 import { ValidationError, validateNumber } from './validation';
 import { mapDomainErrorToStatus } from './routes/helpers';
 import { withAdmin, withErrorHandler } from './routes/combinators';
-import { PAYMENT_WALLET_NUMBER_MAX_LENGTH } from './domain/limits';
-import { loadSystemConfigCached, syncSystemConfigCache } from './systemConfigCache';
+import { loadSystemConfigCached, bumpSystemConfigCacheVersion } from './systemConfigCache';
 import { upsertSystemConfigFields } from './db/repos/systemConfig';
 import { listDelegatesDoor } from './db/readPort/adminReads';
 
@@ -36,14 +35,8 @@ app.post('/api/admin/update-system-config', requireWorkerAuth, withAdmin(async (
       updatedAt: new Date()
     };
 
-    if (body.subscriptionPrices !== undefined || body.defaultTrialDays !== undefined || body.monthlySubscribersFlatFee !== undefined || body.monthlySubscribersSurchargePercent !== undefined || body.creditRate !== undefined) {
+    if (body.subscriptionPrices !== undefined || body.defaultTrialDays !== undefined || body.monthlySubscribersFlatFee !== undefined || body.monthlySubscribersSurchargePercent !== undefined || body.creditRate !== undefined || body.paymentWalletNumber !== undefined) {
       throw new ValidationError('Retired configuration field', 'RETIRED_CONFIG_FIELD', 400);
-    }
-    if (body.paymentWalletNumber !== undefined) {
-      if (typeof body.paymentWalletNumber !== 'string' || body.paymentWalletNumber.length > PAYMENT_WALLET_NUMBER_MAX_LENGTH) {
-        throw new ValidationError('Invalid paymentWalletNumber', 'INVALID_PAYMENT_WALLET_NUMBER', 400);
-      }
-      updatePayload.paymentWalletNumber = body.paymentWalletNumber.trim();
     }
     if (body.referralFeePerRenewal !== undefined) {
       updatePayload.referralFeePerRenewal = validateNumber(body.referralFeePerRenewal, 'referralFeePerRenewal', { min: 0 });
@@ -77,35 +70,20 @@ app.post('/api/admin/update-system-config', requireWorkerAuth, withAdmin(async (
     await upsertSystemConfigFields(c.env.DB, updatePayload);
 
     // Auto-sync (owner-approved perf plan 2026-11-21): bump the version board
-    // so every colo's 30-day cache copy is invalid immediately, then warm
-    // this colo. MUST NOT fail the save: a failed bump only means copies stay
-    // until TTL — the owner's manual sync button retries it. The response
-    // flag lets the admin UI warn when auto-sync did not go through.
-    let cacheSync: 'ok' | 'failed' | 'not_configured' = 'failed';
+    // so every colo's 30-day cache copy is invalid immediately. MUST NOT fail
+    // the save: a failed bump only means colos self-warm on next read (the
+    // cache-miss path in loadSystemConfigCached re-populates). The manual
+    // "sync now" button was removed (chat 2026-12-16) — the auto-bump is the
+    // single reliability mechanism.
     try {
-      const syncRes = await syncSystemConfigCache(c);
-      const syncBody = await syncRes.json() as { cacheSync?: string };
-      cacheSync = (syncBody.cacheSync as typeof cacheSync) ?? 'failed';
+      const ns = c.env?.PIN_RATE_LIMITER;
+      if (ns) await bumpSystemConfigCacheVersion(ns);
     } catch (syncErr) {
-      console.warn('[Worker Admin] config cache sync after save failed:', syncErr);
+      console.warn('[Worker Admin] config cache version bump after save failed:', syncErr);
     }
-    return c.json({ success: true, cacheSync });
+    return c.json({ success: true });
   } catch (e: any) {
     console.error('[Worker Admin] Error in update-system-config:', e);
-    const { statusCode, code, message } = mapDomainErrorToStatus(e);
-    return c.json({ success: false, code, error: message, statusCode }, statusCode as any);
-  }
-}));
-
-// Owner's manual "sync now" endpoint (perf plan 2026-11-21, dedicated admin
-// settings page). Admin-only like every /api/admin/* route. Bumps the version
-// board (invalidates all colos' cached copies immediately — DO reads are
-// strongly consistent) and eagerly re-warms this colo with a fresh read.
-app.post('/api/admin/sync-system-config-cache', requireWorkerAuth, withAdmin(async (c) => {
-  try {
-    return await syncSystemConfigCache(c);
-  } catch (e: any) {
-    console.error('[Worker Admin] Error in sync-system-config-cache:', e);
     const { statusCode, code, message } = mapDomainErrorToStatus(e);
     return c.json({ success: false, code, error: message, statusCode }, statusCode as any);
   }
