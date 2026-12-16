@@ -258,6 +258,36 @@ describe('Modularized Garage Dashboard Components Integrity', () => {
     expect(screen.getByText('0')).toBeDefined();
   });
 
+  it('the notebook expiry WINS over a stale feed snapshot (offline display must match enforcement)', () => {
+    const staleFeedGarage = { ...mockGarage, packageEndsAt: Date.now() + 20 * 24 * 60 * 60 * 1000 } as any;
+    const notebookExpired = Date.now() - 24 * 60 * 60 * 1000;
+    renderWithTheme(
+      <GarageSubscriptionCard
+        garage={staleFeedGarage}
+        notebookHasProfile={true}
+        notebookPackageEndsAt={notebookExpired}
+      />
+    );
+    expect(screen.getByTestId('package-warning-indicator')).toHaveTextContent('انتهت الباقة');
+  });
+
+  it('a notebook profile with NO stamped expiry hides the card even if the feed has one', () => {
+    const feedGarage = { ...mockGarage, packageEndsAt: Date.now() + 20 * 24 * 60 * 60 * 1000 } as any;
+    const { container } = renderWithTheme(
+      <GarageSubscriptionCard garage={feedGarage} notebookHasProfile={true} notebookPackageEndsAt={null} />
+    );
+    expect(container.firstChild).toBeNull();
+  });
+
+  it('without a notebook profile the card falls back to the feed snapshot', () => {
+    const feedGarage = { ...mockGarage, packageEndsAt: Date.now() + 20 * 24 * 60 * 60 * 1000 } as any;
+    renderWithTheme(
+      <GarageSubscriptionCard garage={feedGarage} notebookHasProfile={false} notebookPackageEndsAt={null} />
+    );
+    expect(screen.queryByTestId('package-warning-indicator')).toBeNull();
+    expect(screen.getByText('20')).toBeDefined();
+  });
+
   it('renders GarageDashboardView orchestrator with plate registration and menu drawer triggers', () => {
     renderWithTheme(
       <GarageInputProvider>

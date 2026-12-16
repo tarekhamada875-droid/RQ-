@@ -27,6 +27,7 @@ import { garageService } from '../services/garageService';
 import { getSubscribersDelta } from '../services/adminSubscriberService';
 import { isLocalFirstEnabled } from './flag';
 import { getNotebook } from './notebookInstance';
+import { markNotebookBootstrapped } from './storageHealth';
 import type { NotebookGarageProfile, NotebookSubscriber } from './types';
 
 export interface OnlineMomentSummary {
@@ -183,6 +184,7 @@ async function bootstrapNotebook(garage: NonNullable<Awaited<ReturnType<typeof g
     subscribersSyncedAt: null
   };
   await storage.putGarageProfile(profile);
+  markNotebookBootstrapped();
 
   return { errors };
 }
