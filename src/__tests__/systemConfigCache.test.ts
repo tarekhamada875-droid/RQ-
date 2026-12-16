@@ -1,6 +1,11 @@
 // System-config edge cache tests (perf plan 2026-11-21).
 // Covers: fallback (no board / no caches), miss → hit transition, auto-sync
-// on save, admin-only manual sync endpoint, and read-count savings.
+// on save (version bump invalidates every colo), and read-count savings.
+//
+// The manual "sync now" endpoint + its test were removed (chat 2026-12-16):
+// every save already auto-bumps the version, and the only cached field is
+// `adminColor`. The dead `paymentWalletNumber` field (credit model retired)
+// was removed in the same change, so tests now exercise `adminColor`.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { MockFirestore, installDefaultWorkerTestSessionHeaders } from '../../server/workerTestFirestore';
 import { installD1BackendEnv, type D1BackendTestState } from '../../server/workerTestD1';
@@ -77,26 +82,26 @@ describe('System-config edge cache (owner plan: 30-day TTL + version board)', ()
   });
 
   it('falls back to a fresh D1 read when no version board is configured', async () => {
-    await upsertSystemConfigFields(d1State.db!, { paymentWalletNumber: '01000000000' });
+    await upsertSystemConfigFields(d1State.db!, { adminColor: '#FF0000' });
     const res = await getConfig(); // no env → no PIN_RATE_LIMITER
     expect(res.status).toBe(200);
     const body = await res.json() as any;
     expect(body.success).toBe(true);
-    expect(body.config.paymentWalletNumber).toBe('01000000000');
+    expect(body.config.adminColor).toBe('#FF0000');
     expect(res.headers.get('x-rq-config-cache')).toBeNull();
   });
 
   it('serves the second caller from the cache without another config read', async () => {
     (globalThis as { caches?: unknown }).caches = { default: new FakeEdgeCache() };
     const env = makeEnv();
-    await upsertSystemConfigFields(d1State.db!, { paymentWalletNumber: '01000000000' });
+    await upsertSystemConfigFields(d1State.db!, { adminColor: '#FF0000' });
 
     // First-ever GET = MISS: the config read populates the edge cache.
     await getConfig(env);
     const missRes = await getConfig(env);
     expect(missRes.headers.get('x-rq-config-cache')).toBe('hit');
     const missBody = await missRes.json() as any;
-    expect(missBody.config.paymentWalletNumber).toBe('01000000000');
+    expect(missBody.config.adminColor).toBe('#FF0000');
 
     // A later GET = HIT: served from the edge cache, identical body.
     const hitBody = await (await getConfig(env)).json() as any;
@@ -109,87 +114,53 @@ describe('System-config edge cache (owner plan: 30-day TTL + version board)', ()
     // Firebase erasure PR 2 (2026-12-08): update-system-config is D1-only,
     // so the whole scenario runs against D1.
     const db = createTestD1();
-    await upsertSystemConfigFields(db, { paymentWalletNumber: '01000000000' });
+    await upsertSystemConfigFields(db, { adminColor: '#FF0000' });
     d1State.db = db;
     const ns = env.PIN_RATE_LIMITER;
 
-    await getConfig(env); // warm v0 (wallet 01000000000)
+    await getConfig(env); // warm v0 (color #FF0000)
     const staleHit = await getConfig(env);
     expect(staleHit.headers.get('x-rq-config-cache')).toBe('hit');
-    expect((await staleHit.json() as any).config.paymentWalletNumber).toBe('01000000000');
+    expect((await staleHit.json() as any).config.adminColor).toBe('#FF0000');
 
     const save = await api.fetch(new Request('http://localhost/api/admin/update-system-config', {
       method: 'POST',
       headers: { ...ADMIN_AUTH, 'content-type': 'application/json' },
-      body: JSON.stringify({ paymentWalletNumber: '01111111111' }),
+      body: JSON.stringify({ adminColor: '#00FF00' }),
     }), env);
     expect(save.status).toBe(200);
     const saveBody = await save.json() as any;
     expect(saveBody.success).toBe(true);
-    expect(saveBody.cacheSync).toBe('ok');
 
     // The board moved: the old v0 copy is now unreachable everywhere.
     expect(await getSystemConfigCacheVersion(ns)).toBe(1);
 
-    // Same colo: eagerly warmed during the save → instant hit with NEW value.
+    // Same colo: the save bumped the version but did not eagerly warm the
+    // new key, so the next read is a MISS (new v1 key) → one fresh read →
+    // serves the NEW value and warms v1.
     const sameColo = await getConfig(env);
-    expect(sameColo.headers.get('x-rq-config-cache')).toBe('hit');
-    expect((await sameColo.json() as any).config.paymentWalletNumber).toBe('01111111111');
+    expect(sameColo.headers.get('x-rq-config-cache')).toBe('miss');
+    expect((await sameColo.json() as any).config.adminColor).toBe('#00FF00');
+    // Second read on the same colo is now a HIT on the warmed v1.
+    expect((await getConfig(env)).headers.get('x-rq-config-cache')).toBe('hit');
 
     // A colo that did NOT perform the save (fresh empty edge cache) sees the
     // new version key → MISS → one fresh config read → NEW value.
     (globalThis as { caches?: unknown }).caches = { default: new FakeEdgeCache() };
     const otherColo = await getConfig(env);
     expect(otherColo.headers.get('x-rq-config-cache')).toBe('miss');
-    expect((await otherColo.json() as any).config.paymentWalletNumber).toBe('01111111111');
+    expect((await otherColo.json() as any).config.adminColor).toBe('#00FF00');
     const otherColoWarm = await getConfig(env);
     expect(otherColoWarm.headers.get('x-rq-config-cache')).toBe('hit');
-  });
-
-  it('manual sync endpoint is admin-only, bumps the board, and re-warms colos with current values', async () => {
-    (globalThis as { caches?: unknown }).caches = { default: new FakeEdgeCache() };
-    const env = makeEnv();
-    await upsertSystemConfigFields(d1State.db!, { paymentWalletNumber: '0100000000' });
-    const ns = env.PIN_RATE_LIMITER;
-
-    await getConfig(env);
-    expect((await getConfig(env)).headers.get('x-rq-config-cache')).toBe('hit');
-
-    const forbidden = await api.fetch(new Request('http://localhost/api/admin/sync-system-config-cache', {
-      method: 'POST',
-      headers: GARAGE_AUTH,
-    }), env);
-    expect(forbidden.status).toBe(403);
-
-    const sync = await api.fetch(new Request('http://localhost/api/admin/sync-system-config-cache', {
-      method: 'POST',
-      headers: ADMIN_AUTH,
-    }), env);
-    expect(sync.status).toBe(200);
-    const syncBody = await sync.json() as any;
-    expect(syncBody.success).toBe(true);
-    expect(syncBody.cacheSync).toBe('ok');
-    expect(syncBody.config.paymentWalletNumber).toBe('0100000000');
-
-    // The board moved even though the values did not change.
-    expect(await getSystemConfigCacheVersion(ns)).toBe(1);
-
-    // Same colo: eagerly re-warmed → instant hit. A fresh colo: MISS →
-    // one fresh read, then warm.
-    expect((await getConfig(env)).headers.get('x-rq-config-cache')).toBe('hit');
-    (globalThis as { caches?: unknown }).caches = { default: new FakeEdgeCache() };
-    const otherColo = await getConfig(env);
-    expect(otherColo.headers.get('x-rq-config-cache')).toBe('miss');
-    expect((await getConfig(env)).headers.get('x-rq-config-cache')).toBe('hit');
   });
 
   it('falls back to a fresh read when the board is configured but the cache global is missing', async () => {
     // Board present, no `caches` global (e.g. unexpected runtime): must still
     // serve correctly — never break the endpoint because caching is absent.
-    await upsertSystemConfigFields(d1State.db!, { paymentWalletNumber: '01222222222' });
+    await upsertSystemConfigFields(d1State.db!, { adminColor: '#0000FF' });
     const res = await getConfig(makeEnv());
     expect(res.status).toBe(200);
     expect(res.headers.get('x-rq-config-cache')).toBeNull();
-    expect((await res.json() as any).config.paymentWalletNumber).toBe('01222222222');
+    expect((await res.json() as any).config.adminColor).toBe('#0000FF');
   });
 });

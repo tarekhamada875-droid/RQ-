@@ -9,10 +9,9 @@
  *
  * Package model (owner decision 2026-12-19): the credit-related limits
  * were deleted when credits were replaced by subscription packages.
+ * The payment-wallet-number limit was deleted (chat 2026-12-16) when the
+ * dead `paymentWalletNumber` field was removed.
  */
-
-/** Payment wallet number maximum length, in digits. */
-export const PAYMENT_WALLET_NUMBER_MAX_LENGTH = 120;
 
 /** Cost grace window: a stay shorter than this is free (live preview). */
 export const VEHICLE_COST_GRACE_WINDOW_MS = 5 * 60 * 1000;

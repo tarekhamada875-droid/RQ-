@@ -57,11 +57,12 @@ describe('sanitizeValue (PII-safe structural snapshot)', () => {
     expect(Object.keys(outWide).length).toBe(60);
   });
 
-  it('AUDIT FIX 2026-11-17: redacts singular *Number keys (wallet number leak)', () => {
-    // The owner's exported file contained paymentWalletNumber verbatim because
-    // the PII key pattern only matched plural `numbers`.
-    const out = sanitizeValue({ paymentWalletNumber: '01552411323', creditRate: 2 }) as Record<string, unknown>;
-    expect(out.paymentWalletNumber).toBe('«str:11»');
+  it('AUDIT FIX 2026-11-17: redacts singular *Number and *wallet keys (wallet-number leak)', () => {
+    // The PII key pattern must match singular `number` and `wallet` so a
+    // field like `walletNumber` is never leaked verbatim — the original
+    // pattern only matched the plural `numbers`.
+    const out = sanitizeValue({ walletNumber: '01552411323', creditRate: 2 }) as Record<string, unknown>;
+    expect(out.walletNumber).toBe('«str:11»');
     expect(out.creditRate).toBe(2);
     expect(JSON.stringify(out)).not.toContain('01552411323');
   });

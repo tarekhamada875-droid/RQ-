@@ -8,17 +8,22 @@
 //   2. The cache key embeds a VERSION number stored in the Durable Object
 //      "version board" (see workerPinRateLimiter.ts).
 //   3. POST /api/admin/update-system-config bumps the version automatically.
-//   4. POST /api/admin/sync-system-config-cache = manual "sync now" button.
+//
+// The manual "sync now" button + its endpoint were removed (chat
+// 2026-12-16): every save already auto-bumps the version, the only cached
+// field is `adminColor` (a cosmetic accent), and the dead
+// `paymentWalletNumber` field (credit model retired) was the sync button's
+// sole display payload. The auto-bump-on-save remains as the reliability
+// mechanism.
 
 import type { PinRateLimiterNamespace } from './workerPinRateLimiter';
 import { SYSTEM_CONFIG_VERSION_BUCKET } from './workerPinRateLimiter';
 import { getSystemConfigRow } from './db/repos/systemConfig';
 
-const ACTIVE_SYSTEM_CONFIG_FIELDS = ['adminColor', 'paymentWalletNumber'] as const;
+const ACTIVE_SYSTEM_CONFIG_FIELDS = ['adminColor'] as const;
 
 const DEFAULT_SYSTEM_CONFIG = {
-  adminColor: '#16A34A',
-  paymentWalletNumber: ''
+  adminColor: '#16A34A'
 };
 
 const SYSTEM_CONFIG_CACHE_TTL_SECONDS = 30 * 24 * 60 * 60;
@@ -121,42 +126,6 @@ export async function loadSystemConfigCached(
     return new Response(JSON.stringify(body), { status: 200, headers: jsonHeaders({ 'x-rq-config-cache': 'miss' }) });
   } catch (err) {
     console.warn('[systemConfigCache] cache path failed, serving fresh:', err);
-    return loadSystemConfigFresh(c);
-  }
-}
-
-export async function syncSystemConfigCache(
-  c: {
-    env?: { PIN_RATE_LIMITER?: PinRateLimiterNamespace };
-    json: (body: unknown) => Response;
-  }
-): Promise<Response> {
-  const ns = getNamespace(c);
-  if (!ns) {
-    const body = await buildConfigBody(c.env as any);
-    return c.json({ ...body, cacheSync: 'not_configured' });
-  }
-  const version = await bumpSystemConfigCacheVersion(ns);
-  if (version === null) {
-    console.warn('[systemConfigCache] version bump failed — copies stay until TTL or manual retry');
-    const body = await buildConfigBody(c.env as any);
-    return c.json({ ...body, cacheSync: 'failed' });
-  }
-  try {
-    const cache = getCache();
-    if (cache) {
-      const body = await buildConfigBody(c.env as any);
-      const entry = new Response(JSON.stringify(body), {
-        status: 200,
-        headers: { 'content-type': 'application/json', 'cache-control': `public, max-age=${SYSTEM_CONFIG_CACHE_TTL_SECONDS}` }
-      });
-      await cache.put(`${CACHE_KEY_PREFIX}${version}`, entry);
-      return c.json({ ...body, cacheSync: 'ok' });
-    }
-    const body = await buildConfigBody(c.env as any);
-    return c.json({ ...body, cacheSync: 'ok' });
-  } catch (err) {
-    console.warn('[systemConfigCache] eager warm failed (colos will self-warm):', err);
     return loadSystemConfigFresh(c);
   }
 }
