@@ -42,6 +42,6 @@ describe('GarageDashboardHeaderAndDrawer icon actions', () => {
     const props = makeProps();
     render(<GarageDashboardHeaderAndDrawer {...props} isMenuOpen />);
 
-    expect(screen.getByRole('button', { name: 'تاريخ الشحن' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'تاريخ الباقات' })).toBeInTheDocument();
   });
 });

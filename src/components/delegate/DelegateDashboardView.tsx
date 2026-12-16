@@ -205,9 +205,9 @@ export const DelegateDashboardView = memo(({
     }, (err: unknown) => {
       const msg = (err as { message?: string })?.message || '';
       if (msg.includes('PENDING_REQUEST_EXISTS')) {
-        showToast('يوجد طلب قيد المراجعة لهذا الجراج بالفعل', 'error');
+        showToast('في طلب باقة لسه تحت المراجعة للجراج ده', 'error');
       } else {
-        showToast('تعذر إرسال طلب الباقة. حاول مرة أخرى.', 'error');
+        showToast('مش قادرين نبعت طلب الباقة دلوقتي. جرّب تاني.', 'error');
       }
     });
   };
@@ -383,13 +383,13 @@ export const DelegateDashboardView = memo(({
           {delegateDashboardLoading && myGarages.length === 0 && (
             <div role="status" aria-live="polite" className="text-center py-12 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800">
               <Loader2 className="w-8 h-8 animate-spin text-amber-500 mx-auto mb-3" />
-              <p className="text-slate-500 dark:text-slate-400 font-bold text-sm">جارٍ تحميل جراجاتك...</p>
+              <p className="text-slate-500 dark:text-slate-400 font-bold text-sm">بنجيب جراجاتك...</p>
             </div>
           )}
 
           {delegateDashboardError && myGarages.length === 0 && (
             <div role="alert" className="text-center py-8 px-4 bg-white dark:bg-slate-900 rounded-2xl border border-rose-200 dark:border-rose-900/60">
-              <p className="text-rose-600 dark:text-rose-400 font-bold text-sm mb-4">تعذر تحميل جراجاتك. تحقق من الاتصال وحاول مرة أخرى.</p>
+              <p className="text-rose-600 dark:text-rose-400 font-bold text-sm mb-4">مش قادرين نجيب جراجاتك. اتأكد من النت وجرّب تاني.</p>
               {onRetryDelegateDashboard && (
                 <button
                   type="button"

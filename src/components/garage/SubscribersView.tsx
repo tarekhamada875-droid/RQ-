@@ -35,11 +35,11 @@ const STATUS_EXPIRED: SubscriberStatus = {
 };
 
 const STATUS_EXPIRES_TODAY: SubscriberStatus = {
-  label: 'ينتهي اليوم',
+  label: 'هيخلص النهارده',
   color: 'bg-yellow-50 dark:bg-yellow-950/40 text-yellow-700 dark:text-yellow-400 border-yellow-200 dark:border-yellow-900',
   isAlert: true,
   isExpired: false,
-  alertMessage: 'تنبيه: ينتهي هذا الاشتراك الشهري اليوم.',
+  alertMessage: 'تنبيه: اشتراك المشترك ده هيخلص النهارده.',
 };
 
 const STATUS_ACTIVE: SubscriberStatus = {
@@ -112,11 +112,11 @@ export const SubscribersView = memo(({ garage, onClose, showToast, subscriberPag
     else if (diffDays === 0) status = STATUS_EXPIRES_TODAY;
     else if (diffDays <= 3)
       status = {
-        label: `ينتهي بعد ${arabicDaysAfter(diffDays)}`,
+        label: `هيخلص بعد ${arabicDaysAfter(diffDays)}`,
         color: EXPIRING_COLOR,
         isAlert: true,
         isExpired: false,
-        alertMessage: `تنبيه: ينتهي الاشتراك الشهري بعد ${arabicDaysAfter(diffDays)}.`,
+        alertMessage: `تنبيه: اشتراك المشترك ده هيخلص بعد ${arabicDaysAfter(diffDays)}.`,
       };
     else status = STATUS_ACTIVE;
 

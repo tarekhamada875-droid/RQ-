@@ -141,7 +141,7 @@ export const GarageDashboardHeaderAndDrawer = memo(({
                       <div className="w-8 h-8 rounded-lg bg-slate-900 dark:bg-amber-400 text-amber-400 dark:text-slate-950 flex items-center justify-center shrink-0 ">
                         <History className="w-4 h-4 text-amber-400 dark:text-slate-950" />
                       </div>
-                      <span className="font-bold text-sm">تاريخ الشحن</span>
+                      <span className="font-bold text-sm">تاريخ الباقات</span>
                     </div>
                   </button>
 

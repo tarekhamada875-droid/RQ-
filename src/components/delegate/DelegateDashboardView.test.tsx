@@ -92,7 +92,7 @@ describe('DelegateDashboardView garage application access', () => {
   it('shows loading state instead of an empty result while the dashboard loads', () => {
     renderDelegateDashboard(true, { delegateDashboardLoading: true });
 
-    expect(screen.getByRole('status')).toHaveTextContent('جارٍ تحميل جراجاتك');
+    expect(screen.getByRole('status')).toHaveTextContent('بنجيب جراجاتك');
     expect(screen.queryByText('لا توجد جراجات مطابقة للبحث')).not.toBeInTheDocument();
   });
 
@@ -103,7 +103,7 @@ describe('DelegateDashboardView garage application access', () => {
       onRetryDelegateDashboard
     });
 
-    expect(screen.getAllByRole('alert')[0]).toHaveTextContent('تعذر تحميل جراجاتك');
+    expect(screen.getAllByRole('alert')[0]).toHaveTextContent('مش قادرين نجيب جراجاتك');
     fireEvent.click(screen.getByRole('button', { name: 'إعادة المحاولة' }));
     expect(onRetryDelegateDashboard).toHaveBeenCalledOnce();
     expect(screen.queryByText('لا توجد جراجات مطابقة للبحث')).not.toBeInTheDocument();
@@ -128,7 +128,7 @@ describe('DelegateDashboardView garage application access', () => {
     fireEvent.click(screen.getByRole('button', { name: 'افتح جراج جديد' }));
 
     expect(screen.getByRole('heading', { name: 'طلب إنشاء جراج جديد' })).toBeInTheDocument();
-    expect(screen.getByText('سيتم إرسال الطلب إلى الإدارة للمراجعة، ولن يتم تفعيل الجراج إلا بعد الموافقة.')).toBeInTheDocument();
+    expect(screen.getByText('الطلب هيروح للإدارة للمراجعة، والجراج مش هيتفعّل غير بعد الموافقة.')).toBeInTheDocument();
     expect(screen.getByPlaceholderText('جراج التوفيق')).toBeInTheDocument();
   });
 

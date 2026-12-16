@@ -64,7 +64,7 @@ export const DelegateDashboardOverlays = ({
               </div>
 
               <p className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-right text-xs font-bold leading-relaxed text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-300">
-                سيتم إرسال الطلب إلى الإدارة للمراجعة، ولن يتم تفعيل الجراج إلا بعد الموافقة.
+                الطلب هيروح للإدارة للمراجعة، والجراج مش هيتفعّل غير بعد الموافقة.
               </p>
 
               <form
