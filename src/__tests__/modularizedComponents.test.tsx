@@ -242,7 +242,7 @@ describe('Modularized Garage Dashboard Components Integrity', () => {
     expect(counter).toBeDefined();
     expect(counter.children).toHaveLength(2);
     expect(counter.firstChild?.textContent).toBe('20');
-    expect(screen.getByText('يوم متبقي').parentElement).toBe(counter);
+    expect(screen.getByText('يوم').parentElement).toBe(counter);
     expect(screen.queryByTestId('package-warning-indicator')).toBeNull();
   });
 

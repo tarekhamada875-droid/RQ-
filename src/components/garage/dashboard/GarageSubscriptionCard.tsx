@@ -75,7 +75,7 @@ export const GarageSubscriptionCard = memo(({ garage, notebookHasProfile, notebo
           aria-live="polite"
         >
           <span>{formatNumberEn(daysRemaining)}</span>
-          <span className="text-sm md:text-base font-bold font-sans text-slate-500 dark:text-slate-400">{'يوم متبقي'}</span>
+          <span className="text-sm md:text-base font-bold font-sans text-slate-500 dark:text-slate-400">{'يوم'}</span>
         </div>
         {showWallet && (
           <div
