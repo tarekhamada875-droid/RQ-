@@ -17,9 +17,11 @@ import { RegistrationCard } from "./RegistrationCard";
 import { GarageDashboardOverlays } from "./GarageDashboardOverlays";
 import { GarageDashboardHeaderAndDrawer } from "./dashboard/GarageDashboardHeaderAndDrawer";
 import { GarageSubscriptionCard } from "./dashboard/GarageSubscriptionCard";
+import { NotebookHealthBanner } from "./dashboard/NotebookHealthBanner";
 import { GarageActiveCountCard } from "./dashboard/GarageActiveCountCard";
 import { useGarageDashboardLiveData } from "../../hooks/useGarageDashboardLiveData";
 import { useOnlineMoments } from "../../hooks/useOnlineMoments";
+import { useNotebookHealth } from "../../hooks/useNotebookHealth";
 import { getCairoDateKey } from "../../domain/garage/businessDay";
 import type { Garage } from "../../types";
 
@@ -112,6 +114,7 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
   }, []);
 
   useOnlineMoments(garage);
+  const notebookHealth = useNotebookHealth(garage?.id);
 
   const isLockedOrSuspended = garage?.isLocked || garage?.isSuspended || false;
 
@@ -158,7 +161,17 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
         }`}
       >
         {!isInputFocused && (
-          <GarageSubscriptionCard garage={garage} />
+          <>
+            <NotebookHealthBanner
+              wiped={notebookHealth.wiped}
+              persistenceDenied={notebookHealth.persistenceGranted === false}
+            />
+            <GarageSubscriptionCard
+              garage={garage}
+              notebookHasProfile={notebookHealth.hasNotebookProfile}
+              notebookPackageEndsAt={notebookHealth.notebookPackageEndsAt}
+            />
+          </>
         )}
 
         <RegistrationCard

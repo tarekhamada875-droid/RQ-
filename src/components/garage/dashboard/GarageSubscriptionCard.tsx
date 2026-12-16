@@ -7,6 +7,14 @@ import { useSystemConfig } from '../../../hooks/useSystemConfig';
 
 interface GarageSubscriptionCardProps {
   garage: Garage;
+  /**
+   * The notebook's copy of the expiry (the copy the engine enforces).
+   * When the notebook profile exists it WINS over the feed snapshot —
+   * offline, the feed can be days stale and must never contradict the
+   * check-in refusals the owner is actually seeing.
+   */
+  notebookHasProfile?: boolean;
+  notebookPackageEndsAt?: number | null;
 }
 
 // Package model: the garage buys TIME. This card shows how many days remain
@@ -21,13 +29,14 @@ interface GarageSubscriptionCardProps {
 const LOW_DAYS_WARNING_THRESHOLD = 5;
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
-export const GarageSubscriptionCard = memo(({ garage }: GarageSubscriptionCardProps) => {
+export const GarageSubscriptionCard = memo(({ garage, notebookHasProfile, notebookPackageEndsAt }: GarageSubscriptionCardProps) => {
   const systemConfig = useSystemConfig();
   const walletNumber = systemConfig?.paymentWalletNumber?.trim() || '';
 
-  if (garage.packageEndsAt == null) return null;
+  const effectivePackageEndsAt = notebookHasProfile ? notebookPackageEndsAt : garage.packageEndsAt;
+  if (effectivePackageEndsAt == null) return null;
 
-  const endsAt = safeDate(garage.packageEndsAt).getTime();
+  const endsAt = safeDate(effectivePackageEndsAt).getTime();
   const now = Date.now();
   const daysRemaining = Math.max(0, Math.ceil((endsAt - now) / MS_PER_DAY));
   const isExpired = now >= endsAt;
