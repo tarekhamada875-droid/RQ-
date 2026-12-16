@@ -3,6 +3,7 @@ import { requireWorkerAuth } from './sessionInfrastructure';
 import { ValidationError, validateNumber } from './validation';
 import { mapDomainErrorToStatus } from './routes/helpers';
 import { withAdmin, withErrorHandler } from './routes/combinators';
+import { PAYMENT_WALLET_NUMBER_MAX_LENGTH } from './domain/limits';
 import { loadSystemConfigCached, bumpSystemConfigCacheVersion } from './systemConfigCache';
 import { upsertSystemConfigFields } from './db/repos/systemConfig';
 import { listDelegatesDoor } from './db/readPort/adminReads';
@@ -35,8 +36,14 @@ app.post('/api/admin/update-system-config', requireWorkerAuth, withAdmin(async (
       updatedAt: new Date()
     };
 
-    if (body.subscriptionPrices !== undefined || body.defaultTrialDays !== undefined || body.monthlySubscribersFlatFee !== undefined || body.monthlySubscribersSurchargePercent !== undefined || body.creditRate !== undefined || body.paymentWalletNumber !== undefined) {
+    if (body.subscriptionPrices !== undefined || body.defaultTrialDays !== undefined || body.monthlySubscribersFlatFee !== undefined || body.monthlySubscribersSurchargePercent !== undefined || body.creditRate !== undefined) {
       throw new ValidationError('Retired configuration field', 'RETIRED_CONFIG_FIELD', 400);
+    }
+    if (body.paymentWalletNumber !== undefined) {
+      if (typeof body.paymentWalletNumber !== 'string' || body.paymentWalletNumber.length > PAYMENT_WALLET_NUMBER_MAX_LENGTH) {
+        throw new ValidationError('Invalid paymentWalletNumber', 'INVALID_PAYMENT_WALLET_NUMBER', 400);
+      }
+      updatePayload.paymentWalletNumber = body.paymentWalletNumber.trim();
     }
     if (body.referralFeePerRenewal !== undefined) {
       updatePayload.referralFeePerRenewal = validateNumber(body.referralFeePerRenewal, 'referralFeePerRenewal', { min: 0 });

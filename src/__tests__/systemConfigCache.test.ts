@@ -3,9 +3,9 @@
 // on save (version bump invalidates every colo), and read-count savings.
 //
 // The manual "sync now" endpoint + its test were removed (chat 2026-12-16):
-// every save already auto-bumps the version, and the only cached field is
-// `adminColor`. The dead `paymentWalletNumber` field (credit model retired)
-// was removed in the same change, so tests now exercise `adminColor`.
+// every save already auto-bumps the version, so the manual hatch was
+// redundant. The cached fields (`adminColor` and `paymentWalletNumber`)
+// remain; tests exercise `adminColor` as the representative cached field.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { MockFirestore, installDefaultWorkerTestSessionHeaders } from '../../server/workerTestFirestore';
 import { installD1BackendEnv, type D1BackendTestState } from '../../server/workerTestD1';
