@@ -144,7 +144,11 @@ jobs:
               throw new Error(`${label} failed after retries.`);
             };
 
-            for (let attempt = 0; attempt < 12; attempt++) {
+            // Pushes made with GITHUB_TOKEN (auto-merge) never trigger
+            // workflow runs — a push-run Production Gate on these merge
+            // commits cannot exist. This check only guards against a
+            // human-merged push (rare); a short probe is enough.
+            for (let attempt = 0; attempt < 6; attempt++) {
               const { data } = await requestWithRetry('Production Gate push-run lookup', () =>
                 github.rest.actions.listWorkflowRuns({
                   owner,
@@ -162,7 +166,7 @@ jobs:
                 core.setOutput('exists', 'true');
                 return;
               }
-              if (attempt < 11) await new Promise(resolve => setTimeout(resolve, 10000));
+              if (attempt < 5) await new Promise(resolve => setTimeout(resolve, 5000));
             }
             core.info('No Production Gate push run appeared; dispatching the verified merge commit explicitly.');
             core.setOutput('exists', 'false');
@@ -174,6 +178,14 @@ jobs:
           DEPLOY_SHA: ${{ steps.target.outputs.deploy_sha }}
         with:
           script: |
+            // The Production Gate's artifact-reuse fast path is only valid
+            // when the merged tree is IDENTICAL to the PR head the PR gate
+            // verified. Back-to-back merges change the merged tree (the
+            // earlier PR's changes ride along), and dispatching the fast
+            // path then fails closed with a red gate and a failed
+            // deployment marker. Compare the trees HERE and dispatch the
+            // honest full path when they differ — same criterion, decided
+            // before anything can go red.
             const requestWithRetry = async (label, request, attempts = 4) => {
               for (let attempt = 1; attempt <= attempts; attempt++) {
                 try {
@@ -192,17 +204,32 @@ jobs:
               throw new Error(`${label} failed after retries.`);
             };
 
+            const sourceSha = context.payload.workflow_run.head_sha;
+            const [sourceCommit, mergedCommit] = await Promise.all([
+              requestWithRetry('Source commit lookup', () =>
+                github.rest.repos.getCommit({ owner, repo, ref: sourceSha })),
+              requestWithRetry('Merged commit lookup', () =>
+                github.rest.repos.getCommit({ owner, repo, ref: process.env.DEPLOY_SHA })),
+            ]);
+            const treesIdentical = sourceCommit.data.commit.tree.sha === mergedCommit.data.commit.tree.sha;
+
+            const inputs = { deploy_sha: process.env.DEPLOY_SHA };
+            if (treesIdentical) {
+              inputs.source_run_id = String(context.payload.workflow_run.id);
+              inputs.source_sha = sourceSha;
+            }
+
             await requestWithRetry('Production Gate workflow dispatch', () =>
               github.rest.actions.createWorkflowDispatch({
                 owner: context.repo.owner,
                 repo: context.repo.repo,
                 workflow_id: 'production-gate.yml',
                 ref: 'main',
-                inputs: {
-                  deploy_sha: process.env.DEPLOY_SHA,
-                  source_run_id: String(context.payload.workflow_run.id),
-                  source_sha: context.payload.workflow_run.head_sha,
-                },
+                inputs,
               })
             );
-            core.info(`Production Gate dispatched for ${process.env.DEPLOY_SHA} using the verified PR artifact from run ${context.payload.workflow_run.id}.`);
+            if (treesIdentical) {
+              core.info(`Production Gate dispatched for ${process.env.DEPLOY_SHA} using the verified PR artifact from run ${context.payload.workflow_run.id} (merged tree identical to the tested PR head).`);
+            } else {
+              core.info(`Production Gate dispatched for ${process.env.DEPLOY_SHA} as a FULL verification run (merged tree differs from the tested PR head ${sourceSha}; the artifact-reuse fast path would refuse it).`);
+            }
