@@ -4,12 +4,10 @@ import { getPlateParts, formatArabicDigits } from '../../utils/plates';
  * plateFlight — the one motion language of the garage (owner wind system,
  * refined against issue #1148 and the owner's choreography spec, 2026-12-16).
  *
- * The plate is the only actor. One builder builds the physical Egyptian-plate
- * copy; two directions fly it:
- *  - 'down' (check-in): the plate falls from the input into the counter card
- *    and vanishes the moment it lands — the counter adds up on that beat.
- *  - 'up' (check-out): the receipt and the delete bar stay still; only the
- *    plate flutters up off the screen — the car is outside now.
+ * The plate is the only actor, and it only ever falls (check-in): the plate
+ * copy drops from the input into the counter card and vanishes the moment it
+ * lands — the counter adds up on that beat. Checkout flies nothing (owner
+ * decision 2026-12-16, after live testing).
  *
  * Every flight is a self-contained fixed-position copy on <body> (inline
  * styles only — no Tailwind in runtime-built nodes), transform/opacity only.
@@ -81,8 +79,7 @@ export interface PlateFlightHandle {
 export function launchPlateFlight(opts: {
   plate: string;
   origin: PlateRect;
-  direction: 'down' | 'up';
-  /** For 'down': the rect the plate lands on (the counter card). When missing
+  /** The rect the plate lands on (the counter card). When missing
    *  or still hidden (zero rect), the plate falls out past the viewport bottom. */
   target?: PlateRect | null;
 }): PlateFlightHandle | null {
@@ -105,21 +102,6 @@ export function launchPlateFlight(opts: {
     anim.onfinish = finish;
     anim.oncancel = finish;
   };
-
-  if (opts.direction === 'up') {
-    const anim = el.animate(
-      [
-        { transform: 'translateY(0) rotate(0deg)', opacity: 1 },
-        { transform: 'translateY(-14%) rotate(2deg)', opacity: 1, offset: 0.2 },
-        { transform: 'translateY(-55vh) rotate(-2.5deg)', opacity: 0.9, offset: 0.55 },
-        { transform: 'translateY(-110vh) rotate(2deg)', opacity: 0.4, offset: 0.85 },
-        { transform: 'translateY(-130vh) rotate(-1.5deg)', opacity: 0 }
-      ],
-      { duration: PLATE_FLIGHT_MS, easing: 'ease-out', fill: 'forwards' }
-    );
-    track(anim);
-    return { landed, sweep: finish };
-  }
 
   const target = opts.target;
   const hasTarget = !!target && target.height > 0;
