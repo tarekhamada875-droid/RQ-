@@ -40,6 +40,7 @@ async function seedProfile(
     totalRevenue: 0,
     totalVehiclesOut: 0,
     packageEndsAt: now + 30 * DAY_MS,
+    subscribersSyncedAt: null,
     ...overrides
   };
   await storage.putGarageProfile(profile);

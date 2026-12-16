@@ -9,7 +9,12 @@
  *   1. sync the garage's FLAGS + rates + package expiry from the server
  *      (lock/suspend/delete, hourly/overnight prices, packageEndsAt) —
  *      never counts or revenue, the notebook is the truth for those
- *   2. sync the subscriber list (paginated, capped)
+ *   2. sync the subscriber list via a WATERMARK DELTA: the phone sends the
+ *      server time it last synced at and receives only what changed since
+ *      (upserts + deleted ids from the event ledger). First-ever sync runs
+ *      the same loop from watermark 0 — the full list, with no cap. A count
+ *      reconciliation against the server's active count falls back to a
+ *      full replace if the two sides ever disagree.
  *
  * Rules: never throws, never blocks the UI. A failed step just leaves a
  * note in the summary — the next online moment retries it. No money moves
@@ -19,18 +24,34 @@
 
 import { ApiError } from '../api/apiClient';
 import { garageService } from '../services/garageService';
-import { adminSubscriberService } from '../services/adminSubscriberService';
+import { getSubscribersDelta } from '../services/adminSubscriberService';
 import { isLocalFirstEnabled } from './flag';
 import { getNotebook } from './notebookInstance';
 import type { NotebookGarageProfile, NotebookSubscriber } from './types';
-
-const MAX_SUBSCRIBER_PAGES = 20;
 
 export interface OnlineMomentSummary {
   ran: boolean;
   bootstrapped: boolean;
   needsPin: boolean;
   errors: string[];
+}
+
+function subscriberFromDoc(subscriber: {
+  id: string;
+  plateNumber?: string | null;
+  plateNumberRaw?: string | null;
+  ownerName?: string | null;
+  startDate?: string | null;
+  endDate?: string | null;
+}): NotebookSubscriber {
+  return {
+    id: String(subscriber.id),
+    plateNumber: String(subscriber.plateNumber ?? ''),
+    plateNumberRaw: String(subscriber.plateNumberRaw ?? ''),
+    name: subscriber.ownerName ?? undefined,
+    startDate: String(subscriber.startDate ?? ''),
+    endDate: String(subscriber.endDate ?? '')
+  };
 }
 
 function isAuthError(err: unknown): boolean {
@@ -73,36 +94,67 @@ async function syncGarageFlags(
   }
 }
 
-async function syncSubscribers(garageId: string): Promise<{ count: number; error?: unknown }> {
-  const all: NotebookSubscriber[] = [];
+async function syncSubscribers(
+  garageId: string,
+  profile: NotebookGarageProfile
+): Promise<{ profile: NotebookGarageProfile; error?: unknown }> {
+  const storage = await getNotebook();
+  const since = profile.subscribersSyncedAt ?? 0;
   try {
+    let serverTime = 0;
+    let activeCount = -1;
+    let deletionsTruncated = false;
     let cursor: string | null = null;
     let hasMore = true;
-    while (hasMore && all.length < MAX_SUBSCRIBER_PAGES * 50) {
-      const page = await adminSubscriberService.getMoreSubscribers(garageId, cursor);
-      for (const s of page.subscribers) {
-        all.push({
-          id: s.id,
-          plateNumber: s.plateNumber,
-          plateNumberRaw: s.plateNumberRaw,
-          name: s.ownerName,
-          startDate: s.startDate,
-          endDate: s.endDate
-        });
+    let firstPage = true;
+    while (hasMore) {
+      const page = await getSubscribersDelta(garageId, since, cursor);
+      if (firstPage && since > 0) {
+        for (const id of page.deletedIds) await storage.deleteSubscriberById(id);
+        deletionsTruncated = page.deletionsTruncated;
       }
-      cursor = page.lastDoc;
-      hasMore = page.hasMore && Boolean(cursor);
-      if (cursor === null) hasMore = false;
+      for (const subscriber of page.changed) await storage.putSubscriber(subscriberFromDoc(subscriber));
+      serverTime = page.serverTime > 0 ? page.serverTime : serverTime;
+      activeCount = page.activeCount;
+      cursor = page.nextCursor;
+      hasMore = page.hasMore;
+      firstPage = false;
     }
-    const storage = await getNotebook();
-    await storage.replaceSubscribers(all);
-    return { count: all.length };
+
+    if (serverTime <= 0 || activeCount < 0) return { profile };
+
+    const localCount = (await storage.listSubscribers()).length;
+    if (deletionsTruncated || localCount !== activeCount) {
+      const replaced = await fullReplaceSubscribers(garageId);
+      if (replaced.error) return { profile, error: replaced.error };
+      return { profile: { ...profile, subscribersSyncedAt: replaced.serverTime } };
+    }
+
+    return { profile: { ...profile, subscribersSyncedAt: serverTime } };
   } catch (err) {
-    if (all.length > 0) {
-      const storage = await getNotebook();
-      await storage.replaceSubscribers(all);
+    return { profile, error: err };
+  }
+}
+
+/** The reconciliation fallback: uncapped full pull, then one wholesale replace. */
+async function fullReplaceSubscribers(garageId: string): Promise<{ serverTime: number; error?: unknown }> {
+  const storage = await getNotebook();
+  const all: NotebookSubscriber[] = [];
+  let cursor: string | null = null;
+  let hasMore = true;
+  let serverTime = 0;
+  try {
+    while (hasMore) {
+      const page = await getSubscribersDelta(garageId, 0, cursor);
+      for (const subscriber of page.changed) all.push(subscriberFromDoc(subscriber));
+      serverTime = page.serverTime > 0 ? page.serverTime : serverTime;
+      cursor = page.nextCursor;
+      hasMore = page.hasMore;
     }
-    return { count: all.length, error: err };
+    await storage.replaceSubscribers(all);
+    return { serverTime };
+  } catch (err) {
+    return { serverTime, error: err };
   }
 }
 
@@ -127,7 +179,8 @@ async function bootstrapNotebook(garage: NonNullable<Awaited<ReturnType<typeof g
     todayRevenue: Number(garage.todayRevenue ?? 0),
     totalRevenue: Number(garage.totalRevenue ?? 0),
     totalVehiclesOut: Number(garage.totalVehiclesOut ?? 0),
-    packageEndsAt: packageEndsAtOf(garage)
+    packageEndsAt: packageEndsAtOf(garage),
+    subscribersSyncedAt: null
   };
   await storage.putGarageProfile(profile);
 
@@ -174,10 +227,12 @@ export async function runOnlineMoment(garageId: string): Promise<OnlineMomentSum
     }
     await storage.putGarageProfile(synced);
 
-    const subs = await syncSubscribers(garageId);
+    const subs = await syncSubscribers(garageId, synced);
     if (subs.error) {
       if (isAuthError(subs.error)) summary.needsPin = true;
       else summary.errors.push(`subscribers: ${errText(subs.error)}`);
+    } else {
+      await storage.putGarageProfile(subs.profile);
     }
   } catch (err) {
     summary.errors.push(`sync: ${errText(err)}`);

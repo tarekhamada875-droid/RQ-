@@ -38,6 +38,13 @@ export interface NotebookGarageProfile {
    * outs always work.
    */
   packageEndsAt: number | null;
+  /**
+   * The server-clock watermark of the last subscriber sync (delta model):
+   * the next online moment asks the server only for subscriber rows changed
+   * after this instant. Null = no subscriber list synced yet (the next sync
+   * is a full one, equivalent to since=0).
+   */
+  subscribersSyncedAt: number | null;
 }
 
 export interface NotebookCarRecord {
@@ -75,8 +82,12 @@ export interface NotebookStorage {
   /** Full history (inside + exited) — the garage-private report store. */
   listCars(): Promise<NotebookCarRecord[]>;
   listSubscribers(): Promise<NotebookSubscriber[]>;
-  /** Full replace — used by the online-moments sync and by tests. */
+  /** Full replace — used by the reconciliation fallback and by tests. */
   replaceSubscribers(subscribers: NotebookSubscriber[]): Promise<void>;
+  /** Delta-sync upsert — idempotent, keyed by id. */
+  putSubscriber(subscriber: NotebookSubscriber): Promise<void>;
+  /** Delta-sync tombstone — a no-op when the id is unknown. */
+  deleteSubscriberById(id: string): Promise<void>;
 }
 
 export type NotebookCheckInOutcome =
