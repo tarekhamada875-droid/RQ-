@@ -1,12 +1,9 @@
 /**
  * Garages repo — D1 access for the garages table (Phase 2 PR 5).
  *
- * TRANSACTION DISCIPLINE (migration plan §3, PR 5): D1 has no interactive
- * transactions.
- *   * Counter updates use SQL arithmetic (`carsInside = carsInside + ?`) so
- *     two concurrent check-ins both land instead of last-write-wins.
+ * D1 has no interactive transactions; mutations are single statements.
  */
-import { decodeBool, decodeEpochMs, decodeJson, decodeNumber, decodeString, encodeBool, encodeEpochMs, encodeJson, firstRow, runStmt, type D1Db, type D1PreparedStatement, type Row } from './rows';
+import { decodeBool, decodeEpochMs, decodeJson, decodeNumber, decodeString, encodeBool, encodeEpochMs, encodeJson, firstRow, runStmt, type D1Db, type Row } from './rows';
 import { GARAGE_DOC_SPEC, rowToDoc } from '../docShape';
 
 export interface GarageRecord {
@@ -192,119 +189,6 @@ function convertGarageValue(column: string, value: unknown): unknown {
   if (typeof value === 'boolean') return encodeBool(value);
   if (value instanceof Date) return encodeEpochMs(value);
   return value === undefined ? null : value;
-}
-
-/**
- * Check-in/out counter update with SQL arithmetic — concurrent operations
- * both land. `isNewDay` resets todayCount/todayRevenue atomically in the
- * same statement (the new-Cairo-day rule from the money model).
- */
-export async function applyCheckInCounters(
-  db: D1Db,
-  garageId: string,
-  update: { today: string; isNewDay: boolean; carsInsideDelta: number; revenueDelta?: number },
-  now = Date.now()
-): Promise<number> {
-  return runStmt(
-    db,
-    `UPDATE garages SET
-      carsInside = MAX(0, COALESCE(carsInside, 0) + ?),
-      todayCount = CASE WHEN ? = 1 THEN 1 ELSE COALESCE(todayCount, 0) + ? END,
-      todayRevenue = CASE WHEN ? = 1 THEN 0 ELSE COALESCE(todayRevenue, 0) + ? END,
-      lastTransactionDate = ?,
-      updatedAt = ?
-     WHERE id = ?`,
-    update.carsInsideDelta,
-    encodeBool(update.isNewDay), 1,
-    encodeBool(update.isNewDay), update.revenueDelta ?? 0,
-    update.today,
-    now,
-    garageId
-  );
-}
-
-export function applyCheckInCountersStmt(
-  db: D1Db,
-  garageId: string,
-  update: { today: string; isNewDay: boolean; carsInsideDelta: number; revenueDelta?: number },
-  now = Date.now()
-): D1PreparedStatement {
-  return db
-    .prepare(
-      `UPDATE garages SET
-      carsInside = MAX(0, COALESCE(carsInside, 0) + ?),
-      todayCount = CASE WHEN ? = 1 THEN 1 ELSE COALESCE(todayCount, 0) + ? END,
-      todayRevenue = CASE WHEN ? = 1 THEN 0 ELSE COALESCE(todayRevenue, 0) + ? END,
-      lastTransactionDate = ?,
-      updatedAt = ?
-     WHERE id = ?`
-    )
-    .bind(
-      update.carsInsideDelta,
-      encodeBool(update.isNewDay), 1,
-      encodeBool(update.isNewDay), update.revenueDelta ?? 0,
-      update.today,
-      now,
-      garageId
-    );
-}
-
-export function applyCheckOutCountersStmt(
-  db: D1Db,
-  garageId: string,
-  update: {
-    carsInsideDelta: number;
-    todayRevenueDelta: number;
-    totalRevenueDelta: number;
-    totalAdminRevenueDelta: number;
-    totalVehiclesOutDelta?: number;
-    today: string;
-    isNewDay: boolean;
-  },
-  now = Date.now()
-): D1PreparedStatement {
-  return db
-    .prepare(
-      `UPDATE garages SET
-      carsInside = MAX(0, COALESCE(carsInside, 0) + ?),
-      todayRevenue = CASE WHEN ? = 1 THEN ? ELSE COALESCE(todayRevenue, 0) + ? END,
-      totalRevenue = COALESCE(totalRevenue, 0) + ?,
-      totalAdminRevenue = COALESCE(totalAdminRevenue, 0) + ?,
-      totalVehiclesOut = COALESCE(totalVehiclesOut, 0) + ?,
-      todayCount = CASE WHEN ? = 1 THEN 0 ELSE COALESCE(todayCount, 0) END,
-      lastTransactionDate = ?,
-      updatedAt = ?
-     WHERE id = ?`
-    )
-    .bind(
-      update.carsInsideDelta,
-      encodeBool(update.isNewDay), update.todayRevenueDelta, update.todayRevenueDelta,
-      update.totalRevenueDelta,
-      update.totalAdminRevenueDelta,
-      update.totalVehiclesOutDelta ?? 1,
-      encodeBool(update.isNewDay),
-      update.today,
-      now,
-      garageId
-    );
-}
-
-export async function applyCheckOutCounters(
-  db: D1Db,
-  garageId: string,
-  update: {
-    carsInsideDelta: number;
-    todayRevenueDelta: number;
-    totalRevenueDelta: number;
-    totalAdminRevenueDelta: number;
-    totalVehiclesOutDelta?: number;
-    today: string;
-    isNewDay: boolean;
-  },
-  now = Date.now()
-): Promise<number> {
-  const result = await applyCheckOutCountersStmt(db, garageId, update, now).run();
-  return result.meta.changes ?? 0;
 }
 
 // ── Read-port helpers (Phase 3 PR 6) — return Firestore doc shapes ──────────

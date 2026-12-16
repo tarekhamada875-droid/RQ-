@@ -69,22 +69,6 @@ describe('garages repo', () => {
     expect(garage!.updatedAt).toBeGreaterThan(NOW);
   });
 
-  it('applyCheckInCounters resets on a new day and accumulates otherwise', async () => {
-    await seedGarage();
-    await garages.updateGarageFields(db, 'g1', { carsInside: 2, todayCount: 7, todayRevenue: 50.5, lastTransactionDate: 'yesterday' });
-    await garages.applyCheckInCounters(db, 'g1', { today: '2026-12-07', isNewDay: true, carsInsideDelta: 1 });
-    let garage = await garages.getGarage(db, 'g1');
-    expect(garage!.carsInside).toBe(3);
-    expect(garage!.todayCount).toBe(1);
-    expect(garage!.todayRevenue).toBe(0);
-    expect(garage!.lastTransactionDate).toBe('2026-12-07');
-
-    await garages.applyCheckInCounters(db, 'g1', { today: '2026-12-07', isNewDay: false, carsInsideDelta: 1, revenueDelta: 25.25 });
-    garage = await garages.getGarage(db, 'g1');
-    expect(garage!.carsInside).toBe(4);
-    expect(garage!.todayCount).toBe(2);
-    expect(garage!.todayRevenue).toBeCloseTo(25.25, 6);
-  });
 });
 
 describe('subscribers repo', () => {
