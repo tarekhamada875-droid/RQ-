@@ -25,7 +25,7 @@ type WorkerGaragePage = { garages: Garage[]; hasMore: boolean; nextCursor: strin
 
 export const garageService = {
 
-  // The garage's own package purchase history ("تاريخ الشحن" page). The
+  // The garage's own package purchase history ("تاريخ الباقات" page). The
   // server derives the garage from the session — a garage can never read
   // another garage's sales.
   getMyPackageSales: async (before?: number | null): Promise<{ sales: GaragePackageSale[]; hasMore: boolean; nextCursor: string | null }> => {

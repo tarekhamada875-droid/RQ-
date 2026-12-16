@@ -21,7 +21,7 @@ const formatDate = (timestamp: unknown) => safeDate(timestamp).toLocaleDateStrin
 });
 
 /**
- * The garage's package purchase history ("تاريخ الشحن" — rebuilt for the
+ * The garage's package purchase history ("تاريخ الباقات" — rebuilt for the
  * package model after the credit version was retired). One card per charge:
  * what was bought, for how many days, for how much, and when.
  */
@@ -64,26 +64,26 @@ export const GaragePackageHistoryView = memo(({ onClose }: GaragePackageHistoryV
           >
             <ChevronRight className="w-5.5 h-5.5 text-amber-400 dark:text-slate-950 stroke-[3.5]" />
           </button>
-          <h1 className="text-xl font-black text-slate-900 dark:text-slate-100 tracking-tight leading-none">{'سجل شحن الباقات'}</h1>
+          <h1 className="text-xl font-black text-slate-900 dark:text-slate-100 tracking-tight leading-none">{'تاريخ الباقات'}</h1>
         </div>
       </header>
 
       <main className="flex-1 w-full max-w-2xl mx-auto p-4 sm:p-6 pb-10 overflow-y-auto custom-scrollbar stable-scrollbar">
         {isLoading ? (
-          <div className="space-y-3" aria-label="بيتحمل سجل الشحن">
+          <div className="space-y-3" aria-label="تحميل تاريخ الباقات">
             {[1, 2, 3].map((item) => (
               <div key={item} className="h-24 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900" />
             ))}
           </div>
         ) : hasError ? (
           <div className="rounded-2xl border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/30 px-5 py-8 text-center">
-            <p className="font-bold text-rose-700 dark:text-rose-300">{'مش قادرين نعرض سجل الشحن دلوقتي.'}</p>
+            <p className="font-bold text-rose-700 dark:text-rose-300">{'مش قادرين نعرض تاريخ الباقات دلوقتي.'}</p>
             <p className="mt-1 text-xs text-rose-600/80 dark:text-rose-400/80">{'جرّب تفتح الصفحة تاني.'}</p>
           </div>
         ) : sales.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white/60 dark:bg-slate-900/60 px-5 py-10 text-center">
-            <p className="text-sm font-bold text-slate-600 dark:text-slate-300">{'لسه مفيش شحن مسجل للجراج ده.'}</p>
-            <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">{'أول ما تتشحن باقة، هيظهر هنا.'}</p>
+            <p className="text-sm font-bold text-slate-600 dark:text-slate-300">{'لسه مفيش باقة مفعّلة للجراج ده.'}</p>
+            <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">{'أول ما تتفعّل باقة، هيظهر هنا.'}</p>
           </div>
         ) : (
           <ul className="space-y-3 arrive-group">
