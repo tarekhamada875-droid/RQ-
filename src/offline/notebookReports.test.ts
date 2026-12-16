@@ -26,6 +26,7 @@ async function seedProfile(storage: NotebookStorage, overrides: Partial<Notebook
     totalRevenue: 500,
     totalVehiclesOut: 25,
     packageEndsAt: null,
+    subscribersSyncedAt: null,
     ...overrides
   };
   await storage.putGarageProfile(profile);

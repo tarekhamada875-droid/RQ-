@@ -20,16 +20,36 @@ vi.mock('../services/garageService', () => ({
 }));
 
 vi.mock('../services/adminSubscriberService', () => ({
-  adminSubscriberService: {
-    getMoreSubscribers: vi.fn()
-  }
+  adminSubscriberService: {},
+  getSubscribersDelta: vi.fn()
 }));
 
 import { garageService } from '../services/garageService';
-import { adminSubscriberService } from '../services/adminSubscriberService';
+import { getSubscribersDelta } from '../services/adminSubscriberService';
 
 const mockedGetGarage = vi.mocked(garageService.getGarageById);
-const mockedGetSubscribers = vi.mocked(adminSubscriberService.getMoreSubscribers);
+const mockedGetSubscribers = vi.mocked(getSubscribersDelta);
+
+function deltaPage(overrides: Partial<{
+  changed: unknown[];
+  deletedIds: string[];
+  deletionsTruncated: boolean;
+  activeCount: number;
+  serverTime: number;
+  nextCursor: string | null;
+  hasMore: boolean;
+}> = {}): any {
+  return {
+    changed: [],
+    deletedIds: [],
+    deletionsTruncated: false,
+    activeCount: 0,
+    serverTime: 1_700_000_000_000,
+    nextCursor: null,
+    hasMore: false,
+    ...overrides
+  };
+}
 
 async function seedProfile(storage: NotebookStorage, overrides: Partial<NotebookGarageProfile> = {}): Promise<void> {
   const profile: NotebookGarageProfile = {
@@ -45,6 +65,7 @@ async function seedProfile(storage: NotebookStorage, overrides: Partial<Notebook
     totalRevenue: 0,
     totalVehiclesOut: 0,
     packageEndsAt: Date.now() + 30 * 24 * 60 * 60 * 1000,
+    subscribersSyncedAt: null,
     ...overrides
   };
   await storage.putGarageProfile(profile);
@@ -81,13 +102,12 @@ describe('runOnlineMoment', () => {
       totalVehiclesOut: 45,
       packageEndsAt: Date.now() + 10 * 24 * 60 * 60 * 1000
     } as any);
-    mockedGetSubscribers.mockResolvedValue({
-      subscribers: [
+    mockedGetSubscribers.mockResolvedValue(deltaPage({
+      changed: [
         { id: 's1', plateNumber: 'abc 123', plateNumberRaw: 'abc123', ownerName: 'Ali', startDate: '2026-12-01', endDate: '2026-12-31' }
-      ] as any,
-      lastDoc: null,
-      hasMore: false
-    });
+      ],
+      activeCount: 1
+    }));
 
     const summary = await runOnlineMoment(garageId);
 
@@ -101,6 +121,7 @@ describe('runOnlineMoment', () => {
     expect(profile?.todayCount).toBe(3);
     expect(profile?.lastTransactionDate).toBe('2026-12-13');
     expect(typeof profile?.packageEndsAt).toBe('number');
+    expect(typeof profile?.subscribersSyncedAt).toBe('number');
 
     const subs = await storage.listSubscribers();
     expect(subs).toHaveLength(1);
@@ -114,7 +135,7 @@ describe('runOnlineMoment', () => {
       hourlyRate: 25,
       overnightRate: 120
     } as any);
-    mockedGetSubscribers.mockResolvedValue({ subscribers: [], lastDoc: null, hasMore: false });
+    mockedGetSubscribers.mockResolvedValue(deltaPage());
 
     await runOnlineMoment(garageId);
 
@@ -134,13 +155,12 @@ describe('runOnlineMoment', () => {
       isSuspended: false,
       packageEndsAt: Date.now() + 5 * 24 * 60 * 60 * 1000
     } as any);
-    mockedGetSubscribers.mockResolvedValue({
-      subscribers: [
+    mockedGetSubscribers.mockResolvedValue(deltaPage({
+      changed: [
         { id: 's1', plateNumber: 'abc 123', plateNumberRaw: 'abc123', ownerName: 'Ali', startDate: '2026-12-01', endDate: '2026-12-31' }
-      ] as any,
-      lastDoc: null,
-      hasMore: false
-    });
+      ],
+      activeCount: 1
+    }));
 
     const summary = await runOnlineMoment(garageId);
 
@@ -156,6 +176,110 @@ describe('runOnlineMoment', () => {
     const subs = await storage.listSubscribers();
     expect(subs).toHaveLength(1);
     expect(subs[0].plateNumberRaw).toBe('abc123');
+  });
+
+  it('applies a delta: upserts the changed row, deletes the tombstoned one, saves the watermark', async () => {
+    await seedProfile(storage, { subscribersSyncedAt: 1_000 });
+    mockedGetGarage.mockResolvedValue({
+      id: garageId,
+      name: 'g',
+      phone: '',
+      hourlyRate: 25,
+      overnightRate: 120
+    } as any);
+    mockedGetSubscribers.mockResolvedValue(deltaPage({
+      changed: [
+        { id: 's2', plateNumber: 'xyz 789', plateNumberRaw: 'xyz789', ownerName: 'Samir', startDate: '2026-12-01', endDate: '2026-12-31' }
+      ],
+      deletedIds: ['s1'],
+      activeCount: 1
+    }));
+
+    const summary = await runOnlineMoment(garageId);
+
+    expect(summary.ran).toBe(true);
+    expect(summary.errors).toHaveLength(0);
+
+    const subs = await storage.listSubscribers();
+    expect(subs).toHaveLength(1);
+    expect(subs[0].id).toBe('s2');
+
+    const profile = await storage.getGarageProfile();
+    expect(profile?.subscribersSyncedAt).toBe(1_700_000_000_000);
+  });
+
+  it('pages the delta until the server says stop (no subscriber cap)', async () => {
+    await seedProfile(storage, { subscribersSyncedAt: 1_000 });
+    mockedGetGarage.mockResolvedValue({ id: garageId, name: 'g', phone: '', hourlyRate: 25, overnightRate: 120 } as any);
+    mockedGetSubscribers
+      .mockResolvedValueOnce(deltaPage({
+        changed: [{ id: 's1', plateNumber: 'a 1', plateNumberRaw: 'a1', startDate: '2026-12-01', endDate: '2026-12-31' }],
+        activeCount: 3,
+        nextCursor: 'page-2',
+        hasMore: true
+      }))
+      .mockResolvedValueOnce(deltaPage({
+        changed: [
+          { id: 's2', plateNumber: 'b 2', plateNumberRaw: 'b2', startDate: '2026-12-01', endDate: '2026-12-31' },
+          { id: 's3', plateNumber: 'c 3', plateNumberRaw: 'c3', startDate: '2026-12-01', endDate: '2026-12-31' }
+        ],
+        activeCount: 3
+      }));
+
+    await runOnlineMoment(garageId);
+
+    const subs = await storage.listSubscribers();
+    expect(subs).toHaveLength(3);
+    expect(mockedGetSubscribers).toHaveBeenCalledTimes(2);
+    expect(mockedGetSubscribers.mock.calls[1][2]).toBe('page-2');
+  });
+
+  it('falls back to a full replace when the count reconciliation fails', async () => {
+    await seedProfile(storage, { subscribersSyncedAt: 1_000 });
+    mockedGetGarage.mockResolvedValue({ id: garageId, name: 'g', phone: '', hourlyRate: 25, overnightRate: 120 } as any);
+    mockedGetSubscribers
+      .mockResolvedValueOnce(deltaPage({
+        changed: [{ id: 's2', plateNumber: 'x 9', plateNumberRaw: 'x9', startDate: '2026-12-01', endDate: '2026-12-31' }],
+        activeCount: 7,
+        serverTime: 2_000
+      }))
+      .mockResolvedValueOnce(deltaPage({
+        changed: [
+          { id: 's1', plateNumber: 'a 1', plateNumberRaw: 'a1', startDate: '2026-12-01', endDate: '2026-12-31' },
+          { id: 's2', plateNumber: 'x 9', plateNumberRaw: 'x9', startDate: '2026-12-01', endDate: '2026-12-31' }
+        ],
+        activeCount: 2,
+        serverTime: 3_000
+      }));
+
+    await runOnlineMoment(garageId);
+
+    const subs = await storage.listSubscribers();
+    expect(subs).toHaveLength(2);
+    expect(subs.map((s) => s.id).sort()).toEqual(['s1', 's2']);
+
+    const profile = await storage.getGarageProfile();
+    expect(profile?.subscribersSyncedAt).toBe(3_000);
+  });
+
+  it('keeps the old watermark when a delta page fails mid-sync', async () => {
+    await seedProfile(storage, { subscribersSyncedAt: 1_000 });
+    mockedGetGarage.mockResolvedValue({ id: garageId, name: 'g', phone: '', hourlyRate: 25, overnightRate: 120 } as any);
+    mockedGetSubscribers
+      .mockResolvedValueOnce(deltaPage({
+        changed: [{ id: 's1', plateNumber: 'a 1', plateNumberRaw: 'a1', startDate: '2026-12-01', endDate: '2026-12-31' }],
+        activeCount: 2,
+        nextCursor: 'page-2',
+        hasMore: true
+      }))
+      .mockRejectedValueOnce(new Error('connection lost'));
+
+    const summary = await runOnlineMoment(garageId);
+
+    expect(summary.errors.some((message) => message.includes('connection lost'))).toBe(true);
+
+    const profile = await storage.getGarageProfile();
+    expect(profile?.subscribersSyncedAt).toBe(1_000);
   });
 
   it('never throws when the server calls fail — errors land in the summary', async () => {

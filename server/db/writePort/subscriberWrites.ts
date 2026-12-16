@@ -150,6 +150,7 @@ export async function addSubscriberDoor(
     endDate: (columns.endDate as string) ?? null,
     status: (columns.status as string) ?? null,
     createdAt: Date.now(),
+    updatedAt: Date.now(),
     extra
   });
 
@@ -217,9 +218,10 @@ export async function renewSubscriberDoor(
 
   await runStmt(
     db,
-    'UPDATE subscribers SET startDate = ?, endDate = ? WHERE garageId = ? AND id = ?',
+    'UPDATE subscribers SET startDate = ?, endDate = ?, updatedAt = ? WHERE garageId = ? AND id = ?',
     decision.value.state?.startDate ?? args.dates.startDate,
     decision.value.state?.endDate ?? args.dates.endDate,
+    Date.now(),
     args.garageId,
     args.subscriberId
   );
@@ -302,7 +304,12 @@ export async function updateSubscriberDoor(
   }
   const columnKeys = Object.keys(columns);
   if (columnKeys.length > 0) {
-    await updateSubscriberFields(db, args.garageId, args.subscriberId, columns);
+    await updateSubscriberFields(db, args.garageId, args.subscriberId, {
+      ...columns,
+      updatedAt: Date.now()
+    });
+  } else {
+    await updateSubscriberFields(db, args.garageId, args.subscriberId, { updatedAt: Date.now() });
   }
 
   await insertDomainEventD1(db, {

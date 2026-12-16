@@ -170,3 +170,50 @@ export async function getSubscriberDocByPlateRaw(
   );
   return row ? { id: String(row.id), ...rowToDoc(row, SUBSCRIBER_DOC_SPEC) } : null;
 }
+
+// ── Delta-sync helpers (subscription model, 2026-12) ────────────────────────
+// The garage phone asks "what changed since <watermark>?" instead of
+// re-downloading the whole list on every online moment. The watermark is the
+// server clock (ms) the phone last synced at; changed rows are found via
+// COALESCE(updatedAt, createdAt) so legacy rows without a stamped updatedAt
+// still appear. Upserts on the phone are keyed by id, so an overlapping
+// watermark is always safe.
+
+export interface SubscribersChangedPage {
+  docs: Array<Row & { id: string }>;
+  hasMore: boolean;
+}
+
+/** Paginated subscribers changed after `sinceMs`, ordered (changedAt ASC, id ASC). */
+export async function listSubscribersChangedPage(
+  db: D1Db,
+  garageId: string,
+  sinceMs: number,
+  pageSize: number,
+  cursor: { changedAt: number; id: string } | null
+): Promise<SubscribersChangedPage> {
+  const params: unknown[] = [garageId, sinceMs];
+  let where = 'WHERE garageId = ? AND COALESCE(updatedAt, createdAt) > ?';
+  if (cursor) {
+    where += ' AND ((COALESCE(updatedAt, createdAt) > ?) OR (COALESCE(updatedAt, createdAt) = ? AND id > ?))';
+    params.push(cursor.changedAt, cursor.changedAt, cursor.id);
+  }
+  params.push(pageSize + 1);
+  const result = await db
+    .prepare(`SELECT * FROM subscribers ${where} ORDER BY COALESCE(updatedAt, createdAt) ASC, id ASC LIMIT ?`)
+    .bind(...params)
+    .all();
+  const rows = result.results || [];
+  const hasMore = rows.length > pageSize;
+  const pageRows = hasMore ? rows.slice(0, pageSize) : rows;
+  return {
+    docs: pageRows.map((row) => ({ id: String(row.id), ...rowToDoc(row, SUBSCRIBER_DOC_SPEC) })),
+    hasMore
+  };
+}
+
+/** O(1) active-subscriber count for one garage — the phone's reconciliation check. */
+export async function countSubscribers(db: D1Db, garageId: string): Promise<number> {
+  const row = await firstRow(db, 'SELECT COUNT(*) AS n FROM subscribers WHERE garageId = ?', garageId);
+  return Number(row?.n ?? 0);
+}

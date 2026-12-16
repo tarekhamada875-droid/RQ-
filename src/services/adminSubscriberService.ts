@@ -110,3 +110,48 @@ async function getSubscriberPage(garageId: string, cursor: SubscriberPageCursor)
     hasMore: Boolean(data.data?.hasMore),
   };
 }
+
+export interface SubscribersDeltaPage {
+  changed: Subscriber[];
+  deletedIds: string[];
+  deletionsTruncated: boolean;
+  activeCount: number;
+  serverTime: number;
+  nextCursor: SubscriberPageCursor;
+  hasMore: boolean;
+}
+
+/**
+ * One delta page for the notebook sync: rows changed after `sinceMs`
+ * (server clock), the ids deleted since then, and the server's active count
+ * for reconciliation. sinceMs=0 is the full first page.
+ */
+export async function getSubscribersDelta(
+  garageId: string,
+  sinceMs: number,
+  cursor: SubscriberPageCursor
+): Promise<SubscribersDeltaPage> {
+  const params = new URLSearchParams({ since: String(Math.max(0, Math.floor(sinceMs))) });
+  if (cursor) params.set('cursor', cursor);
+  const data = await apiFetch<{
+    success: boolean;
+    data: {
+      changed: Subscriber[];
+      deletedIds: string[];
+      deletionsTruncated: boolean;
+      activeCount: number;
+      serverTime: number;
+      nextCursor: string | null;
+      hasMore: boolean;
+    };
+  }>(`/api/garages/${encodeURIComponent(garageId)}/subscribers/delta?${params.toString()}`);
+  return {
+    changed: data.data?.changed ?? [],
+    deletedIds: data.data?.deletedIds ?? [],
+    deletionsTruncated: Boolean(data.data?.deletionsTruncated),
+    activeCount: Number(data.data?.activeCount ?? 0),
+    serverTime: Number(data.data?.serverTime ?? 0),
+    nextCursor: data.data?.nextCursor ?? null,
+    hasMore: Boolean(data.data?.hasMore),
+  };
+}

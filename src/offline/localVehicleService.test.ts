@@ -32,6 +32,7 @@ async function seedProfile(storage: NotebookStorage, overrides: Partial<Notebook
     totalRevenue: 0,
     totalVehiclesOut: 0,
     packageEndsAt: Date.now() + 30 * 24 * 60 * 60 * 1000,
+    subscribersSyncedAt: null,
     ...overrides
   };
   await storage.putGarageProfile(profile);

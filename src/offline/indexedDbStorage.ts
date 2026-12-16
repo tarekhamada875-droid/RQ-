@@ -106,6 +106,12 @@ export function createIndexedDbNotebookStorage(db?: IDBDatabase): NotebookStorag
         transaction.oncomplete = () => resolve();
         transaction.onerror = () => reject(transaction.error ?? new Error('NOTEBOOK_SUBSCRIBERS_FAILED'));
       });
+    },
+    async putSubscriber(subscriber) {
+      await withStore(await getDb(), SUBSCRIBER_STORE, 'readwrite', (store) => store.put({ ...subscriber }) as IDBRequest<IDBValidKey>);
+    },
+    async deleteSubscriberById(id) {
+      await withStore(await getDb(), SUBSCRIBER_STORE, 'readwrite', (store) => store.delete(id) as IDBRequest<undefined>);
     }
   };
 }

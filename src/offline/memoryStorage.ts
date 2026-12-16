@@ -45,6 +45,14 @@ export function createMemoryNotebookStorage(): NotebookStorage {
     },
     async replaceSubscribers(next) {
       subscribers = next.map((subscriber) => ({ ...subscriber }));
+    },
+    async putSubscriber(subscriber) {
+      const index = subscribers.findIndex((existing) => existing.id === subscriber.id);
+      if (index >= 0) subscribers[index] = { ...subscriber };
+      else subscribers.push({ ...subscriber });
+    },
+    async deleteSubscriberById(id) {
+      subscribers = subscribers.filter((subscriber) => subscriber.id !== id);
     }
   };
 }
