@@ -107,6 +107,42 @@ const letterCount = (s: string) => s.length - digitCount(s);
 const supportsFlight = () =>
   typeof HTMLElement !== 'undefined' && typeof HTMLElement.prototype.animate === 'function';
 
+// Owner wind system (demo wind-flow, 2026-12-16): on a successful check-in
+// the typed plate flutters DOWN into the garage — it falls into the physical
+// yard and the digital list in one motion. The real plate state is already
+// cleared (state stays truth); this is a self-contained fixed-position copy
+// launched from the plate's exact rect, falling to the bottom of the screen
+// while the notebook-true counter bumps. Transform/opacity only.
+const PLATE_FLIGHT_MS = 950;
+const plateFlightSlot = (ch: string, mono: boolean) =>
+  '<div style="flex:1;height:100%;display:flex;align-items:center;justify-content:center;border-bottom:2px solid #e2e8f0">'
+  + '<span style="font-weight:900;font-size:28px;line-height:1;color:#020617;'
+  + (mono ? 'font-family:ui-monospace,monospace' : '') + '">' + ch + '</span></div>';
+const buildFlyingPlateNode = (plate: string, origin: DOMRect): HTMLElement | null => {
+  if (!supportsFlight()) return null;
+  const parts = getPlateParts(plate);
+  const nums = Array.from({ length: 4 }, (_, i) =>
+    plateFlightSlot(parts.numbers[i] ? formatArabicDigits(parts.numbers[i]) : '', true)).join('');
+  const lets = Array.from({ length: 4 }, (_, i) => plateFlightSlot(parts.letters[i] || '', false)).join('');
+  const rivet = '<span style="width:10px;height:10px;border-radius:50%;background:linear-gradient(to top right,#94a3b8,#e2e8f0);border:1px solid rgba(15,23,42,.4)"></span>';
+  const el = document.createElement('div');
+  el.dataset.rqFlight = 'plate';
+  el.setAttribute('aria-hidden', 'true');
+  el.innerHTML =
+    '<div style="width:100%;height:100%;background:#fff;border:3px solid #0f172a;border-radius:12px;overflow:hidden;display:flex;flex-direction:column">'
+    + '<div style="background:#0057b7;height:26%;display:flex;align-items:center;justify-content:space-between;padding:0 12px;flex-shrink:0">' + rivet + rivet + '</div>'
+    + '<div style="flex:1;display:flex;align-items:stretch;background:#fff">'
+    + '<div style="flex:1;display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:4px 10px;align-items:center">' + nums + '</div>'
+    + '<div style="width:2px;background:#cbd5e1;margin:8px 0;border-radius:2px"></div>'
+    + '<div style="flex:1;display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:4px 10px;align-items:center">' + lets + '</div>'
+    + '</div></div>';
+  el.style.cssText =
+    'position:fixed;top:' + origin.top + 'px;left:' + origin.left + 'px;'
+    + 'width:' + origin.width + 'px;height:' + origin.height + 'px;'
+    + 'z-index:80;pointer-events:none;transform-origin:50% 50%;';
+  return el;
+};
+
 export const RegistrationCard = memo(({
   isInputFocused,
   setIsInputFocused,
@@ -152,6 +188,7 @@ export const RegistrationCard = memo(({
   // animations keep ticking on detached ghosts for ~300ms and their onfinish
   // closures touch state after the component is gone.
   const activeAnimsRef = useRef<Set<Animation>>(new Set());
+  const flightElsRef = useRef<Set<HTMLElement>>(new Set());
   // .finished guard: cancel() on unmount rejects the animation's finished
   // promise with the expected AbortError — silenced here, not per-call-site.
   const playTracked = useCallback((ghost: HTMLDivElement, keyframes: Keyframe[], options: KeyframeAnimationOptions): Animation => {
@@ -260,6 +297,34 @@ export const RegistrationCard = memo(({
     return () => clearTimeout(timer);
   }, [garage?.id, isPlateValidMemo, rawPlate]);
 
+  // Launch the already-committed plate on its wind fall (owner wind system).
+  // The copy is fully self-contained (inline styles) — no Tailwind in
+  // runtime-built nodes. Tracked for deterministic teardown like every
+  // animation on this card.
+  const launchPlateFlight = useCallback((plate: string, origin: DOMRect) => {
+    const el = buildFlyingPlateNode(plate, origin);
+    if (!el) return;
+    flightElsRef.current.add(el);
+    document.body.appendChild(el);
+    const drop = window.innerHeight - origin.top;
+    const anim = el.animate(
+      [
+        { transform: 'translateY(0) rotate(0deg) scale(1)', opacity: 1 },
+        { transform: 'translateY(18%) rotate(4deg) scale(0.96)', opacity: 1, offset: 0.22 },
+        { transform: 'translateY(' + Math.round(drop * 0.55) + 'px) rotate(-5deg) scale(0.86)', opacity: 0.85, offset: 0.55 },
+        { transform: 'translateY(' + Math.round(drop * 0.9) + 'px) rotate(4deg) scale(0.74)', opacity: 0.4, offset: 0.85 },
+        { transform: 'translateY(' + (drop + 60) + 'px) rotate(-3deg) scale(0.68)', opacity: 0 }
+      ],
+      { duration: PLATE_FLIGHT_MS, easing: 'ease-in', fill: 'forwards' }
+    );
+    activeAnimsRef.current.add(anim);
+    anim.onfinish = () => {
+      activeAnimsRef.current.delete(anim);
+      el.remove();
+      flightElsRef.current.delete(el);
+    };
+  }, []);
+
   // Rate display layout — which check-in buttons to show
   const hourlyPrice = Number(garage?.hourlyRate) || 0;
   const overnightPrice = Number(garage?.overnightRate) || 0;
@@ -285,6 +350,7 @@ export const RegistrationCard = memo(({
     // the action area. The restore contract is unchanged: a non-null return
     // puts the plate back (warnings, retryable errors).
     const submittedPlate = newPlateNumber;
+    const plateOrigin = plateCardRef.current?.getBoundingClientRect() ?? null;
     setNewPlateNumber('');
     typeOrderRef.current = [];
     inFlightRef.current.clear(); // ghosts still flying land onto empty slots and drop
@@ -293,6 +359,8 @@ export const RegistrationCard = memo(({
     isSubmittingRef.current = false;
     if (restorePlate) {
       applyPlateChange(restorePlate);
+    } else if (submittedPlate && plateOrigin) {
+      launchPlateFlight(submittedPlate, plateOrigin);
     }
   };
 
@@ -349,6 +417,9 @@ export const RegistrationCard = memo(({
   // dropped with it, so nothing can un-hide a slot after the card is gone.
   useEffect(() => {
     const anims = activeAnimsRef.current;
+    const flightEls = flightElsRef.current;
+    for (const el of flightEls) el.remove();
+    flightEls.clear();
     const claims = inFlightRef.current;
     return () => {
       for (const a of anims) {
