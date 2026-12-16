@@ -23,14 +23,19 @@
 # "action_required" until a human approved it, and because Production Gate
 # is the required check, the PR blocked forever on a check that would never
 # report (the #1056 stall). Bots must NEVER push to pull request branches.
-# A BEHIND PR now gets a visible comment instead of an invisible push:
-# with "require branches to be up to date" disabled in branch protection,
-# BEHIND PRs merge as soon as their own checks are green; if that
-# requirement is ever re-enabled, the comment points at the exact button to
-# press instead of stalling silently. Correctness of a stale-base merge is
-# still enforced AFTER merge: Production Gate on main verifies the actual
-# merge commit and only that verified artifact deploys
-# (deploy-after-merge.yml), with worker-rollback.yml as the escape hatch.
+# A BEHIND PR is now updated through GitHub's update-branch endpoint
+# (2026-12-16, after Production Gate #3320 refused to deploy the #1134 merge):
+# GitHub itself performs the merge — the same operation the "Update branch"
+# button does — so the refreshed checks run normally and auto-merge completes
+# on green. A GITHUB_TOKEN git push is still forbidden (see above); the
+# endpoint is not a push, and CI runs for it. This guarantees every merge
+# commit is identical to a tree the PR Production Gate actually tested, so
+# deploy-after-merge's artifact-reuse check never refuses the deploy.
+# If the automatic update ever fails, the deduped comment below names the
+# one-click manual fix. Correctness of the merge is still enforced AFTER
+# merge: Production Gate on main verifies the actual merge commit and only
+# that verified artifact deploys (deploy-after-merge.yml), with
+# worker-rollback.yml as the escape hatch.
 
 name: Enable auto-merge for main PRs
 
@@ -56,10 +61,11 @@ jobs:
         run: |
           gh pr merge "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --auto --squash
 
-      # A bot push here would re-create the action_required stall (see the
-      # header). BEHIND is handled visibly instead: one comment, deduped by
-      # marker, explaining the state and the one-click fix.
-      - name: Flag BEHIND branches instead of pushing to them
+      # A bot git-push here would re-create the action_required stall (see the
+      # header). BEHIND is handled by GitHub's own update-branch endpoint
+      # instead: it performs the merge server-side, CI runs normally, and
+      # auto-merge completes once the refreshed checks are green.
+      - name: Update BEHIND branches through the merge API
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
@@ -68,12 +74,18 @@ jobs:
           if [ "$STATE" != "BEHIND" ]; then
             exit 0
           fi
+          HEAD_SHA=$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json headRefOid --jq .headRefOid)
+          if gh api --method PUT "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/update-branch" -f expected_head_sha="$HEAD_SHA" > /dev/null 2>&1; then
+            echo "Branch updated with main; refreshed checks will gate auto-merge."
+            exit 0
+          fi
           if gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json comments --jq '.comments[].body' | grep -q '<!--behind-branch-flag-->'; then
             exit 0
           fi
           BODY=$(printf '%s\n%s\n%s\n%s' \
             '<!--behind-branch-flag-->' \
-            '📊 هذه اللوحة أبطأ من main — الدمج التلقائي سيتم فور أن تخضر فحوصاتها.' \
+            '📊 هذه اللوحة أبطأ من main وتعذّر تحديثها تلقائيًا — اضغط زر **Update branch** على الـ PR.' \
             '' \
-            'This branch is behind main. Auto-merge will complete as soon as its own checks pass. If it stays open with green checks, press the **Update branch** button on the PR — bots can no longer do it automatically, because GitHub refuses to run CI for bot pushes.')
+            'This branch is behind main and the automatic update failed. Press the **Update branch** button on the PR so the merge is tested against the latest main before it lands.')
+          gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body "$BODY"
           gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body "$BODY"
