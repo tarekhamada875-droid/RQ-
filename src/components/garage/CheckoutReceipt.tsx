@@ -5,7 +5,6 @@ import { safeDate, formatEntryTimeParts, AR_DAY } from '../../utils/dates';
 import { calculateCost } from '../../utils/cost';
 import { VEHICLE_COST_GRACE_WINDOW_MS } from '../../utils/limits';
 import { formatArabicDigits } from '../../utils/plates';
-import { launchPlateFlight } from './plateFlight';
 import { soundManager } from '../../utils/sounds';
 import { useServerTimeNow } from '../../hooks/serverTimeContext';
 import type { Vehicle, Garage } from '../../types';
@@ -81,11 +80,11 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
   // slide. Subscribers are excluded (their price panel is not a 0 price).
   const isFreeGraceExit = !vehicle.isSubscriber && diffMs < VEHICLE_COST_GRACE_WINDOW_MS;
 
-  // Owner wind system (owner choreography spec, 2026-12-16): confirming the
-  // checkout does not slam a stamp and does not fly the paper — only the
-  // car's plate flutters up (see launchCheckoutPlateFlight below). The
-  // confirm fires on the same beat as the second tap — state stays truth.
-  const [flying, setFlying] = useState(false);
+  // Owner decision (2026-12-16, after live testing): NOTHING flies on
+  // checkout — no stamp, no paper, no plate. The confirm fires on the same
+  // beat as the second tap, the receipt closes, done. `confirmed` is a
+  // one-shot tap guard so a reflex third tap cannot re-arm the paper.
+  const [confirmed, setConfirmed] = useState(false);
   const [cooling, setCooling] = useState(coolDownMs > 0);
   const [armed, setArmed] = useState(false);
   const [shaking, setShaking] = useState(false);
@@ -126,34 +125,8 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
     }
   };
 
-  // Owner wind system, owner choreography spec (2026-12-16): on confirmation
-  // the receipt and the delete bar stay completely still — only the car's
-  // PLATE flutters up off the screen (the car is outside now). The plate is
-  // rebuilt by the shared plateFlight engine from the vehicle's plate text
-  // (the receipt itself never shows a plate) and launches from the paper's
-  // own spot as a self-contained fixed-position copy. The confirm fires on
-  // the same beat as the second tap — the flight is pure decoration.
-  const launchCheckoutPlateFlight = () => {
-    const paper = paperRef.current;
-    if (!paper || !vehicle.plateNumber) return;
-    const rect = paper.getBoundingClientRect();
-    if (rect.width <= 0) return;
-    const width = Math.min(Math.round(rect.width * 0.86), 340);
-    const height = Math.round(width * 0.34);
-    launchPlateFlight({
-      plate: vehicle.plateNumber,
-      origin: {
-        top: Math.round(rect.top + rect.height * 0.14),
-        left: Math.round(rect.left + (rect.width - width) / 2),
-        width,
-        height
-      },
-      direction: 'up'
-    });
-  };
-
   const handlePaperTap = () => {
-    if (cooling || isLoading || flying || shaking) return;
+    if (cooling || isLoading || confirmed || shaking) return;
     // Grace rule (owner report 2026-12-05): a 0 price must never offer a
     // checkout — inside the grace window the only exit is the slide.
     if (isFreeGraceExit) return;
@@ -162,8 +135,7 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
       armTimerRef.current = setTimeout(() => disarm(true), ARM_REVERT_MS);
     } else {
       disarm(false);
-      launchCheckoutPlateFlight();
-      setFlying(true);
+      setConfirmed(true);
       onConfirm(vehicle);
     }
   };
@@ -176,7 +148,7 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
   };
 
   const onKnobDown = (e: ReactPointerEvent) => {
-    if (deleting || isLoading || flying || !canDelete) return;
+    if (deleting || isLoading || confirmed || !canDelete) return;
     e.preventDefault();
     try {
       (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -309,9 +281,9 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
           )}
         </div>
 
-        {/* The plate flying away IS the confirmation (owner wind system).
-            Screen readers still get the spoken fact. */}
-        {flying && <span className="sr-only" role="status">{'تم الخروج'}</span>}
+        {/* The confirm is the confirmation (nothing flies — owner decision
+            2026-12-16). Screen readers still get the spoken fact. */}
+        {confirmed && <span className="sr-only" role="status">{'تم الخروج'}</span>}
       </div>
 
       {/* Delete slide — icon-only (owner rule: users are not readers). The

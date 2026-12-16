@@ -782,17 +782,13 @@ describe('RegistrationCard fly-to-plate slots (owner spec 2026-12-02)', () => {
       );
     });
 
-    // Owner wind system, owner choreography spec (2026-12-16): the receipt
-    // and the delete bar stay completely still on confirmation — only the
-    // car's PLATE flutters up off the screen as a body clone, and the confirm
-    // fires on the tap beat.
-    it('only the plate flutters up as a body clone and the confirm fires on the tap beat (issue #1148)', async () => {
+    // Owner decision (2026-12-16, after live testing): NOTHING flies on
+    // checkout — the receipt and the delete bar stay completely still, no
+    // body clone of any kind, and the confirm fires on the tap beat.
+    it('checkout confirm fires on the tap beat and nothing flies (no body clone)', async () => {
       (HTMLElement.prototype as any).animate = function () {
         return { finished: { catch: () => {} }, cancel: vi.fn(), onfinish: null };
       };
-      const rectSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
-        top: 120, left: 40, width: 300, height: 220, right: 340, bottom: 340, x: 40, y: 120, toJSON: () => ({}),
-      } as DOMRect);
       const { props } = await renderInsideReceipt();
       typePlateSa5();
       const paper = await screen.findByRole('button', { name: RECEIPT_PAPER });
@@ -802,14 +798,7 @@ describe('RegistrationCard fly-to-plate slots (owner spec 2026-12-02)', () => {
       fireEvent.click(paper); // confirm
 
       expect(confirmSpy).toHaveBeenCalledTimes(1);
-      const clones = document.querySelectorAll('[data-rq-flight="plate"]');
-      expect(clones).toHaveLength(1);
-      // The flying copy is the bare plate — no receipt paper, no red delete
-      // slide, no knob inside it.
-      expect(clones[0].querySelector('.receipt-dtrack')).toBeNull();
-      expect(clones[0].querySelector('.receipt-paper')).toBeNull();
-      expect(clones[0].querySelector('.receipt-price')).toBeNull();
-      rectSpy.mockRestore();
+      expect(document.querySelectorAll('[data-rq-flight]')).toHaveLength(0);
       delete (HTMLElement.prototype as any).animate;
       document.querySelectorAll('[data-rq-flight]').forEach((el) => el.remove());
     });

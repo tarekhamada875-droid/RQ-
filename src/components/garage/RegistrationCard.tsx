@@ -271,7 +271,7 @@ export const RegistrationCard = memo(({
     holdCounterForLanding();
     requestAnimationFrame(() => requestAnimationFrame(() => {
       const target = document.querySelector('[data-rq-counter]')?.getBoundingClientRect() ?? null;
-      const handle = launchPlateFlight({ plate, origin, direction: 'down', target });
+      const handle = launchPlateFlight({ plate, origin, target });
       windFallHandleRef.current = handle;
       if (!handle) {
         releaseCounterLanding();
