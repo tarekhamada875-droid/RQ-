@@ -10,7 +10,8 @@ import { settleDelegateAccountDoor } from './db/writePort/settlementWrites';
 export function registerFinancialRoutes(app: WorkerApp): void {
 // 9. Financial Transactions, Recharge Requests, Delegate Commissions & Reporting (CF7)
 
-// Handler 7: Delegate Commission Earnings & Dashboard (GET /api/delegate/commission-earnings & GET /api/delegates/dashboard)
+// Handler 7: Delegate Dashboard (GET /api/delegates/dashboard) — the duplicate
+// /api/delegate/commission-earnings alias (zero callers) was removed.
 // PR-D piggyback: when the client already has a fresh delegate doc snapshot from
 // its session-guard onSnapshot (useGarageSession.ts:424), it can pass
 // ?includeDelegate=false to skip the delegate doc read on the Worker, saving
@@ -75,7 +76,6 @@ const handleDelegateDashboard = withErrorHandler(async (c: any) => {
   }
 }, 'Financial');
 
-app.get('/api/delegate/commission-earnings', requireWorkerAuth, handleDelegateDashboard);
 app.get('/api/delegates/dashboard', requireWorkerAuth, handleDelegateDashboard);
 
 // Handler 8: Settle Delegate Commission / Withdrawal (POST /api/delegate/withdraw-commission & POST /api/delegates/settle-account)

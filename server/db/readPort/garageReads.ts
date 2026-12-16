@@ -1,6 +1,5 @@
 /**
- * D1 read port — garage detail, list/search, and dashboard summary
- * (Phase 3 PR 6).
+ * D1 read port — garage detail and list/search (Phase 3 PR 6).
  *
  * Each door returns EXACTLY the payload its Firestore route returns (or a
  * discriminated not-found the route maps to the same 404 body), so the route
@@ -8,7 +7,6 @@
  */
 import type { D1Db, Row } from '../repos/rows';
 import { getGarageDoc, listGaragesPage, searchGaragesByPrefix, updateGarageFields } from '../repos/garages';
-import { getDailyStatsDoc } from '../repos/dailyStats';
 import { getMaintainedSummaryDoc } from '../repos/maintainedSummary';
 import { isUsableMaintainedSummary, readMaintainedCount } from '../../workerMaintenance';
 import { safeDateMillis } from '../../workerReadHelpers';
@@ -83,46 +81,4 @@ export async function garageListPageDoor(
     nextCursor = encodeFirestorePageCursor(scope, last.id, String(last.id));
   }
   return { garages, hasMore: page.hasMore, nextCursor };
-}
-
-/**
- * GET /api/garages/:id/dashboard-summary — served from the maintained daily
- * summary (single source of truth); 404 DASHBOARD_SUMMARY_NOT_READY when the
- * garage has no maintained daily doc (no operations yet today).
- */
-export async function dashboardSummaryDoor(
-  db: D1Db,
-  garageId: string,
-  today: string
-): Promise<DoorResult> {
-  const garage = await getGarageDoc(db, garageId);
-  if (!garage) return { ok: false, error: 'GARAGE_NOT_FOUND', status: 404 };
-  const dailyStats = await getDailyStatsDoc(db, garageId, today);
-  const report = dailyStats?.reportAggregateVersion === 1 && dailyStats.report
-    ? dailyStats.report
-    : undefined;
-  const [maintainedDaily, maintainedCurrent] = await Promise.all([
-    getMaintainedSummaryDoc(db, garageId, `daily_${today}`),
-    getMaintainedSummaryDoc(db, garageId, 'current')
-  ]);
-  const activeVehicleCount = isUsableMaintainedSummary(maintainedCurrent, ['carsInside'])
-    ? readMaintainedCount(maintainedCurrent, 'carsInside')
-    : readMaintainedCount(garage, 'carsInside');
-  if (!maintainedDaily) {
-    return { ok: false, error: 'DASHBOARD_SUMMARY_NOT_READY', status: 404 };
-  }
-  const summary: Row = {
-    activeVehicleCount,
-    entriesToday: readMaintainedCount(maintainedDaily, 'todayEntries'),
-    exitsToday: readMaintainedCount(maintainedDaily, 'todayExits'),
-    grossRevenue: Number(maintainedDaily.todayRevenue || 0),
-    refundTotal: 0,
-    netRevenue: Number(maintainedDaily.todayRevenue || 0),
-    garageId,
-    dateId: today,
-    rebuiltAt: new Date().toISOString(),
-    source: 'maintained_daily_summary',
-    ...(report ? { report } : {})
-  };
-  return { ok: true, payload: { garageId, summary } };
 }

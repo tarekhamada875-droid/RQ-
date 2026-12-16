@@ -52,7 +52,6 @@ vi.mock('../utils/sounds', () => ({
 vi.mock('../services', () => { const _svc = {
     updateGarage: vi.fn().mockResolvedValue(true),
     getGarageById: vi.fn().mockResolvedValue(null),
-    getDashboardSummary: vi.fn().mockResolvedValue({ entriesToday: 0 }),
     isPinTaken: vi.fn().mockResolvedValue({ taken: false }),
     subscribeToSubscribers: vi.fn(() => () => {}),
     subscribeToSystemConfig: vi.fn((cb) => {

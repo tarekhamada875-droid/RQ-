@@ -3,7 +3,6 @@ import { apiFetch, ApiError } from '../api/apiClient';
 import type { Garage } from '../types';
 import { validateGarageCreation } from '../domain/garage/validation';
 import { listenerTracker } from '../utils/listenerTracker';
-import { getCairoDateKey } from '../../server/projections';
 
 export interface GaragePackageSale {
   id: string;
@@ -14,23 +13,6 @@ export interface GaragePackageSale {
   createdAt: number;
 }
 
-export interface GarageDashboardSummary {
-  activeVehicleCount: number;  entriesToday: number;
-  exitsToday: number;
-  grossRevenue: number;
-  refundTotal: number;
-  netRevenue: number;
-  projectionVersion: number;
-  dateId?: string;
-  rebuiltAt?: string;
-  report?: {
-    totalExited: number;
-    hourlyExited: number;
-    overnightExited: number;
-    grossRevenue: number;
-  };
-}
-
 type GaragePageCursor = string;
 
 interface GaragePage {
@@ -39,20 +21,9 @@ interface GaragePage {
   hasMore: boolean;
 }
 
-export function isFreshGarageDashboardSummary(summary: GarageDashboardSummary | null | undefined, now = Date.now(), maxAgeMs = 5 * 60 * 1000): summary is GarageDashboardSummary {
-  if (!summary?.dateId || !summary.rebuiltAt) return false;
-  const today = getCairoDateKey(new Date(now));
-  const rebuiltAt = Date.parse(summary.rebuiltAt);
-  return summary.dateId === today && Number.isFinite(rebuiltAt) && now - rebuiltAt >= 0 && now - rebuiltAt <= maxAgeMs;
-}
-
 type WorkerGaragePage = { garages: Garage[]; hasMore: boolean; nextCursor: string | null };
 
 export const garageService = {
-  getDashboardSummary: async (garageId: string): Promise<GarageDashboardSummary> => {
-    const response = await apiFetch<{ data: { summary: GarageDashboardSummary } }>(`/api/garages/${encodeURIComponent(garageId)}/dashboard-summary`);
-    return response.data.summary;
-  },
 
   // The garage's own package purchase history ("تاريخ الشحن" page). The
   // server derives the garage from the session — a garage can never read
