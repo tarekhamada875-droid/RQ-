@@ -124,8 +124,11 @@ const renderRegistrationCard = (overrides: Record<string, unknown> = {}) => {
 
 // Pure-button keypad: no <input> element. The plate display is a div with
 // role="textbox". Tests verify the rendered text content, not input.value.
+// getByLabelText (not getByRole): while the checkout receipt owns the card
+// the plate display stands down (visibility:hidden — owner squash decision),
+// and role queries skip hidden elements by design.
 const getPlateText = () => {
-  const plateDisplay = screen.getByRole('textbox', { name: 'رقم لوحة السيارة' });
+  const plateDisplay = screen.getByLabelText('رقم لوحة السيارة');
   return plateDisplay.textContent || '';
 };
 
@@ -248,6 +251,38 @@ describe('RegistrationCard already-inside mode (notebook lookup, phase 5 sweep 2
       expect.objectContaining({ plateNumberRaw: 'س5', status: 'inside' }),
     );
     expect(getPlateText()).toBe('');
+  });
+
+  it('squashes the plate display flat while the receipt is open, and it stands back up after (owner demo rounds 1-2)', async () => {
+    // The confirm really checks the car out of the notebook (as production
+    // does) so the lookup reset can stand the plate back up.
+    const storage = createMemoryNotebookStorage();
+    // Entered 2h ago: outside the free grace window, so the paper offers the
+    // checkout (a 0-price grace paper is inert by design — owner report).
+    const parkedVehicle = { ...INSIDE_VEHICLE, entryTime: new Date(Date.now() - 2 * 60 * 60 * 1000) as any };
+    await storage.putCar(makeNotebookCar(parkedVehicle) as any);
+    setNotebookForTests(storage);
+    const onConfirmCheckOut = vi.fn(async () => {
+      await storage.deleteCar(parkedVehicle.plateNumberRaw);
+    });
+    renderRegistrationCard({ isInputFocused: true, onConfirmCheckOut, receiptCoolDownMs: 0 });
+
+    typePlateSa5();
+    await screen.findByRole('button', { name: RECEIPT_PAPER });
+
+    // jsdom has no Web Animations API → the honest instant path: the plate
+    // card is hidden while the receipt owns the card.
+    const plateCard = screen.getByLabelText('رقم لوحة السيارة');
+    await waitFor(() => expect(plateCard).toHaveStyle('visibility: hidden'));
+
+    // Confirm the checkout (tap once to arm, once more to confirm — the
+    // owner double-tap flow) → the receipt closes → the plate stands back
+    // up. The standing-up waits for the lookup reset (draft cleared →
+    // debounced echo reset), so poll rather than assert synchronously.
+    fireEvent.click(screen.getByRole('button', { name: RECEIPT_PAPER })); // arm
+    fireEvent.click(screen.getByRole('button', { name: RECEIPT_PAPER })); // confirm
+    expect(onConfirmCheckOut).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(plateCard).not.toHaveStyle('visibility: hidden'));
   });
 
   it('hides the checkout button while the price is still 0 inside the free grace window (owner report 2026-12-05)', async () => {
