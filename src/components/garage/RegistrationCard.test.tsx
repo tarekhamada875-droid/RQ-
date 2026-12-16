@@ -6,7 +6,6 @@ import { CheckoutReceipt, CHECKOUT_PAPER_ARIA, DELETE_KNOB_ARIA } from './Checko
 import type { Vehicle } from '../../types';
 import { createMemoryNotebookStorage } from '../../offline/memoryStorage';
 import { setNotebookForTests } from '../../offline/notebookInstance';
-import { setLocalFirstEnabled } from '../../offline/flag';
 import { sweepAllPlateFlights } from './plateFlight';
 
 // The wind fall launches two frames after the tap (the counter card must be
@@ -949,7 +948,6 @@ describe('RegistrationCard fly-to-plate slots (owner spec 2026-12-02)', () => {
 
   describe('package-model check-in buttons', () => {
     it('keeps the ساعة/مبيت buttons visible with no money context at all (the package model keeps none on the phone)', async () => {
-      setLocalFirstEnabled(true);
       setNotebookForTests(createMemoryNotebookStorage());
 
       renderRegistrationCard({

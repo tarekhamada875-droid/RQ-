@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { isLocalFirstEnabled } from '../offline/flag';
 import { getNotebook } from '../offline/notebookInstance';
 import { subscribeNotebookChanged } from '../offline/notebookEvents';
 
@@ -16,13 +15,13 @@ import { subscribeNotebookChanged } from '../offline/notebookEvents';
  *
  * Returns the live count of cars the notebook holds inside, re-read on every
  * notebook change signal (check-in/out/delete). Returns null when the notebook
- * is not running (legacy flag-off escape) or the count is not known yet — the
+ * is not running or the count is not known yet — the
  * caller falls back to the server field in that case, exactly like every
  * other dual-runtime consumer.
  */
 export function useNotebookInsideCount(garageId: string | null | undefined): number | null {
   const [count, setCount] = useState<number | null>(null);
-  const notebookEligible = Boolean(garageId) && isLocalFirstEnabled();
+  const notebookEligible = Boolean(garageId);
 
   useEffect(() => {
     if (!notebookEligible) {

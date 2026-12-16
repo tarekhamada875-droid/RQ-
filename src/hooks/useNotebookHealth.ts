@@ -10,7 +10,6 @@
  */
 
 import { useEffect, useState } from 'react';
-import { isLocalFirstEnabled } from '../offline/flag';
 import { getNotebook } from '../offline/notebookInstance';
 import { detectNotebookWipe, markNotebookBootstrapped, requestPersistentStorage } from '../offline/storageHealth';
 
@@ -34,7 +33,7 @@ const IDLE: NotebookHealth = {
 
 export function useNotebookHealth(garageId: string | null | undefined): NotebookHealth {
   const [health, setHealth] = useState<NotebookHealth>(IDLE);
-  const notebookEligible = Boolean(garageId) && isLocalFirstEnabled();
+  const notebookEligible = Boolean(garageId);
 
   useEffect(() => {
     if (!notebookEligible || !garageId) {

@@ -3,13 +3,12 @@
  *
  * Runs one online moment when the garage dashboard mounts, again every time
  * the device reconnects ('online' event), and when the app comes back to
- * the foreground. Only does anything when the local-first flag is on and
+ * the foreground. Only does anything when a garage is loaded and
  * the garage has a notebook; otherwise it is a no-op and the app behaves
  * exactly as today.
  */
 
 import { useEffect } from 'react';
-import { isLocalFirstEnabled } from '../offline/flag';
 import { runOnlineMoment } from '../offline/onlineMoments';
 import type { Garage } from '../types';
 
@@ -19,10 +18,8 @@ import type { Garage } from '../types';
  */
 export function useOnlineMoments(garage: Garage | null | undefined): void {
   const garageId = garage?.id;
-  const notebookEligible = isLocalFirstEnabled();
-
   useEffect(() => {
-    if (!garageId || !notebookEligible) return;
+    if (!garageId) return;
 
     let running = false;
     const run = () => {
@@ -43,5 +40,5 @@ export function useOnlineMoments(garage: Garage | null | undefined): void {
       window.removeEventListener('online', run);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [garageId, notebookEligible]);
+  }, [garageId]);
 }

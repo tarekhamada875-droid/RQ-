@@ -3,14 +3,13 @@
  * after a reload the "السيارات بالداخل" card showed the server's frozen
  * `carsInside` (9) instead of the notebook's truth (21). The hook must read
  * the notebook's inside list, refresh on the notebook change signal, and
- * return null when the notebook is not running (legacy flag-off escape).
+ * return null when the notebook is not running.
  */
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryNotebookStorage } from '../offline/memoryStorage';
 import { setNotebookForTests } from '../offline/notebookInstance';
 import { notifyNotebookChanged } from '../offline/notebookEvents';
-import { setLocalFirstEnabled } from '../offline/flag';
 import type { NotebookGarageProfile, NotebookStorage } from '../offline/types';
 import { useNotebookInsideCount } from './useNotebookInsideCount';
 import { notebookCheckIn, notebookCheckOut } from '../offline/engine';
@@ -45,7 +44,6 @@ describe('useNotebookInsideCount', () => {
   beforeEach(() => {
     storage = createMemoryNotebookStorage();
     setNotebookForTests(storage);
-    setLocalFirstEnabled(true);
   });
 
   it('returns the notebook inside count after a reload — not the stale server field', async () => {
@@ -91,9 +89,4 @@ describe('useNotebookInsideCount', () => {
     await waitFor(() => expect(result.current).toBe(0));
   });
 
-  it('returns null when the notebook engine is off (legacy flag-off escape)', async () => {
-    setLocalFirstEnabled(false);
-    const { result } = renderHook(() => useNotebookInsideCount('g1'));
-    expect(result.current).toBeNull();
-  });
 });
