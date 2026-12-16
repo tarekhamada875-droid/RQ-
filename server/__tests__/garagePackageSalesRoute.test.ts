@@ -26,7 +26,7 @@ beforeEach(async () => {
   ]);
 });
 
-function createHarness(role: string, uid: string) {
+function createHarness(role: string, uid: string, entityId?: string) {
   const routes = new Map<string, (context: any) => Promise<any>>();
   const app: any = new Proxy({}, {
     get: (_target, method: string | symbol) => (path: string, ...handlers: unknown[]) => {
@@ -41,7 +41,10 @@ function createHarness(role: string, uid: string) {
       if (!handler) throw new Error(`no route: ${path}`);
       return handler({
         env: { DB: db },
-        get: (key: string) => (key === 'user' ? { role, uid } : undefined),
+        // Production shape: `uid` is the device bootstrap identity and is
+        // DIFFERENT from the garage doc id, which lives in `garageId`/`entityId`
+        // (session index). The route must scope by the entity, never by uid.
+        get: (key: string) => (key === 'user' ? { role, uid, garageId: role === 'garage' ? (entityId ?? uid) : null, entityId: entityId ?? uid } : undefined),
         req: { query: (key: string) => query[key] },
         json: (data: any, status?: number) => ({ data, status: status || 200 }),
       });
@@ -54,7 +57,7 @@ describe('GET /api/garages/package-sales', () => {
     await activatePackageDoor(db, { actorUid: 'admin', actorRole: 'admin', garageId, packageId: 'pkg_30', idempotencyKey: 'k1' });
     await activatePackageDoor(db, { actorUid: 'admin', actorRole: 'admin', garageId, packageId: 'pkg_30', idempotencyKey: 'k2' });
 
-    const harness = createHarness('garage', garageId);
+    const harness = createHarness('garage', 'device-uid-1', garageId);
     const res = await harness.get('/api/garages/package-sales');
     expect(res.status).toBe(200);
     expect(res.data.sales.length).toBe(2);
@@ -66,8 +69,17 @@ describe('GET /api/garages/package-sales', () => {
     await activatePackageDoor(db, { actorUid: 'admin', actorRole: 'admin', garageId, packageId: 'pkg_30', idempotencyKey: 'k1' });
     await activatePackageDoor(db, { actorUid: 'admin', actorRole: 'admin', garageId: 'g2', packageId: 'pkg_30', idempotencyKey: 'k2' });
 
-    const harness = createHarness('garage', garageId);
+    const harness = createHarness('garage', 'device-uid-1', garageId);
     const res = await harness.get('/api/garages/package-sales');
+    expect(res.data.sales.length).toBe(1);
+  });
+
+  it('scopes by the session entity id, never by uid (production regression: uid is the device identity)', async () => {
+    await activatePackageDoor(db, { actorUid: 'admin', actorRole: 'admin', garageId, packageId: 'pkg_30', idempotencyKey: 'k1' });
+
+    const harness = createHarness('garage', 'device-uid-1', garageId);
+    const res = await harness.get('/api/garages/package-sales');
+    expect(res.status).toBe(200);
     expect(res.data.sales.length).toBe(1);
   });
 
