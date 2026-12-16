@@ -74,7 +74,7 @@ export const GarageDashboardOverlays = ({
       )}
       {showTermsModal && (
         <Suspense fallback={<DelayedFallback><ModalSuspenseBackdrop /></DelayedFallback>}>
-          <TermsAndConditionsModal onClose={onCloseTerms} />
+          <TermsAndConditionsModal audience="garage" onClose={onCloseTerms} />
         </Suspense>
       )}
     </>

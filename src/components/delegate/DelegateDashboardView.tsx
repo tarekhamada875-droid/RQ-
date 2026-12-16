@@ -526,6 +526,7 @@ export const DelegateDashboardView = memo(({
       {showTermsModal && (
         <Suspense fallback={<DelayedFallback><ModalSuspenseBackdrop /></DelayedFallback>}>
         <TermsAndConditionsModal
+          audience="delegate"
           onClose={() => setShowTermsModal(false)}
         />
         </Suspense>
