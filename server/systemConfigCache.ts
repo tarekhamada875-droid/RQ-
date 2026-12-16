@@ -10,20 +10,20 @@
 //   3. POST /api/admin/update-system-config bumps the version automatically.
 //
 // The manual "sync now" button + its endpoint were removed (chat
-// 2026-12-16): every save already auto-bumps the version, the only cached
-// field is `adminColor` (a cosmetic accent), and the dead
-// `paymentWalletNumber` field (credit model retired) was the sync button's
-// sole display payload. The auto-bump-on-save remains as the reliability
-// mechanism.
+// 2026-12-16): every save already auto-bumps the version, so the manual
+// hatch was redundant. The cached fields (`adminColor` and
+// `paymentWalletNumber`) remain — the auto-bump-on-save is the single
+// reliability mechanism.
 
 import type { PinRateLimiterNamespace } from './workerPinRateLimiter';
 import { SYSTEM_CONFIG_VERSION_BUCKET } from './workerPinRateLimiter';
 import { getSystemConfigRow } from './db/repos/systemConfig';
 
-const ACTIVE_SYSTEM_CONFIG_FIELDS = ['adminColor'] as const;
+const ACTIVE_SYSTEM_CONFIG_FIELDS = ['adminColor', 'paymentWalletNumber'] as const;
 
 const DEFAULT_SYSTEM_CONFIG = {
-  adminColor: '#16A34A'
+  adminColor: '#16A34A',
+  paymentWalletNumber: ''
 };
 
 const SYSTEM_CONFIG_CACHE_TTL_SECONDS = 30 * 24 * 60 * 60;

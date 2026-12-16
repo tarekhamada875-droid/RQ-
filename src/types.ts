@@ -149,6 +149,7 @@ export interface SystemConfig {
   id?: string;
   supportPhone?: string;
   adminColor?: string; // Persisted admin accent/shimmer color
+  paymentWalletNumber?: string; // Wallet number shown to garage owners for manual transfers
   /** The admin-defined package catalog (id, name, days, price, commission). */
   packages?: Array<{ id: string; name: string; days: number; priceEgp: number; delegateCommissionEgp: number; availableToDelegates: boolean }>;
   updatedAt?: TimestampValue;
