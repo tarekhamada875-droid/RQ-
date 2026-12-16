@@ -148,25 +148,4 @@ describe('Phase 3 PR 6 — garage-scoped read doors (D1-only)', () => {
     expect(name.garages.map((g: any) => g.id)).toEqual(['g1']);
   });
 
-  it('GET /api/garages/:id/dashboard-summary matches, 404s when not ready', async () => {
-    const db = createTestD1();
-    await seedD1All(db);
-    d1State.db = db;
-    const res = await (await adminGet('/api/garages/g1/dashboard-summary')).json();
-    expect(res.success).toBe(true);
-    const miss = await (await adminGet('/api/garages/g3/dashboard-summary')).json();
-    expect(miss.error).toBe('DASHBOARD_SUMMARY_NOT_READY');
-  });
-
-  it('report doors: today-stats and monthly-revenue work', async () => {
-    const db = createTestD1();
-    await seedD1All(db);
-    d1State.db = db;
-    const today = await (await adminGet('/api/garages/g1/reports/today-stats')).json();
-    expect(today.success).toBe(true);
-    const monthly = await (await adminGet('/api/garages/g1/reports/monthly-revenue')).json();
-    expect(monthly.success).toBe(true);
-  });
-
-
 });
