@@ -4,18 +4,26 @@ Every private collection and API route requires authentication. Every garage-sco
 
 The Worker verifies session tokens (HMAC-signed by the Worker's own secret, with 24-hour idle expiry), validates the active role session against D1, applies role permissions, validates input, and performs sensitive writes through D1 write doors (guarded sequential statements with INSERT-ON-CONFLICT idempotency). The browser has zero direct database access — all reads and writes go through authenticated, role-scoped Worker routes.
 
-Credit balances, ledger entries, subscriber renewals, vehicle billing, commissions, settlements, events, and projections are not client-authoritative. Financial requests require idempotency and request-fingerprint protection.
+Package state (catalog, `garages.packageEndsAt`, sales rows, delegate commission) is **server-owned** and written only through the package write doors. The garage phone learns exactly one money fact — the immutable expiry date — so client-side money manipulation is structurally impossible. Money requests require idempotency and request-fingerprint protection; the package-request approve door claims `pending → approved` atomically so concurrent reviewers cannot both move money, and reverts the claim if activation fails.
 
-Subscription-package state (expiry, sales rows, delegate commission) is server-owned and written only through the package write doors. `activatePackageDoor` extends `garages.packageEndsAt` under an optimistic compare-and-set retry (concurrent activations stack days rather than overwriting), resolves the delegate before paying commission (a non-existent delegate id yields zero commission, not a phantom sale), and guards its idempotency claim with `deleteStaleIdempotencyClaim` on failure so a retry with the same key re-claims cleanly. `approvePackageRequestDoor` and `rejectPackageRequestDoor` finalize the request with an atomic conditional `UPDATE ... WHERE status = 'pending'`, so concurrent reviewers cannot both move money; the approve route additionally requires an idempotency key (it is a money path). `createPackageRequestDoor` collapses its duplicate-pending check and insert into one `INSERT ... SELECT ... WHERE NOT EXISTS`, eliminating the TOCTOU race that let two identical requests through.
+`POST /api/activity-logs/add` is a deliberate tarpit: it answers 403 `SERVER_GENERATED_ONLY` to any client attempting to write logs (pinned by `src/__tests__/workerParityRoutes.test.ts`). Activity logs are server-generated only.
 
-Subscriber lookup and management must not expose owner names, phone numbers, notes, or dates outside authorized garage scope. Public endpoints must return minimum necessary data and have abuse controls.
+## The offline notebook
+
+The notebook (`src/offline/`) is **device-local and garage-private**: visit history, today's counts, and revenue never leave the phone. The server stores no visit data, so there is nothing to leak from it. The notebook enforces the subscription expiry itself from the immutable `packageEndsAt` seeded at bootstrap. A storage wipe is detected locally (localStorage `rq_notebook_ever_bootstrapped` flag vs. the IndexedDB profile) and surfaced to the owner; the server is not involved.
+
+The subscriber delta route (`GET /api/garages/:id/subscribers/delta`) is garage-scoped like every subscriber read: a garage principal can only read its own subscribers, delegates/admins only within their authorization, and deleted ids come exclusively from that garage's own event ledger.
+
+## Rate limiters
+
+PIN login 5/min/IP (Durable-Object-backed), financial routes 30/min/actor (D1-backed), garage creation 3/min/actor (D1-backed).
 
 ## Required abuse tests
 
-Test anonymous access, invalid/expired sessions, cross-garage reads and writes, role spoofing, body garage spoofing, duplicate/replayed requests, reused idempotency keys with changed payloads, malformed money/date/type/ID values, direct database access attempts, oversized payloads, and rate limits.
+Test anonymous access, invalid/expired sessions, cross-garage reads and writes, role spoofing, body garage spoofing, duplicate/replayed requests, reused idempotency keys with changed payloads, malformed money/date/type/ID values, direct database access attempts, oversized payloads, and rate limits. The delta route's own matrix: cross-garage 403, malformed/`negative` since 400, cursor paging, and single-garage isolation (`server/__tests__/subscriberDeltaRoute.test.ts`).
 
 ## Data safety
 
-Use synthetic emulator fixtures locally. Never commit secrets or real customer data. Destructive production data work requires exact collection and predicate scope, a backup/export, resumable bounded execution, authorization, and post-operation verification.
+Use synthetic fixtures locally. Never commit secrets or real customer data. Destructive production data work requires exact collection and predicate scope, a backup/export, resumable bounded execution, authorization, and post-operation verification.
 
-A release is not security-complete because the test suite passes. Worker route authentication, scope, validation, response minimization, rate limiting, idempotency, and production configuration must also be tested. Rate limiters: PIN login 5/min/IP (DO-backed), financial routes 30/min/actor (D1-backed), garage deletion 3/min/actor (D1-backed).
+A release is not security-complete because the test suite passes. Worker route authentication, scope, validation, response minimization, rate limiting, idempotency, and production configuration must also be tested.

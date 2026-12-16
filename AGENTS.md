@@ -3,10 +3,10 @@
 Current product rules live in `docs/PROJECT.md`.
 
 - Preserve the current UI/UX, Arabic-only behavior, Egyptian license-plate identity, RTL layout, and responsive behavior unless explicitly approved otherwise.
-- The Worker/API is authoritative for authentication, authorization, garage scope, money, subscriber eligibility, counters, and financial reports.
+- The Worker/API is authoritative for authentication, authorization, garage scope, money (subscription packages), subscriber records, and system config. The garage phone's notebook (`src/offline/`) is authoritative for the garage's on-device visit history, counts, and revenue — the server never receives vehicle visit data, and no server code may reintroduce per-visit writes.
 - The production backend is Cloudflare Workers only (`server/cloudflareWorker.ts`, deployed from `dist/worker.js`). The Node HTTP adapter, the Node dev server, and dual-runtime parity layers were removed on 2026-12-02; do not reintroduce production Node runtime code or parity suites. The one sanctioned exception is the dev-only emulator harness `tools/local-api-server.ts` (`npm run dev:api`), used by the E2E browser smoke and local development; it must not gain deployment paths, production duties, or a duplicate route graph.
 - Use D1 write doors (guarded sequential statements with INSERT-ON-CONFLICT idempotency) for multi-document business mutations and idempotency for retried user intents. D1 has no interactive transactions — the idempotency-key UNIQUE claim is the concurrency guard.
-- Never trust role, garage, amount, credit, or financial fields supplied by the browser without server validation.
+- Never trust role, garage, amount, package, or financial fields supplied by the browser without server validation. Only the server writes package state; the phone learns only the immutable expiry date.
 - Use one canonical business rule instead of competing client/server or legacy runtime paths.
 - Use validated Cairo calendar-date helpers for date-only business values.
 - Do not expose subscriber PII from lookup or diagnostic endpoints.
@@ -24,7 +24,14 @@ Do not create new handoff, knowledge-base, working-agreement, roadmap, release-h
 
 ## Retired features
 
-Announcements and packages/credit-bundle templates have been removed entirely (server endpoints, client code). Do not re-add them without explicit owner approval. Credit grants use custom amounts (50–2,000 EGP) only.
+The following are removed entirely (server endpoints, client code) and must not be re-added without explicit owner approval:
+
+- **The prepaid-credits system** — superseded by the subscription-package model (owner decision 2026-12-19): credit balances (single or three-bucket), EGP-to-credit rates, 50–2,000 EGP grants, credit corrections, the payment wall, debit-arrow feedback, trial credits, referral credit rewards, refund endpoints, and payment references. Packages are the active billing surface.
+- **Server-side vehicle check-in/out** — visits are notebook-local; those routes and per-visit server writes no longer exist.
+- **Server garage dashboard/report routes** (`dashboard-summary`, `reports/today-stats`, `reports/monthly-revenue`) — they served frozen `daily_stats` aggregates; the notebook feeds garage reports.
+- **The live dashboard layer** (Durable Object rooms, WebSocket tickets), announcements, the invite feature, entry-type correction, checkout price override, old recharge/wallet workflows, and the old two-day trial.
+
+`POST /api/activity-logs/add` is a deliberate 403 tarpit (`SERVER_GENERATED_ONLY`) — keep it; it is not dead code.
 
 ## Permanent owner decisions (never reverse without a fresh explicit owner request)
 
