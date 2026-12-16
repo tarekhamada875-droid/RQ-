@@ -41,6 +41,10 @@ const DELETE_COMPLETE_AT = 0.6;
 const DELETE_SNAP_DENY_AT = 0.3;
 // The payoff beat: knob glides out and the fill floods before onDelete fires.
 const DELETE_SETTLE_MS = 380;
+// Owner wind system: the confirmed paper's flight up and out (demo wind-flow).
+const PAPER_FLIGHT_MS = 950;
+const supportsPaperFlight = () =>
+  typeof HTMLElement !== 'undefined' && typeof HTMLElement.prototype.animate === 'function';
 
 const buzzDelete = () => {
   try {
@@ -80,7 +84,12 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
   // slide. Subscribers are excluded (their price panel is not a 0 price).
   const isFreeGraceExit = !vehicle.isSubscriber && diffMs < VEHICLE_COST_GRACE_WINDOW_MS;
 
-  const [stamped, setStamped] = useState(false);
+  // Owner wind system (demo wind-flow, 2026-12-16): confirming the checkout
+  // does not slam a stamp — the paper itself flutters up and away (the car
+  // is outside now). The flight runs on the still-mounted stage; the actual
+  // confirm (notebook write) fires when the paper is gone. Without WAAPI
+  // (jsdom, old browsers) the confirm fires instantly — state stays truth.
+  const [flying, setFlying] = useState(false);
   const [cooling, setCooling] = useState(coolDownMs > 0);
   const [armed, setArmed] = useState(false);
   const [shaking, setShaking] = useState(false);
@@ -93,6 +102,7 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
   const shakeTimerRef = useRef<NodeJS.Timeout | null>(null);
   const deleteTimerRef = useRef<NodeJS.Timeout | null>(null);
   const trackRef = useRef<HTMLDivElement | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
   const knobRef = useRef<HTMLDivElement | null>(null);
   const dragStartXRef = useRef(0);
 
@@ -121,7 +131,7 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
   };
 
   const handlePaperTap = () => {
-    if (cooling || isLoading || stamped || shaking) return;
+    if (cooling || isLoading || flying || shaking) return;
     // Grace rule (owner report 2026-12-05): a 0 price must never offer a
     // checkout — inside the grace window the only exit is the slide.
     if (isFreeGraceExit) return;
@@ -130,8 +140,23 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
       armTimerRef.current = setTimeout(() => disarm(true), ARM_REVERT_MS);
     } else {
       disarm(false);
-      setStamped(true);
-      onConfirm(vehicle);
+      const stage = stageRef.current;
+      if (supportsPaperFlight() && stage) {
+        setFlying(true);
+        const fly = stage.animate(
+          [
+            { transform: 'translateY(0) rotate(0deg) scale(1)', opacity: 1 },
+            { transform: 'translateY(-16%) rotate(3deg) scale(0.97)', opacity: 1, offset: 0.22 },
+            { transform: 'translateY(-55%) rotate(-5deg) scale(0.9)', opacity: 0.85, offset: 0.55 },
+            { transform: 'translateY(-100%) rotate(4deg) scale(0.78)', opacity: 0.35, offset: 0.85 },
+            { transform: 'translateY(-130vh) rotate(-3deg) scale(0.7)', opacity: 0 }
+          ],
+          { duration: PAPER_FLIGHT_MS, easing: 'ease-out', fill: 'forwards' }
+        );
+        fly.onfinish = () => onConfirm(vehicle);
+      } else {
+        onConfirm(vehicle);
+      }
     }
   };
 
@@ -143,7 +168,7 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
   };
 
   const onKnobDown = (e: ReactPointerEvent) => {
-    if (deleting || isLoading || stamped || !canDelete) return;
+    if (deleting || isLoading || flying || !canDelete) return;
     e.preventDefault();
     try {
       (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -200,7 +225,8 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
 
   return (
     <div
-      className={`self-contained mt-2 checkout-receipt-in w-full flex flex-col gap-2.5 select-none relative${stamped ? ' receipt-confirmed' : ''}`}
+      ref={stageRef}
+      className={`self-contained mt-2 checkout-receipt-in w-full flex flex-col gap-2.5 select-none relative`}
     >
       <div className={`relative w-full${armed ? ' receipt-armed-stage' : ''}`}>
         {/* THE paper — it IS the checkout button now. Tap once: armed
@@ -275,14 +301,9 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
           )}
         </div>
 
-        {/* Slam seal — the payoff across the paper. One line, nothing else. */}
-        <div className="receipt-confirm-overlay" role="status">
-          <div className="receipt-confirm-seal text-center">
-            <span className="block text-2xl font-black">
-              {'\u2713 \u062a\u0645 \u0627\u0644\u062e\u0631\u0648\u062c'}
-            </span>
-          </div>
-        </div>
+        {/* The paper flying away IS the confirmation (owner wind system).
+            Screen readers still get the spoken fact. */}
+        {flying && <span className="sr-only" role="status">{'تم الخروج'}</span>}
       </div>
 
       {/* Delete slide — icon-only (owner rule: users are not readers). The

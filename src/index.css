@@ -627,54 +627,6 @@ input[type="number"]::-webkit-outer-spin-button {
   50% { transform: translate3d(-9px, 0, 0); }
 }
 
-/* Confirm payoff — a green seal slams across the paper (design contract:
-   brand green is the sole accent; Ballot 4, owner pick 2026-12-14). One
-   line only — the owner removed the price/duration details from the stamp. */
-.receipt-confirm-overlay {
-  position: absolute;
-  inset: 0;
-  z-index: 10;
-  display: none;
-  align-items: center;
-  justify-content: center;
-  background: rgba(15, 23, 42, 0.4);
-  border-radius: inherit;
-}
-
-.receipt-confirmed .receipt-confirm-overlay {
-  display: flex;
-}
-
-.receipt-confirm-seal {
-  border: 4px solid #12813C;
-  border-radius: 20px;
-  padding: 14px 30px;
-  color: #0f172a;
-  background: rgba(250, 249, 246, 0.96);
-  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.25);
-  transform: rotate3d(0, 0, 1, -7deg);
-}
-
-.receipt-confirmed .receipt-confirm-seal {
-  animation: receipt-stamp-in 450ms cubic-bezier(0.2, 1.7, 0.4, 1) both;
-}
-
-@keyframes receipt-stamp-in {
-  0% { opacity: 0; transform: rotate3d(0, 0, 1, -30deg) scale3d(2.7, 2.7, 1); }
-  62% { opacity: 1; transform: rotate3d(0, 0, 1, -7deg) scale3d(0.93, 0.93, 1); }
-  100% { opacity: 1; transform: rotate3d(0, 0, 1, -7deg) scale3d(1, 1, 1); }
-}
-
-.receipt-confirmed {
-  animation: receipt-thud 350ms cubic-bezier(0.2, 1.4, 0.4, 1);
-}
-
-@keyframes receipt-thud {
-  0% { transform: scale3d(1, 1, 1); }
-  40% { transform: scale3d(1.025, 1.025, 1); }
-  100% { transform: scale3d(1, 1, 1); }
-}
-
 /* PERF (owner plan 2026-12-01, tactile press): 110ms press feedback on the
    high-frequency controls (rate cards, checkout button, keyboard keys).
    Transform is the ONLY animated property — compositor-safe (scale3d is a
@@ -1310,3 +1262,16 @@ input[type="number"]::-webkit-outer-spin-button {
 .toast-flash { animation: toast-flash-in 160ms ease-out both; }
 .toast-flash-leaving { animation: toast-flash-out 180ms ease-in forwards; }
 .toast-flash-icon { animation: toast-flash-pop 380ms cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+
+/* ── Wind system payoff (owner demo wind-flow, 2026-12-16) ────────────────
+   The cars-inside counter is the landing target of every check-in and the
+   release point of every check-out — when the notebook-true count changes,
+   the number pulses once. Transform-only, static class, cached layer. */
+.count-bump {
+  animation: count-bump-kf 450ms ease-out;
+}
+@keyframes count-bump-kf {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.35); }
+  100% { transform: scale(1); }
+}

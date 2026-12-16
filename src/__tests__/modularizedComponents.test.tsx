@@ -222,6 +222,22 @@ describe('Modularized Garage Dashboard Components Integrity', () => {
     expect(screen.queryByLabelText('جاري إعادة الاتصال')).toBeNull();
   });
 
+  it('puts the phrase inside the colored bar (owner demo decision — label on the bar, no icon)', () => {
+    renderWithTheme(<GarageActiveCountCard count={3} shimmerColor="#f59e0b" />);
+
+    const label = screen.getByText('السيارات بالداخل');
+    expect((label.parentElement as HTMLElement).style.backgroundColor).toBe('rgb(245, 158, 11)');
+    expect(document.querySelector('.count-bump')).toBeNull();
+  });
+
+  it('bumps the counter once when the count changes, never on first paint (wind payoff)', () => {
+    const { rerender } = renderWithTheme(<GarageActiveCountCard count={3} shimmerColor="#f59e0b" />);
+    expect(document.querySelector('.count-bump')).toBeNull();
+
+    rerender(<ThemeProvider><ToastProvider><GarageActiveCountCard count={4} shimmerColor="#f59e0b" /></ToastProvider></ThemeProvider>);
+    expect(document.querySelector('.count-bump')).not.toBeNull();
+  });
+
   it('renders nothing for a garage with no package expiry stamped', () => {
     const { container } = renderWithTheme(
       <GarageSubscriptionCard garage={{ ...mockGarage, packageEndsAt: undefined } as any} />

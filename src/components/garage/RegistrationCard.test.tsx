@@ -334,6 +334,20 @@ describe('RegistrationCard already-inside mode (notebook lookup, phase 5 sweep 2
     expect(getPlateText()).toContain('س');
   });
 
+  it('a successful check-in leaves no flying plate clone behind (jsdom instant path)', async () => {
+    const handleCheckIn = vi.fn().mockResolvedValue(null);
+    renderRegistrationCard({ isInputFocused: true, handleCheckIn });
+
+    typePlateSa5();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /^ساعة/ }));
+    });
+
+    expect(handleCheckIn).toHaveBeenCalledWith('hourly', expect.any(String));
+    expect(getPlateText()).toBe('');
+    expect(document.querySelectorAll('[data-rq-flight="plate"]')).toHaveLength(0);
+  });
+
   it('restores the echo state with the restored plate (no stale red button)', async () => {
     // Plate restore happens after a failed check-in; the echo check must run
     // through the same canonical applyPlateChange path as keystrokes.
@@ -775,7 +789,7 @@ describe('RegistrationCard fly-to-plate slots (owner spec 2026-12-02)', () => {
       expect(deleteSpy).not.toHaveBeenCalled();
     });
 
-    it('the confirm seal says one thing only — no price, no duration (owner order)', async () => {
+    it('leaves NO trace of the retired stamp seal — the flying paper is the confirmation (owner wind system)', async () => {
       render(<CheckoutReceipt
         vehicle={INSIDE_A}
         garage={{ id: 'garage-accessibility-test', hourlyRate: 10, overnightRate: 20 } as any}
@@ -789,9 +803,9 @@ describe('RegistrationCard fly-to-plate slots (owner spec 2026-12-02)', () => {
       fireEvent.click(paper);
       fireEvent.click(paper);
 
-      const seal = document.querySelector('.receipt-confirm-seal') as HTMLElement;
-      expect(seal.textContent).toContain('\u062a\u0645 \u0627\u0644\u062e\u0631\u0648\u062c');
-      expect(seal.textContent).not.toContain('\u062c.\u0645');
+      expect(document.querySelector('.receipt-confirm-seal')).toBeNull();
+      expect(document.querySelector('.receipt-confirm-overlay')).toBeNull();
+      expect(document.querySelector('.receipt-confirmed')).toBeNull();
     });
 
     it('renders NO trace of the retired hold system (rings, rail, hold labels)', async () => {
