@@ -8,7 +8,6 @@ import { useBackHandler } from '../../hooks/backHandler';
 import { ChevronRight, Users, Coins, Loader2, Trash2 } from 'lucide-react';
 import { Delegate } from '../../types';
 import { delegateService } from '../../services';
-import { useTheme } from '../../utils/ThemeContext';
 import { useAsyncAction } from '../../hooks/useAsyncAction';
 import { useToast } from '../../hooks/toast';
 import { formatNumberEn } from '../../utils/money';
@@ -38,8 +37,6 @@ export const AdminDelegateDetailsView = memo(({
   useBackHandler(() => { setConfirmSettle(false); return true; }, confirmSettle);
   useBackHandler(() => { setConfirmDelete(false); return true; }, confirmDelete);
 
-  const { } = useTheme();
-  
 
   const lifetimeCommission = Number(delegate.totalCommissionEarned || 0);
   const unsettledCommission = settledAtOverride
