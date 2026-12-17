@@ -85,6 +85,17 @@ export async function updateGarageDoor(db: D1Db, args: UpdateGarageDoorArgs): Pr
 
   await updateGarageFields(db, args.garageId, updates);
 
+  // Nomination reset (owner decision 2026-12-17): the referral reward only
+  // counts purchases made after the current nomination was set, so changing
+  // (or clearing) the nominated garage restarts that clock and zeroes the
+  // reward days already paid to the previous referrer.
+  if (updates.referredByGarageId !== undefined && updates.referredByGarageId !== garage.referredByGarageId) {
+    await updateGarageFields(db, args.garageId, {
+      referredAt: updates.referredByGarageId ? now : null,
+      referralRewardDaysGranted: 0
+    });
+  }
+
   if (updates.status === 'approved' && !garage.isTrial) {
     await updateGarageFields(db, args.garageId, {
       packageEndsAt: packageExpiryFrom(now.getTime(), TRIAL_PACKAGE.days),

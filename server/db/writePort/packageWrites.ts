@@ -13,7 +13,7 @@ import { firstRow, type D1Db, type Row } from '../repos/rows';
 import { claimIdempotencyRecord, deleteStaleIdempotencyClaim, saveIdempotencyResult } from '../repos/idempotency';
 import { insertActivityLog } from '../repos/activityLogs';
 import { insertDomainEventD1 } from '../repos/events';
-import { packageExpiryFrom, packageDaysRemaining, parsePackageCatalogJson, type PackageDef } from '../../domain/packages';
+import { packageExpiryFrom, packageDaysRemaining, parsePackageCatalogJson, REFERRAL_REWARD_DAYS_PER, DELEGATE_BONUS_STEP_EGP, DELEGATE_BONUS_EGP, type PackageDef } from '../../domain/packages';
 
 export type PackageSaleEntry = {
   id: string;
@@ -114,6 +114,92 @@ export type ActivatePackageOutcome =
   | { status: 'ok'; resultData: Row };
 
 /**
+ * Referral rewards, granted by the server right after a paid sale lands
+ * (owner decision 2026-12-17). Counters live on the buying garage:
+ *   * `referralRewardDaysGranted` — reward days its referrer already earned
+ *     from this garage's purchases (only sales after `referredAt` count).
+ *   * `delegateBonusCount` — 50-EGP bonuses already paid for this garage's
+ *     lifetime spend (only garages with `createdByDelegateId` pay).
+ * Eligible = floor(progress / step); the delta over the counter is granted
+ * now, so a failed grant is simply retried on the next sale.
+ */
+async function grantReferralRewards(
+  db: D1Db,
+  garage: {
+    id: string;
+    referredByGarageId?: unknown;
+    referredAt?: unknown;
+    referralRewardDaysGranted?: unknown;
+    createdByDelegateId?: unknown;
+    delegateBonusCount?: unknown;
+  },
+  attemptNow: number
+): Promise<void> {
+  const referredAt = Number(garage.referredAt ?? 0);
+  const referrerGarageId = typeof garage.referredByGarageId === 'string' && garage.referredByGarageId ? garage.referredByGarageId : null;
+  if (referrerGarageId && referredAt > 0) {
+    const sumRow = await firstRow(
+      db, 'SELECT COALESCE(SUM(days), 0) AS total FROM package_sales WHERE garageId = ? AND createdAt >= ?',
+      garage.id, referredAt
+    );
+    const purchasedDays = Number(sumRow?.total ?? 0);
+    const eligible = Math.floor(purchasedDays / REFERRAL_REWARD_DAYS_PER);
+    const due = eligible - Number(garage.referralRewardDaysGranted ?? 0);
+    if (due > 0) {
+      const referrer = await firstRow(db, 'SELECT id, packageEndsAt FROM garages WHERE id = ?', referrerGarageId);
+      if (referrer) {
+        const referrerEndsAt = Number(referrer.packageEndsAt ?? 0);
+        const baseForStacking = referrerEndsAt > attemptNow ? referrerEndsAt : attemptNow;
+        await db.prepare('UPDATE garages SET packageEndsAt = ?, updatedAt = ? WHERE id = ?')
+          .bind(packageExpiryFrom(baseForStacking, due), attemptNow, referrerGarageId).run();
+        await insertActivityLog(db, {
+          id: `log_reward_${garage.id}_${attemptNow}_ref`,
+          garageId: garage.id,
+          actionType: 'referral_reward_granted',
+          actorUid: 'server',
+          actorRole: 'admin',
+          timestamp: attemptNow,
+          payload: { referrerGarageId, days: due, purchasedDays }
+        });
+        await db.prepare('UPDATE garages SET referralRewardDaysGranted = ? WHERE id = ?')
+          .bind(eligible, garage.id).run();
+      }
+    }
+  }
+
+  const createdByDelegateId = typeof garage.createdByDelegateId === 'string' && garage.createdByDelegateId ? garage.createdByDelegateId : null;
+  if (createdByDelegateId) {
+    const sumRow = await firstRow(
+      db, 'SELECT COALESCE(SUM(priceEgp), 0) AS total FROM package_sales WHERE garageId = ?',
+      garage.id
+    );
+    const spentEgp = Number(sumRow?.total ?? 0);
+    const dueCount = Math.floor(spentEgp / DELEGATE_BONUS_STEP_EGP);
+    const bonusDue = dueCount - Number(garage.delegateBonusCount ?? 0);
+    if (bonusDue > 0) {
+      const amount = bonusDue * DELEGATE_BONUS_EGP;
+      // Audit F8's COALESCE guard stays: insertDelegate may leave the pot NULL.
+      const payout = await db.prepare(
+        'UPDATE delegates SET totalRechargedAmount = COALESCE(totalRechargedAmount, 0) + ?, updatedAt = ? WHERE id = ?'
+      ).bind(amount, attemptNow, createdByDelegateId).run();
+      if ((payout.meta.changes ?? 0) > 0) {
+        await insertActivityLog(db, {
+          id: `log_reward_${garage.id}_${attemptNow}_bon`,
+          garageId: garage.id,
+          actionType: 'delegate_bonus_granted',
+          actorUid: 'server',
+          actorRole: 'admin',
+          timestamp: attemptNow,
+          payload: { delegateId: createdByDelegateId, amount, spentEgp }
+        });
+        await db.prepare('UPDATE garages SET delegateBonusCount = ? WHERE id = ?')
+          .bind(dueCount, garage.id).run();
+      }
+    }
+  }
+}
+
+/**
  * The single write path that puts days on a garage. Every sale goes through here.
  *
  * Audit F4 (lost-update on packageEndsAt): the original read-then-write let
@@ -160,7 +246,9 @@ export async function activatePackageDoor(db: D1Db, args: ActivateArgs): Promise
   for (let attempt = 0; attempt < ACTIVATE_CAS_MAX_ATTEMPTS; attempt++) {
     const attemptNow = Date.now();
     const garageRow = await firstRow(
-      db, 'SELECT id, packageEndsAt, isDeleting FROM garages WHERE id = ?', args.garageId
+      db,
+      'SELECT id, packageEndsAt, isDeleting, referredByGarageId, referredAt, referralRewardDaysGranted, createdByDelegateId, delegateBonusCount FROM garages WHERE id = ?',
+      args.garageId
     );
     if (!garageRow) { lastError = 'GARAGE_NOT_FOUND'; break; }
     if (Number(garageRow.isDeleting ?? 0) === 1) { lastError = 'GARAGE_DELETION_IN_PROGRESS'; break; }
@@ -222,6 +310,8 @@ export async function activatePackageDoor(db: D1Db, args: ActivateArgs): Promise
         delegateName
       }
     });
+
+    await grantReferralRewards(db, { id: String(garageRow.id), ...garageRow }, attemptNow);
 
     await insertDomainEventD1(db, {
       garageId: args.garageId,

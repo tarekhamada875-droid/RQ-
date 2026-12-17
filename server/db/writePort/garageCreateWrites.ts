@@ -132,6 +132,7 @@ export async function createGarageDoor(db: D1Db, args: CreateGarageDoorArgs): Pr
       : (args.createdByDelegateId ? (args.referrerName || args.createdByDelegateName || 'المندوب') : null),
     referredByGarageId: args.referredByGarageId ?? null,
     referredByGarageName: args.referredByGarageId ? (args.referredByGarageName || '') : null,
+    referredAt: args.referredByGarageId ? nowMs : null,
     createdAt: nowMs,
     updatedAt: nowMs
   });

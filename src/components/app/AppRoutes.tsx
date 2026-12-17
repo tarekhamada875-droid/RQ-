@@ -76,7 +76,7 @@ export function AppRoutes() {
     return <ErrorBoundary><DelegateDashboardProvider value={delegateDashboardValue}><DelegateDashboardLazy delegate={delegate} allGarages={delegateGarages} onLogout={handleInitiateLogout} onCreateGarage={createNewGarage} isLoading={isLoading} /></DelegateDashboardProvider></ErrorBoundary>;
   }
 
-  if (view === 'admin_garage_details' && selectedGarageForDetails) return <ErrorBoundary><AdminGarageDetailsLazy selectedGarageForDetails={selectedGarageForDetails} setView={setView} setSelectedGarageForDetails={setSelectedGarageForDetails} setShowDeleteConfirm={setShowDeleteConfirm} isLoading={isLoading} setIsLoading={setIsLoading} onRefreshAdminLists={refreshAdminLists} /></ErrorBoundary>;
+  if (view === 'admin_garage_details' && selectedGarageForDetails) return <ErrorBoundary><AdminGarageDetailsLazy selectedGarageForDetails={selectedGarageForDetails} allGarages={allGarages} setView={setView} setSelectedGarageForDetails={setSelectedGarageForDetails} setShowDeleteConfirm={setShowDeleteConfirm} isLoading={isLoading} setIsLoading={setIsLoading} onRefreshAdminLists={refreshAdminLists} /></ErrorBoundary>;
 
   if (view === 'admin_delegate_details' && selectedDelegateForDetails) {
     const liveDelegate = delegates.find(d => d.id === selectedDelegateForDetails.id) || selectedDelegateForDetails;

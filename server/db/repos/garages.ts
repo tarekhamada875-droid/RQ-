@@ -121,6 +121,9 @@ export async function insertGarage(db: D1Db, garage: {
   referrerName?: string | null;
   referredByGarageId?: string | null;
   referredByGarageName?: string | null;
+  referredAt?: number | null;
+  referralRewardDaysGranted?: number | null;
+  delegateBonusCount?: number | null;
   balanceExpiry?: number | null;
   createdAt?: number | null;
   updatedAt?: number | null;
@@ -131,9 +134,9 @@ export async function insertGarage(db: D1Db, garage: {
       id, name, nameKey, phone, hourlyRate, overnightRate, status,
       hasMonthlySubscribers, isTrial, dailyCapacity, packageEndsAt, packageId, packageName, ownerName,
       assignedDelegateId, createdByDelegateId, createdByDelegateName, referrerId, referrerName,
-      referredByGarageId, referredByGarageName, balanceExpiry,
+      referredByGarageId, referredByGarageName, referredAt, referralRewardDaysGranted, delegateBonusCount, balanceExpiry,
       createdAt, updatedAt, extraJson
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).bind(
     garage.id,
     garage.name ?? null,
@@ -156,6 +159,9 @@ export async function insertGarage(db: D1Db, garage: {
     garage.referrerName ?? null,
     garage.referredByGarageId ?? null,
     garage.referredByGarageName ?? null,
+    garage.referredAt ?? null,
+    garage.referralRewardDaysGranted ?? 0,
+    garage.delegateBonusCount ?? 0,
     garage.balanceExpiry ?? null,
     garage.createdAt ?? null,
     garage.updatedAt ?? null,

@@ -27,7 +27,7 @@ export interface TableDocSpec {
 }
 
 export const GARAGE_DOC_SPEC: TableDocSpec = {
-  timestamps: ['balanceExpiry', 'lastRateChangeDate', 'packageEndsAt', 'deletionStartedAt', 'createdAt', 'updatedAt'],
+  timestamps: ['balanceExpiry', 'lastRateChangeDate', 'packageEndsAt', 'deletionStartedAt', 'referredAt', 'createdAt', 'updatedAt'],
   booleans: ['hasMonthlySubscribers', 'isTrial', 'isLocked', 'isSuspended', 'isMaintenanceMode', 'isDeleting'],
   jsonSpread: ['extraJson']
 };

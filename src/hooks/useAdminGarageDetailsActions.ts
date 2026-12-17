@@ -31,6 +31,9 @@ interface UseAdminGarageDetailsActionsResult {
   handleToggleLock: () => Promise<void>;
   // Monthly subscribers
   handleToggleMonthlySubscribers: () => Promise<void>;
+  // Nomination (referral reward)
+  isSavingNomination: boolean;
+  handleSaveNomination: (referredGarage: Garage | null) => Promise<void>;
   // Garage PIN
   garagePinInput: string;
   setGaragePinInput: (v: string) => void;
@@ -151,6 +154,30 @@ export function useAdminGarageDetailsActions({
     }
   };
 
+  // ── Nomination (referral reward) ─────────────────────────────────────
+  const { isLoading: isSavingNomination, run: runSaveNomination } = useAsyncAction();
+
+  const handleSaveNomination = async (referredGarage: Garage | null) => {
+    await runSaveNomination(async () => {
+      try {
+        await garageService.updateGarage(garage.id, {
+          referredByGarageId: referredGarage?.id ?? null,
+          referredByGarageName: referredGarage?.name ?? null,
+        });
+        setSelectedGarageForDetails({
+          ...garage,
+          referredByGarageId: referredGarage?.id ?? null,
+          referredByGarageName: referredGarage?.name ?? null,
+        });
+        showToast(referredGarage ? `تم تسجيل ترشيح «${referredGarage.name}» — مكافأة الأيام تبدأ من الآن` : 'تم حذف الترشيح');
+        void refreshAdminListsAfterMutation();
+      } catch (e) {
+        console.error('Failed to save garage nomination:', e);
+        showToast('تعذّر حفظ الترشيح. حاول مرة أخرى.', 'error');
+      }
+    });
+  };
+
   // ── Garage PIN ───────────────────────────────────────────────────────
   const [garagePinInput, setGaragePinInput] = useState(garage.pin || '');
   const { isLoading: isUpdatingGaragePin, run: runGaragePinUpdate } = useAsyncAction();
@@ -211,6 +238,8 @@ export function useAdminGarageDetailsActions({
     isUpdatingLock,
     handleToggleLock,
     handleToggleMonthlySubscribers,
+    isSavingNomination,
+    handleSaveNomination,
     garagePinInput,
     setGaragePinInput,
     isUpdatingGaragePin,
