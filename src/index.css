@@ -726,6 +726,14 @@ input[type="number"]::-webkit-outer-spin-button {
     0 10px 22px -12px rgba(0, 0, 0, 0.65);
 }
 
+/* ── Update toast card (design 6, owner pick 2026-12-17) ─────────────────
+   Same technique as the depth pass: one static box-shadow, painted once and
+   cached — no per-frame cost, safe on the 2017 2-3GB RAM Androids. Lives
+   here, not in index.html, so the pre-React splash stays shadow-free. */
+.rq-update-toast {
+  box-shadow: 0 14px 34px rgba(15, 23, 42, 0.35);
+}
+
 /* ── Offline guide (owner perf plan 2026-12-01, Part 3) ─────────────────
    Zero-dependency inline-SVG + CSS animation sequence that teaches how to
    re-enable mobile data — built for users who cannot read. Always
