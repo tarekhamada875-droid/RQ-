@@ -52,17 +52,21 @@ export default defineConfig(() => {
           // every chunk from its own precache and never breaks; the extra
           // install traffic (~240 KB) is a one-time background download per
           // deploy.
-          // PERF (2026-11-20): added woff2 + json so self-hosted fonts and
-          // manifest.json are precached by the service worker.
-          // - woff2: without this, the first cold boot after a deploy hits
-          //   the network for fonts (defeating the self-hosting perf win);
-          //   on 2G that adds 1-2s even though the files are local.
-          // - json: manifest.json is referenced via <link rel="manifest">
-          //   in index.html. The browser requests it on every page load.
-          //   Without precaching, each load costs ~300-452ms of network RTT
-          //   for a 385-byte file. With precaching, it comes from the SW
-          //   cache instantly (0ms after first boot).
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2,json}'],
+          // PERF (2026-11-20): added woff2 so self-hosted fonts are
+          // precached by the service worker. Without this, the first cold
+          // boot after a deploy hits the network for fonts (defeating the
+          // self-hosting perf win); on 2G that adds 1-2s even though the
+          // files are local.
+          // manifest.json was precached here too (2026-11-20, ~400ms saved
+          // on a 385-byte file) — that decision REVERSED 2026-12-17: the
+          // precache served the manifest cache-first, so after any manifest
+          // change every already-installed worker kept feeding Chrome the
+          // STALE manifest until the new worker activated. That froze the
+          // installability check (owner report: "Install" produced only a
+          // shortcut). The manifest is the app's identity card — it must
+          // always come from the network (runtimeCaching NetworkFirst below
+          // keeps a last-good copy for offline), never from the precache.
+          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
           // F-11 (cleanliness audit 2026-11-26, owner pick: option B): the
           // Amiri pair (~120 KB) serves two rarely-seen views only. Precaching
           // forced every device to download and store both files on every
@@ -75,6 +79,19 @@ export default defineConfig(() => {
           // public/_headers) so devices refetch it.
           globIgnores: ['**/fonts/amiri-*.woff2'],
           runtimeCaching: [
+            {
+              // The manifest is network-first with a last-good fallback:
+              // Chrome's installability check always sees the CURRENT
+              // manifest (PNG icons etc.), and an offline boot still gets
+              // the previous copy instead of a failed request.
+              urlPattern: /\/manifest\.json$/i,
+              handler: 'NetworkFirst',
+              options: {
+                cacheName: 'manifest-cache',
+                networkTimeoutSeconds: 3,
+                cacheableResponse: { statuses: [0, 200] }
+              }
+            },
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
               handler: 'CacheFirst',

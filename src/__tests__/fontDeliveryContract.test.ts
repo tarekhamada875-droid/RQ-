@@ -58,7 +58,7 @@ describe('font delivery contract (self-hosted, 2026-11-20)', () => {
     const viteConfig = readFileSync(join(process.cwd(), 'vite.config.ts'), 'utf8');
     expect(viteConfig).toContain("globIgnores: ['**/fonts/amiri-*.woff2']");
     // Inter/Outfit paint the whole UI — they must remain precached.
-    expect(viteConfig).toContain("globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2,json}']");
+    expect(viteConfig).toContain("globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}']");
   });
 
   it('declares @font-face for Amiri 700 (arabic + latin subsets)', () => {
