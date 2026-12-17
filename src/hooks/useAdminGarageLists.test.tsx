@@ -23,4 +23,13 @@ describe('useAdminGarageLists tab migration', () => {
     const { result } = renderHook(() => useAdminGarageLists([]));
     await waitFor(() => expect(result.current.activeTab).toBe('garages'));
   });
+
+  it('keeps the settings sub-pages active (regression: they bounced to garages)', async () => {
+    for (const tab of ['admin-pin', 'active_sessions'] as const) {
+      window.localStorage.setItem('app_admin_tab', tab);
+      const { result } = renderHook(() => useAdminGarageLists([]));
+      await waitFor(() => expect(result.current.activeTab).toBe(tab));
+      cleanup();
+    }
+  });
 });
