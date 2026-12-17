@@ -89,3 +89,29 @@ describe('GET /api/garages/package-sales', () => {
     expect(res.status).toBe(403);
   });
 });
+
+describe('GET /api/admin/garage-sales', () => {
+  it('lets the admin read any garage sales by garageId, newest first', async () => {
+    await activatePackageDoor(db, { actorUid: 'admin', actorRole: 'admin', garageId: 'g1', packageId: 'pkg_30', idempotencyKey: 'a1' });
+    await activatePackageDoor(db, { actorUid: 'admin', actorRole: 'admin', garageId: 'g2', packageId: 'pkg_30', idempotencyKey: 'a2' });
+
+    const harness = createHarness('admin', 'admin-1');
+    const res = await harness.get('/api/admin/garage-sales', { garageId: 'g2' });
+    expect(res.status).toBe(200);
+    expect(res.data.sales.length).toBe(1);
+    expect(res.data.sales[0].garageId).toBe('g2');
+  });
+
+  it('refuses non-admin roles', async () => {
+    const harness = createHarness('garage', 'device-uid-1', 'g1');
+    const res = await harness.get('/api/admin/garage-sales', { garageId: 'g1' });
+    expect(res.status).toBe(403);
+  });
+
+  it('rejects a missing garageId', async () => {
+    const harness = createHarness('admin', 'admin-1');
+    // The harness bypasses withErrorHandler; in production the ValidationError
+    // maps to a 400 response.
+    await expect(harness.get('/api/admin/garage-sales')).rejects.toThrow('garageId is required');
+  });
+});

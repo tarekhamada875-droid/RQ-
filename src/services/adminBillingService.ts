@@ -17,6 +17,14 @@ export interface PackageDefLike {
   availableToDelegates: boolean;
 }
 
+export interface AdminGarageSale {
+  id: string;
+  packageName: string;
+  days: number;
+  priceEgp: number;
+  createdAt: number;
+}
+
 export const adminBillingService = {
   // ── Package catalog (admin-defined; the whole billing surface) ────────
   getPackages: async (): Promise<PackageDefLike[]> => {
@@ -37,6 +45,15 @@ export const adminBillingService = {
       method: 'POST',
       body: { garageId, packageId, idempotencyKey }
     });
+  },
+
+  // The garage's purchase history, seen from the admin garage-details page.
+  getGarageSales: async (garageId: string, limit = 5): Promise<AdminGarageSale[]> => {
+    const res = await apiCall<{ success: boolean; sales?: AdminGarageSale[] }>(
+      `/api/admin/garage-sales?garageId=${encodeURIComponent(garageId)}&limit=${limit}`,
+      { method: 'GET' }
+    );
+    return res.sales ?? [];
   },
 
   // ── Package requests (delegate → admin) ──────────────────────────────

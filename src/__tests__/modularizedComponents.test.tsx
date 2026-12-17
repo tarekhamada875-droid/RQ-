@@ -37,7 +37,6 @@ import { ErrorBoundary } from '../components/layout/ErrorBoundary';
 import { GarageSubscriptionCard } from '../components/garage/dashboard/GarageSubscriptionCard';
 import { GarageActiveCountCard } from '../components/garage/dashboard/GarageActiveCountCard';
 import { GarageDashboardHeaderAndDrawer } from '../components/garage/dashboard/GarageDashboardHeaderAndDrawer';
-import { AdminGarageHeroAndStats } from '../components/admin/garage-details/AdminGarageHeroAndStats';
 import { AdminGarageFinancialsSection } from '../components/admin/garage-details/AdminGarageFinancialsSection';
 import type { Garage } from '../types';
 
@@ -125,30 +124,6 @@ const renderWithTheme = (ui: React.ReactElement) => {
 // (Kept as a note for the next person who needs to fill a FastInput here.)
 
 describe('Modularized Admin Components Integrity', () => {
-  it('renders AdminGarageHeroAndStats with correct status and KPI stats', () => {
-    const onToggleLock = vi.fn();
-    const onOpenEditPin = vi.fn();
-
-    renderWithTheme(
-      <AdminGarageHeroAndStats
-        garage={mockGarage}
-       
-        isUpdatingLock={false}
-        onToggleLock={onToggleLock}
-        onOpenEditPin={onOpenEditPin}
-      />
-    );
-
-    expect(screen.getByText('جراج النصر النموذجي')).toBeDefined();
-    expect(screen.getByText('01012345678')).toBeDefined();
-    expect(screen.getByText('نشط')).toBeDefined();
-
-    // Trigger lock button
-    const lockBtn = screen.getByText('إيقاف الخدمة فوراً');
-    fireEvent.click(lockBtn);
-    expect(onToggleLock).toHaveBeenCalledTimes(1);
-  });
-
   it('renders current non-wallet financial settings', () => {
     const onToggleMonthly = vi.fn();
 

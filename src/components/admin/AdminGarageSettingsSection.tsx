@@ -19,6 +19,8 @@ interface AdminGarageSettingsSectionProps {
   hasRateChanges: boolean;
   isSavingRates: boolean;
   handleSaveRates: () => Promise<void> | void;
+  /** The parent row acts as the toggle — skip the section's own header. */
+  headerHidden?: boolean;
 }
 
 export const AdminGarageSettingsSection = ({
@@ -32,12 +34,14 @@ export const AdminGarageSettingsSection = ({
   hasRateChanges,
   isSavingRates,
   handleSaveRates,
+  headerHidden = false,
 }: AdminGarageSettingsSectionProps) => {
   return (
     <>
           {/* ================= ZONE 3: SETTINGS (COLLAPSIBLE ACCORDION) ================= */}
           <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden elev-panel">
             {/* Accordion Header */}
+            {!headerHidden && (
             <button
               onClick={() => setIsZone3Open(!isZone3Open)}
               className="w-full p-5 flex items-center justify-between text-right cursor-pointer"
@@ -58,6 +62,7 @@ export const AdminGarageSettingsSection = ({
                 <ChevronDown className={`w-5 h-5 text-slate-400 ${isZone3Open ? 'rotate-180' : ''}`} />
               </div>
             </button>
+            )}
   
             {/* Accordion Content */}
             {isZone3Open && (

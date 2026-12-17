@@ -5,23 +5,15 @@
 
 import { useState, memo, useRef, useEffect } from 'react';
 import { useBackHandler } from '../../hooks/backHandler';
-import {
-  BadgeCheck,
-  ChevronRight,
-  Trash2,
-  MoreVertical,
-  Package,
-  Settings
-} from 'lucide-react';
+import { ChevronRight, Trash2, MoreVertical, UserPlus, Settings } from 'lucide-react';
 import { Garage } from '../../types';
 import { useAdminGarageDetailsActions } from '../../hooks/useAdminGarageDetailsActions';
 import { useToast } from '../../hooks/toast';
-import { AdminGarageSettingsSection } from './AdminGarageSettingsSection';
-import { AdminGarageHeroAndStats } from './garage-details/AdminGarageHeroAndStats';
-import { AdminGarageFinancialsSection } from './garage-details/AdminGarageFinancialsSection';
+import { AdminGarageHeroCard } from './garage-details/AdminGarageHeroCard';
 import { AdminGarageNominationCard } from './garage-details/AdminGarageNominationCard';
 import { AdminGaragePackageCharge } from './garage-details/AdminGaragePackageCharge';
-import { AdminGarageZoneHead } from './garage-details/AdminGarageZoneHead';
+import { AdminGarageFinancialsSection } from './garage-details/AdminGarageFinancialsSection';
+import { AdminGarageSettingsSection } from './AdminGarageSettingsSection';
 import { AdminGarageModals } from './garage-details/AdminGarageModals';
 
 interface AdminGarageDetailsViewProps {
@@ -36,6 +28,13 @@ interface AdminGarageDetailsViewProps {
   onRefreshAdminLists?: () => Promise<void>;
 }
 
+/**
+ * The wallet layout (owner pick, design «ب — الفلوس أولاً», 2026-12-17):
+ * the package counter is the hero, charging sits right under it with the
+ * purchase history attached, and everything else is slim rows. The one
+ * dangerous action — stopping the service — lives at the very bottom and
+ * needs two taps.
+ */
 export const AdminGarageDetailsView = memo(({
   selectedGarageForDetails,
   allGarages = [],
@@ -48,8 +47,10 @@ export const AdminGarageDetailsView = memo(({
 }: AdminGarageDetailsViewProps) => {
   // ── UI toggle state (stays in the view) ──────────────────────────────
   const [showMenu, setShowMenu] = useState(false);
-  const [isZone3Open, setIsZone3Open] = useState(false);
+  const [isRatesOpen, setIsRatesOpen] = useState(false);
+  const [isNominationOpen, setIsNominationOpen] = useState(false);
   const [showEditGaragePinModal, setShowEditGaragePinModal] = useState(false);
+  const [confirmStop, setConfirmStop] = useState(false);
 
   // ── Back-handler registrations ──────────────────────────────────────
   useBackHandler(() => { setShowEditGaragePinModal(false); return true; }, showEditGaragePinModal);
@@ -65,6 +66,25 @@ export const AdminGarageDetailsView = memo(({
     onRefreshAdminLists,
     showToast,
   });
+
+  const isStopped = selectedGarageForDetails.isLocked || selectedGarageForDetails.isSuspended;
+
+  // Two-tap stop: the first tap arms the button (and disarms itself after
+  // 3s), the second tap actually stops the service. Enabling it back is a
+  // single tap — the safe direction never needs friction.
+  const handleStopTap = () => {
+    if (isStopped) {
+      void actions.handleToggleLock();
+      return;
+    }
+    if (!confirmStop) {
+      setConfirmStop(true);
+      setTimeout(() => setConfirmStop(false), 3000);
+      return;
+    }
+    setConfirmStop(false);
+    void actions.handleToggleLock();
+  };
 
   // ── Menu click-outside ───────────────────────────────────────────────
   const menuRef = useRef<HTMLDivElement>(null);
@@ -84,7 +104,7 @@ export const AdminGarageDetailsView = memo(({
       dir="rtl"
     >
       {/* Header */}
-      <header className="sticky top-0 z-40 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-6 py-3.5 mb-8 elev-panel">
+      <header className="sticky top-0 z-40 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-6 py-3.5 mb-6 elev-panel">
         <div className="max-w-5xl mx-auto flex justify-between items-center h-full">
           <div className="flex items-center gap-3">
             <button
@@ -101,7 +121,7 @@ export const AdminGarageDetailsView = memo(({
             <div>
               <h1 className="text-base font-black text-slate-900 dark:text-white leading-tight">{selectedGarageForDetails.name}</h1>
               <p className="text-[11px] font-bold text-slate-400 dark:text-slate-500">
-                {'تفاصيل وإدارة الجراج'} • <span className="font-mono text-[10px]">المعرّف: {selectedGarageForDetails.id}</span>
+                {'تفاصيل وإدارة الجراج'}
               </p>
             </div>
           </div>
@@ -140,72 +160,118 @@ export const AdminGarageDetailsView = memo(({
         </div>
       </header>
 
-      {/* Three scannable zones with thin divider heads (owner pick: Option B,
-          2026-11-19). Order inside the billing zone follows task frequency:
-          top-up first, then per-garage price, then the quiet monthly toggle. */}
-      <div className="max-w-5xl mx-auto px-6 space-y-6 arrive-group">
-        {/* Zone 1: Status & identity */}
-        <section className="space-y-3">
-          <AdminGarageZoneHead icon={BadgeCheck} label={'الحالة والهوية'} />
-          <AdminGarageHeroAndStats
-            garage={selectedGarageForDetails}
-            isUpdatingLock={actions.isUpdatingLock}
-            onToggleLock={actions.handleToggleLock}
-            onOpenEditPin={() => {
-              // Owner request 2026-11-19: the modal is connected to the PIN
-              // generator — it opens with a fresh safe PIN (never the current
-              // one), and the admin can regenerate or still type their own.
-              // Duplicates (active or previously-used) are refused at save.
-              actions.setGaragePinInput(actions.generateNewGaragePin());
-              actions.setPinError('');
-              setShowEditGaragePinModal(true);
-            }}
-          />
-        </section>
+      <div className="max-w-5xl mx-auto px-6 space-y-4 arrive-group">
+        <AdminGarageHeroCard
+          garage={selectedGarageForDetails}
+          onOpenEditPin={() => {
+            actions.setGaragePinInput(actions.generateNewGaragePin());
+            actions.setPinError('');
+            setShowEditGaragePinModal(true);
+          }}
+        />
 
-        {/* Zone 2: Package & billing */}
-        <section className="space-y-3">
-          <AdminGarageZoneHead icon={Package} label={'الباقة والفوترة'} />
-          <AdminGaragePackageCharge
-            garage={selectedGarageForDetails}
-            onCharged={(updated) => {
-              setSelectedGarageForDetails({
-                ...selectedGarageForDetails,
-                packageEndsAt: updated.packageEndsAt,
-                packageId: updated.packageId,
-                packageName: updated.packageName,
-              });
-              void onRefreshAdminLists?.();
-            }}
-          />
-          <AdminGarageNominationCard
-            garage={selectedGarageForDetails}
-            allGarages={allGarages}
-            onSave={actions.handleSaveNomination}
-            isSaving={actions.isSavingNomination}
-          />
-          <AdminGarageFinancialsSection
-            garage={selectedGarageForDetails}
-            onToggleMonthlySubscribers={actions.handleToggleMonthlySubscribers}
-          />
-        </section>
+        <AdminGaragePackageCharge
+          garage={selectedGarageForDetails}
+          onCharged={(updated) => {
+            setSelectedGarageForDetails({
+              ...selectedGarageForDetails,
+              packageEndsAt: updated.packageEndsAt,
+              packageId: updated.packageId,
+              packageName: updated.packageName,
+            });
+            void onRefreshAdminLists?.();
+          }}
+        />
 
-        {/* Zone 3: Operations & pricing */}
-        <section className="space-y-3">
-          <AdminGarageZoneHead icon={Settings} label={'التشغيل والأسعار'} />
-          <AdminGarageSettingsSection
-            isZone3Open={isZone3Open}
-            setIsZone3Open={setIsZone3Open}
-            rateCheck={actions.rateCheck}
-            hourlyRateInput={actions.hourlyRateInput}
-            setHourlyRateInput={actions.setHourlyRateInput}
-            overnightRateInput={actions.overnightRateInput}
-            setOvernightRateInput={actions.setOvernightRateInput}
-            hasRateChanges={actions.hasRateChanges}
-            isSavingRates={actions.isSavingRates}
-            handleSaveRates={actions.handleSaveRates}
-          />
-        </section>
+        <AdminGarageFinancialsSection
+          garage={selectedGarageForDetails}
+          onToggleMonthlySubscribers={actions.handleToggleMonthlySubscribers}
+        />
+
+        {/* Slim rows: nomination + rates. Each expands in place. */}
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 px-4 elev-panel">
+          <button
+            type="button"
+            onClick={() => setIsNominationOpen(!isNominationOpen)}
+            className="w-full py-3.5 flex items-center gap-3 border-b border-slate-100 dark:border-slate-800 cursor-pointer"
+          >
+            <UserPlus className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            <span className="text-[12.5px] font-black text-slate-900 dark:text-white flex-1 text-right">
+              {'مين اللي رشّح الجراج ده؟'}
+            </span>
+            <span className="text-[10.5px] font-bold text-slate-400">
+              {selectedGarageForDetails.referredByGarageName || 'بدون ترشيح'}
+            </span>
+            <ChevronRight className={`w-4 h-4 text-slate-400 transition-transform ${isNominationOpen ? '-rotate-90' : ''}`} />
+          </button>
+          {isNominationOpen && (
+            <div className="py-3">
+              <AdminGarageNominationCard
+                garage={selectedGarageForDetails}
+                allGarages={allGarages}
+                onSave={actions.handleSaveNomination}
+                isSaving={actions.isSavingNomination}
+              />
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setIsRatesOpen(!isRatesOpen)}
+            className="w-full py-3.5 flex items-center gap-3 cursor-pointer"
+          >
+            <Settings className="w-4 h-4 text-slate-500 shrink-0" />
+            <span className="text-[12.5px] font-black text-slate-900 dark:text-white flex-1 text-right">
+              {'تعريفة أسعار الركنة'}
+            </span>
+            <span className="text-[10.5px] font-bold text-slate-400">
+              {actions.rateCheck.allowed ? 'قابلة للتعديل' : `مقفولة ${actions.rateCheck.daysRemaining} يوم`}
+            </span>
+            <ChevronRight className={`w-4 h-4 text-slate-400 transition-transform ${isRatesOpen ? '-rotate-90' : ''}`} />
+          </button>
+          {isRatesOpen && (
+            <div className="pb-3">
+              <AdminGarageSettingsSection
+                isZone3Open={isRatesOpen}
+                setIsZone3Open={setIsRatesOpen}
+                headerHidden
+                rateCheck={actions.rateCheck}
+                hourlyRateInput={actions.hourlyRateInput}
+                setHourlyRateInput={actions.setHourlyRateInput}
+                overnightRateInput={actions.overnightRateInput}
+                setOvernightRateInput={actions.setOvernightRateInput}
+                hasRateChanges={actions.hasRateChanges}
+                isSavingRates={actions.isSavingRates}
+                handleSaveRates={actions.handleSaveRates}
+              />
+            </div>
+          )}
+        </div>
+
+        {/* Danger zone — the last thing on the page, behind two taps. */}
+        <div className="pt-2">
+          {!isStopped && confirmStop && (
+            <div className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-[11px] font-black text-red-700 mb-2">
+              {'اضغط مرة تانية للتأكيد — الجراج هيفوق عن العمل فوراً'}
+            </div>
+          )}
+          <button
+            type="button"
+            disabled={actions.isUpdatingLock}
+            onClick={handleStopTap}
+            className={`w-full min-h-12 rounded-2xl font-black text-[12.5px] disabled:opacity-60 cursor-pointer ${
+              isStopped
+                ? 'bg-amber-600 text-white'
+                : 'bg-white dark:bg-slate-900 border-2 border-red-200 text-red-600'
+            }`}
+          >
+            {actions.isUpdatingLock
+              ? 'جاري المعالجة...'
+              : isStopped
+                ? 'تفعيل الجراج الآن'
+                : '🛑 إيقاف الخدمة'}
+          </button>
+        </div>
       </div>
 
       {/* Modals */}
