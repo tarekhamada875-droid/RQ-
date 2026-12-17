@@ -5,7 +5,7 @@ import { Garage, Vehicle } from '../../types';
 import { LicensePlateKeyboard } from './LicensePlateKeyboard';
 import { notebookGetVehicleDoc } from '../../offline/localVehicleService';
 import { CheckoutReceipt } from "./CheckoutReceipt";
-import { launchPlateFlight, sweepAllPlateFlights, supportsPlateFlight as supportsFlight } from './plateFlight';
+import { launchPlateFlight, sweepAllPlateFlights, supportsPlateFlight as supportsFlight, PLATE_FLIGHT_MS } from './plateFlight';
 import { holdCounterForLanding, releaseCounterLanding } from './dashboard/GarageActiveCountCard';
 
 interface RegistrationCardProps {
@@ -263,18 +263,51 @@ export const RegistrationCard = memo(({
   // While the plate is airborne the counter card freezes its number
   // (holdCounterForLanding) — the notebook-true count may already have
   // changed underneath, but the reveal waits for the landing.
+  //
+  // Bulletproofing (owner live-report 2026-12-17: counter stuck at 2, then
+  // jumped to 8): the hold is paired with THREE independent releases, so a
+  // missed landing event can never leave the counter frozen — (a) the
+  // flight's own landed promise, (b) a failsafe timer at fall-end + 300ms
+  // that sweeps and releases no matter what, (c) the failure path below,
+  // which also CANCELS a fall that has not launched yet (a failed check-in
+  // used to launch its plate copy anyway, two frames too late to stop).
   const windFallHandleRef = useRef<ReturnType<typeof launchPlateFlight>>(null);
+  const windFallPendingRef = useRef<{
+    rafIds: number[];
+    cancelled: boolean;
+    launched: boolean;
+  } | null>(null);
   const launchWindFall = useCallback((plate: string, origin: DOMRect) => {
     holdCounterForLanding();
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      const target = document.querySelector('[data-rq-counter]')?.getBoundingClientRect() ?? null;
-      const handle = launchPlateFlight({ plate, origin, target });
-      windFallHandleRef.current = handle;
-      if (!handle) {
-        releaseCounterLanding();
-        return;
-      }
-      void handle.landed.then(releaseCounterLanding);
+    window.setTimeout(() => {
+      windFallHandleRef.current?.sweep();
+      windFallHandleRef.current = null;
+      releaseCounterLanding();
+    }, PLATE_FLIGHT_MS + 300);
+    const pending: NonNullable<typeof windFallPendingRef.current> = {
+      rafIds: [],
+      cancelled: false,
+      launched: false,
+    };
+    windFallPendingRef.current = pending;
+    pending.rafIds.push(requestAnimationFrame(() => {
+      pending.rafIds.push(requestAnimationFrame(() => {
+        if (pending.cancelled) return;
+        pending.launched = true;
+        const target = document.querySelector('[data-rq-counter]')?.getBoundingClientRect() ?? null;
+        let handle: ReturnType<typeof launchPlateFlight> = null;
+        try {
+          handle = launchPlateFlight({ plate, origin, target });
+        } catch {
+          handle = null;
+        }
+        windFallHandleRef.current = handle;
+        if (!handle) {
+          releaseCounterLanding();
+          return;
+        }
+        void handle.landed.then(releaseCounterLanding);
+      }));
     }));
   }, []);
 
@@ -321,6 +354,13 @@ export const RegistrationCard = memo(({
     const restorePlate = await handleCheckIn(type, submittedPlate);
     isSubmittingRef.current = false;
     if (restorePlate) {
+      const pending = windFallPendingRef.current;
+      if (pending && !pending.launched) {
+        pending.cancelled = true;
+        for (const id of pending.rafIds) cancelAnimationFrame(id);
+        releaseCounterLanding();
+      }
+      windFallPendingRef.current = null;
       windFallHandleRef.current?.sweep();
       windFallHandleRef.current = null;
       applyPlateChange(restorePlate);
@@ -361,10 +401,14 @@ export const RegistrationCard = memo(({
     const handleOutsideClick = (e: MouseEvent | TouchEvent) => {
       // Don't close if they click inside the card containing the keyboard
       if (
-        isInputFocused && 
-        inputRef.current && 
+        isInputFocused &&
+        inputRef.current &&
         !inputRef.current.contains(e.target as Node)
       ) {
+        // Owner rule (2026-12-17): outside taps never disturb the keypad
+        // process while a plate draft exists — the dashboard only comes
+        // back when a button is tapped or the draft is fully deleted.
+        if (newPlateNumber) return;
         setIsInputFocused(false);
       }
     };
@@ -374,7 +418,7 @@ export const RegistrationCard = memo(({
       document.removeEventListener('mousedown', handleOutsideClick);
       document.removeEventListener('touchstart', handleOutsideClick);
     };
-  }, [isInputFocused, setIsInputFocused, inputRef]);
+  }, [isInputFocused, setIsInputFocused, inputRef, newPlateNumber]);
 
   // AUDIT (owner request 2026-12-02): deterministic teardown. Unmounting while
   // a ghost is mid-flight cancels every tracked animation immediately — no
