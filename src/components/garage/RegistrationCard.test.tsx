@@ -2,11 +2,12 @@ import { createRef, memo } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RegistrationCard } from './RegistrationCard';
-import { CheckoutReceipt, CHECKOUT_PAPER_ARIA, DELETE_KNOB_ARIA } from './CheckoutReceipt';
+import { CheckoutReceipt, CHECKOUT_PAPER_ARIA, DELETE_KNOB_ARIA, ARM_HINT_LABEL } from './CheckoutReceipt';
 import type { Vehicle } from '../../types';
 import { createMemoryNotebookStorage } from '../../offline/memoryStorage';
 import { setNotebookForTests } from '../../offline/notebookInstance';
-import { sweepAllPlateFlights } from './plateFlight';
+import { sweepAllPlateFlights, PLATE_FLIGHT_MS } from './plateFlight';
+import { isCounterHeld } from './dashboard/GarageActiveCountCard';
 
 // The wind fall launches two frames after the tap (the counter card must be
 // measured first). Without this file-level sweep a finished test's pending
@@ -186,6 +187,21 @@ describe('RegistrationCard accessible plate input', () => {
     const plateText = getPlateText();
     expect(plateText).toContain('١');
   });
+
+  it('outside taps never disturb the keypad while a draft exists (owner rule 2026-12-17) — the escape returns only when the draft is fully deleted', () => {
+    const setIsInputFocused = vi.fn();
+    renderRegistrationCard({ isInputFocused: true, setIsInputFocused });
+
+    typePlateSa5();
+    fireEvent.mouseDown(document.body);
+    expect(setIsInputFocused).not.toHaveBeenCalled();
+
+    // Delete every typed character — the outside tap works again.
+    fireEvent.click(screen.getByRole('button', { name: 'حذف آخر حرف' }));
+    fireEvent.click(screen.getByRole('button', { name: 'حذف آخر حرف' }));
+    fireEvent.mouseDown(document.body);
+    expect(setIsInputFocused).toHaveBeenCalledWith(false);
+  });
 });
 
 describe('RegistrationCard already-inside mode (notebook lookup, phase 5 sweep 2026-12-19)', () => {
@@ -318,8 +334,9 @@ describe('RegistrationCard already-inside mode (notebook lookup, phase 5 sweep 2
 
     // The delete exit is present…
     expect(await screen.findByRole('button', { name: DELETE_KNOB })).toBeInTheDocument();
-    // …but the paper is not a checkout button here at all — tapping it
-    // can never confirm a 0 price.
+    // …and there is NO paper at all (owner decision 2026-12-17: no price to
+    // settle means no receipt — the red bar stands alone as the exit).
+    expect(document.querySelector('.receipt-paper')).toBeNull();
     expect(screen.queryByRole('button', { name: RECEIPT_PAPER })).toBeNull();
     expect(screen.queryByText('\u062e\u0631\u0648\u062c')).toBeNull();
     expect(onConfirmCheckOut).not.toHaveBeenCalled();
@@ -434,6 +451,52 @@ describe('RegistrationCard already-inside mode (notebook lookup, phase 5 sweep 2
       expect(flightClones()).toHaveLength(0);
       expect(getPlateText()).toContain('س');
     });
+
+    it('a failure that resolves BEFORE the launch frames cancels the fall — no clone ever, gate released (owner report 2026-12-17)', async () => {
+      let resolveCheckIn!: (value: string | null) => void;
+      const handleCheckIn = vi.fn(() => new Promise<string | null>((resolve) => {
+        resolveCheckIn = resolve;
+      }));
+      renderRegistrationCard({ isInputFocused: true, handleCheckIn, knownInsideVehicles: [] });
+
+      typePlateSa5();
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /^ساعة/ }));
+      });
+      // The write answers (retryable failure) while the fall is still only
+      // scheduled — the launch must be cancelled, not just swept after.
+      await act(async () => {
+        resolveCheckIn('س 5');
+      });
+      expect(getPlateText()).toContain('س');
+
+      await flushFlightFrames();
+      expect(flightClones()).toHaveLength(0);
+      expect(isCounterHeld()).toBe(false);
+    });
+
+    it('a landing event that never arrives cannot freeze the counter — the failsafe releases it (owner live report: stuck at 2, jumped to 8)', async () => {
+      // Real timers only: faking setTimeout freezes jsdom's rAF, and the
+      // failsafe beat itself is what is under test here.
+      const handleCheckIn = vi.fn(() => new Promise<string | null>(() => {}));
+      renderRegistrationCard({ isInputFocused: true, handleCheckIn, knownInsideVehicles: [] });
+
+      typePlateSa5();
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /^ساعة/ }));
+      });
+      await flushFlightFrames();
+      expect(flightClones()).toHaveLength(1);
+      expect(isCounterHeld()).toBe(true);
+
+      // Past fall-end + 300ms the failsafe sweeps the copy and releases
+      // the gate — no landing event required.
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, PLATE_FLIGHT_MS + 400));
+      });
+      expect(flightClones()).toHaveLength(0);
+      expect(isCounterHeld()).toBe(false);
+    }, 10000);
   });
 
   it('restores the echo state with the restored plate (no stale red button)', async () => {
@@ -803,7 +866,7 @@ describe('RegistrationCard fly-to-plate slots (owner spec 2026-12-02)', () => {
       document.querySelectorAll('[data-rq-flight]').forEach((el) => el.remove());
     });
 
-    it('the first tap alone never fires; after 4s the arm reverts with a shake', async () => {
+    it('the first tap alone never fires; after 4s the arm reverts silently (owner simplification 2026-12-17: plain amber + static hint, no rings/tape/shake)', async () => {
       const { props } = await renderInsideReceipt();
       typePlateSa5();
       const paper = await screen.findByRole('button', { name: RECEIPT_PAPER });
@@ -814,6 +877,12 @@ describe('RegistrationCard fly-to-plate slots (owner spec 2026-12-02)', () => {
       vi.useFakeTimers();
       fireEvent.click(paper);
       expect(document.querySelector('.receipt-paper-armed')).not.toBeNull();
+      expect(screen.getByText(ARM_HINT_LABEL)).toBeInTheDocument();
+      // The retired theatrics exist nowhere (owner rule: the plate is the
+      // only actor).
+      expect(document.querySelector('.receipt-tape')).toBeNull();
+      expect(document.querySelector('.receipt-armed-stage')).toBeNull();
+      expect(document.querySelector('.receipt-shake')).toBeNull();
 
       act(() => {
         vi.advanceTimersByTime(3999);
@@ -929,8 +998,9 @@ describe('RegistrationCard fly-to-plate slots (owner spec 2026-12-02)', () => {
       expect(screen.queryByText('\u0627\u0633\u062a\u0645\u0631 \u0628\u0627\u0644\u0636\u063a\u0637')).toBeNull();
       expect(screen.queryByText('\u0627\u0636\u063a\u0637 \u0645\u0637\u0648\u0651\u0644\u0627\u064b \u0663 \u062b\u0648\u0627\u0646\u064d \u0644\u0644\u062e\u0631\u0648\u062c')).toBeNull();
       expect(screen.queryByText('\u0627\u0636\u063a\u0637 \u0645\u0637\u0648\u0651\u0644\u0627\u064b \u0665 \u062b\u0648\u0627\u0646\u064d \u0644\u062d\u0630\u0641 \u0627\u0644\u0633\u064a\u0627\u0631\u0629')).toBeNull();
-      // The retired two-tap arm labels (different strings from the new hint) too.
-      expect(screen.queryByText('\u0627\u0636\u063a\u0637 \u062a\u0627\u0646\u064a \u0644\u0644\u062a\u0623\u0643\u064a\u062f')).toBeNull();
+      // The retired two-tap arm labels (the long variant was retired by the
+      // 2026-12-17 simplification; the short one is the live hint) too.
+      expect(screen.queryByText('\u0627\u0636\u063a\u0637 \u062a\u0627\u0646\u064a \u0641\u064a \u0623\u064a \u0645\u0643\u0627\u0646 \u0644\u0644\u062a\u0623\u0643\u064a\u062f')).toBeNull();
       expect(screen.queryByText('\u062a\u0623\u0643\u064a\u062f \u0627\u0644\u062d\u0630\u0641')).toBeNull();
     });
   });

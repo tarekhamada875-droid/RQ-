@@ -27,13 +27,14 @@ interface CheckoutReceiptProps {
 
 export const CHECKOUT_PAPER_ARIA = '\u062a\u0623\u0643\u064a\u062f \u0627\u0644\u062e\u0631\u0648\u062c';
 export const DELETE_KNOB_ARIA = '\u0627\u0633\u062d\u0628 \u0644\u0625\u062a\u0645\u0627\u0645 \u0627\u0644\u062d\u0630\u0641';
-export const ARM_HINT_LABEL = '\u0627\u0636\u063a\u0637 \u062a\u0627\u0646\u064a \u0641\u064a \u0623\u064a \u0645\u0643\u0627\u0646 \u0644\u0644\u062a\u0623\u0643\u064a\u062f';
+export const ARM_HINT_LABEL = '\u0627\u0636\u063a\u0637 \u062a\u0627\u0646\u064a \u0644\u0644\u062a\u0623\u0643\u064a\u062f';
 
 const DEFAULT_TAP_COOL_DOWN_MS = 700;
 
-// Owner-approved design (design-lab checkout-v9, 2026-12-14): the paper IS
-// the checkout button — tap once to arm (hazard yellow + sonar rings), tap
-// again to confirm. 4s without confirming reverts with a shake.
+// Owner-approved design (simplified 2026-12-17): the paper IS the checkout
+// button — tap once to arm (plain amber + a static hint line), tap again to
+// confirm. 4s without confirming reverts silently. No rings, no tape, no
+// shake — the plate is the only actor in the garage (owner rule).
 const ARM_REVERT_MS = 4000;
 // Delete is a full-width red slide under the paper: drag past 60% and LIFT
 // the finger — the slide finishes on its own. Lifting earlier snaps back.
@@ -53,12 +54,12 @@ const buzzDelete = () => {
 /**
  * CheckoutReceipt — the in-place checkout ticket.
  *
- * Owner-approved redesign (design-lab checkout-v9, played and picked live):
- * the paper itself is the tap target (checkout), and deletion is a gesture —
- * a red slide under the paper with a single trash-icon knob. The two actions
- * are mutually exclusive: arming the paper folds the slide away; grabbing
- * the knob cancels the arm. Inside the 0-price grace window the paper is
- * inert (no checkout at all) and the slide stands alone as the exit.
+ * Owner-approved redesign: the paper itself is the tap target (checkout),
+ * and deletion is a gesture — a red slide under the paper with a single
+ * trash-icon knob. The two actions are mutually exclusive: arming the paper
+ * folds the slide away; grabbing the knob cancels the arm. Inside the
+ * 0-price grace window there is NO paper at all — the slide stands alone
+ * as the exit (owner decision 2026-12-17).
  */
 export const CheckoutReceipt = memo(function CheckoutReceipt({
   vehicle,
@@ -87,14 +88,12 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
   const [confirmed, setConfirmed] = useState(false);
   const [cooling, setCooling] = useState(coolDownMs > 0);
   const [armed, setArmed] = useState(false);
-  const [shaking, setShaking] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [dragProgress, setDragProgress] = useState(0);
   const [knobX, setKnobX] = useState(0);
   const [deleting, setDeleting] = useState(false);
 
   const armTimerRef = useRef<NodeJS.Timeout | null>(null);
-  const shakeTimerRef = useRef<NodeJS.Timeout | null>(null);
   const deleteTimerRef = useRef<NodeJS.Timeout | null>(null);
   const trackRef = useRef<HTMLDivElement | null>(null);
   const paperRef = useRef<HTMLDivElement | null>(null);
@@ -109,32 +108,27 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
 
   useEffect(() => () => {
     if (armTimerRef.current) clearTimeout(armTimerRef.current);
-    if (shakeTimerRef.current) clearTimeout(shakeTimerRef.current);
     if (deleteTimerRef.current) clearTimeout(deleteTimerRef.current);
   }, []);
 
   // One action at a time: arming the paper folds the delete slide away;
   // grabbing the knob cancels the arm (owner rule, design-lab v5+).
-  const disarm = (withShake: boolean) => {
+  const disarm = () => {
     if (armTimerRef.current) clearTimeout(armTimerRef.current);
     armTimerRef.current = null;
     setArmed(false);
-    if (withShake) {
-      setShaking(true);
-      shakeTimerRef.current = setTimeout(() => setShaking(false), 450);
-    }
   };
 
   const handlePaperTap = () => {
-    if (cooling || isLoading || confirmed || shaking) return;
+    if (cooling || isLoading || confirmed) return;
     // Grace rule (owner report 2026-12-05): a 0 price must never offer a
     // checkout — inside the grace window the only exit is the slide.
     if (isFreeGraceExit) return;
     if (!armed) {
       setArmed(true);
-      armTimerRef.current = setTimeout(() => disarm(true), ARM_REVERT_MS);
+      armTimerRef.current = setTimeout(() => disarm(), ARM_REVERT_MS);
     } else {
-      disarm(false);
+      disarm();
       setConfirmed(true);
       onConfirm(vehicle);
     }
@@ -157,7 +151,7 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
     }
     dragStartXRef.current = e.clientX;
     setDragging(true);
-    if (armed) disarm(false);
+    if (armed) disarm();
   };
 
   const onKnobMove = (e: ReactPointerEvent) => {
@@ -203,29 +197,84 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
       : `${formatArabicDigits(minutes)} \u062f`;
   const parts = formatEntryTimeParts(vehicle.entryTime || now, now);
 
+  // Owner decision (2026-12-17): inside the 0-price grace window there is
+  // NO receipt at all — no price to settle means no paper. The delete bar
+  // stands alone as the exit (erase as if the entry never existed). A
+  // cross-device entry (cannot be deleted here) gets the spoken fact only.
+  if (isFreeGraceExit) {
+    return (
+      <div className="self-contained mt-2 w-full select-none relative">
+        {!canDelete && (
+          <div className="text-center text-[11px] font-bold text-slate-500 bg-white border border-dashed border-slate-200 rounded-xl px-2.5 py-2">
+            {'لسه جوه مهلة الصفر — الخروج ببلاش. الحذف من الجهاز اللي سجّل السيارة'}
+          </div>
+        )}
+        <div
+          ref={trackRef}
+          className={`receipt-dtrack touch-none select-none${!canDelete ? ' opacity-50 pointer-events-none' : ''}`}
+        >
+          <div
+            className="receipt-dfill"
+            style={{ transform: `scaleX(${dragProgress})`, transition: dragging ? 'none' : 'transform 300ms' }}
+            aria-hidden="true"
+          />
+          <div className={`receipt-dhint${dragging ? ' receipt-dhint-dim' : ''}`} aria-hidden="true">
+            <span className="receipt-darrows">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><path d="M15 6l-6 6 6 6" /></svg>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><path d="M15 6l-6 6 6 6" /></svg>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><path d="M15 6l-6 6 6 6" /></svg>
+            </span>
+          </div>
+          <div
+            ref={knobRef}
+            role="button"
+            aria-label={DELETE_KNOB_ARIA}
+            aria-disabled={isLoading || !canDelete || undefined}
+            onPointerDown={onKnobDown}
+            onPointerMove={onKnobMove}
+            onPointerUp={onKnobUp}
+            onPointerCancel={onKnobUp}
+            onContextMenu={(e) => e.preventDefault()}
+            className={`receipt-dknob${!dragging && !deleting ? ' receipt-dknob-idle' : ''}`}
+            style={{
+              transform: `translateX(${knobX}px)`,
+              opacity: deleting ? 0 : 1,
+              transition: deleting
+                ? 'transform 300ms ease-in, opacity 300ms'
+                : dragging
+                  ? 'none'
+                  : 'transform 450ms cubic-bezier(0.2, 1.6, 0.4, 1)',
+            }}
+          >
+            {isLoading && loadingType === 'delete' ? (
+              <Spinner className="!text-white" />
+            ) : (
+              <Trash2 className="w-7 h-7" strokeWidth={2.4} />
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
       className={`self-contained mt-2 w-full flex flex-col gap-2.5 select-none relative`}
     >
-      <div className={`relative w-full${armed ? ' receipt-armed-stage' : ''}`}>
-        {/* THE paper — it IS the checkout button now. Tap once: armed
-            (hazard yellow + sonar rings). Tap again: confirmed. */}
+      <div className="relative w-full">
+        {/* THE paper — it IS the checkout button now. Tap once: armed (plain
+            amber + static hint). Tap again: confirmed. No rings, no tape, no
+            shake — the plate is the only actor (owner rule 2026-12-17). */}
         <div
-          role={isFreeGraceExit ? undefined : 'button'}
-          aria-label={isFreeGraceExit ? undefined : CHECKOUT_PAPER_ARIA}
-          aria-pressed={armed && !isFreeGraceExit ? true : undefined}
+          role="button"
+          aria-label={CHECKOUT_PAPER_ARIA}
+          aria-pressed={armed || undefined}
           aria-disabled={cooling || isLoading || undefined}
           onClick={handlePaperTap}
           onContextMenu={(e) => e.preventDefault()}
           ref={paperRef}
-          className={`receipt-paper touch-manipulation relative flex-1 min-w-0 rounded-2xl border-2 border-slate-900 bg-[#faf9f6] px-4 pt-5 pb-4 flex flex-col gap-4 justify-center overflow-hidden${armed ? ' receipt-paper-armed' : ''}${shaking ? ' receipt-shake' : ''}${cooling ? ' receipt-guard' : ''}`}
+          className={`receipt-paper touch-manipulation relative flex-1 min-w-0 rounded-2xl border-2 border-slate-900 bg-[#faf9f6] px-4 pt-5 pb-4 flex flex-col gap-4 justify-center overflow-hidden${armed ? ' receipt-paper-armed' : ''}${cooling ? ' receipt-guard' : ''}`}
         >
-          {armed && (
-            <>
-              <span className="receipt-tape receipt-tape-top" aria-hidden="true" />
-              <span className="receipt-tape receipt-tape-bottom" aria-hidden="true" />
-            </>
-          )}
 
           {/* Receipt header — owner meta pick ٤ (2026-12-05): the arrival time
               as a tiny cash-receipt header line above the price. */}
@@ -238,7 +287,7 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
           </div>
 
           {/* THE price — huge, centered, currency to its left, sun-readable.
-              It is the only thing that scales when the paper arms. */}
+              It never scales — the paper only changes color when armed. */}
           {vehicle.isSubscriber ? (
             <div className="flex flex-col items-center leading-none">
               <span className="text-4xl font-black text-amber-600">
@@ -251,7 +300,7 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
           ) : (
             <div className="flex flex-col items-center leading-none">
               <div className="flex items-baseline justify-center gap-2.5">
-                <p className={`receipt-price text-[clamp(104px,32vw,140px)] font-black text-slate-900 font-mono tabular-nums leading-none text-center tracking-[-2px]${armed ? ' receipt-price-armed' : ''}`}>
+                <p className="receipt-price text-[clamp(104px,32vw,140px)] font-black text-slate-900 font-mono tabular-nums leading-none text-center tracking-[-2px]">
                   {formatArabicDigits(computedCost)}
                 </p>
                 <span className="text-[28px] font-black text-slate-500">
@@ -263,16 +312,10 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
 
           {/* Duration pill stands alone, centered — owner meta pick ٤ (2026-12-05). */}
           <div className="flex justify-center">
-            <span className={`inline-flex items-center rounded-full px-4 py-2 text-[17px] font-black tabular-nums shadow-sm${armed ? ' receipt-durpill-armed' : ' bg-amber-600 text-white'}`}>
+            <span className="inline-flex items-center rounded-full px-4 py-2 text-[17px] font-black tabular-nums shadow-sm bg-amber-600 text-white">
               {duration}
             </span>
           </div>
-
-          {isFreeGraceExit && (
-            <div className="text-center text-[11px] font-bold text-slate-500 bg-white border border-dashed border-slate-200 rounded-xl px-2.5 py-2">
-              {'لسه جوه مهلة الصفر — الخروج ببلاش، فالورقة مش زرار. الحذف من الشريط الأحمر اللي تحت'}
-            </div>
-          )}
 
           {armed && (
             <div className="receipt-armhint" aria-hidden="true">

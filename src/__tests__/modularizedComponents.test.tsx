@@ -243,6 +243,26 @@ describe('Modularized Garage Dashboard Components Integrity', () => {
     expect(screen.getByTestId('inside-count-digits').textContent).toContain('٤');
   });
 
+  it('counts overlapping holds (owner live report 2026-12-17: counter stuck then jumped) — the first landing cannot reveal while another plate is airborne', () => {
+    const { rerender } = renderWithTheme(<GarageActiveCountCard count={2} shimmerColor="#f59e0b" />);
+
+    holdCounterForLanding();
+    holdCounterForLanding();
+    rerender(<ThemeProvider><ToastProvider><GarageActiveCountCard count={4} shimmerColor="#f59e0b" /></ToastProvider></ThemeProvider>);
+    expect(screen.getByTestId('inside-count-digits').textContent).toContain('٢');
+
+    act(() => {
+      releaseCounterLanding();
+    });
+    // One plate landed, the other is still airborne — the reveal waits.
+    expect(screen.getByTestId('inside-count-digits').textContent).toContain('٢');
+
+    act(() => {
+      releaseCounterLanding();
+    });
+    expect(screen.getByTestId('inside-count-digits').textContent).toContain('٤');
+  });
+
   it('renders nothing for a garage with no package expiry stamped', () => {
     const { container } = renderWithTheme(
       <GarageSubscriptionCard garage={{ ...mockGarage, packageEndsAt: undefined } as any} />

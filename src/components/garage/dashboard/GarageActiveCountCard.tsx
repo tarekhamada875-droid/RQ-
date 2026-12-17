@@ -30,25 +30,31 @@ interface GarageActiveCountCardProps {
 }
 
 // ── Landing gate (module scope — the flight lives outside React) ─────────
-let counterHoldActive = false;
+// Counted, not boolean (owner live-report 2026-12-17: the counter stuck at 2
+// then jumped to 8): every falling plate holds once and releases exactly
+// once, so an overlapping second check-in can never be unfrozen by the
+// first plate's landing — and a release can never orphan a hold.
+let counterHoldDepth = 0;
 let counterReleaseListeners: Array<() => void> = [];
 
 /** Freeze the displayed number: a plate is falling towards this card. */
 export function holdCounterForLanding(): void {
-  counterHoldActive = true;
+  counterHoldDepth += 1;
 }
 
-/** The plate landed — show the notebook-true count now. */
+/** The plate landed — reveal the notebook-true count when the LAST
+ *  airborne plate of this burst has landed. */
 export function releaseCounterLanding(): void {
-  if (!counterHoldActive) return;
-  counterHoldActive = false;
+  if (counterHoldDepth <= 0) return;
+  counterHoldDepth -= 1;
+  if (counterHoldDepth > 0) return;
   const listeners = counterReleaseListeners;
   counterReleaseListeners = [];
   for (const listener of listeners) listener();
 }
 
 export function isCounterHeld(): boolean {
-  return counterHoldActive;
+  return counterHoldDepth > 0;
 }
 
 function subscribeCounterRelease(listener: () => void): () => void {

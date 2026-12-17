@@ -108,16 +108,23 @@ export function launchPlateFlight(opts: {
   const drop = hasTarget
     ? (target!.top + target!.height * 0.5) - (opts.origin.top + opts.origin.height * 0.5)
     : (typeof window !== 'undefined' ? window.innerHeight - opts.origin.top : 400) + 60;
-  const anim = el.animate(
-    [
-      { transform: 'translateY(0) rotate(0deg) scale(1)', opacity: 1 },
-      { transform: 'translateY(18%) rotate(4deg) scale(0.97)', opacity: 1, offset: 0.22 },
-      { transform: 'translateY(' + Math.round(drop * 0.62) + 'px) rotate(-4deg) scale(0.9)', opacity: 1, offset: 0.58 },
-      { transform: 'translateY(' + Math.round(drop * 0.97) + 'px) rotate(2deg) scale(0.8)', opacity: 0.9, offset: 0.86 },
-      { transform: 'translateY(' + Math.round(drop) + 'px) rotate(0deg) scale(0.7)', opacity: 0 }
-    ],
-    { duration: PLATE_FLIGHT_MS, easing: 'ease-in', fill: 'forwards' }
-  );
-  track(anim);
+  // A throwing animate (browser quirk, mid-navigation) must never leave the
+  // copy stuck on screen: the flight finishes instantly, `landed` resolves,
+  // and the counter gate releases on that beat.
+  try {
+    const anim = el.animate(
+      [
+        { transform: 'translateY(0) rotate(0deg) scale(1)', opacity: 1 },
+        { transform: 'translateY(18%) rotate(4deg) scale(0.97)', opacity: 1, offset: 0.22 },
+        { transform: 'translateY(' + Math.round(drop * 0.62) + 'px) rotate(-4deg) scale(0.9)', opacity: 1, offset: 0.58 },
+        { transform: 'translateY(' + Math.round(drop * 0.97) + 'px) rotate(2deg) scale(0.8)', opacity: 0.9, offset: 0.86 },
+        { transform: 'translateY(' + Math.round(drop) + 'px) rotate(0deg) scale(0.7)', opacity: 0 }
+      ],
+      { duration: PLATE_FLIGHT_MS, easing: 'ease-in', fill: 'forwards' }
+    );
+    track(anim);
+  } catch {
+    finish();
+  }
   return { landed, sweep: finish };
 }
