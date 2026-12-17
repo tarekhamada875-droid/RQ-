@@ -4,7 +4,7 @@
  */
 
 import { describe, it, expect, vi, beforeAll } from 'vitest';
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import React from 'react';
 import { ThemeProvider } from '../utils/ThemeContext';
 import { ToastProvider } from '../hooks/toast';
@@ -35,7 +35,7 @@ vi.mock('../hooks/garageDataContext', () => ({
 import { LandscapeMobileView } from '../components/layout/LandscapeMobileView';
 import { ErrorBoundary } from '../components/layout/ErrorBoundary';
 import { GarageSubscriptionCard } from '../components/garage/dashboard/GarageSubscriptionCard';
-import { GarageActiveCountCard, holdCounterForLanding, releaseCounterLanding } from '../components/garage/dashboard/GarageActiveCountCard';
+import { GarageActiveCountCard } from '../components/garage/dashboard/GarageActiveCountCard';
 import { GarageDashboardHeaderAndDrawer } from '../components/garage/dashboard/GarageDashboardHeaderAndDrawer';
 import { AdminGarageHeroAndStats } from '../components/admin/garage-details/AdminGarageHeroAndStats';
 import { AdminGarageFinancialsSection } from '../components/admin/garage-details/AdminGarageFinancialsSection';
@@ -229,37 +229,12 @@ describe('Modularized Garage Dashboard Components Integrity', () => {
     expect((label.parentElement as HTMLElement).style.backgroundColor).toBe('rgb(245, 158, 11)');
   });
 
-  it('freezes the shown number while a plate is falling and reveals it on landing (owner rule: adds up once it lands)', () => {
+  it('shows the true count INSTANTLY — no landing gate can freeze it (owner decision 2026-12-17: correctness beats choreography)', () => {
     const { rerender } = renderWithTheme(<GarageActiveCountCard count={3} shimmerColor="#f59e0b" />);
     expect(screen.getByTestId('inside-count-digits').textContent).toContain('٣');
 
-    holdCounterForLanding();
+    // The count prop is the displayed number, same render, no gate in between.
     rerender(<ThemeProvider><ToastProvider><GarageActiveCountCard count={4} shimmerColor="#f59e0b" /></ToastProvider></ThemeProvider>);
-    expect(screen.getByTestId('inside-count-digits').textContent).toContain('٣');
-
-    act(() => {
-      releaseCounterLanding();
-    });
-    expect(screen.getByTestId('inside-count-digits').textContent).toContain('٤');
-  });
-
-  it('counts overlapping holds (owner live report 2026-12-17: counter stuck then jumped) — the first landing cannot reveal while another plate is airborne', () => {
-    const { rerender } = renderWithTheme(<GarageActiveCountCard count={2} shimmerColor="#f59e0b" />);
-
-    holdCounterForLanding();
-    holdCounterForLanding();
-    rerender(<ThemeProvider><ToastProvider><GarageActiveCountCard count={4} shimmerColor="#f59e0b" /></ToastProvider></ThemeProvider>);
-    expect(screen.getByTestId('inside-count-digits').textContent).toContain('٢');
-
-    act(() => {
-      releaseCounterLanding();
-    });
-    // One plate landed, the other is still airborne — the reveal waits.
-    expect(screen.getByTestId('inside-count-digits').textContent).toContain('٢');
-
-    act(() => {
-      releaseCounterLanding();
-    });
     expect(screen.getByTestId('inside-count-digits').textContent).toContain('٤');
   });
 
