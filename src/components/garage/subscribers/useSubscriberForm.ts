@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { adminService } from '../../../services';
 import type { Subscriber, Garage } from '../../../types';
 import { getCleanPlate, getRawPlate } from '../../../utils/plates';
-import { getCairoDateKey } from '../../../domain/garage/businessDay';
+import { getCairoDateKey } from '../../../../shared/domain/cairoDate';
 import { getStorage } from '../../../utils/storage';
 import { parseDateKey, formatDateKey } from '../../../utils/dates';
 import { useAsyncAction } from '../../../hooks/useAsyncAction';

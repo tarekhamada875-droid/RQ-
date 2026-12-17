@@ -23,7 +23,7 @@ import { useGarageDashboardLiveData } from "../../hooks/useGarageDashboardLiveDa
 import { useOnlineMoments } from "../../hooks/useOnlineMoments";
 import { useNotebookHealth } from "../../hooks/useNotebookHealth";
 import { useNotebookInsideCount } from "../../hooks/useNotebookInsideCount";
-import { getCairoDateKey } from "../../domain/garage/businessDay";
+import { getCairoDateKey } from "../../../shared/domain/cairoDate";
 import type { Garage } from "../../types";
 
 type ToastType = 'success' | 'error' | 'info';
