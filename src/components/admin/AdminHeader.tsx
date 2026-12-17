@@ -28,10 +28,10 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
   menuRef,
 }) => {
   const handleBack = () => {
-    // All settings tabs live under catalog_settings in the sidebar, so the
-    // header back must match the in-page back (income used to jump to
-    // 'garages' instead).
-    if (['admin-pin', 'active_sessions', 'income', 'packages'].includes(activeTab)) {
+    // Settings sub-screens return to the settings hub; every top-level tab
+    // (packages and income included — they were promoted out of Settings)
+    // returns to the garages home.
+    if (['admin-pin', 'active_sessions'].includes(activeTab)) {
       setActiveTab('catalog_settings');
     } else {
       setActiveTab('garages');
