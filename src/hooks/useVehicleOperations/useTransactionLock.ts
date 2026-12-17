@@ -1,46 +1,38 @@
 /**
- * Transaction lock — a shared, per-garage transaction lock that prevents
+ * Transaction lock — a shared, per-garage in-flight guard that prevents
  * overlapping check-in, check-out, and delete. Split from
  * useVehicleOperations.ts (F1, pure move).
  *
- * The lock has a 3-second minimum floor from submission — even if the Worker
- * responds instantly, controls stay disabled (isLoading stays true) until the
- * feedback animation has had time to complete. A slow request extends the
- * lock; the timer does NOT cancel or expire the request.
+ * Owner decision 2026-12-17: the online-era 3-second minimum floor is
+ * deleted as if it never existed. In the local-first model the notebook
+ * write confirms in milliseconds, so the floor protected nothing — it only
+ * taxed every car. The lock now guards exactly the in-flight window: a tap
+ * that lands while a write is genuinely running gets the "اضغط تاني"
+ * toast, and the UI unlocks the instant the write confirms.
  *
- * IMPORTANT: isLoading must stay true for the ENTIRE lock window, not just
- * the request. The finally block must release the lock BEFORE setting
- * isLoading false, so the UI stays visibly disabled until the 3s floor ends.
+ * isLoading is still part of the guard so a write that spans renders is
+ * never missed.
  */
 import { useRef, useCallback } from 'react';
 
 export function useTransactionLock(isLoading: boolean) {
-  const MIN_LOCK_MS = 3000;
-  const transactionLockUntilRef = useRef<number>(0);
+  const inFlightRef = useRef(false);
 
-  /** Returns true if a transaction is currently locked (in-flight or within
-   *  the minimum feedback window). Checked synchronously by both check-in
-   *  and check-out guards. */
+  /** Returns true while a transaction is genuinely in flight. Checked
+   *  synchronously by both check-in and check-out guards. */
   const isTransactionLocked = useCallback(() => {
-    return Date.now() < transactionLockUntilRef.current || isLoading;
+    return inFlightRef.current || isLoading;
   }, [isLoading]);
 
-  /** Acquires the lock. Called at the start of check-in / check-out / delete.
-   *  Sets the minimum floor; the request itself may extend it. */
+  /** Acquires the lock. Called at the start of check-in / check-out / delete. */
   const acquireTransactionLock = useCallback(() => {
-    transactionLockUntilRef.current = Date.now() + MIN_LOCK_MS;
+    inFlightRef.current = true;
   }, []);
 
-  /** Releases the lock, but not before the minimum floor has elapsed. Resolves
-   *  immediately if the floor has passed, otherwise waits the remainder.
-   *  MUST be awaited BEFORE setting isLoading false, so the UI stays visibly
-   *  disabled for the entire 3s window. */
+  /** Releases the lock. Kept async — every caller awaits it before clearing
+   *  isLoading, so the in-flight flag can never outlive the write. */
   const releaseTransactionLock = useCallback(async () => {
-    const remaining = transactionLockUntilRef.current - Date.now();
-    if (remaining > 0) {
-      await new Promise<void>((resolve) => setTimeout(resolve, remaining));
-    }
-    transactionLockUntilRef.current = 0;
+    inFlightRef.current = false;
   }, []);
 
   return { isTransactionLocked, acquireTransactionLock, releaseTransactionLock };

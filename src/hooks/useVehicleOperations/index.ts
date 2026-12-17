@@ -3,7 +3,7 @@
  * useVehicleOperations.ts (F1, pure moves, zero logic edits). One module per
  * cluster:
  *   - asyncLock.ts             module-level one-at-a-time operation lock
- *   - useTransactionLock.ts    the shared 3s-floor transaction lock
+ *   - useTransactionLock.ts    the shared in-flight transaction lock
  *   - useVehicleOverlayState.ts overlay/loading state with the D6 rule
  *   - useKnownInsideVehicles.ts Worker-confirmed instant-lookup echo (perf plan 2026-12-01)
  * The three operation handlers stay here — they compose the clusters.
@@ -70,16 +70,17 @@ export function useVehicleOperations({
     const formatted = formatPlateNumber(plateValue);
 
     // Owner bug report 2026-12-05 ("it does not register the first time"):
-    // a tap swallowed by the 3s transaction lock used to return null — the
+    // a tap swallowed while an earlier write was still in flight used to
+    // return null — the
     // SAME value as success — so RegistrationCard cleared the plate and the
     // swallowed tap looked exactly like a completed check-in that never
     // reached the server. A swallowed tap must restore the plate instead
     // (the retryable-error contract), so the worker sees that nothing
     // happened and can simply tap again.
     // Owner bug report 2026-12-19 ("it may not register the plate till I
-    // type another one"): offline ops are instant, so a fast operator taps
-    // inside the 3s feedback window constantly — and the silent restore
-    // reads as a dead button. The swallow must SAY so.
+    // type another one"): offline ops are instant, so a fast operator can
+    // tap while a write is still in flight — and the silent restore reads
+    // as a dead button. The swallow must SAY so.
     if (isTransactionLocked()) {
       showToast('ثانية واحدة — الحركة اللي فاتت لسه بتتسجل، اضغط تاني', 'info');
       soundManager.play('error');
@@ -277,8 +278,10 @@ export function useVehicleOperations({
         return formatted;
       }
     } finally {
-      // release the lock BEFORE setting isLoading false, so the UI
-      // stays visibly disabled for the entire 3s minimum window.
+      // Release the lock BEFORE clearing isLoading: while a write is genuinely
+      // running the UI stays disabled (owner decision 2026-12-17 — no minimum
+      // floor anymore), and the instant it confirms the operator can type the
+      // next car.
       await releaseTransactionLock();
       overlay.setIsLoading(false);
       overlay.setLoadingType(null);
@@ -382,8 +385,9 @@ export function useVehicleOperations({
         overlay.setSelectedVehicle(null);
       }
     } finally {
-      // release the lock BEFORE setting isLoading false, so the UI
-      // stays visibly disabled for the entire 3s minimum window.
+      // Release the lock BEFORE clearing isLoading: while a write is genuinely
+      // running the UI stays disabled (owner decision 2026-12-17 — no minimum
+      // floor anymore), and the instant it confirms the operator can act again.
       await releaseTransactionLock();
       overlay.setIsLoading(false);
       overlay.setLoadingType(null);
@@ -463,8 +467,8 @@ export function useVehicleOperations({
       // The vehicle remains in the list and the user can retry.
     } finally {
       deletingVehicleRef.current = null;
-      // Release the lock BEFORE clearing isLoading so the UI stays visibly
-      // disabled for the entire 3s minimum window (matches check-in/check-out).
+      // Release the lock BEFORE clearing isLoading — no minimum floor
+      // (owner decision 2026-12-17, matches check-in/check-out).
       await releaseTransactionLock();
       overlay.setIsLoading(false);
       overlay.setLoadingType(null);
