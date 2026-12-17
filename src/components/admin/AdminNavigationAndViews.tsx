@@ -154,17 +154,45 @@ export const AdminNavigationAndViews: React.FC<AdminNavigationAndViewsProps> = (
               <span>{'الأشخاص'}</span>
             </button>
 
+            {/* Tab 4: Packages — the billing surface, promoted out of Settings (owner simplification audit, 2026-12) */}
+            <button
+              type="button"
+              onClick={() => setActiveTab('packages')}
+              className={`flex shrink-0 snap-start items-center justify-center sm:flex-1 gap-2.5 px-4 py-2.5 rounded-xl font-black text-xs cursor-pointer ${
+                activeTab === 'packages'
+                  ? 'bg-slate-900 dark:bg-amber-400 text-amber-400 dark:text-slate-950 '
+                  : 'text-slate-500 '
+              }`}
+            >
+              <Package className={`w-4 h-4 ${activeTab === 'packages' ? 'text-current' : 'text-amber-500'}`} />
+              <span>{'الباقات'}</span>
+            </button>
+
+            {/* Tab 5: Income — the owner's money view, promoted out of Settings */}
+            <button
+              type="button"
+              onClick={() => setActiveTab('income')}
+              className={`flex shrink-0 snap-start items-center justify-center sm:flex-1 gap-2.5 px-4 py-2.5 rounded-xl font-black text-xs cursor-pointer ${
+                activeTab === 'income'
+                  ? 'bg-slate-900 dark:bg-amber-400 text-amber-400 dark:text-slate-950 '
+                  : 'text-slate-500 '
+              }`}
+            >
+              <Banknote className={`w-4 h-4 ${activeTab === 'income' ? 'text-current' : 'text-emerald-600'}`} />
+              <span>{'الدخل'}</span>
+            </button>
+
             {/* Tab 4: Settings */}
             <button
               type="button"
               onClick={() => setActiveTab('catalog_settings')}
               className={`flex shrink-0 snap-start items-center justify-center sm:flex-1 gap-2.5 px-4 py-2.5 rounded-xl font-black text-xs cursor-pointer ${
-                  activeTab === 'catalog_settings' || activeTab === 'admin-pin' || activeTab === 'active_sessions' || activeTab === 'packages' || activeTab === 'income'
+                  activeTab === 'catalog_settings' || activeTab === 'admin-pin' || activeTab === 'active_sessions'
                   ? 'bg-slate-900 dark:bg-amber-400 text-amber-400 dark:text-slate-950 '
                   : 'text-slate-500 '
               }`}
             >
-              <SettingsIcon className={`w-4 h-4 ${(activeTab === 'catalog_settings' || activeTab === 'admin-pin' || activeTab === 'active_sessions' || activeTab === 'packages' || activeTab === 'income') ? 'text-current' : 'text-sky-500'}`} />
+              <SettingsIcon className={`w-4 h-4 ${(activeTab === 'catalog_settings' || activeTab === 'admin-pin' || activeTab === 'active_sessions') ? 'text-current' : 'text-sky-500'}`} />
               <span>{'الإعدادات'}</span>
             </button>
           </div>
@@ -227,40 +255,6 @@ export const AdminNavigationAndViews: React.FC<AdminNavigationAndViewsProps> = (
                 <ChevronRight className={`w-4 h-4 text-slate-400 rotate-180`} />
               </div>
             </div>
-
-            {/* Packages — the whole billing surface: garages buy TIME */}
-            <div
-              onClick={() => setActiveTab('packages')}
-              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 rounded-2xl cursor-pointer flex flex-col justify-between h-36 group "
-            >
-              <div className="flex items-center justify-between">
-                <h3 className="font-black text-slate-900 dark:text-white text-base">باقات الجراجات</h3>
-                <div className="w-11 h-11 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0">
-                  <Package className="w-5 h-5" />
-                </div>
-              </div>
-              <div className="flex items-center justify-between text-xs text-slate-400 font-bold">
-                <span>مدّد اشتراك أي جراج أو عدّل الباقات</span>
-                <ChevronRight className={`w-4 h-4 text-slate-400 rotate-180`} />
-              </div>
-            </div>
-
-            {/* Income — owner feature 2026-11-23: lifetime money-in + history */}
-            <div
-              onClick={() => setActiveTab('income')}
-              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 rounded-2xl cursor-pointer flex flex-col justify-between h-36 group "
-            >
-              <div className="flex items-center justify-between">
-                <h3 className="font-black text-slate-900 dark:text-white text-base">{'الدخل'}</h3>
-                <div className="w-11 h-11 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0">
-                  <Banknote className="w-5 h-5" />
-                </div>
-              </div>
-              <div className="flex items-center justify-between text-xs text-slate-400 font-bold">
-                <span>إجمالي وسجل الفلس اللي الجراجات دفعته</span>
-                <ChevronRight className={`w-4 h-4 text-slate-400 rotate-180`} />
-              </div>
-            </div>
           </div>
         </div>
       ) : activeTab === 'garages' ? (
@@ -292,9 +286,9 @@ export const AdminNavigationAndViews: React.FC<AdminNavigationAndViewsProps> = (
       ) : activeTab === 'active_sessions' ? (
         <AdminActiveSessionsView onLogout={onLogout} onImmediateLogout={onImmediateLogout} onBack={() => setActiveTab('catalog_settings')} showToast={showToast} />
       ) : activeTab === 'packages' ? (
-        <AdminPackagesView onBack={() => setActiveTab('catalog_settings')} showToast={showToast} />
+        <AdminPackagesView onBack={() => setActiveTab('garages')} showToast={showToast} />
       ) : activeTab === 'income' ? (
-        <AdminIncomeView onBack={() => setActiveTab('catalog_settings')} showToast={showToast} />
+        <AdminIncomeView onBack={() => setActiveTab('garages')} showToast={showToast} />
       ) : activeTab === 'admin-pin' ? (
         <AdminPinSettingsView
           onCancel={() => setActiveTab('catalog_settings')}

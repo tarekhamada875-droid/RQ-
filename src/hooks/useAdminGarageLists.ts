@@ -37,7 +37,6 @@ type AdminTab =
 const SUB_TABS_RETURNING_TO_CATALOG: ReadonlySet<AdminTab> = new Set([
   'admin-pin',
   'active_sessions',
-  'income',
 ]);
 
 interface UseAdminGarageListsResult {
