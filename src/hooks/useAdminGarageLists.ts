@@ -19,28 +19,18 @@ import { useBackHandler } from './backHandler';
  *     the garage list changes, not on every keystroke.
  *   - approvedGarages, displayedGarages — derived lists.
  *   - mainScrollRef + scroll-to-top-on-tab-change effect.
- *   - One useBackHandler entry: pressing back from a sub-tab (admin-pin,
- *     active_sessions, etc.) returns to 'catalog_settings'.
+ *   - One useBackHandler entry: pressing back from any tab returns to that
+ *     tab's parent per adminTabs.ts (sub-tabs → settings hub, top tabs →
+ *     the garages home).
  *
  * Extracted Stage 4 of the structural refactor. Previously these
  * 5 useState + 4 useMemo + 2 useEffect + 1 useBackHandler lived inline
  * in AdminDashboard.tsx.
  */
 
-type AdminTab =
-  | 'garages' | 'packages' | 'people' | 'requests'
-  | 'catalog_settings' | 'admin-pin' | 'active_sessions'
-  | 'income';
+import { parentTabOf, TOP_LEVEL_ADMIN_TABS, type AdminTab } from '../components/admin/adminTabs';
 
-const LIVE_ADMIN_TABS: ReadonlySet<AdminTab> = new Set([
-  'garages', 'packages', 'people', 'requests',
-  'catalog_settings', 'admin-pin', 'active_sessions', 'income',
-]);
-
-const SUB_TABS_RETURNING_TO_CATALOG: ReadonlySet<AdminTab> = new Set([
-  'admin-pin',
-  'active_sessions',
-]);
+const LIVE_ADMIN_TABS = TOP_LEVEL_ADMIN_TABS;
 
 interface UseAdminGarageListsResult {
   activeTab: AdminTab;
@@ -63,11 +53,10 @@ export function useAdminGarageLists(allGarages: Garage[]): UseAdminGarageListsRe
     if (!LIVE_ADMIN_TABS.has(activeTab)) setActiveTab('garages');
   }, [activeTab, setActiveTab]);
 
-  // ── Back-handler for sub-tabs ──────────────────────────────────────
-  // Pressing back from a settings sub-tab returns to the catalog root.
+  // Back from any tab goes to that tab's parent (adminTabs.ts is the map).
   useBackHandler(
-    () => { setActiveTab('catalog_settings'); return true; },
-    SUB_TABS_RETURNING_TO_CATALOG.has(activeTab),
+    () => { setActiveTab(parentTabOf(activeTab)); return true; },
+    activeTab !== 'garages' && parentTabOf(activeTab) !== 'garages',
   );
 
   const mainScrollRef = useRef<HTMLElement>(null);

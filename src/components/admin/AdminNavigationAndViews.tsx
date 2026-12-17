@@ -2,6 +2,7 @@ import React, { Suspense } from 'react';
 import { Garage, Delegate } from '../../types';
 import type { DelegatePackageRequest } from '../../services/delegateService';
 import { useAdmin } from '../../hooks/adminContext';
+import { parentTabOf } from './adminTabs';
 import { DelayedFallback } from '../layout/LoadingFallbacks';
 import {
   Car,
@@ -282,14 +283,14 @@ export const AdminNavigationAndViews: React.FC<AdminNavigationAndViewsProps> = (
           handleRejectGarage={handleRejectGarage}
         />
       ) : activeTab === 'active_sessions' ? (
-        <AdminActiveSessionsView onLogout={onLogout} onImmediateLogout={onImmediateLogout} onBack={() => setActiveTab('catalog_settings')} showToast={showToast} />
+        <AdminActiveSessionsView onLogout={onLogout} onImmediateLogout={onImmediateLogout} onBack={() => setActiveTab(parentTabOf('active_sessions'))} showToast={showToast} />
       ) : activeTab === 'packages' ? (
-        <AdminPackagesView onBack={() => setActiveTab('garages')} showToast={showToast} />
+        <AdminPackagesView onBack={() => setActiveTab(parentTabOf('packages'))} showToast={showToast} />
       ) : activeTab === 'income' ? (
-        <AdminIncomeView onBack={() => setActiveTab('garages')} showToast={showToast} />
+        <AdminIncomeView onBack={() => setActiveTab(parentTabOf('income'))} showToast={showToast} />
       ) : activeTab === 'admin-pin' ? (
         <AdminPinSettingsView
-          onCancel={() => setActiveTab('catalog_settings')}
+          onCancel={() => setActiveTab(parentTabOf('admin-pin'))}
         />
       ) : null}
       </Suspense>

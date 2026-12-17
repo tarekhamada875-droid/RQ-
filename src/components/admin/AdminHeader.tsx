@@ -1,4 +1,5 @@
 import React from 'react';
+import { parentTabOf, type AdminTab } from './adminTabs';
 import {
   Shield,
   MoreVertical,
@@ -28,14 +29,9 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
   menuRef,
 }) => {
   const handleBack = () => {
-    // Settings sub-screens return to the settings hub; every top-level tab
-    // (packages and income included — they were promoted out of Settings)
-    // returns to the garages home.
-    if (['admin-pin', 'active_sessions'].includes(activeTab)) {
-      setActiveTab('catalog_settings');
-    } else {
-      setActiveTab('garages');
-    }
+    // One map decides where back goes (adminTabs.ts) — same parent as the
+    // in-page back buttons and the phone's back handler.
+    setActiveTab(parentTabOf(activeTab as AdminTab));
   };
 
   return (
