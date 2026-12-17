@@ -69,7 +69,7 @@ describe('Phase 3 completion — garage create (D1-only)', () => {
       phone: '01000000001',
       hourlyRate: 10,
       status: 'approved',
-      packageId: 'trial_7d',
+      packageId: 'trial_2d',
       carsInside: 0
     });
     expect(garage.isTrial).toBe(1);

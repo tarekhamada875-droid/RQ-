@@ -99,7 +99,7 @@ describe('Phase 3 completion — garage update (D1-only)', () => {
     const res = await (await adminPost('/api/garages/update', { id: 'g-upd', status: 'approved' })).json();
     expect(res).toEqual({ success: true });
     const garage = await db.prepare('SELECT status, isTrial, packageId, packageEndsAt FROM garages WHERE id = ?').bind('g-upd').first() as any;
-    expect(garage).toMatchObject({ status: 'approved', isTrial: 1, packageId: 'trial_7d' });
+    expect(garage).toMatchObject({ status: 'approved', isTrial: 1, packageId: 'trial_2d' });
     expect(Number(garage.packageEndsAt)).toBeGreaterThan(Date.now());
     const summary = await db.prepare('SELECT summaryScope, stale FROM admin_summary WHERE id = ?').bind('global').first() as any;
     expect(summary).toMatchObject({ summaryScope: 'admin', stale: 1 });

@@ -161,7 +161,7 @@ export const AdminAddGarageModal: React.FC<AdminAddGarageModalProps> = ({
             <div className="flex items-center gap-2.5 p-3 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 rounded-xl">
               <Gift className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
               <p className="text-xs font-bold text-amber-700 dark:text-amber-300 leading-snug">
-                {'باقة تجربة مجانية 7 أيام تُفعّل تلقائيًا عند الإنشاء'}
+                {'باقة تجربة مجانية يومين تُفعّل تلقائيًا عند الإنشاء'}
               </p>
             </div>
 

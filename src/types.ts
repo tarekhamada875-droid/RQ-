@@ -49,7 +49,7 @@ export interface Garage {
    * check-ins are refused once this passes; check-outs always work.
    */
   packageEndsAt?: TimestampValue;
-  /** The id of the package currently stamped on the garage ('trial_7d' for the free trial). */
+  /** The id of the package currently stamped on the garage ('trial_2d' for the free trial). */
   packageId?: string | null;
   /** The display name of the currently stamped package. */
   packageName?: string | null;

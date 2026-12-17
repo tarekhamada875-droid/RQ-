@@ -29,11 +29,11 @@ export const PACKAGE_DAYS_MIN = 1;
 export const PACKAGE_DAYS_MAX = 3650;
 export const PACKAGE_PRICE_MAX_EGP = 1_000_000;
 
-/** The free trial stamped onto a new admin-created garage: 7 days, price 0. */
+/** The free trial stamped onto a new admin-created garage: 2 days, price 0 (owner decision 2026-12-17). */
 export const TRIAL_PACKAGE: PackageDef = {
-  id: 'trial_7d',
+  id: 'trial_2d',
   name: 'تجربة مجانية',
-  days: 7,
+  days: 2,
   priceEgp: 0,
   delegateCommissionEgp: 0,
   availableToDelegates: false
