@@ -12,13 +12,12 @@ import { useBackHandler } from './backHandler';
  *
  * Responsibilities:
  *   - activeTab state (persisted to localStorage) + legacy-tab migration
- *     effect (older browser storage may point at retired tabs like
- *     'overview' / 'trial_leads' — those
- *     values are normalized to their successors on mount).
+ *     effect (older browser storage may point at a value that no longer
+ *     names a live tab — it is normalized to the garages home on mount).
  *   - adminSearch state (keystrokes from AdminHeader's search field).
  *   - Pre-normalized search index (searchableGarages) — built once when
  *     the garage list changes, not on every keystroke.
- *   - approvedGarages, pendingGarages, displayedGarages — derived lists.
+ *   - approvedGarages, displayedGarages — derived lists.
  *   - mainScrollRef + scroll-to-top-on-tab-change effect.
  *   - One useBackHandler entry: pressing back from a sub-tab (admin-pin,
  *     active_sessions, etc.) returns to 'catalog_settings'.
@@ -29,10 +28,14 @@ import { useBackHandler } from './backHandler';
  */
 
 type AdminTab =
-  | 'overview' | 'garages' | 'packages' | 'people' | 'delegates'
-  | 'requests' | 'trial_leads' | 'admin-pin'
-  | 'catalog_settings' | 'active_sessions'
+  | 'garages' | 'packages' | 'people' | 'requests'
+  | 'catalog_settings' | 'admin-pin' | 'active_sessions'
   | 'income';
+
+const LIVE_ADMIN_TABS: ReadonlySet<AdminTab> = new Set([
+  'garages', 'packages', 'people', 'requests',
+  'catalog_settings', 'admin-pin', 'active_sessions', 'income',
+]);
 
 const SUB_TABS_RETURNING_TO_CATALOG: ReadonlySet<AdminTab> = new Set([
   'admin-pin',
@@ -45,25 +48,19 @@ interface UseAdminGarageListsResult {
   adminSearch: string;
   setAdminSearch: (tab: string) => void;
   approvedGarages: Garage[];
-  pendingGarages: Garage[];
   displayedGarages: Garage[];
   mainScrollRef: React.RefObject<HTMLElement | null>;
 }
 
 export function useAdminGarageLists(allGarages: Garage[]): UseAdminGarageListsResult {
-  // `activeTab` includes retired values ('overview' | 'trial_leads')
-  // so the redirect effect below can detect and migrate them out
-  // of older browsers' localStorage. They have no UI surface.
-  // ('packages' used to be retired too — the subscription-packages view
-  // now owns it, so it stays a live tab.)
   const [activeTab, setActiveTab] = useLocalStorageState<AdminTab>('app_admin_tab', 'garages');
   const [adminSearch, setAdminSearch] = useState<string>('');
 
-  // Older browser storage may point at retired tabs. Normalize these saved
-  // values without touching user data. ('packages' is a live tab again —
-  // the subscription-packages view — so it must NOT be migrated.)
+  // One guard for stale saved tabs: a value that no longer names a live tab
+  // (old browsers' localStorage) lands on the garages home instead of
+  // rendering a blank screen.
   useEffect(() => {
-    if (activeTab === 'trial_leads' || activeTab === 'overview') setActiveTab('garages');
+    if (!LIVE_ADMIN_TABS.has(activeTab)) setActiveTab('garages');
   }, [activeTab, setActiveTab]);
 
   // ── Back-handler for sub-tabs ──────────────────────────────────────
@@ -84,11 +81,6 @@ export function useAdminGarageLists(allGarages: Garage[]): UseAdminGarageListsRe
 
   const approvedGarages = useMemo(
     () => sortGaragesNewestFirst(allGarages.filter(g => g.status !== 'pending')),
-    [allGarages],
-  );
-
-  const pendingGarages = useMemo(
-    () => sortGaragesNewestFirst(allGarages.filter(g => g.status === 'pending')),
     [allGarages],
   );
 
@@ -129,7 +121,6 @@ export function useAdminGarageLists(allGarages: Garage[]): UseAdminGarageListsRe
     adminSearch,
     setAdminSearch,
     approvedGarages,
-    pendingGarages,
     displayedGarages,
     mainScrollRef,
   };

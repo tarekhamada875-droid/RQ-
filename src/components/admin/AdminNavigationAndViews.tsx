@@ -100,8 +100,7 @@ export const AdminNavigationAndViews: React.FC<AdminNavigationAndViewsProps> = (
   return (
     <>
       {/* Top Navigation Bar with Horizontal Scrolling */}
-      {(
-        <div className="mb-5 border-b border-slate-200 dark:border-slate-800 pb-4">
+      <div className="mb-5 border-b border-slate-200 dark:border-slate-800 pb-4">
           <div className="flex items-center gap-2 p-1.5 bg-slate-100 dark:bg-slate-800/80 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-x-auto scrollbar-hide no-scrollbar hide-scroll-bar touch-pan-x snap-x snap-mandatory">
             {/* Tab 1: Garages */}
             <button
@@ -145,12 +144,12 @@ export const AdminNavigationAndViews: React.FC<AdminNavigationAndViewsProps> = (
               type="button"
               onClick={() => setActiveTab('people')}
               className={`flex shrink-0 snap-start items-center justify-center sm:flex-1 gap-2.5 px-4 py-2.5 rounded-xl font-black text-xs cursor-pointer ${
-                activeTab === 'people' || activeTab === 'delegates'
+                activeTab === 'people'
                   ? 'bg-slate-900 dark:bg-amber-400 text-amber-400 dark:text-slate-950 '
                   : 'text-slate-500 '
               }`}
             >
-              <Users className={`w-4 h-4 ${(activeTab === 'people' || activeTab === 'delegates') ? 'text-current' : 'text-indigo-500'}`} />
+              <Users className={`w-4 h-4 ${(activeTab === 'people') ? 'text-current' : 'text-indigo-500'}`} />
               <span>{'الأشخاص'}</span>
             </button>
 
@@ -197,14 +196,13 @@ export const AdminNavigationAndViews: React.FC<AdminNavigationAndViewsProps> = (
             </button>
           </div>
         </div>
-      )}
 
       {/* key={activeTab} remounts the wrapper on every tab switch, replaying
           the screen-arrive entrance — each tab arrives like a fresh page.
           Depth pass A1 (owner request, 2026-12-05). */}
       <div key={activeTab} className="screen-arrive">
       <Suspense fallback={<TabLoadingFallback />}>
-      {activeTab === 'people' || activeTab === 'delegates' ? (
+      {activeTab === 'people' ? (
         <AdminPeopleView
           delegates={delegates}
           allGarages={approvedGarages}
