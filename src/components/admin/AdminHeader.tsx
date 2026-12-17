@@ -52,10 +52,10 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
                   e.stopPropagation();
                   handleBack();
                 }}
-                className="flex items-center justify-center w-8 h-8 bg-slate-900 dark:bg-amber-400 text-amber-400 dark:text-slate-950 rounded-lg outline-none cursor-pointer shrink-0"
+                className="flex items-center justify-center w-8 h-8 bg-slate-900 dark:bg-slate-800 text-white dark:text-slate-200 rounded-lg outline-none cursor-pointer shrink-0"
                 title={'رجوع'}
               >
-                <ChevronRight className={`w-4 h-4 text-amber-400 dark:text-slate-950 stroke-[3.5] `} />
+                <ChevronRight className={`w-4 h-4 text-white dark:text-slate-200 stroke-[3.5] `} />
               </button>
             )}
             <div className="hidden sm:flex w-8 h-8 bg-slate-900 dark:bg-slate-800 rounded-lg items-center justify-center text-white">
@@ -68,10 +68,10 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
           <div className="flex items-center gap-2.5 relative" ref={menuRef}>
             <button 
               onClick={() => setShowMenu(!showMenu)}
-              className={`w-8 h-8 rounded-lg flex items-center justify-center outline-none border-2 ${
-                showMenu 
-                  ? 'bg-amber-100 dark:bg-amber-950/40 border-amber-300 dark:border-amber-700/80 text-amber-600 dark:text-amber-400'
-                  : 'bg-amber-50/30 dark:bg-amber-950/10 border-amber-100/50 dark:border-amber-900/50 text-amber-600 dark:text-amber-400'
+              className={`w-8 h-8 rounded-lg flex items-center justify-center outline-none border ${
+                showMenu
+                  ? 'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400'
               }`}
             >
               <MoreVertical className="w-4 h-4 stroke-[3]" />
@@ -92,7 +92,7 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
                   <div className="p-3 sm:p-4 border-b border-slate-100 dark:border-slate-800/60 font-sans">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-3">
-                        <div className="w-12 h-12 rounded-2xl bg-amber-400 dark:bg-amber-400 flex items-center justify-center text-slate-950 font-extrabold shrink-0">
+                        <div className="w-12 h-12 rounded-2xl bg-slate-900 dark:bg-slate-800 flex items-center justify-center text-white dark:text-slate-200 font-extrabold shrink-0">
                           <Shield className="w-6 h-6 stroke-[2.5]" />
                         </div>
                         <div className="flex flex-col text-right">
@@ -125,8 +125,8 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
                       className="w-full flex items-center justify-between p-2.5 bg-[#faf9f6] dark:bg-slate-900 text-slate-800 dark:text-slate-200 rounded-xl border-2 border-slate-200 dark:border-slate-800 outline-none cursor-pointer"
                     >
                       <div className="flex items-center gap-2.5">
-                        <div className="w-8 h-8 rounded-lg bg-slate-900 dark:bg-amber-400 text-amber-400 dark:text-slate-950 flex items-center justify-center shrink-0 ">
-                          <Sliders className="w-4 h-4 text-amber-400 dark:text-slate-950" />
+                        <div className="w-8 h-8 rounded-lg bg-slate-900 dark:bg-slate-800 text-white dark:text-slate-200 flex items-center justify-center shrink-0 ">
+                          <Sliders className="w-4 h-4 text-white dark:text-slate-200" />
                         </div>
                         <span className="font-bold text-sm text-slate-800 dark:text-slate-200">{'إعدادات المظهر'}</span>
                       </div>

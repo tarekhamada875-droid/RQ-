@@ -259,6 +259,7 @@ export const AdminNavigationAndViews: React.FC<AdminNavigationAndViewsProps> = (
       ) : activeTab === 'garages' ? (
         <AdminGaragesTabView
           displayedGarages={displayedGarages}
+          statsGarages={approvedGarages}
           hasMore={adminGarageHasMore && !adminSearch}
           isLoading={adminListsLoading}
           hasError={adminListsError}
