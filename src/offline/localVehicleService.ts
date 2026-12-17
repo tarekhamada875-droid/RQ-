@@ -55,16 +55,7 @@ export interface LocalFirstVehicleService {
     | { success: false; error: string; envelope?: Record<string, unknown> }
   >;
   checkOutVehicle(garageId: string, vehicleId: string): Promise<
-    | {
-        success: true;
-        cost: number;
-        carsInside: number;
-        totalVehiclesOut: number;
-        todayRevenue: number;
-        totalRevenue: number;
-        todayCount: number;
-        lastTransactionDate: string;
-      }
+    | { success: true; cost: number }
     | { success: false; error: string }
   >;
   deleteVehicle(garageId: string, vehicleId: string): Promise<boolean>;
@@ -126,7 +117,6 @@ export function createLocalVehicleService(getStorage: () => Promise<NotebookStor
       }
 
       notifyNotebookChanged();
-      const profile = await storage.getGarageProfile();
       return {
         success: true,
         data: {
@@ -139,15 +129,11 @@ export function createLocalVehicleService(getStorage: () => Promise<NotebookStor
             entryTime: new Date(result.car.entryTime).toISOString(),
             staffName: result.car.enteredByName,
             isSubscriber: result.car.isSubscriber
-          },
-          carsInside: (await storage.listCarsInside()).length,
-          dailyCount: profile?.todayCount ?? 0,
-          lastTransactionDate: profile?.lastTransactionDate ?? getCairoDateKey(new Date())
-          // NO `credits` here on purpose (owner bug report 2026-12-19): the
-          // chip burn already refreshed the box card via the notebook change
-          // signal. Reporting the box remainder as `credits` made the hook
-          // write it into the SERVER wallet field, so the balance showed
-          // box + box and dropped by 2 per car.
+          }
+          // NO counters here (owner simplification 2026-12-17): the counter
+          // card and the reports read the notebook directly. And NO
+          // `credits` (owner bug report 2026-12-19): the package model keeps
+          // no client-side balance.
         }
       };
     },
@@ -165,17 +151,7 @@ export function createLocalVehicleService(getStorage: () => Promise<NotebookStor
         return { success: false, error: serverMessage(result.error) };
       }
       notifyNotebookChanged();
-      const profile = await storage.getGarageProfile();
-      return {
-        success: true,
-        cost: result.cost,
-        carsInside: (await storage.listCarsInside()).length,
-        totalVehiclesOut: profile?.totalVehiclesOut ?? 0,
-        todayRevenue: profile?.todayRevenue ?? 0,
-        totalRevenue: profile?.totalRevenue ?? 0,
-        todayCount: profile?.todayCount ?? 0,
-        lastTransactionDate: profile?.lastTransactionDate ?? getCairoDateKey(new Date())
-      };
+      return { success: true, cost: result.cost };
     },
 
     async deleteVehicle(garageId, vehicleId) {

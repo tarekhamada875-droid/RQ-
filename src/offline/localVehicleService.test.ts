@@ -1,8 +1,9 @@
 /**
- * Local vehicle service tests (Phase 4a) — pins the ENVELOPE contract the
- * hook depends on: check-in returns {success, data:{vehicle, carsInside,
- * dailyCount}} with NO money field of any kind (the package model keeps no
- * money on the phone); errors carry the SAME Arabic strings the Worker
+ * Local vehicle service tests — pins the ENVELOPE contract the hook depends
+ * on: check-in returns {success, data:{vehicle}} and checkout {success, cost}
+ * — NO counters, NO money fields (owner simplification 2026-12-17: the
+ * counter and the reports read the notebook directly, so the envelopes carry
+ * only what the app reads); errors carry the SAME Arabic strings the Worker
  * sends so the hook's phrase matching behaves identically offline.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -61,8 +62,8 @@ describe('localVehicleService', () => {
     expect(res.success).toBe(true);
     const data = (res as { success: true; data: Record<string, unknown> }).data;
     expect(data.credits).toBeUndefined();
-    expect(data.carsInside).toBe(1);
-    expect(data.dailyCount).toBe(1);
+    expect(data.carsInside).toBeUndefined();
+    expect(data.dailyCount).toBeUndefined();
     expect((data.vehicle as { plateNumberRaw: string }).plateNumberRaw).toBe('abc123');
   });
 
@@ -125,12 +126,11 @@ describe('localVehicleService', () => {
     const res = await service.checkOutVehicle('garage-1', 'abc123');
 
     expect(res.success).toBe(true);
-    const out = res as { success: true; cost: number; carsInside: number; todayRevenue: number; todayCount: number };
+    const out = res as { success: true; cost: number; carsInside?: number; todayRevenue?: number };
     const hours = Math.max(1, Math.ceil((Date.now() - Number(car?.entryTime)) / (1000 * 60 * 60)));
     expect(out.cost).toBe(Math.min(999, hours * 20));
-    expect(out.carsInside).toBe(0);
-    expect(out.todayRevenue).toBe(out.cost);
-    expect(out.todayCount).toBe(1);
+    expect(out.carsInside).toBeUndefined();
+    expect(out.todayRevenue).toBeUndefined();
   });
 
   it('hasActiveSubscriber answers from the synced notebook list', async () => {

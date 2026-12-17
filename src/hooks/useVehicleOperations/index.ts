@@ -13,7 +13,6 @@ import { Garage, Vehicle } from '../../types';
 import { soundManager } from '../../utils/sounds';
 import { useServerTimeGetNow } from '../serverTimeContext';
 import { getRawPlate, formatPlateNumber } from '../../utils/plates';
-import { getCairoDateKey } from '../../domain/garage/businessDay';
 import { localVehicleService } from '../../offline/localVehicleService';
 
 import { withAsyncLock } from './asyncLock';
@@ -23,7 +22,6 @@ import { useKnownInsideVehicles } from './useKnownInsideVehicles';
 
 interface UseVehicleOperationsProps {
   garage: Garage | null;
-  setGarage: React.Dispatch<React.SetStateAction<Garage | null>>;
   isOnline: boolean;
   showToast: (msg: string, type?: 'success' | 'error' | 'info') => void;
   closeKeyboard: () => void;
@@ -31,7 +29,6 @@ interface UseVehicleOperationsProps {
 
 export function useVehicleOperations({
   garage,
-  setGarage,
   isOnline,
   showToast,
   closeKeyboard,
@@ -156,23 +153,15 @@ export function useVehicleOperations({
       // idempotency claim). Never fabricate local state from it — the
       // operator must see that the check-in is NOT confirmed, or a ghost
       // "inside" car with a stale balance is exactly what gets displayed.
-      if (!serverData?.vehicle && typeof serverData?.carsInside !== 'number') {
+      if (!serverData?.vehicle) {
         showToast('تعذر تأكيد إدخال السيارة — حاول مرة أخرى', 'error');
         return formatted;
       }
 
-      const countPatch: Partial<Garage> = {};
-      if (typeof serverData?.carsInside === 'number') countPatch.carsInside = serverData.carsInside;
-      if (typeof serverData?.dailyCount === 'number') {
-        countPatch.todayCount = serverData.dailyCount;
-        countPatch.lastTransactionDate = typeof serverData.lastTransactionDate === 'string'
-          ? serverData.lastTransactionDate
-          : getCairoDateKey();
-      }
-      if (Object.keys(countPatch).length > 0) {
-        (countPatch as any)._confirmedTransactionUntil = Date.now() + 2000;
-        setGarage(prev => prev ? { ...prev, ...countPatch } : prev);
-      }
+      // Owner simplification 2026-12-17: no garage-number patching here.
+      // The counter card and the reports read the notebook directly; the
+      // old server-era counter patch (and its 2s stale-snapshot guard)
+      // was written, defended and preserved — and read by nothing.
       soundManager.play('checkIn');
 
       // PERF (owner plan 2026-12-01): record the Worker-confirmed vehicle in
@@ -314,17 +303,8 @@ export function useVehicleOperations({
         throw new Error((res as { error: string }).error);
       }
 
-      const serverGaragePatch: Partial<Garage> = {};
-      if (typeof (res as { carsInside?: number }).carsInside === 'number') serverGaragePatch.carsInside = (res as { carsInside: number }).carsInside;
-      if (typeof (res as { totalVehiclesOut?: number }).totalVehiclesOut === 'number') serverGaragePatch.totalVehiclesOut = (res as { totalVehiclesOut: number }).totalVehiclesOut;
-      if (typeof (res as { todayRevenue?: number }).todayRevenue === 'number') serverGaragePatch.todayRevenue = (res as { todayRevenue: number }).todayRevenue;
-      if (typeof (res as { totalRevenue?: number }).totalRevenue === 'number') serverGaragePatch.totalRevenue = (res as { totalRevenue: number }).totalRevenue;
-      if (typeof (res as { todayCount?: number }).todayCount === 'number') serverGaragePatch.todayCount = (res as { todayCount: number }).todayCount;
-      if (typeof (res as { lastTransactionDate?: string }).lastTransactionDate === 'string') serverGaragePatch.lastTransactionDate = (res as { lastTransactionDate: string }).lastTransactionDate;
-      if (Object.keys(serverGaragePatch).length > 0) {
-        (serverGaragePatch as any)._confirmedTransactionUntil = Date.now() + 2000;
-        setGarage(prev => prev ? { ...prev, ...serverGaragePatch } : prev);
-      }
+      // Owner simplification 2026-12-17: no garage-number patching here —
+      // the notebook is the only truth for counts and revenue (see check-in).
       overlay.setSelectedVehicle(null);
       soundManager.play('checkOut');
       // PERF (owner plan 2026-12-01): the car left — drop it from the
@@ -392,16 +372,14 @@ export function useVehicleOperations({
       overlay.setIsLoading(false);
       overlay.setLoadingType(null);
     }
-  }, [isOnline, garage, overlay.isLoading, closeKeyboard, showToast, getNow, setGarage, isTransactionLocked, acquireTransactionLock, releaseTransactionLock, overlay.setSelectedVehicle, overlay.setIsLoading, overlay.setLoadingType, markLeft]);
+  }, [isOnline, garage, overlay.isLoading, closeKeyboard, showToast, getNow, isTransactionLocked, acquireTransactionLock, releaseTransactionLock, overlay.setSelectedVehicle, overlay.setIsLoading, overlay.setLoadingType, markLeft]);
 
   // Delete Vehicle — receipt-mode (mirrors check-in/check-out).
   //
   // The vehicle stays visible in the list (with the surrounding UI dimmed via
-  // isLoading) until the Worker confirms the deletion. On success we apply the
-  // patch locally and tag it with `_confirmedTransactionUntil` so a stale
-  // Firestore snapshot can't resurrect the deleted vehicle for ~2s. On failure
-  // nothing is mutated, so no rollback path is needed — the user just sees an
-  // error toast and can retry.
+  // isLoading) until the delete confirms. On failure nothing is mutated,
+  // so no rollback path is needed — the user just sees an error toast and
+  // can retry.
   //
   // Delete is brought under the SAME transaction lock as check-in/check-out so
   // a delete can't overlap an in-flight check-in or check-out (previously the
@@ -440,18 +418,8 @@ export function useVehicleOperations({
         throw new Error('DELETE returned false');
       }
 
-      // Receipt-mode: apply the confirmed patch locally now that the Worker has
-      // committed. The 2-second `_confirmedTransactionUntil` guard prevents a
-      // stale Firestore snapshot from reverting the change before it catches up.
-      if (isInside) {
-        // Owner rule (2026-12-04): deletion NEVER returns anything —
-        // the Worker does not restore it either, so nothing to patch here.
-        setGarage(prev => prev ? {
-          ...prev,
-          carsInside: Math.max(0, (prev.carsInside || 0) - 1),
-          _confirmedTransactionUntil: Date.now() + 2000,
-        } : prev);
-      }
+      // Owner simplification 2026-12-17: no garage-number patching — the
+      // notebook change signal already moved the counter card.
       // Worker confirmed - NOW dismiss the receipt and play the tone.
       overlay.setSelectedVehicle(null);
       soundManager.play('checkOut');
@@ -473,7 +441,7 @@ export function useVehicleOperations({
       overlay.setIsLoading(false);
       overlay.setLoadingType(null);
     }
-  }, [isOnline, garage, showToast, setGarage, isTransactionLocked, acquireTransactionLock, releaseTransactionLock, overlay.setSelectedVehicle, overlay.setIsLoading, overlay.setLoadingType, markLeft]);
+  }, [isOnline, garage, showToast, isTransactionLocked, acquireTransactionLock, releaseTransactionLock, overlay.setSelectedVehicle, overlay.setIsLoading, overlay.setLoadingType, markLeft]);
 
 
   // Memoize the return value. Context compares the value
