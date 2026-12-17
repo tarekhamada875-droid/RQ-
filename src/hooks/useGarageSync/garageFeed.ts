@@ -38,14 +38,11 @@ export function useGarageFeed({
   // History: the gate originally waited for a FRESH (non-cached) snapshot
   // to prevent stale cached data from clobbering optimistic UI writes
   // during the brief window between app open and first server snapshot.
-  // That race no longer exists:
-  //  1. The active-vehicles listener (with optimistic-vehicle merging) was
-  //     retired (2026-11-23). The gate now waits on the garage
-  //     listener alone.
-  //  2. The _confirmedTransactionUntil merge rule (below) now
-  //     protects confirmed counters from stale-snapshot overwrites for 2s
-  //     after every transaction. Cached snapshots always merge (never
-  //     full-overwrite), preserving confirmed fields indefinitely.
+  // That race no longer exists: the active-vehicles listener (with
+  // optimistic-vehicle merging) was retired (2026-11-23), and the
+  // _confirmedTransactionUntil merge rule died with the counter patches it
+  // protected (owner simplification 2026-12-17 — the notebook is the only
+  // truth for counts and revenue).
   //
   // The 10-second timeout remains as the fallback for when no cache exists
   // and the network is slow — so a flaky network cannot permanently lock
@@ -153,9 +150,7 @@ export function useGarageFeed({
           // Cache-first gate (perf audit 2026-11-28): open the gate on the
           // FIRST snapshot — cached OR fresh. IndexedDB persistence is enabled,
           // so a cached snapshot is valid data from the user's own previous
-          // session. The fresh snapshot upgrades state in the background. The
-          // _confirmedTransactionUntil merge rule below protects confirmed
-          // counters from stale-snapshot overwrites during transactions.
+          // session. The fresh snapshot upgrades state in the background.
           if (!garageFirstSnapshotReceivedRef.current) {
             garageFirstSnapshotReceivedRef.current = true;
             setIsInitialSyncComplete(true);
@@ -165,45 +160,11 @@ export function useGarageFeed({
             }
           }
 
-          // Stale-snapshot guard. After a confirmed transaction, the Worker
-          // response set `_confirmedTransactionUntil` on the garage state.
-          // During that 2-second window, a stale Firestore snapshot can arrive
-          // and overwrite the just-confirmed fields, causing the "flip then
-          // revert then settle" flicker.
-          //
-          // CACHED-snapshot rule: if `fromCache === true`, the snapshot is
-          // from the local cache and may be stale (queued before the user's
-          // write committed, or cached from a prior session). In that case we
-          // ALWAYS merge (preserve confirmed fields) regardless of the 2s
-          // guard — cached snapshots are never authoritative.
-          setGarage((current) => {
-            if (!current) return updatedGarage;
-            const guardUntil = (current as any)._confirmedTransactionUntil;
-            const guardActive = guardUntil && Date.now() <= guardUntil;
-            if (!guardActive && !fromCache) {
-              return updatedGarage; // fresh snapshot, no active guard → full overwrite
-            }
-            // Either (a) guard active, or (b) cached snapshot — preserve
-            // confirmed counters. For cached snapshots, also preserve the
-            // daily-rolling stats (todayCount, todayRevenue, etc.) since those
-            // are exactly the fields that visibly flicker when a stale cached
-            // snapshot overwrites a just-confirmed transaction.
-            const preserved: Partial<Garage> = {
-              carsInside: current.carsInside,
-            };
-            if (fromCache) {
-              (preserved as any).todayCount = current.todayCount;
-              (preserved as any).todayRevenue = current.todayRevenue;
-              (preserved as any).totalRevenue = current.totalRevenue;
-              (preserved as any).totalVehiclesOut = current.totalVehiclesOut;
-              (preserved as any).lastTransactionDate = current.lastTransactionDate;
-            }
-            return {
-              ...updatedGarage,
-              ...preserved,
-              _confirmedTransactionUntil: guardUntil, // keep the guard alive if it was active
-            } as Garage;
-          });
+          // Owner simplification 2026-12-17: the snapshot is taken as-is.
+          // The `_confirmedTransactionUntil` merge rule died with the
+          // counter patches it protected — the notebook is the only truth
+          // for counts and revenue, and nothing reads those fields anymore.
+          setGarage(updatedGarage);
         })
       : () => {};
 

@@ -168,7 +168,6 @@ export function useGarageApp() {
   // 3. Vehicle Operations Hook
   const vehicleOperations = useVehicleOperations({
     garage,
-    setGarage,
     isOnline,
     showToast,
     closeKeyboard,

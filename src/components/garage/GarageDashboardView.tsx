@@ -208,7 +208,7 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
             the card is the same node when it comes back. */}
         <div className={!isInputFocused && !selectedVehicle ? 'contents' : 'hidden'}>
           <GarageActiveCountCard
-            count={notebookInsideCount ?? (garage?.carsInside || 0)}
+            count={notebookInsideCount ?? 0}
             shimmerColor={shimmerColor}
           />
         </div>

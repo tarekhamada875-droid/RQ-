@@ -65,9 +65,9 @@ describe('useGarageSync owner data isolation', () => {
     );
 
     act(() => callbacks['garage-a']({ id: 'garage-a', name: 'A' }));
-    // setGarage receives an updater — evaluate it the way React would.
+    // setGarage receives the snapshot as-is (owner simplification 2026-12-17).
     expect(setGarage).toHaveBeenCalledTimes(1);
-    expect(setGarage.mock.calls[0][0](null)).toEqual({ id: 'garage-a', name: 'A' });
+    expect(setGarage.mock.calls[0][0]).toEqual({ id: 'garage-a', name: 'A' });
     setGarage.mockClear();
 
     rerender({ garage: { id: 'garage-b' } });
@@ -78,7 +78,7 @@ describe('useGarageSync owner data isolation', () => {
     expect(setGarage).not.toHaveBeenCalled();
 
     act(() => callbacks['garage-b']({ id: 'garage-b', name: 'B' }));
-    expect(setGarage.mock.calls[0][0](null)).toEqual({ id: 'garage-b', name: 'B' });
+    expect(setGarage.mock.calls[0][0]).toEqual({ id: 'garage-b', name: 'B' });
   });
 
   // Test removed (2026-11-15): the subscribeToTodayTransactions listener was
@@ -121,9 +121,9 @@ describe('useGarageSync owner data isolation', () => {
 
     // A fresh snapshot delivered while the claim is in flight lands in state.
     act(() => garageCallback?.({ id: 'garage-a', carsInside: 7 }));
-    // setGarage receives an updater — evaluate it the way React would.
+    // setGarage receives the snapshot as-is (owner simplification 2026-12-17).
     expect(setGarage).toHaveBeenCalledTimes(1);
-    expect(setGarage.mock.calls[0][0](null)).toEqual({ id: 'garage-a', carsInside: 7 });
+    expect(setGarage.mock.calls[0][0]).toEqual({ id: 'garage-a', carsInside: 7 });
 
     // The claim completing for the SAME identity must not wipe the data the
     // early listener already delivered (the old ready/unready owner key did).
@@ -131,7 +131,7 @@ describe('useGarageSync owner data isolation', () => {
 
     // The listener was never torn down by the flip and keeps streaming.
     act(() => garageCallback?.({ id: 'garage-a', carsInside: 8 }));
-    expect(setGarage.mock.calls.at(-1)![0](null)).toEqual({ id: 'garage-a', carsInside: 8 });
+    expect(setGarage.mock.calls.at(-1)![0]).toEqual({ id: 'garage-a', carsInside: 8 });
   });
 
 });
