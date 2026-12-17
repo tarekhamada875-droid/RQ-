@@ -28,6 +28,20 @@ export const PACKAGE_DAYS_MIN = 1;
 export const PACKAGE_DAYS_MAX = 3650;
 export const PACKAGE_PRICE_MAX_EGP = 1_000_000;
 
+/**
+ * Referral rewards (owner decision 2026-12-17), both granted by the server
+ * at sale time:
+ *   * Garage referrer: every REFERRAL_REWARD_DAYS_PER paid days a nominated
+ *     garage buys (after the nomination was set) earn the referrer 1 free day,
+ *     stacked onto its expiry like a renewal.
+ *   * Delegate bonus: every DELEGATE_BONUS_STEP_EGP a delegate-created garage
+ *     spends pays that delegate DELEGATE_BONUS_EGP — the delegate's only
+ *     earning, accumulated in the unsettled pot the settle flow pays out.
+ */
+export const REFERRAL_REWARD_DAYS_PER = 10;
+export const DELEGATE_BONUS_STEP_EGP = 400;
+export const DELEGATE_BONUS_EGP = 50;
+
 /** The free trial stamped onto a new admin-created garage: 2 days, price 0 (owner decision 2026-12-17). */
 export const TRIAL_PACKAGE: PackageDef = {
   id: 'trial_2d',

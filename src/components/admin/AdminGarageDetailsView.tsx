@@ -19,12 +19,15 @@ import { useToast } from '../../hooks/toast';
 import { AdminGarageSettingsSection } from './AdminGarageSettingsSection';
 import { AdminGarageHeroAndStats } from './garage-details/AdminGarageHeroAndStats';
 import { AdminGarageFinancialsSection } from './garage-details/AdminGarageFinancialsSection';
+import { AdminGarageNominationCard } from './garage-details/AdminGarageNominationCard';
 import { AdminGaragePackageCharge } from './garage-details/AdminGaragePackageCharge';
 import { AdminGarageZoneHead } from './garage-details/AdminGarageZoneHead';
 import { AdminGarageModals } from './garage-details/AdminGarageModals';
 
 interface AdminGarageDetailsViewProps {
   selectedGarageForDetails: Garage;
+  /** The whole garage list — fuels the nomination picker (referral reward). */
+  allGarages?: Garage[];
   setView: (view: any) => void;
   setSelectedGarageForDetails: (garage: Garage | null) => void;
   setShowDeleteConfirm: (show: boolean) => void;
@@ -35,6 +38,7 @@ interface AdminGarageDetailsViewProps {
 
 export const AdminGarageDetailsView = memo(({
   selectedGarageForDetails,
+  allGarages = [],
   setView,
   setSelectedGarageForDetails,
   setShowDeleteConfirm,
@@ -173,6 +177,12 @@ export const AdminGarageDetailsView = memo(({
               });
               void onRefreshAdminLists?.();
             }}
+          />
+          <AdminGarageNominationCard
+            garage={selectedGarageForDetails}
+            allGarages={allGarages}
+            onSave={actions.handleSaveNomination}
+            isSaving={actions.isSavingNomination}
           />
           <AdminGarageFinancialsSection
             garage={selectedGarageForDetails}
