@@ -7,7 +7,6 @@ import type { Vehicle } from '../../types';
 import { createMemoryNotebookStorage } from '../../offline/memoryStorage';
 import { setNotebookForTests } from '../../offline/notebookInstance';
 import { sweepAllPlateFlights, PLATE_FLIGHT_MS } from './plateFlight';
-import { isCounterHeld } from './dashboard/GarageActiveCountCard';
 
 // The wind fall launches two frames after the tap (the counter card must be
 // measured first). Without this file-level sweep a finished test's pending
@@ -472,10 +471,9 @@ describe('RegistrationCard already-inside mode (notebook lookup, phase 5 sweep 2
 
       await flushFlightFrames();
       expect(flightClones()).toHaveLength(0);
-      expect(isCounterHeld()).toBe(false);
     });
 
-    it('a landing event that never arrives cannot freeze the counter — the failsafe releases it (owner live report: stuck at 2, jumped to 8)', async () => {
+    it('a landing event that never arrives cannot leave the plate copy on screen — the failsafe sweep removes it', async () => {
       // Real timers only: faking setTimeout freezes jsdom's rAF, and the
       // failsafe beat itself is what is under test here.
       const handleCheckIn = vi.fn(() => new Promise<string | null>(() => {}));
@@ -487,15 +485,14 @@ describe('RegistrationCard already-inside mode (notebook lookup, phase 5 sweep 2
       });
       await flushFlightFrames();
       expect(flightClones()).toHaveLength(1);
-      expect(isCounterHeld()).toBe(true);
 
-      // Past fall-end + 300ms the failsafe sweeps the copy and releases
-      // the gate — no landing event required.
+      // Past fall-end + 300ms the failsafe sweeps the decoration copy —
+      // no landing event required. The counter itself was never coupled
+      // to the fall (owner decision 2026-12-17).
       await act(async () => {
         await new Promise((resolve) => setTimeout(resolve, PLATE_FLIGHT_MS + 400));
       });
       expect(flightClones()).toHaveLength(0);
-      expect(isCounterHeld()).toBe(false);
     }, 10000);
   });
 
