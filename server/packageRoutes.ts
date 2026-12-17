@@ -10,6 +10,7 @@
  *   GET  /api/admin/income/summary              — lifetime money-in (package sales)
  *   GET  /api/admin/income/history              — income history rows (paged)
  *   GET  /api/garages/package-sales             — the garage's own purchase history (paged)
+ *   GET  /api/admin/garage-sales                — admin reads any garage's purchase history (paged)
  */
 
 import type { WorkerApp, WorkerUser } from './cloudflareWorker';
@@ -257,6 +258,24 @@ export function registerPackageRoutes(app: WorkerApp): void {
       nextCursor
     });
   });
+
+  // The admin's view of one garage's purchase history (the garage-details
+  // page shows the last sales under the charging buttons). Same composite
+  // cursor contract as the garage's own list; the garageId comes from the
+  // query and is validated — admins only.
+  app.get('/api/admin/garage-sales', requireWorkerAuth, withAdmin(async (c: any) => {
+    if (!c.env.DB) return c.json(packageErrorResponse('D1_NOT_CONFIGURED'), 500);
+    const garageId = validateId(c.req.query('garageId'), 'garageId', true);
+    const limit = Math.min(100, Math.max(1, validateNumber(c.req.query('limit') ?? 5, 'limit', { min: 1, max: 100, integerOnly: true })));
+    const cursor = decodePackageSalesCursor(c.req.query('before'));
+    const { sales, hasMore, nextCursor } = await listGaragePackageSalesD1(c.env.DB, garageId, limit, cursor);
+    return c.json({
+      success: true,
+      sales,
+      hasMore,
+      nextCursor
+    });
+  }));
 
   // The delegate's own sales record: every package this delegate sold. The
   // delegateId comes from the session — a delegate can never read another
