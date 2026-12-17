@@ -1,7 +1,7 @@
 /**
  * Subscription packages — the single source of truth for the package model
  * (owner decision 2026-12-19): garages buy TIME, not credits. A package is
- * {name, days, priceEgp, delegateCommissionEgp, availableToDelegates}; the
+ * {name, days, priceEgp, availableToDelegates}; the
  * admin defines the catalog in the panel, and activating a package for a
  * garage extends `garages.packageEndsAt`.
  *
@@ -19,7 +19,6 @@ export interface PackageDef {
   name: string;
   days: number;
   priceEgp: number;
-  delegateCommissionEgp: number;
   availableToDelegates: boolean;
 }
 
@@ -35,7 +34,6 @@ export const TRIAL_PACKAGE: PackageDef = {
   name: 'تجربة مجانية',
   days: 2,
   priceEgp: 0,
-  delegateCommissionEgp: 0,
   availableToDelegates: false
 };
 
@@ -103,10 +101,6 @@ export function parsePackageCatalog(input: unknown): PackageDef[] {
     if (!Number.isFinite(priceEgp) || priceEgp < 0 || priceEgp > PACKAGE_PRICE_MAX_EGP) {
       throw Object.assign(new Error('INVALID_PACKAGE_PRICE'), { code: 'INVALID_PACKAGE_PRICE', index });
     }
-    const delegateCommissionEgp = Number(item.delegateCommissionEgp ?? 0);
-    if (!Number.isFinite(delegateCommissionEgp) || delegateCommissionEgp < 0 || delegateCommissionEgp > priceEgp) {
-      throw Object.assign(new Error('INVALID_PACKAGE_COMMISSION'), { code: 'INVALID_PACKAGE_COMMISSION', index });
-    }
     let id = typeof item.id === 'string' && item.id.trim() ? item.id.trim().slice(0, 40) : '';
     if (!id) id = `pkg_${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`;
     if (seenIds.has(id)) throw Object.assign(new Error('DUPLICATE_PACKAGE_ID'), { code: 'DUPLICATE_PACKAGE_ID', index });
@@ -116,7 +110,6 @@ export function parsePackageCatalog(input: unknown): PackageDef[] {
       name,
       days,
       priceEgp: Math.round(priceEgp * 100) / 100,
-      delegateCommissionEgp: Math.round(delegateCommissionEgp * 100) / 100,
       availableToDelegates: item.availableToDelegates !== false
     } satisfies PackageDef;
   });

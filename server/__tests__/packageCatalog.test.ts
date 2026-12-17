@@ -14,8 +14,8 @@ beforeEach(() => {
 describe('package catalog persistence', () => {
   it('returns the saved catalog on reload', async () => {
     const catalog = [
-      { id: 'pkg_30', name: 'شهر كامل', days: 30, priceEgp: 450, delegateCommissionEgp: 50, availableToDelegates: true },
-      { id: 'pkg_7', name: 'أسبوع', days: 7, priceEgp: 120, delegateCommissionEgp: 0, availableToDelegates: false },
+      { id: 'pkg_30', name: 'شهر كامل', days: 30, priceEgp: 450, availableToDelegates: true },
+      { id: 'pkg_7', name: 'أسبوع', days: 7, priceEgp: 120, availableToDelegates: false },
     ];
     await savePackageCatalogD1(db, catalog);
     expect(await listPackagesD1(db)).toEqual(catalog);
@@ -23,11 +23,11 @@ describe('package catalog persistence', () => {
 
   it('replaces the whole catalog on a second save', async () => {
     await savePackageCatalogD1(db, [
-      { id: 'pkg_30', name: 'شهر كامل', days: 30, priceEgp: 450, delegateCommissionEgp: 0, availableToDelegates: true },
+      { id: 'pkg_30', name: 'شهر كامل', days: 30, priceEgp: 450, availableToDelegates: true },
     ]);
     await savePackageCatalogD1(db, [
-      { id: 'pkg_30', name: 'شهر كامل — معدّل', days: 30, priceEgp: 500, delegateCommissionEgp: 0, availableToDelegates: true },
-      { id: 'pkg_90', name: '٣ شهور', days: 90, priceEgp: 1200, delegateCommissionEgp: 100, availableToDelegates: true },
+      { id: 'pkg_30', name: 'شهر كامل — معدّل', days: 30, priceEgp: 500, availableToDelegates: true },
+      { id: 'pkg_90', name: '٣ شهور', days: 90, priceEgp: 1200, availableToDelegates: true },
     ]);
     const loaded = await listPackagesD1(db);
     expect(loaded.length).toBe(2);

@@ -14,7 +14,7 @@ beforeEach(async () => {
   db = createTestD1();
   await insertGarage(db, { id: 'g1', name: 'Garage One', status: 'active', createdAt: 1, updatedAt: 1 });
   await savePackageCatalogD1(db, [
-    { id: 'pkg_30', name: 'شهر كامل', days: 30, priceEgp: 450, delegateCommissionEgp: 0, availableToDelegates: true },
+    { id: 'pkg_30', name: 'شهر كامل', days: 30, priceEgp: 450, availableToDelegates: true },
   ]);
 });
 

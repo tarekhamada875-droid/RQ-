@@ -17,7 +17,6 @@ export interface DelegatePackageSale {
   packageName: string;
   days: number;
   priceEgp: number;
-  commissionEgp: number;
   createdAt: number;
 }
 
@@ -33,8 +32,6 @@ export interface DelegatePackageRequest {
   days: number;
   /** EGP the delegate collects from the garage for the package. */
   priceEgp: number;
-  /** The delegate's flat commission, credited to the unsettled balance on approval. */
-  commissionEgp: number;
   status: 'pending' | 'approved' | 'rejected';
   /** Optional note the admin typed when rejecting (audit 2026-12-14). */
   rejectionReason?: string | null;
@@ -191,8 +188,8 @@ export const delegateService = {
     return res.sales || [];
   },
 
-  listPackages: async (): Promise<Array<{ id: string; name: string; days: number; priceEgp: number; delegateCommissionEgp: number; availableToDelegates: boolean }>> => {
-    const res = await apiFetch<{ success: boolean; packages: Array<{ id: string; name: string; days: number; priceEgp: number; delegateCommissionEgp: number; availableToDelegates: boolean }> }>('/api/packages');
+  listPackages: async (): Promise<Array<{ id: string; name: string; days: number; priceEgp: number; availableToDelegates: boolean }>> => {
+    const res = await apiFetch<{ success: boolean; packages: Array<{ id: string; name: string; days: number; priceEgp: number; availableToDelegates: boolean }> }>('/api/packages');
     return res.packages || [];
   },
 

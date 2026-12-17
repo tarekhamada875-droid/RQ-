@@ -75,7 +75,7 @@ export const DelegateDashboardView = memo(({
   }, []);
   const [showPackageRequestModal, setShowPackageRequestModal] = useState(false);
   const [packageRequestGarage, setPackageRequestGarage] = useState<Garage | null>(null);
-  const [availablePackages, setAvailablePackages] = useState<Array<{ id: string; name: string; days: number; priceEgp: number; delegateCommissionEgp: number }>>([]);
+  const [availablePackages, setAvailablePackages] = useState<Array<{ id: string; name: string; days: number; priceEgp: number }>>([]);
   const [selectedPackageId, setSelectedPackageId] = useState('');
   const [packageRequestError, setPackageRequestError] = useState<string | null>(null);
   const { isLoading: submittingPackageRequest, run: runPackageRequestSubmit } = useAsyncAction();

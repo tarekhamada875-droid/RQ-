@@ -93,7 +93,6 @@ describe('AdminRequestsView unified queue', () => {
             packageName: 'شهر كامل',
             days: 30,
             priceEgp: 450,
-            commissionEgp: 50,
             status: 'pending',
             // Newer than the garage request (2026-10-23T08:00:00Z)
             createdAt: new Date('2026-10-24T08:00:00Z').getTime(),
