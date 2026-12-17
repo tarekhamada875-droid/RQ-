@@ -156,28 +156,30 @@
               var bar = document.createElement('div');
               bar.setAttribute('dir', 'rtl');
               bar.id = 'rq-update-toast';
-              bar.style.cssText = 'position:fixed;bottom:calc(14px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:2147483000;background:#0f172a;color:#f1f5f9;padding:10px 14px;border-radius:12px;font-size:13px;font-weight:700;display:flex;align-items:center;gap:10px;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;white-space:nowrap;';
+              bar.style.cssText = 'position:fixed;bottom:calc(18px + env(safe-area-inset-bottom));left:14px;right:14px;z-index:2147483000;background:#0f172a;color:#f8fafc;padding:14px;border-radius:18px;font-size:13.5px;font-weight:800;display:flex;align-items:center;gap:12px;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;border:1px solid rgba(255,255,255,.14);';
               var msg = document.createElement('span');
               msg.textContent = 'إصدار جديد جاهز';
               var apply = document.createElement('button');
               apply.type = 'button';
               apply.textContent = 'تحديث الآن';
-              apply.style.cssText = 'background:#10b981;color:#ffffff;border:none;border-radius:8px;padding:6px 12px;font-size:13px;font-weight:700;font-family:inherit;cursor:pointer;';
+              apply.style.cssText = 'background:#10b981;color:#ffffff;border:none;border-radius:11px;padding:10px 16px;font-size:12.5px;font-weight:800;font-family:inherit;cursor:pointer;margin-inline-start:auto;flex:none;';
               apply.addEventListener('click', function() {
                 var w = reg.waiting || reg.installing;
                 if (w) { w.postMessage({ type: 'SKIP_WAITING' }); }
                 bar.remove();
               });
-              var dismiss = document.createElement('button');
-              dismiss.type = 'button';
-              dismiss.setAttribute('aria-label', 'تجاهل');
-              dismiss.textContent = '\u00D7';
-              dismiss.style.cssText = 'background:transparent;color:#94a3b8;border:none;font-size:16px;line-height:1;padding:2px 4px;font-family:inherit;cursor:pointer;';
-              dismiss.addEventListener('click', function() { bar.remove(); });
               bar.appendChild(msg);
               bar.appendChild(apply);
-              bar.appendChild(dismiss);
               document.body.appendChild(bar);
+              if (typeof bar.animate === 'function') {
+                bar.animate(
+                  [
+                    { opacity: 0, transform: 'perspective(600px) rotateX(70deg) translateY(60px)' },
+                    { opacity: 1, transform: 'perspective(600px) rotateX(0deg) translateY(0)' }
+                  ],
+                  { duration: 1000, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1.1)', fill: 'both' }
+                );
+              }
             };
             // A waiting worker may already exist before this script runs
             // (update installed during an earlier session, or a very fast
@@ -215,7 +217,7 @@
           toast = document.createElement('div');
           toast.setAttribute('dir', 'rtl');
           toast.id = 'rq-install-toast';
-          var aboveUpdate = document.getElementById('rq-update-toast') ? 74 : 14;
+          var aboveUpdate = document.getElementById('rq-update-toast') ? 92 : 14;
           toast.style.cssText = 'position:fixed;bottom:calc(' + aboveUpdate + 'px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:2147483000;background:#0f172a;color:#f1f5f9;padding:10px 14px;border-radius:12px;font-size:13px;font-weight:700;display:flex;align-items:center;gap:10px;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;white-space:nowrap;';
           var msg = document.createElement('span');
           msg.textContent = '\u062B\u0628\u0651\u062A RQ \u0643\u062A\u0637\u0628\u064A\u0642 \u0639\u0644\u0649 \u062C\u0647\u0627\u0632\u0643';
