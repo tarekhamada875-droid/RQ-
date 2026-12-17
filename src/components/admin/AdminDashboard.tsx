@@ -113,7 +113,6 @@ export const AdminDashboard = memo(({
     adminSearch,
     setAdminSearch,
     approvedGarages,
-    pendingGarages: _derivedPendingGarages,
     displayedGarages,
     mainScrollRef,
   } = useAdminGarageLists(allGarages);
