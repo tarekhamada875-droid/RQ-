@@ -13,7 +13,7 @@ import { notifyNotebookChanged } from '../offline/notebookEvents';
 import type { NotebookGarageProfile, NotebookStorage } from '../offline/types';
 import { useNotebookInsideCount } from './useNotebookInsideCount';
 import { notebookCheckIn, notebookCheckOut } from '../offline/engine';
-import { getCairoDateKey } from '../../server/projections';
+import { getCairoDateKey } from '../../shared/domain/cairoDate';
 
 vi.mock('../services/deviceSession', () => ({
   getDeviceSessionUser: () => ({ uid: 'garage-uid-1' })

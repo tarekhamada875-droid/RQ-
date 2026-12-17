@@ -15,7 +15,7 @@
 import { decideVehicleCheckIn } from '../../shared/domain/vehicleCheckIn';
 import { decideVehicleCheckOut } from '../../shared/domain/vehicleCheckOut';
 import { calculateVehicleCost } from '../../shared/domain/vehicleCost';
-import { getCairoDateKey } from '../../server/projections';
+import { getCairoDateKey } from '../../shared/domain/cairoDate';
 import type {
   NotebookActor,
   NotebookCarRecord,

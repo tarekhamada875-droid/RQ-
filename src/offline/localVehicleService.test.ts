@@ -10,7 +10,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryNotebookStorage } from './memoryStorage';
 import { createLocalVehicleService } from './localVehicleService';
 import { setNotebookForTests } from './notebookInstance';
-import { getCairoDateKey } from '../../server/projections';
+import { getCairoDateKey } from '../../shared/domain/cairoDate';
 import type { NotebookGarageProfile, NotebookStorage } from './types';
 
 vi.mock('../services/deviceSession', () => ({

@@ -14,7 +14,7 @@
  * identically offline.
  */
 
-import { getCairoDateKey } from '../../server/projections';
+import { getCairoDateKey } from '../../shared/domain/cairoDate';
 import { calculateVehicleCost } from '../../shared/domain/vehicleCost';
 import { getDeviceSessionUser } from '../services/deviceSession';
 import type { Vehicle } from '../types';

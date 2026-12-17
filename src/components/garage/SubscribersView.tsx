@@ -1,7 +1,7 @@
 import { memo, useCallback, useMemo, useRef } from 'react';
 import { Users, Plus, Search, ChevronRight, ChevronDown } from 'lucide-react';
 import { Garage, Subscriber } from '../../types';
-import { getCairoDateKey } from '../../domain/garage/businessDay';
+import { getCairoDateKey } from '../../../shared/domain/cairoDate';
 import { parseDateKey } from '../../utils/dates';
 import { arabicDaysAfter } from '../../utils/arabicPlurals';
 import { SubscriberModals } from './SubscriberModals';

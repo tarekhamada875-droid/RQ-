@@ -2,7 +2,7 @@ import { memo } from 'react';
 import { X } from 'lucide-react';
 import { formatPlateNumber } from '../../../utils/plates';
 import { parseDateKey, formatDateKey } from '../../../utils/dates';
-import { getCairoDateKey } from '../../../domain/garage/businessDay';
+import { getCairoDateKey } from '../../../../shared/domain/cairoDate';
 import type { Subscriber } from '../../../types';
 import { ModalShell } from '../../ui/ModalShell';
 

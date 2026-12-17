@@ -13,7 +13,8 @@ import { insertGarage, updateGarageFields } from '../db/repos/garages';
 import { insertMaintainedSummary } from '../db/repos/maintainedSummary';
 import { insertDailyStats } from '../db/repos/dailyStats';
 import { insertActivityLog } from '../db/repos/activityLogs';
-import { getCairoDateKey, getCairoDayBounds } from '../projections';
+import { getCairoDayBounds } from '../projections';
+import { getCairoDateKey } from '../../shared/domain/cairoDate';
 import { normalizeArabicNameKey } from '../garageIdentity';
 
 const mockDb = new MockFirestore();

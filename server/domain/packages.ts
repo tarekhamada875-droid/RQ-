@@ -11,7 +11,8 @@
  * structurally impossible.
  */
 
-import { getCairoDayBounds, getCairoDateKey } from '../projections';
+import { getCairoDayBounds } from '../projections';
+import { getCairoDateKey } from '../../shared/domain/cairoDate';
 
 export interface PackageDef {
   id: string;
