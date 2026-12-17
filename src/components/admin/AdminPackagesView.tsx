@@ -25,8 +25,6 @@ function validateDraft(d: PackageDefLike): DraftValidation {
     return { ok: false, error: `عدد الأيام لازم يكون عدد صحيح بين ${PACKAGE_DAYS_MIN} و ${PACKAGE_DAYS_MAX}` };
   if (!Number.isFinite(d.priceEgp) || d.priceEgp < 0 || d.priceEgp > PACKAGE_PRICE_MAX_EGP)
     return { ok: false, error: `السعر لازم يكون بين 0 و ${PACKAGE_PRICE_MAX_EGP} ج.م` };
-  if (!Number.isFinite(d.delegateCommissionEgp) || d.delegateCommissionEgp < 0 || d.delegateCommissionEgp > d.priceEgp)
-    return { ok: false, error: 'عمولة المندوب لازم تكون بين 0 والسعر' };
   return { ok: true };
 }
 
@@ -40,7 +38,6 @@ const emptyDraft = (): PackageDefLike => ({
   name: '',
   days: 30,
   priceEgp: 450,
-  delegateCommissionEgp: 0,
   availableToDelegates: true,
 });
 
@@ -172,16 +169,6 @@ export const AdminPackagesView: React.FC<AdminPackagesViewProps> = ({ onBack, sh
                 className="w-full min-h-11 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-transparent text-sm font-bold"
               />
             </label>
-            <label className="space-y-1 block">
-              <span className="text-xs font-black text-slate-500 dark:text-slate-400">عمولة المندوب (ج.م)</span>
-              <input
-                type="number"
-                inputMode="decimal"
-                value={String(draft.delegateCommissionEgp)}
-                onChange={(e) => setDraft({ ...draft, delegateCommissionEgp: Number(e.target.value) || 0 })}
-                className="w-full min-h-11 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-transparent text-sm font-bold"
-              />
-            </label>
             <label className="flex items-center gap-2 mt-6">
               <input
                 type="checkbox"
@@ -232,7 +219,7 @@ export const AdminPackagesView: React.FC<AdminPackagesViewProps> = ({ onBack, sh
                 <p className="font-black text-sm text-slate-900 dark:text-white truncate">{p.name}</p>
                 <p className="text-xs font-bold text-slate-400">
                   {`${formatNumberEn(p.days)} يوم — ${formatNumberEn(p.priceEgp)} ج.م`}
-                  {p.availableToDelegates ? ` — عمولة المندوب ${formatNumberEn(p.delegateCommissionEgp)} ج.م` : ' — غير متاحة للمندوبين'}
+                  {!p.availableToDelegates ? ' — غير متاحة للمندوبين' : ''}
                 </p>
               </div>
               <button

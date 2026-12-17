@@ -188,7 +188,7 @@ export function registerPackageRoutes(app: WorkerApp): void {
       return c.json(packageErrorResponse('REQUEST_ID_REQUIRED'), 400);
     }
     // Audit F1: approve is a money path (it triggers activatePackageDoor →
-    // sale + days + commission). The client always sends a key today, but
+    // sale + days). The client always sends a key today, but
     // the server MUST require it — otherwise a buggy or hostile client that
     // omits the header bypasses idempotency entirely and can replay the
     // approve N times for N sales. Mirrors the sibling activate-package route.

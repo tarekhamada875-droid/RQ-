@@ -4,9 +4,10 @@
  *
  * Money rule: the server is the single writer of package state. The phone
  * only ever learns the immutable expiry date. Activating a package extends
- * `garages.packageEndsAt` (stacking on remaining days), records the sale,
- * and pays the delegate's flat commission into the SAME unsettled accumulator
- * the existing settlement flow already pays out — no new money machinery.
+ * `garages.packageEndsAt` (stacking on remaining days) and records the sale.
+ * Delegates earn no per-sale commission (owner decision 2026-12-17) — their
+ * only earning is the per-garage spending bonus, paid into the SAME unsettled
+ * accumulator the existing settlement flow already pays out.
  */
 import { firstRow, type D1Db, type Row } from '../repos/rows';
 import { claimIdempotencyRecord, deleteStaleIdempotencyClaim, saveIdempotencyResult } from '../repos/idempotency';
@@ -22,7 +23,6 @@ export type PackageSaleEntry = {
   packageName: string;
   days: number;
   priceEgp: number;
-  commissionEgp: number;
   createdAt: number;
 };
 
@@ -36,7 +36,6 @@ export type PackageRequestListEntry = {
   packageName: string;
   days: number;
   priceEgp: number;
-  commissionEgp: number;
   status: string;
   createdAt: number;
   reviewedAt: number | null;
@@ -54,7 +53,6 @@ function listEntryFromRequestRow(row: Row): PackageRequestListEntry {
     packageName: typeof row.packageName === 'string' ? row.packageName : '',
     days: Number(row.days ?? 0),
     priceEgp: Number(row.priceEgp ?? 0),
-    commissionEgp: Number(row.commissionEgp ?? 0),
     status: String(row.status ?? 'pending'),
     createdAt: Number(row.createdAt ?? 0),
     reviewedAt: row.reviewedAt === null || row.reviewedAt === undefined ? null : Number(row.reviewedAt),
@@ -86,12 +84,10 @@ async function delegateNameOf(db: D1Db, delegateId: string): Promise<string> {
 
 /**
  * Audit F6: the admin activate-package route accepts a client-supplied
- * `delegateId`. A valid-format but non-existent id used to silently record
- * `commissionEgp > 0` on the sale row (and in the activity log + domain
- * event) even though no delegate earned it — the `UPDATE delegates` touched
- * 0 rows so the balance was unaffected, but the audit trail lied. We now
- * resolve the delegate up front and treat a non-existent id as "no delegate"
- * (commission 0, delegateId null on the sale row).
+ * `delegateId`. A valid-format but non-existent id used to be recorded as the
+ * sale's delegate anyway — the audit trail attributed the sale to a delegate
+ * who does not exist. We now resolve the delegate up front and treat a
+ * non-existent id as "no delegate" (delegateId null on the sale row).
  */
 async function resolveDelegate(db: D1Db, delegateId: string | null | undefined): Promise<{ id: string; name: string } | null> {
   const trimmed = delegateId?.trim();
@@ -124,17 +120,17 @@ export type ActivatePackageOutcome =
  * two concurrent activations on the same garage both compute `newEndsAt`
  * from the same base and the second UPDATE silently overwrote the first —
  * the first sale's days vanished from the garage state while its sale row,
- * revenue and commission were still recorded (books said 2× revenue, garage
+ * revenue was still recorded (books said 2× revenue, garage
  * got 1× days). We now extend `packageEndsAt` with an optimistic CAS
  * (`WHERE packageEndsAt = <base we read>`), retrying when another writer
  * moved the base underneath us. The stacking math stays in TS so the Cairo
  * end-of-day rounding in `packageExpiryFrom` is unchanged.
  *
- * Audit F6 (commission integrity): a client-supplied `delegateId` that is
- * valid-format but non-existent used to record `commissionEgp > 0` on the
- * sale row + activity log + domain event even though no delegate earned it.
- * We resolve the delegate first; a non-existent id is treated as "no
- * delegate" (commission 0, null delegateId on the sale row).
+ * Audit F6 (delegate attribution): a client-supplied `delegateId` that is
+ * valid-format but non-existent used to be recorded on the sale row + activity
+ * log + domain event even though no such delegate exists. We resolve the
+ * delegate first; a non-existent id is treated as "no delegate" (null
+ * delegateId on the sale row).
  */
 const ACTIVATE_CAS_MAX_ATTEMPTS = 4;
 const ACTIVATE_CAS_BUSY_ERROR = 'PACKAGE_ACTIVATE_BUSY';
@@ -155,7 +151,7 @@ export async function activatePackageDoor(db: D1Db, args: ActivateArgs): Promise
   }
 
   // F6: resolve the delegate ONCE, before any write. A non-existent
-  // delegate id collapses to null — no commission is recorded for it.
+  // delegate id collapses to null — the sale is recorded unattributed.
   const delegate = await resolveDelegate(db, args.delegateId);
 
   // F4: optimistic CAS retry loop. We re-read packageEndsAt each attempt;
@@ -181,7 +177,6 @@ export async function activatePackageDoor(db: D1Db, args: ActivateArgs): Promise
       : attemptNow;
     const newEndsAt = packageExpiryFrom(baseForStacking, pkg.days);
     const daysRemaining = packageDaysRemaining(newEndsAt, attemptNow);
-    const commission = delegate ? pkg.delegateCommissionEgp : 0;
     const delegateId = delegate?.id ?? null;
     const delegateName = delegate?.name ?? '';
 
@@ -206,22 +201,9 @@ export async function activatePackageDoor(db: D1Db, args: ActivateArgs): Promise
 
     const saleId = crypto.randomUUID().replace(/-/g, '').slice(0, 20);
     await db.prepare(
-      `INSERT INTO package_sales (id, garageId, delegateId, packageId, packageName, days, priceEgp, commissionEgp, createdAt)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    ).bind(saleId, args.garageId, delegateId, pkg.id, pkg.name, pkg.days, pkg.priceEgp, commission, attemptNow).run();
-
-    // The delegate's unsettled commission accumulates in the SAME field the
-    // existing settle-account flow pays out (delegates.totalRechargedAmount).
-    // Audit F8: COALESCE guards against a NULL accumulator — `insertDelegate`
-    // leaves totalRechargedAmount NULL when not explicitly seeded, and
-    // `NULL + N = NULL` in SQLite would silently erase every commission
-    // payment to such a delegate (the settlement door would then see 0
-    // unsettled and never pay out). COALESCE(..., 0) makes the increment
-    // safe regardless of how the delegate row was created.
-    if (delegateId && commission > 0) {
-      await db.prepare('UPDATE delegates SET totalRechargedAmount = COALESCE(totalRechargedAmount, 0) + ?, updatedAt = ? WHERE id = ?')
-        .bind(commission, attemptNow, delegateId).run();
-    }
+      `INSERT INTO package_sales (id, garageId, delegateId, packageId, packageName, days, priceEgp, createdAt)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    ).bind(saleId, args.garageId, delegateId, pkg.id, pkg.name, pkg.days, pkg.priceEgp, attemptNow).run();
 
     await insertActivityLog(db, {
       id: `log_${saleId}`,
@@ -235,7 +217,6 @@ export async function activatePackageDoor(db: D1Db, args: ActivateArgs): Promise
         packageId: pkg.id,
         days: pkg.days,
         amount: pkg.priceEgp,
-        commission,
         packageEndsAt: newEndsAt,
         delegateId,
         delegateName
@@ -267,8 +248,7 @@ export async function activatePackageDoor(db: D1Db, args: ActivateArgs): Promise
       packageEndsAt: newEndsAt,
       daysRemaining,
       packageName: pkg.name,
-      priceEgp: pkg.priceEgp,
-      commissionEgp: commission
+      priceEgp: pkg.priceEgp
     };
     if (claimId) await saveIdempotencyResult(db, claimId, resultData);
     return { status: 'ok', resultData };
@@ -314,15 +294,15 @@ export async function createPackageRequestDoor(
   // the other gets 0 changes → REQUEST_ALREADY_PENDING. SQLite/D1 evaluate
   // the NOT EXISTS at statement-commit time, so the guard is race-proof.
   const insertResult = await db.prepare(
-    `INSERT INTO package_requests (id, delegateId, delegateName, garageId, garageName, packageId, packageName, days, priceEgp, commissionEgp, status, createdAt)
-     SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?
+    `INSERT INTO package_requests (id, delegateId, delegateName, garageId, garageName, packageId, packageName, days, priceEgp, status, createdAt)
+     SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?
      WHERE NOT EXISTS (
        SELECT 1 FROM package_requests
        WHERE delegateId = ? AND garageId = ? AND packageId = ? AND status = 'pending'
      )`
   ).bind(
     id, args.delegateId, delegateName, args.garageId, garageName,
-    pkg.id, pkg.name, pkg.days, pkg.priceEgp, pkg.delegateCommissionEgp, now,
+    pkg.id, pkg.name, pkg.days, pkg.priceEgp, now,
     args.delegateId, args.garageId, args.packageId
   ).run();
   if ((insertResult.meta.changes ?? 0) === 0) {
@@ -477,7 +457,6 @@ function saleRowMapper(garageIdFallback: string | null) {
     packageName: typeof row.packageName === 'string' ? row.packageName : '',
     days: Number(row.days ?? 0),
     priceEgp: Number(row.priceEgp ?? 0),
-    commissionEgp: Number(row.commissionEgp ?? 0),
     createdAt: Number(row.createdAt ?? 0)
   });
 }
@@ -536,7 +515,7 @@ export async function listGaragePackageSalesD1(
   // AND so the parenthesized composite guard stays scoped to this garage.
   const wherePrefix = cc.where ? cc.where.replace('WHERE', 'AND') : '';
   const result = await db.prepare(
-    `SELECT id, garageId, delegateId, packageId, packageName, days, priceEgp, commissionEgp, createdAt
+    `SELECT id, garageId, delegateId, packageId, packageName, days, priceEgp, createdAt
      FROM package_sales WHERE garageId = ?${wherePrefix}
      ORDER BY createdAt DESC, id DESC LIMIT ?`
   ).bind(garageId, ...cc.params, limit + 1).all();

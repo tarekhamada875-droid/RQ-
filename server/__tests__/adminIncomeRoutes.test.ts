@@ -21,7 +21,7 @@ beforeEach(async () => {
   await insertGarage(db, { id: 'g1', name: 'Garage One', status: 'active', createdAt: 1, updatedAt: 1 });
   await insertGarage(db, { id: 'g2', name: 'Garage Two', status: 'active', createdAt: 1, updatedAt: 1 });
   await savePackageCatalogD1(db, [
-    { id: 'pkg_30', name: 'شهر كامل', days: 30, priceEgp: 450, delegateCommissionEgp: 0, availableToDelegates: true },
+    { id: 'pkg_30', name: 'شهر كامل', days: 30, priceEgp: 450, availableToDelegates: true },
   ]);
   await activatePackageDoor(db, { actorUid: 'admin', actorRole: 'admin', garageId: 'g1', packageId: 'pkg_30', idempotencyKey: 'k1' });
   await activatePackageDoor(db, { actorUid: 'admin', actorRole: 'admin', garageId: 'g2', packageId: 'pkg_30', idempotencyKey: 'k2' });

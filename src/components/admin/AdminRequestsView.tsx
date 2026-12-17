@@ -327,14 +327,12 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
                   </div>
 
                   {/* Show the deal BEFORE the click — approval extends the
-                      garage's expiry and commissions the delegate's commission. */}
+                      garage's expiry. */}
                   <div className="rounded-xl bg-amber-50 px-3 py-2 text-center text-[11px] font-black text-amber-800 dark:bg-amber-950/30 dark:text-amber-300">
                     الموافقة ستضيف{' '}
                     <span className="font-mono">{formatNumberEn(request.days)}</span> يوم{' '}
                     لجراج «{request.garageName || request.garageId}» مقابل{' '}
                     <span className="font-mono">{formatNumberEn(request.priceEgp)}</span> ج.م
-                    {' '}وعمولة المندوب{' '}
-                    <span className="font-mono">{formatNumberEn(request.commissionEgp)}</span> ج.م
                   </div>
 
                   <div className="flex items-center gap-3 pt-2">

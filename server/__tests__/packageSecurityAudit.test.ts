@@ -49,7 +49,7 @@ beforeEach(async () => {
   await insertGarage(db, { id: 'g1', name: 'Garage One', status: 'approved', createdAt: 1, updatedAt: 1 });
   await insertDelegate(db, { id: 'd1', name: 'Delegate One', status: 'active', updatedAt: 1 });
   await savePackageCatalogD1(db, [
-    { id: 'pkg_30', name: 'شهر كامل', days: 30, priceEgp: 450, delegateCommissionEgp: 50, availableToDelegates: true },
+    { id: 'pkg_30', name: 'شهر كامل', days: 30, priceEgp: 450, availableToDelegates: true },
   ]);
 });
 
@@ -232,10 +232,10 @@ describe('F5: createPackageRequestDoor — concurrent duplicate requests', () =>
   });
 });
 
-// ─── F6: bogus delegate id records no commission ────────────────────────
+// ─── F6: bogus delegate id is not attributed ────────────────────────────
 
-describe('F6: activatePackageDoor — bogus delegate id yields no commission', () => {
-  it('a valid-format but non-existent delegateId records commission 0 and null delegateId', async () => {
+describe('F6: activatePackageDoor — bogus delegate id yields null attribution', () => {
+  it('a valid-format but non-existent delegateId records a null delegateId', async () => {
     const outcome = await activatePackageDoor(db, {
       ...ACTOR, garageId: 'g1', packageId: 'pkg_30',
       delegateId: 'ghost-delegate-id', idempotencyKey: 'ghost-key-1234567890',
@@ -243,34 +243,31 @@ describe('F6: activatePackageDoor — bogus delegate id yields no commission', (
     expect(outcome.status).toBe('ok');
     if (outcome.status !== 'ok') return;
 
-    // The result reports zero commission.
-    expect(Number((outcome.resultData as any).commissionEgp)).toBe(0);
-
-    // The sale row has null delegateId and 0 commission.
-    const sale = await firstRow(db, 'SELECT delegateId, commissionEgp FROM package_sales WHERE garageId = ?', 'g1');
+    // The sale row has null delegateId — the audit trail never names a
+    // delegate who does not exist.
+    const sale = await firstRow(db, 'SELECT delegateId FROM package_sales WHERE garageId = ?', 'g1');
     expect(sale?.delegateId).toBeNull();
-    expect(Number(sale?.commissionEgp ?? 0)).toBe(0);
 
     // The ghost delegate's balance (if it existed) is untouched — no row.
     const ghost = await firstRow(db, 'SELECT totalRechargedAmount FROM delegates WHERE id = ?', 'ghost-delegate-id');
     expect(ghost).toBeNull();
   });
 
-  it('a real delegate earns the catalog commission', async () => {
+  it('a real delegate is recorded as the sale\'s delegate (no per-sale commission)', async () => {
     const outcome = await activatePackageDoor(db, {
       ...ACTOR, garageId: 'g1', packageId: 'pkg_30',
       delegateId: 'd1', idempotencyKey: 'real-delegate-key',
     });
     expect(outcome.status).toBe('ok');
     if (outcome.status !== 'ok') return;
-    expect(Number((outcome.resultData as any).commissionEgp)).toBe(50);
 
-    const sale = await firstRow(db, 'SELECT delegateId, commissionEgp FROM package_sales WHERE garageId = ?', 'g1');
+    const sale = await firstRow(db, 'SELECT delegateId FROM package_sales WHERE garageId = ?', 'g1');
     expect(String(sale?.delegateId)).toBe('d1');
-    expect(Number(sale?.commissionEgp ?? 0)).toBe(50);
 
+    // Per-sale commission is retired — the delegate's unsettled balance
+    // only ever grows through the spending-bonus reward engine.
     const delegate = await firstRow(db, 'SELECT totalRechargedAmount FROM delegates WHERE id = ?', 'd1');
-    expect(Number(delegate?.totalRechargedAmount ?? 0)).toBe(50);
+    expect(Number(delegate?.totalRechargedAmount ?? 0)).toBe(0);
   });
 });
 
@@ -316,9 +313,9 @@ describe('F7: approvePackageRequestDoor — activation failure reverts status', 
 /** Insert a sale row with a controlled createdAt and id (for cursor tests). */
 async function insertSale(db: TestD1, id: string, createdAt: number, garageId = 'g1', delegateId: string | null = null): Promise<void> {
   await db.prepare(
-    `INSERT INTO package_sales (id, garageId, delegateId, packageId, packageName, days, priceEgp, commissionEgp, createdAt)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).bind(id, garageId, delegateId, 'pkg_30', 'p', 30, 450, 0, createdAt).run();
+    `INSERT INTO package_sales (id, garageId, delegateId, packageId, packageName, days, priceEgp, createdAt)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+  ).bind(id, garageId, delegateId, 'pkg_30', 'p', 30, 450, createdAt).run();
 }
 
 describe('F9: composite cursor — same-millisecond rows are not skipped', () => {

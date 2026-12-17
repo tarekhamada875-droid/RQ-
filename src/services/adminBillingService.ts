@@ -14,7 +14,6 @@ export interface PackageDefLike {
   name: string;
   days: number;
   priceEgp: number;
-  delegateCommissionEgp: number;
   availableToDelegates: boolean;
 }
 

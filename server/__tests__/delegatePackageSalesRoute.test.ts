@@ -21,7 +21,7 @@ beforeEach(async () => {
   await insertDelegate(db, { id: 'd1', name: 'Delegate One', status: 'active', updatedAt: 1 });
   await insertDelegate(db, { id: 'd2', name: 'Delegate Two', status: 'active', updatedAt: 1 });
   await savePackageCatalogD1(db, [
-    { id: 'pkg_30', name: 'شهر كامل', days: 30, priceEgp: 450, delegateCommissionEgp: 50, availableToDelegates: true },
+    { id: 'pkg_30', name: 'شهر كامل', days: 30, priceEgp: 450, availableToDelegates: true },
   ]);
 });
 
@@ -62,7 +62,6 @@ describe('GET /api/delegates/package-sales', () => {
     expect(res.data.sales.length).toBe(1);
     expect(res.data.sales[0].garageName).toBe('Garage One');
     expect(res.data.sales[0].packageName).toBe('شهر كامل');
-    expect(res.data.sales[0].commissionEgp).toBe(50);
   });
 
   it('never leaks another delegate sales', async () => {
