@@ -28,9 +28,7 @@ import { useBackHandler } from './backHandler';
  * in AdminDashboard.tsx.
  */
 
-import { parentTabOf, TOP_LEVEL_ADMIN_TABS, type AdminTab } from '../components/admin/adminTabs';
-
-const LIVE_ADMIN_TABS = TOP_LEVEL_ADMIN_TABS;
+import { LIVE_ADMIN_TABS, parentTabOf, type AdminTab } from '../components/admin/adminTabs';
 
 interface UseAdminGarageListsResult {
   activeTab: AdminTab;

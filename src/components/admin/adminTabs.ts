@@ -28,3 +28,9 @@ export const parentTabOf = (tab: AdminTab): AdminTab => PARENT_OF[tab] ?? 'garag
 export const TOP_LEVEL_ADMIN_TABS: ReadonlySet<AdminTab> = new Set(
   (Object.keys(PARENT_OF) as AdminTab[]).filter((tab) => PARENT_OF[tab] === 'garages'),
 );
+
+/** Every tab the map defines is live — including sub-pages. Anything else in
+    old browser storage is retired and migrates to the garages home. */
+export const LIVE_ADMIN_TABS: ReadonlySet<AdminTab> = new Set(
+  Object.keys(PARENT_OF) as AdminTab[],
+);
