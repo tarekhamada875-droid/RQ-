@@ -99,7 +99,7 @@ describe('GPU-only rendering contract (owner perf plan 2026-12-01)', () => {
     const expected = [
       'src/components/garage/dashboard/GarageActiveCountCard.tsx',         // cars-inside counter
       'src/components/garage/dashboard/GarageSubscriptionCard.tsx',        // credit balance
-      'src/components/garage/RegistrationCard.tsx',                        // plate digits
+      'src/components/garage/ghostFlight.ts',                              // plate + ghost digits (classes the plate slots import)
       'src/components/ui/EgyptianPlate.tsx',                               // plate digits everywhere
     ];
     for (const rel of expected) {
