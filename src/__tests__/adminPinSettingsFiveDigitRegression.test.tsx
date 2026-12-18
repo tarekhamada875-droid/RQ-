@@ -40,7 +40,6 @@ describe('AdminPinSettingsView five-digit PIN change', () => {
     const newPin = await screen.findByLabelText('رمز الدخول الجديد');
     expect(newPin).toHaveAttribute('minLength', '5');
     expect(newPin).toHaveAttribute('maxLength', '5');
-    expect(screen.getByText('أدخل رمز دخول جديداً (5 أرقام)')).toBeInTheDocument();
 
     fillFastInput(newPin, '12345');
     fireEvent.click(screen.getByRole('button', { name: /حفظ رمز الدخول/ }));

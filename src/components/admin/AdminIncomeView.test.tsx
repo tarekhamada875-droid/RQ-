@@ -64,7 +64,7 @@ describe('AdminIncomeView — admin income page (الدخل)', () => {
   });
 
   it('shows the lifetime total in the shared canonical number format (F-18)', async () => {
-    render(<AdminIncomeView onBack={vi.fn()} />);
+    render(<AdminIncomeView />);
 
     expect(await screen.findByText('إجمالي الدخل')).toBeInTheDocument();
     // Audit F-18: the income view previously used ar-EG while every other
@@ -87,7 +87,7 @@ describe('AdminIncomeView — admin income page (الدخل)', () => {
       hasMore: false,
       nextCursor: null
     });
-    render(<AdminIncomeView onBack={vi.fn()} />);
+    render(<AdminIncomeView />);
 
     expect(await screen.findByText('جراج النور')).toBeInTheDocument();
     expect(screen.getByText('جراج المستقبل')).toBeInTheDocument();
@@ -99,7 +99,7 @@ describe('AdminIncomeView — admin income page (الدخل)', () => {
   });
 
   it('shows the empty state when no income rows exist yet', async () => {
-    render(<AdminIncomeView onBack={vi.fn()} />);
+    render(<AdminIncomeView />);
 
     expect(await screen.findByText('لسه مفيش دخل مسجل.')).toBeInTheDocument();
     expect(screen.queryByText('تحميل المزيد')).not.toBeInTheDocument();
@@ -117,7 +117,7 @@ describe('AdminIncomeView — admin income page (الدخل)', () => {
         hasMore: false,
         nextCursor: null
       });
-    render(<AdminIncomeView onBack={vi.fn()} />);
+    render(<AdminIncomeView />);
 
     expect(await screen.findByText('جراج أول')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'تحميل المزيد' }));
@@ -132,17 +132,9 @@ describe('AdminIncomeView — admin income page (الدخل)', () => {
     });
   });
 
-  it('returns to the settings catalog on back', async () => {
-    const onBack = vi.fn();
-    render(<AdminIncomeView onBack={onBack} />);
-
-    fireEvent.click(await screen.findByRole('button', { name: 'الرجوع' }));
-    expect(onBack).toHaveBeenCalledTimes(1);
-  });
-
   it('offers a retry when the summary load fails', async () => {
     getIncomeSummary.mockRejectedValue(new Error('boom'));
-    render(<AdminIncomeView onBack={vi.fn()} />);
+    render(<AdminIncomeView />);
 
     expect(await screen.findByText('مش قادرين نجيب إجمالي الدخل دلوقتي.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'إعادة المحاولة' }));
@@ -153,7 +145,7 @@ describe('AdminIncomeView — admin income page (الدخل)', () => {
   });
 
   it('shows the print and CSV export tools once the history is ready', async () => {
-    render(<AdminIncomeView onBack={vi.fn()} />);
+    render(<AdminIncomeView />);
 
     expect(await screen.findByLabelText('أدوات التصدير')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'طباعة الكشف' })).toBeEnabled();
@@ -162,7 +154,7 @@ describe('AdminIncomeView — admin income page (الدخل)', () => {
 
   it('print walks the whole ledger and prints a statement carrying the lifetime total', async () => {
     fetchAllIncomeRows.mockResolvedValue({ rows: [row({})], truncated: false });
-    render(<AdminIncomeView onBack={vi.fn()} />);
+    render(<AdminIncomeView />);
 
     fireEvent.click(await screen.findByRole('button', { name: 'طباعة الكشف' }));
 
@@ -182,7 +174,7 @@ describe('AdminIncomeView — admin income page (الدخل)', () => {
   it('csv walks the ledger, downloads a dated file, and confirms with a toast', async () => {
     const showToast = vi.fn();
     fetchAllIncomeRows.mockResolvedValue({ rows: [row({}), row({ id: 'r2' })], truncated: false });
-    render(<AdminIncomeView onBack={vi.fn()} showToast={showToast} />);
+    render(<AdminIncomeView showToast={showToast} />);
 
     fireEvent.click(await screen.findByRole('button', { name: 'تنزيل ملف CSV' }));
 
@@ -197,7 +189,7 @@ describe('AdminIncomeView — admin income page (الدخل)', () => {
   it('discloses a truncated export with an info toast and passes the flag to the statement', async () => {
     const showToast = vi.fn();
     fetchAllIncomeRows.mockResolvedValue({ rows: [row({}), row({ id: 'r2' })], truncated: true });
-    render(<AdminIncomeView onBack={vi.fn()} showToast={showToast} />);
+    render(<AdminIncomeView showToast={showToast} />);
 
     fireEvent.click(await screen.findByRole('button', { name: 'طباعة الكشف' }));
 
@@ -213,7 +205,7 @@ describe('AdminIncomeView — admin income page (الدخل)', () => {
   it('reports a failed export with an error toast and re-enables the buttons', async () => {
     const showToast = vi.fn();
     fetchAllIncomeRows.mockRejectedValue(new Error('boom'));
-    render(<AdminIncomeView onBack={vi.fn()} showToast={showToast} />);
+    render(<AdminIncomeView showToast={showToast} />);
 
     fireEvent.click(await screen.findByRole('button', { name: 'تنزيل ملف CSV' }));
 
@@ -227,7 +219,7 @@ describe('AdminIncomeView — admin income page (الدخل)', () => {
 
   it('disables both export buttons and shows progress while preparing', async () => {
     fetchAllIncomeRows.mockImplementationOnce(() => new Promise(() => { /* pending walk */ }));
-    render(<AdminIncomeView onBack={vi.fn()} />);
+    render(<AdminIncomeView />);
 
     fireEvent.click(await screen.findByRole('button', { name: 'طباعة الكشف' }));
 

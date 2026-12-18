@@ -96,11 +96,8 @@ export const AdminActiveSessionsView: React.FC<AdminActiveSessionsViewProps> = (
   return (
     <div dir="rtl" className="max-w-4xl mx-auto space-y-6 text-right arrive-group">
       <div className="flex items-center justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-black text-slate-900 dark:text-white">{'الأجهزة والجلسات النشطة'}</h2>
-          <p className="mt-1 text-sm font-bold text-slate-500 dark:text-slate-400">{'راجع الأجهزة التي تستخدم حسابك وألغِ الجلسات غير المعروفة.'}</p>
-        </div>
-        <button type="button" onClick={onBack} className="px-4 py-2 rounded-xl border-2 border-slate-200 dark:border-slate-700 text-sm font-black text-slate-600 dark:text-slate-300 ">{'عودة'}</button>
+        <h2 className="text-xl font-black text-slate-900 dark:text-white">{'الأجهزة والجلسات النشطة'}</h2>
+        <button type="button" onClick={onBack} className="px-4 py-2 rounded-xl border-2 border-slate-200 dark:border-slate-700 text-sm font-black text-slate-600 dark:text-slate-300 ">{'رجوع'}</button>
       </div>
 
       <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 p-4 flex gap-3 items-start">

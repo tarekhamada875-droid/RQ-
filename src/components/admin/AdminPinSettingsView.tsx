@@ -129,9 +129,6 @@ export const AdminPinSettingsView: React.FC<AdminPinSettingsViewProps> = ({
               <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white">
                 {'التحقق من الهوية'}
               </h2>
-              <p className="text-sm font-semibold text-slate-500 dark:text-slate-400 max-w-md mx-auto text-balance">
-                {'أدخل رمز الدخول الحالي للمتابعة'}
-              </p>
             </div>
 
             <form onSubmit={handleVerifyCurrentPin} className="space-y-6 relative z-10">
@@ -198,9 +195,6 @@ export const AdminPinSettingsView: React.FC<AdminPinSettingsViewProps> = ({
               <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white">
                 {'رمز دخول الآدمن'}
               </h2>
-              <p className="text-sm font-semibold text-slate-500 dark:text-slate-400 max-w-md mx-auto text-balance">
-                {'أدخل رمز دخول جديداً (5 أرقام)'}
-              </p>
             </div>
 
             <form onSubmit={handleSaveNewPin} className="space-y-6 relative z-10">
