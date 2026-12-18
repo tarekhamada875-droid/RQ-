@@ -21,8 +21,6 @@ export interface GarageRecord {
   packageId: string | null;
   packageName: string | null;
   carsInside: number;
-  todayCount: number;
-  todayRevenue: number;
   totalRevenue: number;
   totalAdminRevenue: number;
   totalVehiclesOut: number;
@@ -58,8 +56,6 @@ function toGarageRecord(row: Row): GarageRecord {
     packageId: decodeString(row, 'packageId'),
     packageName: decodeString(row, 'packageName'),
     carsInside: decodeNumber(row, 'carsInside'),
-    todayCount: decodeNumber(row, 'todayCount'),
-    todayRevenue: row.todayRevenue === null || row.todayRevenue === undefined ? 0 : Number(row.todayRevenue),
     totalRevenue: row.totalRevenue === null || row.totalRevenue === undefined ? 0 : Number(row.totalRevenue),
     totalAdminRevenue: row.totalAdminRevenue === null || row.totalAdminRevenue === undefined ? 0 : Number(row.totalAdminRevenue),
     totalVehiclesOut: decodeNumber(row, 'totalVehiclesOut'),

@@ -10,7 +10,6 @@ import { FullScreenSheet } from '../ui/FullScreenSheet';
 import { Garage } from '../../types';
 import { formatArabicDigits } from '../../utils/plates';
 import { GarageReportStatCard } from './reports/GarageReportStatCard';
-import { type GarageReportFallbackStats } from './reports/garageReportStats';
 import { getNotebook } from '../../offline/notebookInstance';
 import { notebookDailyReport, notebookMonthlyReport } from '../../offline/notebookReports';
 
@@ -36,6 +35,13 @@ export const GarageReportsView = memo(({
   // The old localGarage mirror state (written, never read) is retired too.
   const [fallbackStats, setFallbackStats] = useState<GarageReportFallbackStats | null>(null);
   const [isInitialLoad, setIsInitialLoad] = useState(true);
+
+interface GarageReportFallbackStats {
+  totalExited: number;
+  hourlyExited: number;
+  overnightExited: number;
+  todayRevenue: number;
+}
 
   // ── Monthly report state (new) ─────────────────────────────────────
   const [monthlyRevenue, setMonthlyRevenue] = useState<number | null>(null);
@@ -96,15 +102,7 @@ export const GarageReportsView = memo(({
   };
 
   // ── Daily stats computation ──────────────────────────────────
-  const stats = useMemo(() => {
-    const fallback = fallbackStats ?? { totalExited: 0, hourlyExited: 0, overnightExited: 0, todayRevenue: 0 };
-    return {
-      totalExited: fallback.totalExited,
-      hourlyExited: fallback.hourlyExited,
-      overnightExited: fallback.overnightExited,
-      todayRevenue: fallback.todayRevenue
-    };
-  }, [fallbackStats]);
+  const stats = useMemo(() => fallbackStats ?? { totalExited: 0, hourlyExited: 0, overnightExited: 0, todayRevenue: 0 }, [fallbackStats]);
 
   // ────────────────────────────────────────────────────────────────────
   //  RENDER
@@ -217,16 +215,6 @@ export const GarageReportsView = memo(({
               </div>
             ) : (
               <>
-                {(() => {
-                  // Phase 5: the notebook history is the only source — the
-                  // "fresh server summary" notice state is retired with it.
-                  return (
-                    <p className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold leading-relaxed text-slate-600 dark:border-slate-800 dark:bg-slate-900/40 dark:text-slate-400">
-                      الإحصائيات محسوبة من سجل حركة اليوم الموثق. الملخص المحدَّث مباشرة مش متاح دلوقتي.
-                    </p>
-                  );
-                })()}
-
                 {/* Row 1: Grid metrics — two presentational tiles.
                     Physics pass (2026-12-01): the tiles arrive with a
                     capped stagger — pure CSS via .arrive-group, the cards

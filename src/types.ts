@@ -53,8 +53,6 @@ export interface Garage {
   packageId?: string | null;
   /** The display name of the currently stamped package. */
   packageName?: string | null;
-  todayRevenue?: number;
-  todayCount?: number;
   lastTransactionDate?: string; // YYYY-MM-DD
   checkInSound?: string;
   checkOutSound?: string;

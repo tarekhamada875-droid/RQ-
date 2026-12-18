@@ -58,9 +58,7 @@ async function seedProfile(storage: NotebookStorage, overrides: Partial<Notebook
     isSuspended: false,
     hourlyRate: 20,
     overnightRate: 100,
-    todayCount: 0,
     lastTransactionDate: null,
-    todayRevenue: 0,
     totalRevenue: 0,
     totalVehiclesOut: 0,
     packageEndsAt: Date.now() + 30 * 24 * 60 * 60 * 1000,
@@ -86,9 +84,7 @@ describe('runOnlineMoment', () => {
       phone: '',
       hourlyRate: 25,
       overnightRate: 120,
-      todayCount: 3,
       lastTransactionDate: '2026-12-13',
-      todayRevenue: 60,
       totalRevenue: 900,
       totalVehiclesOut: 45,
       packageEndsAt: Date.now() + 10 * 24 * 60 * 60 * 1000
@@ -109,7 +105,6 @@ describe('runOnlineMoment', () => {
     const profile = await storage.getGarageProfile();
     expect(profile?.exists).toBe(true);
     expect(profile?.hourlyRate).toBe(25);
-    expect(profile?.todayCount).toBe(3);
     expect(profile?.lastTransactionDate).toBe('2026-12-13');
     expect(typeof profile?.packageEndsAt).toBe('number');
     expect(typeof profile?.subscribersSyncedAt).toBe('number');
