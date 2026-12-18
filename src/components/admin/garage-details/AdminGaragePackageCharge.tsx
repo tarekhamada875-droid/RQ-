@@ -90,8 +90,7 @@ export const AdminGaragePackageCharge = memo(({ garage, onCharged }: AdminGarage
 
   return (
     <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-3 elev-panel">
-      <h3 className="text-[12.5px] font-black text-slate-900 dark:text-white flex items-center gap-2">
-        <span className="text-amber-500">⚡</span>
+      <h3 className="text-[12.5px] font-black text-slate-900 dark:text-white">
         <span>{'شحن سريع'}</span>
       </h3>
 
@@ -112,7 +111,7 @@ export const AdminGaragePackageCharge = memo(({ garage, onCharged }: AdminGarage
                 onClick={() => setSelected(pkg)}
                 className={`min-h-[62px] rounded-xl border-2 px-2 py-2 text-center disabled:opacity-50 cursor-pointer ${
                   selected?.id === pkg.id
-                    ? 'border-amber-400 bg-amber-50 dark:bg-amber-950/30'
+                    ? 'border-slate-900 bg-slate-50 dark:border-slate-100 dark:bg-slate-800'
                     : 'border-slate-200 dark:border-slate-700'
                 }`}
               >
@@ -127,7 +126,7 @@ export const AdminGaragePackageCharge = memo(({ garage, onCharged }: AdminGarage
               type="button"
               disabled={isCharging}
               onClick={handleConfirm}
-              className="w-full min-h-11 rounded-xl bg-slate-900 dark:bg-amber-400 text-amber-400 dark:text-slate-950 text-xs font-black disabled:opacity-60 cursor-pointer"
+              className="w-full min-h-11 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-black disabled:opacity-60 cursor-pointer"
             >
               {isCharging ? 'جاري الشحن...' : `تأكيد شحن «${selected.name}» — ${formatNumberEn(selected.priceEgp)} ج.م`}
             </button>
@@ -152,7 +151,7 @@ export const AdminGaragePackageCharge = memo(({ garage, onCharged }: AdminGarage
                   onClick={() => setSelected(pkg)}
                   className={`w-full min-h-11 px-3 rounded-xl border flex items-center justify-between gap-3 text-right disabled:opacity-50 cursor-pointer ${
                     selected?.id === pkg.id
-                      ? 'border-amber-400 bg-amber-50 dark:bg-amber-950/30'
+                      ? 'border-slate-900 bg-slate-50 dark:border-slate-100 dark:bg-slate-800'
                       : 'border-slate-200 dark:border-slate-700'
                   }`}
                 >

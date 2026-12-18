@@ -113,10 +113,10 @@ export const AdminGarageDetailsView = memo(({
                 setSelectedGarageForDetails(null);
                 setShowDeleteConfirm(false);
               }}
-              className="flex items-center justify-center w-11 h-11 bg-slate-900 dark:bg-amber-400 text-amber-400 dark:text-slate-950 rounded-xl outline-none cursor-pointer shrink-0"
+              className="flex items-center justify-center w-11 h-11 bg-slate-900 dark:bg-slate-800 text-white dark:text-slate-200 rounded-xl outline-none cursor-pointer shrink-0"
               title={'رجوع'}
             >
-              <ChevronRight className={`w-5.5 h-5.5 text-amber-400 dark:text-slate-950 stroke-[3.5] `} />
+              <ChevronRight className={`w-5.5 h-5.5 text-white dark:text-slate-200 stroke-[3.5] `} />
             </button>
             <div>
               <h1 className="text-base font-black text-slate-900 dark:text-white leading-tight">{selectedGarageForDetails.name}</h1>
@@ -195,7 +195,7 @@ export const AdminGarageDetailsView = memo(({
             onClick={() => setIsNominationOpen(!isNominationOpen)}
             className="w-full py-3.5 flex items-center gap-3 border-b border-slate-100 dark:border-slate-800 cursor-pointer"
           >
-            <UserPlus className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            <UserPlus className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
             <span className="text-[12.5px] font-black text-slate-900 dark:text-white flex-1 text-right">
               {'مين اللي رشّح الجراج ده؟'}
             </span>
@@ -261,7 +261,7 @@ export const AdminGarageDetailsView = memo(({
             onClick={handleStopTap}
             className={`w-full min-h-12 rounded-2xl font-black text-[12.5px] disabled:opacity-60 cursor-pointer ${
               isStopped
-                ? 'bg-amber-600 text-white'
+                ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
                 : 'bg-white dark:bg-slate-900 border-2 border-red-200 text-red-600'
             }`}
           >

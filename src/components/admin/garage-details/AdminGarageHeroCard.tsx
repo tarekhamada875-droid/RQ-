@@ -83,8 +83,8 @@ export const AdminGarageHeroCard = ({ garage, onOpenEditPin }: AdminGarageHeroCa
         <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-400">
           <span>{'رمز المالك'}</span>
           {pinVisible
-            ? <span className="font-mono font-black text-amber-300">{formatDisplayPin(garage.pin || garage.ownerPin)}</span>
-            : <span className="font-mono font-black text-amber-300 tracking-widest">{'•••••'}</span>}
+            ? <span className="font-mono font-black text-slate-200">{formatDisplayPin(garage.pin || garage.ownerPin)}</span>
+            : <span className="font-mono font-black text-slate-200 tracking-widest">{'•••••'}</span>}
           <button
             type="button"
             onClick={pinVisible ? () => setPinVisible(false) : revealPin}
@@ -97,7 +97,7 @@ export const AdminGarageHeroCard = ({ garage, onOpenEditPin }: AdminGarageHeroCa
         <button
           type="button"
           onClick={onOpenEditPin}
-          className="text-[11px] font-black text-amber-300 cursor-pointer"
+          className="text-[11px] font-black text-slate-300 cursor-pointer"
         >
           {'تعديل'}
         </button>
