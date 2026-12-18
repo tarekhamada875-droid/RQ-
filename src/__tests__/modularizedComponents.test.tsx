@@ -229,9 +229,9 @@ describe('Modularized Garage Dashboard Components Integrity', () => {
     expect(screen.queryByText('شهر كامل')).toBeNull();
     const counter = screen.getByRole('status').querySelector('[aria-live="polite"]') as HTMLElement;
     expect(counter).toBeDefined();
-    expect(counter.children).toHaveLength(2);
-    expect(counter.firstChild?.textContent).toBe('20');
-    expect(screen.getByText('يوم').parentElement).toBe(counter);
+    expect(counter.className).toContain('justify-center');
+    expect(counter.textContent?.startsWith('20')).toBe(true);
+    expect(screen.getByText('يوم').parentElement).toBe(counter.firstChild);
     expect(screen.queryByTestId('package-warning-indicator')).toBeNull();
   });
 

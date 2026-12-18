@@ -1,0 +1,152 @@
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { GarageBackupView } from './GarageBackupView';
+import { createMemoryNotebookStorage } from '../../../offline/memoryStorage';
+import { setNotebookForTests } from '../../../offline/notebookInstance';
+import { buildBackup, BACKUP_FORMAT } from '../../../offline/backup';
+import type { NotebookGarageProfile } from '../../../offline/types';
+import type { Garage } from '../../../types';
+
+vi.mock('../../../hooks/useBodyScrollLock', () => ({ useBodyScrollLock: () => {} }));
+
+const garage: Garage = {
+  id: 'garage-1',
+  name: 'جراج النصر',
+  phone: '01000000000',
+  hourlyRate: 10,
+  overnightRate: 20,
+  createdAt: '2026-01-01',
+} as unknown as Garage;
+
+const profile: NotebookGarageProfile = {
+  exists: true,
+  isDeleting: false,
+  isLocked: false,
+  isSuspended: false,
+  hourlyRate: 10,
+  overnightRate: 20,
+  lastTransactionDate: null,
+  totalRevenue: 0,
+  totalVehiclesOut: 0,
+  packageEndsAt: 1893456000000,
+  subscribersSyncedAt: null,
+};
+
+const createObjectUrl = vi.fn((..._args: unknown[]) => 'blob:mock');
+const revokeObjectUrl = vi.fn();
+
+async function makeBackupFile(garageId = garage.id): Promise<File> {
+  const storage = createMemoryNotebookStorage();
+  await storage.putGarageProfile(profile);
+  const backup = await buildBackup(storage, garageId);
+  return new File([JSON.stringify(backup)], 'RQ-Backup-x.json', { type: 'application/json' });
+}
+
+describe('GarageBackupView', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    window.localStorage.clear();
+    setNotebookForTests(createMemoryNotebookStorage());
+    Object.defineProperty(URL, 'createObjectURL', { value: createObjectUrl, writable: true });
+    Object.defineProperty(URL, 'revokeObjectURL', { value: revokeObjectUrl, writable: true });
+  });
+
+  it('shows the subscription promise note and the never-backed-up reminder in amber', () => {
+    render(<GarageBackupView garage={garage} onClose={() => {}} />);
+    expect(screen.getByText(/الاشتراكات محفوظة على السيرفر/)).toBeInTheDocument();
+    const reminder = screen.getByText('لم تقم بتحميل نسخة احتياطية بعد');
+    expect(reminder.className).toContain('text-yellow-600');
+  });
+
+  it('downloads a smart-named backup and stamps the last backup time', async () => {
+    const storage = createMemoryNotebookStorage();
+    await storage.putGarageProfile(profile);
+    setNotebookForTests(storage);
+
+    render(<GarageBackupView garage={garage} onClose={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: /تنزيل نسخة احتياطية/ }));
+
+    await waitFor(() => {
+      expect(createObjectUrl).toHaveBeenCalled();
+    });
+    const blobArg = createObjectUrl.mock.calls[0]?.[0] as Blob;
+    const text = await blobArg.text();
+    const parsed = JSON.parse(text);
+    expect(parsed.format).toBe(BACKUP_FORMAT);
+    expect(parsed.garageId).toBe(garage.id);
+
+    await waitFor(() => {
+      expect(window.localStorage.getItem('rq-last-backup-at')).not.toBeNull();
+    });
+    expect(screen.getByText('آخر نسخة احتياطية: الآن')).toBeInTheDocument();
+  });
+
+  it('rejects a file that is not an RQ backup', async () => {
+    render(<GarageBackupView garage={garage} onClose={() => {}} />);
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    const file = new File(['{"hello":"world"}'], 'random.json', { type: 'application/json' });
+
+    await act(async () => {
+      fireEvent.change(input, { target: { files: [file] } });
+    });
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('هذا ليس ملف نسخة احتياطية من RQ');
+  });
+
+  it('blocks a backup belonging to another garage', async () => {
+    render(<GarageBackupView garage={garage} onClose={() => {}} />);
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    const file = await makeBackupFile('garage-other');
+
+    await act(async () => {
+      fireEvent.change(input, { target: { files: [file] } });
+    });
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('هذا الملف يخص جراج آخر');
+  });
+
+  it('previews a valid backup and restores it only after confirmation', async () => {
+    const target = createMemoryNotebookStorage();
+    await target.putGarageProfile({ ...profile, hourlyRate: 99 });
+    setNotebookForTests(target);
+
+    render(<GarageBackupView garage={garage} onClose={() => {}} />);
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    const file = await makeBackupFile();
+
+    await act(async () => {
+      fireEvent.change(input, { target: { files: [file] } });
+    });
+
+    const preview = await screen.findByText(/هل تريد استبدال بيانات هذا الهاتف/);
+    expect(preview).toBeInTheDocument();
+    expect(screen.getByText(/مشترك/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'استبدال البيانات' }));
+
+    expect(await screen.findByText('تم استعادة البيانات بنجاح')).toBeInTheDocument();
+    const restored = await target.getGarageProfile();
+    expect(restored?.hourlyRate).toBe(10);
+  });
+
+  it('shows the picker hint so owners know which file to tap', () => {
+    render(<GarageBackupView garage={garage} onClose={() => {}} />);
+    expect(screen.getByText(/اختر الملف الذي يبدأ اسمه بـ RQ-Backup/)).toBeInTheDocument();
+    expect((document.querySelector('input[type="file"]') as HTMLInputElement).accept).toBe(
+      '.json,application/json',
+    );
+  });
+
+  it('falls back to plain download when the browser cannot share files', async () => {
+    const storage = createMemoryNotebookStorage();
+    await storage.putGarageProfile(profile);
+    setNotebookForTests(storage);
+
+    render(<GarageBackupView garage={garage} onClose={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: /مشاركة النسخة/ }));
+
+    await waitFor(() => {
+      expect(createObjectUrl).toHaveBeenCalled();
+    });
+  });
+});

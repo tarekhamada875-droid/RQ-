@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { AlertTriangle } from "lucide-react";
 import { SubscribersView } from "./SubscribersView";
 import { GaragePackageHistoryView } from "./GaragePackageHistoryView";
+import { GarageBackupView } from "./dashboard/GarageBackupView";
 import { lazyWithRetry } from "../../utils/lazyWithRetry";
 import { DelayedFallback, ModalSuspenseBackdrop, PageSkeleton } from "../layout/LoadingFallbacks";
 import type { Garage } from "../../types";
@@ -19,11 +20,15 @@ interface GarageDashboardOverlaysProps {
   isReportsOpen: boolean;
   isPackageHistoryOpen: boolean;
   showTermsModal: boolean;
+  isBackupOpen: boolean;
+  pendingBackupFile?: File | null;
   showToast: (msg: string, type?: 'success' | 'error' | 'info') => void;
   onCloseSubscribers: () => void;
   onCloseReports: () => void;
   onClosePackageHistory: () => void;
   onCloseTerms: () => void;
+  onCloseBackup: () => void;
+  onPendingBackupFileConsumed: () => void;
 }
 
 export const GarageDashboardOverlays = ({
@@ -34,11 +39,15 @@ export const GarageDashboardOverlays = ({
   isReportsOpen,
   isPackageHistoryOpen,
   showTermsModal,
+  isBackupOpen,
+  pendingBackupFile,
   showToast,
   onCloseSubscribers,
   onCloseReports,
   onClosePackageHistory,
   onCloseTerms,
+  onCloseBackup,
+  onPendingBackupFileConsumed,
 }: GarageDashboardOverlaysProps) => {
 
   return (
@@ -71,6 +80,14 @@ export const GarageDashboardOverlays = ({
       )}
       {isPackageHistoryOpen && (
         <GaragePackageHistoryView onClose={onClosePackageHistory} />
+      )}
+      {isBackupOpen && (
+        <GarageBackupView
+          garage={garage}
+          onClose={onCloseBackup}
+          pendingFile={pendingBackupFile}
+          onPendingFileConsumed={onPendingBackupFileConsumed}
+        />
       )}
       {showTermsModal && (
         <Suspense fallback={<DelayedFallback><ModalSuspenseBackdrop /></DelayedFallback>}>

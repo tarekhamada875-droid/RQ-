@@ -71,11 +71,15 @@ export const GarageSubscriptionCard = memo(({ garage, notebookHasProfile, notebo
           </div>
         )}
         <div
-          className={`relative z-10 py-1 px-4 flex items-baseline justify-center gap-2 text-4xl md:text-6xl font-black font-mono tabular-nums ${numberClass}`}
+          className={`relative z-10 py-1 px-4 flex justify-center text-4xl md:text-6xl font-black font-mono tabular-nums ${numberClass}`}
           aria-live="polite"
         >
-          <span>{formatNumberEn(daysRemaining)}</span>
-          <span className="text-sm md:text-base font-bold font-sans text-slate-500 dark:text-slate-400">{'يوم'}</span>
+          <span className="relative">
+            {formatNumberEn(daysRemaining)}
+            <span className="absolute right-full top-1/2 mr-2 -translate-y-1/2 text-sm md:text-base font-bold font-sans text-slate-500 dark:text-slate-400 whitespace-nowrap">
+              {'يوم'}
+            </span>
+          </span>
         </div>
         {showWallet && (
           <div

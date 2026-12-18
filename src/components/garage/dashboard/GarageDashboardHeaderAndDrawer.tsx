@@ -12,6 +12,7 @@ import {
   Crown,
   FileText,
   History,
+  DatabaseBackup,
   Menu,
 } from 'lucide-react';
 import { Garage } from '../../../types';
@@ -179,6 +180,18 @@ export const GarageDashboardHeaderAndDrawer = memo(({
                         <FileText className="w-4 h-4" />
                       </div>
                       <span className="font-bold text-sm">الشروط والأحكام</span>
+                    </div>
+                  </button>
+
+                  <button
+                    onClick={() => onNavigateOverlay('backup')}
+                    className="w-full flex items-center justify-between p-2.5 bg-[#faf9f6] dark:bg-slate-900 text-slate-800 dark:text-slate-200 rounded-xl border-2 border-slate-200 dark:border-slate-800 outline-none cursor-pointer"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-8 h-8 rounded-lg bg-amber-500/10 dark:bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 ">
+                        <DatabaseBackup className="w-4 h-4" />
+                      </div>
+                      <span className="font-bold text-sm">النسخة الاحتياطية</span>
                     </div>
                   </button>
                 </div>

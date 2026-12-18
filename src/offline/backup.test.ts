@@ -1,0 +1,174 @@
+import { describe, expect, it } from 'vitest';
+import {
+  BACKUP_FORMAT,
+  BACKUP_VERSION,
+  backupFileName,
+  buildBackup,
+  parseBackup,
+  restoreBackup,
+} from './backup';
+import { createMemoryNotebookStorage } from './memoryStorage';
+import type { NotebookCarRecord, NotebookGarageProfile, NotebookSubscriber } from './types';
+
+const GARAGE_ID = 'garage-1';
+
+const profile: NotebookGarageProfile = {
+  exists: true,
+  isDeleting: false,
+  isLocked: false,
+  isSuspended: false,
+  hourlyRate: 10,
+  overnightRate: 20,
+  lastTransactionDate: '2026-12-18',
+  totalRevenue: 1500,
+  totalVehiclesOut: 120,
+  packageEndsAt: 1893456000000,
+  subscribersSyncedAt: 1766000000000,
+};
+
+const car = (plateRaw: string, status: 'inside' | 'outside'): NotebookCarRecord => ({
+  id: plateRaw,
+  plateNumber: plateRaw,
+  plateNumberRaw: plateRaw,
+  type: 'car',
+  status,
+  isSubscriber: false,
+  entryTime: 1766000000000,
+  exitTime: status === 'outside' ? 1766003600000 : null,
+  totalCost: status === 'outside' ? 10 : null,
+  enteredByUid: 'uid-1',
+  enteredByEntityId: GARAGE_ID,
+  enteredByRole: 'garage',
+  enteredByName: 'attendant',
+});
+
+const subscriber: NotebookSubscriber = {
+  id: 'sub-1',
+  plateNumber: 'أ ب ج',
+  plateNumberRaw: 'ابج123',
+  name: 'عميل',
+  startDate: '2026-12-01',
+  endDate: '2027-01-01',
+};
+
+describe('backupFileName', () => {
+  it('uses the smart name with garage name and local date', () => {
+    const name = backupFileName('جراج النصر', new Date(2026, 11, 18, 21, 30).getTime());
+    expect(name).toBe('RQ-Backup-جراج-النصر-2026-12-18.json');
+  });
+
+  it('strips characters that break file names', () => {
+    const name = backupFileName('جراج: A/B?', new Date(2026, 0, 2).getTime());
+    expect(name).toBe('RQ-Backup-جراج-AB-2026-01-02.json');
+  });
+
+  it('falls back when the name is empty', () => {
+    const name = backupFileName('   ', new Date(2026, 0, 2).getTime());
+    expect(name).toBe('RQ-Backup-جراج-2026-01-02.json');
+  });
+});
+
+describe('buildBackup', () => {
+  it('collects profile, full car history and subscribers with stamps', async () => {
+    const storage = createMemoryNotebookStorage();
+    await storage.putGarageProfile(profile);
+    await storage.putCar(car('abc123', 'inside'));
+    await storage.putCar(car('xyz789', 'outside'));
+    await storage.replaceSubscribers([subscriber]);
+
+    const backup = await buildBackup(storage, GARAGE_ID, 1766000000000);
+
+    expect(backup.format).toBe(BACKUP_FORMAT);
+    expect(backup.version).toBe(BACKUP_VERSION);
+    expect(backup.garageId).toBe(GARAGE_ID);
+    expect(backup.createdAt).toBe(1766000000000);
+    expect(backup.profile).toEqual(profile);
+    expect(backup.cars).toHaveLength(2);
+    expect(backup.subscribers).toHaveLength(1);
+  });
+});
+
+describe('parseBackup', () => {
+  it('accepts a valid backup for the same garage', async () => {
+    const storage = createMemoryNotebookStorage();
+    const backup = await buildBackup(storage, GARAGE_ID);
+    const result = parseBackup(JSON.stringify(backup), GARAGE_ID);
+    expect(result).toEqual({ ok: true, backup });
+  });
+
+  it('rejects random json as not-backup', () => {
+    expect(parseBackup('{"hello":"world"}', GARAGE_ID)).toEqual({
+      ok: false,
+      error: 'not-backup',
+    });
+    expect(parseBackup('not json at all', GARAGE_ID)).toEqual({
+      ok: false,
+      error: 'not-backup',
+    });
+  });
+
+  it('rejects a backup belonging to another garage', async () => {
+    const storage = createMemoryNotebookStorage();
+    const backup = await buildBackup(storage, 'garage-other');
+    expect(parseBackup(JSON.stringify(backup), GARAGE_ID)).toEqual({
+      ok: false,
+      error: 'wrong-garage',
+    });
+  });
+
+  it('rejects a version newer than this app knows', () => {
+    const raw = JSON.stringify({
+      format: BACKUP_FORMAT,
+      version: BACKUP_VERSION + 1,
+      garageId: GARAGE_ID,
+      createdAt: 0,
+      profile: null,
+      cars: [],
+      subscribers: [],
+    });
+    expect(parseBackup(raw, GARAGE_ID)).toEqual({ ok: false, error: 'unsupported-version' });
+  });
+
+  it('rejects a backup missing its shelves', () => {
+    const raw = JSON.stringify({
+      format: BACKUP_FORMAT,
+      version: BACKUP_VERSION,
+      garageId: GARAGE_ID,
+      createdAt: 0,
+      profile: null,
+    });
+    expect(parseBackup(raw, GARAGE_ID)).toEqual({ ok: false, error: 'not-backup' });
+  });
+});
+
+describe('restoreBackup', () => {
+  it('replaces the phone data with the backup contents', async () => {
+    const source = createMemoryNotebookStorage();
+    await source.putGarageProfile(profile);
+    await source.putCar(car('abc123', 'inside'));
+    await source.putCar(car('xyz789', 'outside'));
+    await source.replaceSubscribers([subscriber]);
+    const backup = await buildBackup(source, GARAGE_ID);
+    const raw = JSON.stringify(backup);
+
+    const target = createMemoryNotebookStorage();
+    await target.putGarageProfile({ ...profile, hourlyRate: 99 });
+    await target.putCar(car('old999', 'inside'));
+    await target.replaceSubscribers([{ ...subscriber, id: 'sub-old' }]);
+
+    const parsed = parseBackup(raw, GARAGE_ID);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    await restoreBackup(target, parsed.backup);
+
+    const restoredProfile = await target.getGarageProfile();
+    expect(restoredProfile?.hourlyRate).toBe(10);
+    expect((await target.listCars()).map((c) => c.plateNumberRaw).sort()).toEqual([
+      'abc123',
+      'xyz789',
+    ]);
+    expect(await target.getCar('old999')).toBeNull();
+    expect((await target.listSubscribers()).map((s) => s.id)).toEqual(['sub-1']);
+    expect((await target.listCarsInside()).map((c) => c.plateNumberRaw)).toEqual(['abc123']);
+  });
+});
