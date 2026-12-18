@@ -20,9 +20,7 @@ async function seedProfile(storage: NotebookStorage, overrides: Partial<Notebook
     isSuspended: false,
     hourlyRate: 20,
     overnightRate: 100,
-    todayCount: 2,
     lastTransactionDate: null,
-    todayRevenue: 40,
     totalRevenue: 500,
     totalVehiclesOut: 25,
     packageEndsAt: null,
@@ -63,12 +61,12 @@ describe('notebookDailyReport', () => {
     expect(report).toEqual({ totalExited: 0, hourlyExited: 0, overnightExited: 0, todayRevenue: 0 });
   });
 
-  it('counts only cars exited TODAY, split by type, revenue from the profile', async () => {
-    await seedProfile(storage, { todayRevenue: 40 });
+  it('counts only cars exited TODAY, split by type, revenue summed from today exits (never a stored counter)', async () => {
+    await seedProfile(storage);
     const now = Date.now();
     await storage.putCar(car({ plateNumberRaw: 'a1', exitTime: now - HOUR_MS, type: 'hourly', totalCost: 20 }));
     await storage.putCar(car({ plateNumberRaw: 'a2', exitTime: now - 2 * HOUR_MS, type: 'overnight', totalCost: 20 }));
-    await storage.putCar(car({ plateNumberRaw: 'a3', exitTime: now - 2 * DAY_MS, type: 'hourly', totalCost: 20 }));
+    await storage.putCar(car({ plateNumberRaw: 'a3', exitTime: now - 2 * DAY_MS, type: 'hourly', totalCost: 500 }));
     await storage.putCar(car({ plateNumberRaw: 'a4', exitTime: null, status: 'inside', totalCost: null }));
 
     const report = await notebookDailyReport(storage);

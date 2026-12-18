@@ -15,7 +15,6 @@
 import { decideVehicleCheckIn } from '../../shared/domain/vehicleCheckIn';
 import { decideVehicleCheckOut } from '../../shared/domain/vehicleCheckOut';
 import { calculateVehicleCost } from '../../shared/domain/vehicleCost';
-import { getCairoDateKey } from '../../shared/domain/cairoDate';
 import type {
   NotebookActor,
   NotebookCarRecord,
@@ -75,7 +74,6 @@ export async function notebookCheckIn(
     { exists: existingCar !== null, status: existingCar?.status }
   );
   if (decision.ok === false) return { ok: false, error: decision.error };
-  const { isNewDay } = decision.value;
 
   // The package gate: expired (or never stamped) blocks NEW check-ins —
   // the only money rule left on the phone, and it needs no balance math.
@@ -102,11 +100,10 @@ export async function notebookCheckIn(
 
   await storage.putGarageProfile({
     ...profile,
-    todayCount: isNewDay ? 1 : profile.todayCount + 1,
     lastTransactionDate: input.today
   });
 
-  return { ok: true, car, isNewDay };
+  return { ok: true, car };
 }
 
 export interface NotebookCheckOutInput {
@@ -152,8 +149,6 @@ export async function notebookCheckOut(
 
   await storage.putGarageProfile({
     ...profile,
-    todayCount: decision.value.isNewDay ? 0 : profile.todayCount,
-    todayRevenue: decision.value.isNewDay ? decision.value.cost : (profile.todayRevenue ?? 0) + decision.value.cost,
     totalRevenue: (profile.totalRevenue ?? 0) + decision.value.cost,
     totalVehiclesOut: (profile.totalVehiclesOut ?? 0) + 1,
     lastTransactionDate: input.today
@@ -191,19 +186,6 @@ export async function notebookDeleteCar(
     return { ok: false, error: 'CORRECTION_FORBIDDEN' };
   }
   await storage.deleteCar(input.plateRaw);
-
-  const profile = await storage.getGarageProfile();
-  if (profile) {
-    const entryMs = car.entryTime;
-    const enteredToday = Number.isFinite(entryMs) && cairoTodayOf(entryMs) === input.today;
-    await storage.putGarageProfile({
-      ...profile,
-      todayCount: enteredToday ? Math.max(0, profile.todayCount - 1) : profile.todayCount
-    });
-  }
   return { ok: true };
 }
 
-function cairoTodayOf(entryMs: number): string {
-  return getCairoDateKey(new Date(entryMs));
-}

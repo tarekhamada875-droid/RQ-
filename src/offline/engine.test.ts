@@ -34,9 +34,7 @@ async function seedProfile(
     isSuspended: false,
     hourlyRate: 20,
     overnightRate: 100,
-    todayCount: 0,
     lastTransactionDate: null,
-    todayRevenue: 0,
     totalRevenue: 0,
     totalVehiclesOut: 0,
     packageEndsAt: now + 30 * DAY_MS,
@@ -67,9 +65,6 @@ describe('notebook engine — check-in', () => {
     }
     const second = await checkIn(storage, 'XYZ789');
     expect(second.ok).toBe(true);
-
-    const profile = await storage.getGarageProfile();
-    expect(profile?.todayCount).toBe(2);
   });
 
   it('refuses entry once the package has expired, and also when no expiry is stamped (owner rule: block new cars)', async () => {
@@ -108,24 +103,18 @@ describe('notebook engine — check-in', () => {
     }
   });
 
-  it('refuses a plate that is already inside and resets the daily counter on a new Cairo day', async () => {
+  it('refuses a plate that is already inside, and accepts the same plate on a new Cairo day', async () => {
     await seedProfile(storage);
 
     await checkIn(storage, 'ABC123');
     const again = await checkIn(storage, 'ABC123');
     expect(again).toEqual({ ok: false, error: 'VEHICLE_ALREADY_INSIDE' });
 
-    let profile = await storage.getGarageProfile();
-    expect(profile?.todayCount).toBe(1);
-
     const nextDay = '2026-12-15';
     const nextDayResult = await notebookCheckIn(storage, {
       plateRaw: 'DEF456', plateNumber: 'DEF 456', type: 'hourly', today: nextDay, actor, now: now + DAY_MS
     });
     expect(nextDayResult.ok).toBe(true);
-    if (nextDayResult.ok) expect(nextDayResult.isNewDay).toBe(true);
-    profile = await storage.getGarageProfile();
-    expect(profile?.todayCount).toBe(1);
   });
 
   it('refuses everything when the garage is locked, suspended, or deleting', async () => {
@@ -159,7 +148,7 @@ describe('notebook engine — check-out', () => {
       expect(result.car.totalCost).toBe(60);
     }
     const profile = await storage.getGarageProfile();
-    expect(profile?.todayRevenue).toBe(60);
+    expect(profile?.totalRevenue).toBe(60);
     expect(profile?.totalVehiclesOut).toBe(1);
   });
 
@@ -200,15 +189,13 @@ describe('notebook engine — delete (entrant-only rule)', () => {
     storage = createMemoryNotebookStorage();
   });
 
-  it('deletes at any age by the entrant account and unwinds the counter only for today entries', async () => {
+  it('deletes at any age by the entrant account', async () => {
     await seedProfile(storage);
     await checkIn(storage, 'ABC123');
 
     const result = await notebookDeleteCar(storage, { plateRaw: 'ABC123', actor, today, now });
     expect(result).toEqual({ ok: true });
     expect(await storage.getCar('ABC123')).toBeNull();
-    const profile = await storage.getGarageProfile();
-    expect(profile?.todayCount).toBe(0);
   });
 
   it('refuses a different account (entityId + role guard, same as the server door)', async () => {

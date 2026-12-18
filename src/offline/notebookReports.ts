@@ -4,9 +4,9 @@
  *
  * Every entry in the notebook is a PAID entry (active subscribers are
  * refused at check-in, owner decision 1B), so summing totalCost over the
- * history IS the garage's collected cash. The daily report reads the
- * profile counters (same numbers the dashboard shows); the monthly report
- * walks the last 30 Cairo days of the history.
+ * history IS the garage's collected cash. Both reports are computed from
+ * the diary — daily sums today's Cairo-day exits, monthly walks the last
+ * 30 Cairo days. No stored "today" counters exist to go stale.
  */
 
 import { getCairoDateKey } from '../../shared/domain/cairoDate';
@@ -36,12 +36,13 @@ export async function notebookDailyReport(storage: NotebookStorage): Promise<Not
   const exitedToday = (await storage.listCars()).filter(
     (car) => car.status === 'outside' && Number.isFinite(car.exitTime) && getCairoDateKey(new Date(car.exitTime as number)) === today
   );
+  const todayRevenue = exitedToday.reduce((sum, car) => sum + (Number(car.totalCost) || 0), 0);
 
   return {
     totalExited: exitedToday.length,
     hourlyExited: exitedToday.filter((car) => car.type !== 'overnight').length,
     overnightExited: exitedToday.filter((car) => car.type === 'overnight').length,
-    todayRevenue: profile.todayRevenue ?? 0
+    todayRevenue
   };
 }
 

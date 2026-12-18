@@ -74,8 +74,6 @@ const mockGarage: Garage = {
   isLocked: false,
   isSuspended: false,
   carsInside: 12,
-  todayCount: 25,
-  todayRevenue: 450,
   totalVehiclesOut: 320,
   totalRevenue: 6400,
   hourlyRate: 15,

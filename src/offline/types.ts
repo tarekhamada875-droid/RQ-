@@ -24,10 +24,7 @@ export interface NotebookGarageProfile {
   readonly isSuspended: boolean;
   readonly hourlyRate: number;
   readonly overnightRate: number;
-  todayCount: number;
   lastTransactionDate: string | null;
-  /** Cash the garage collected today (check-out revenue) — garage-private. */
-  todayRevenue: number;
   /** Lifetime cash the garage collected — garage-private. */
   totalRevenue: number;
   totalVehiclesOut: number;
@@ -91,7 +88,7 @@ export interface NotebookStorage {
 }
 
 export type NotebookCheckInOutcome =
-  | { ok: true; car: NotebookCarRecord; isNewDay: boolean }
+  | { ok: true; car: NotebookCarRecord }
   | { ok: false; error: string };
 
 export type NotebookCheckOutOutcome =
