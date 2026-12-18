@@ -174,7 +174,7 @@ export const AdminPackagesView: React.FC<AdminPackagesViewProps> = ({ onBack, sh
                 type="checkbox"
                 checked={draft.availableToDelegates}
                 onChange={(e) => setDraft({ ...draft, availableToDelegates: e.target.checked })}
-                className="w-5 h-5 accent-slate-900 dark:accent-amber-400"
+                className="w-5 h-5 accent-slate-900 dark:accent-white"
               />
               <span className="text-xs font-black text-slate-600 dark:text-slate-300">متاحة للمندوبين</span>
             </label>
@@ -183,7 +183,7 @@ export const AdminPackagesView: React.FC<AdminPackagesViewProps> = ({ onBack, sh
             <button
               type="button"
               onClick={handleSaveDraft}
-              className="flex-1 min-h-11 rounded-xl bg-slate-900 dark:bg-amber-400 dark:text-slate-950 text-white text-sm font-black flex items-center justify-center gap-2"
+              className="flex-1 min-h-11 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-sm font-black flex items-center justify-center gap-2"
             >
               <Save className="w-4 h-4" />
               {'حفظ الباقة'}
@@ -212,7 +212,7 @@ export const AdminPackagesView: React.FC<AdminPackagesViewProps> = ({ onBack, sh
               key={p.id}
               className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 flex items-center gap-3"
             >
-              <div className="w-10 h-10 rounded-xl bg-slate-900 dark:bg-amber-400 text-amber-400 dark:text-slate-950 flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 flex items-center justify-center shrink-0">
                 <Package className="w-5 h-5" />
               </div>
               <div className="flex-1 min-w-0">
@@ -257,7 +257,7 @@ export const AdminPackagesView: React.FC<AdminPackagesViewProps> = ({ onBack, sh
           type="button"
           disabled={isSaving || isLoading}
           onClick={() => void handleSaveAll()}
-          className="flex-1 min-h-11 rounded-xl bg-slate-900 dark:bg-amber-400 dark:text-slate-950 text-white text-sm font-black flex items-center justify-center gap-2 disabled:opacity-50"
+          className="flex-1 min-h-11 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-sm font-black flex items-center justify-center gap-2 disabled:opacity-50"
         >
           {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
           {'حفظ كل الباقات'}
