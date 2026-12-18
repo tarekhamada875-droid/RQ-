@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdminActiveSessionsView } from './AdminActiveSessionsView';
 import { listActiveSessions, revokeActiveSession } from '../../services/authService';
@@ -82,7 +82,8 @@ describe('AdminActiveSessionsView', () => {
 
     const revokeButtons = await screen.findAllByRole('button', { name: 'إلغاء الجلسة' });
     fireEvent.click(revokeButtons[0]);
-    fireEvent.click(await screen.findByRole('button', { name: 'رجوع' }));
+    const dialog = await screen.findByText('إلغاء جلسة الجهاز').then((el) => el.closest('[role="dialog"]') ?? el.closest('div'));
+    fireEvent.click(within(dialog as HTMLElement).getByRole('button', { name: 'رجوع' }));
 
     await waitFor(() => expect(screen.queryByText('إلغاء جلسة الجهاز')).not.toBeInTheDocument());
     expect(mockedSessionService.revokeActiveSession).not.toHaveBeenCalled();

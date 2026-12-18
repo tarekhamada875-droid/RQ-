@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Banknote, ChevronRight, Download, Loader2, Printer } from 'lucide-react';
+import { Banknote, Download, Loader2, Printer } from 'lucide-react';
 import { adminIncomeService, type AdminIncomeRow } from '../../services/adminIncomeService';
 import {
   INCOME_EXPORT_PAGE_SIZE,
@@ -15,7 +15,6 @@ import { safeDate } from '../../utils/dates';
 import { formatNumberEn } from '../../utils/money';
 
 interface AdminIncomeViewProps {
-  onBack: () => void;
   showToast?: (message: string, type?: 'success' | 'error' | 'info') => void;
 }
 
@@ -49,7 +48,7 @@ type LoadState = 'loading' | 'ready' | 'error';
  * paged history door to the end, only when pressed — 1 read per row,
  * capped at INCOME_EXPORT_MAX_ROWS with an honest partial-data warning.
  */
-export const AdminIncomeView: React.FC<AdminIncomeViewProps> = ({ onBack, showToast }) => {
+export const AdminIncomeView: React.FC<AdminIncomeViewProps> = ({ showToast }) => {
   const [summaryState, setSummaryState] = useState<LoadState>('loading');
   const [total, setTotal] = useState<number | null>(null);
   const [rows, setRows] = useState<AdminIncomeRow[]>([]);
@@ -137,23 +136,6 @@ export const AdminIncomeView: React.FC<AdminIncomeViewProps> = ({ onBack, showTo
 
   return (
     <div className="max-w-2xl mx-auto font-sans arrive-group" dir="rtl">
-      {/* Header with back */}
-      <div className="flex items-center gap-3 mb-5">
-        <button
-          type="button"
-          onClick={onBack}
-          className="w-10 h-10 bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-xl flex items-center justify-center outline-none shrink-0"
-          aria-label="الرجوع"
-          title="رجوع"
-        >
-          <ChevronRight className="w-5 h-5 stroke-[3.5]" />
-        </button>
-        <div>
-          <h1 className="text-xl font-black text-slate-900 dark:text-white leading-none">{'الدخل'}</h1>
-          <p className="mt-1.5 text-xs font-bold text-slate-400">{'الفلس اللي الجراجات دفعته مقابل الباقات'}</p>
-        </div>
-      </div>
-
       {/* Lifetime total card */}
       {summaryState === 'loading' ? (
         <div className="h-36 rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-center" aria-label="بيتحمل إجمالي الدخل">

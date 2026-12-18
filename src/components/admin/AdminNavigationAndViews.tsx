@@ -288,7 +288,7 @@ export const AdminNavigationAndViews: React.FC<AdminNavigationAndViewsProps> = (
       ) : activeTab === 'packages' ? (
         <AdminPackagesView onBack={() => setActiveTab(parentTabOf('packages'))} showToast={showToast} />
       ) : activeTab === 'income' ? (
-        <AdminIncomeView onBack={() => setActiveTab(parentTabOf('income'))} showToast={showToast} />
+        <AdminIncomeView showToast={showToast} />
       ) : activeTab === 'admin-pin' ? (
         <AdminPinSettingsView
           onCancel={() => setActiveTab(parentTabOf('admin-pin'))}

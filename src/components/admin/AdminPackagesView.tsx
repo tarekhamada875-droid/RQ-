@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ChevronRight, Loader2, Package, Plus, RefreshCw, Save, Trash2 } from 'lucide-react';
+import { Loader2, Package, Plus, Save, Trash2 } from 'lucide-react';
 import { adminBillingService, type PackageDefLike } from '../../services/adminBillingService';
 import { useBackHandler } from '../../hooks/backHandler';
 import { formatNumberEn } from '../../utils/money';
@@ -117,25 +117,6 @@ export const AdminPackagesView: React.FC<AdminPackagesViewProps> = ({ onBack, sh
 
   return (
     <div className="p-4 space-y-4" dir="rtl">
-      <div className="flex items-center justify-between">
-        <button
-          type="button"
-          onClick={onBack}
-          className="flex items-center gap-1 text-sm font-black text-slate-600 dark:text-slate-300"
-        >
-          <ChevronRight className="w-4 h-4" />
-          {'رجوع'}
-        </button>
-        <h2 className="font-black text-base text-slate-900 dark:text-white">{'باقات الجراجات'}</h2>
-        <button
-          type="button"
-          onClick={() => void load()}
-          className="w-9 h-9 rounded-xl bg-slate-900 dark:bg-slate-800 text-white flex items-center justify-center"
-          aria-label="تحديث"
-        >
-          {isLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
-        </button>
-      </div>
 
       {draft && (
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-3">
