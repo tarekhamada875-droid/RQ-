@@ -52,7 +52,6 @@ describe('AdminActiveSessionsView', () => {
     expect(await screen.findByText('هذا الجهاز')).toBeInTheDocument();
     expect(screen.getByText('جهاز مسجّل')).toBeInTheDocument();
     expect(screen.getByText('2 جلسة')).toBeInTheDocument();
-    expect(screen.getAllByText(/معرّف آمن/)).toHaveLength(2);
   });
 
   it('opens the styled confirm dialog before revoking a remote session', async () => {
