@@ -40,7 +40,7 @@ export const AdminGarageNominationCard = ({ garage, allGarages, onSave, isSaving
     <section>
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 px-4 py-3 space-y-2.5 elev-panel">
         <h3 className="text-[12.5px] font-black text-slate-900 dark:text-white flex items-center gap-2">
-          <UserPlus className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+          <UserPlus className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
           <span>{'مين اللي رشّح الجراج ده؟'}</span>
         </h3>
         <p className="text-[10.5px] text-slate-500 dark:text-slate-400 leading-relaxed font-bold">
@@ -63,7 +63,7 @@ export const AdminGarageNominationCard = ({ garage, allGarages, onSave, isSaving
               type="button"
               onClick={handleSave}
               disabled={isSaving}
-              className="min-h-11 px-4 rounded-xl bg-slate-900 dark:bg-amber-400 text-amber-400 dark:text-slate-950 text-xs font-black cursor-pointer disabled:opacity-50 shrink-0"
+              className="min-h-11 px-4 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-black cursor-pointer disabled:opacity-50 shrink-0"
             >
               {isSaving ? '...' : 'حفظ الترشيح'}
             </button>
