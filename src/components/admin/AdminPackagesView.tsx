@@ -110,11 +110,6 @@ export const AdminPackagesView: React.FC<AdminPackagesViewProps> = ({ onBack, sh
     void persistPackages(next, 'تم حذف الباقة').then((saved) => { if (!saved) void load(); });
   };
 
-  const handleSaveAll = async () => {
-    const saved = await persistPackages(packages, 'تم حفظ الباقات');
-    if (!saved) void load();
-  };
-
   return (
     <div className="p-4 space-y-4" dir="rtl">
 
@@ -234,15 +229,6 @@ export const AdminPackagesView: React.FC<AdminPackagesViewProps> = ({ onBack, sh
             {'باقة جديدة'}
           </button>
         )}
-        <button
-          type="button"
-          disabled={isSaving || isLoading}
-          onClick={() => void handleSaveAll()}
-          className="flex-1 min-h-11 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-sm font-black flex items-center justify-center gap-2 disabled:opacity-50"
-        >
-          {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-          {'حفظ كل الباقات'}
-        </button>
       </div>
     </div>
   );

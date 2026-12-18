@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  INCOME_EXPORT_MAX_ROWS,
   buildIncomeCsv,
-  buildIncomeStatementHtml,
   fetchAllIncomeRows,
   incomeCsvFilename,
   incomeSourceLabel
@@ -111,59 +109,5 @@ describe('fetchAllIncomeRows', () => {
     const { rows, truncated } = await fetchAllIncomeRows(fetchPage, 2);
     expect(rows).toHaveLength(2);
     expect(truncated).toBe(false);
-  });
-});
-
-describe('buildIncomeStatementHtml', () => {
-  it('renders an RTL Arabic document with the lifetime total and both sums', () => {
-    const html = buildIncomeStatementHtml({
-      rows: [row({ paymentAmountEgp: 1000 }), row({ id: 'r2', paymentAmountEgp: 500 })],
-      lifetimeTotalEgp: 1500,
-      generatedAt: new Date('2026-11-23T09:30:00.000Z'),
-      truncated: false,
-    });
-    expect(html).toContain('dir="rtl"');
-    expect(html).toContain('كشف دخل — نظام RQ');
-    expect(html).toContain('إجمالي الدخل الكلي');
-    expect(html).toContain((1500).toLocaleString('ar-EG'));
-    expect(html).toContain('إجمالي العمليات المدرجة');
-    expect(html).toContain((1500).toLocaleString('ar-EG'));
-    expect(html).toContain('جراج النور');
-    expect(html).toContain('الفترة:');
-  });
-
-  it('escapes user-provided text so the printed document cannot be injected', () => {
-    const html = buildIncomeStatementHtml({
-      rows: [row({ garageName: '<script>alert(1)</script>', reason: 'دفع & تهريب' })],
-      lifetimeTotalEgp: 1000,
-      generatedAt: new Date(),
-      truncated: false,
-    });
-    expect(html).not.toContain('<script>alert(1)</script>');
-    expect(html).toContain('&lt;script&gt;');
-    expect(html).toContain('دفع &amp; تهريب');
-  });
-
-  it('discloses truncation loudly when the cap bit', () => {
-    const html = buildIncomeStatementHtml({
-      rows: [row()],
-      lifetimeTotalEgp: 1000,
-      generatedAt: new Date(),
-      truncated: true,
-    });
-    expect(html).toContain('class="warn"');
-    expect(html).toContain('أول');
-    expect(html).toContain(String(INCOME_EXPORT_MAX_ROWS));
-  });
-
-  it('renders an explicit empty state instead of an empty table', () => {
-    const html = buildIncomeStatementHtml({
-      rows: [],
-      lifetimeTotalEgp: 0,
-      generatedAt: new Date(),
-      truncated: false,
-    });
-    expect(html).toContain('لا يوجد دخل مسجل.');
-    expect(html).not.toContain('الفترة:');
   });
 });

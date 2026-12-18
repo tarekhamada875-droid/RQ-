@@ -135,7 +135,6 @@ export const AdminActiveSessionsView: React.FC<AdminActiveSessionsViewProps> = (
                   {!session.isActive && <span className="rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 px-2 py-0.5 text-[10px] font-black">{'غير نشط'}</span>}
                 </div>
                 <div className="flex items-center gap-1.5 text-xs font-bold text-slate-500 dark:text-slate-400"><Clock3 className="w-3.5 h-3.5" /> {'آخر نشاط:'} {formatTimestamp(session.lastActive, 'ar-EG')}</div>
-                <div className="text-[10px] font-mono text-slate-400 truncate">{'معرّف آمن:'} {session.id.slice(0, 12)}…</div>
               </div>
               <button type="button" onClick={() => requestRevoke(session)} disabled={busySession !== null} className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border-2 border-rose-200 dark:border-rose-900/50 text-rose-700 dark:text-rose-300 text-xs font-black disabled:opacity-50 shrink-0">
                 {busySession === session.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <LogOut className="w-4 h-4" />}

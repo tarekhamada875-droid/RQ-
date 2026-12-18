@@ -161,7 +161,7 @@ export const AdminPinSettingsView: React.FC<AdminPinSettingsViewProps> = ({
                   ) : (
                     <Check className="w-5 h-5 stroke-[3]" />
                   )}
-                  <span>{'تأكيد ودخول'}</span>
+                  <span>{'تأكيد'}</span>
                 </button>
                 <button
                   type="button"

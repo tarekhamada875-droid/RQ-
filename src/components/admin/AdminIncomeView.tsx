@@ -1,15 +1,13 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Banknote, Download, Loader2, Printer } from 'lucide-react';
+import { Banknote, Download, Loader2 } from 'lucide-react';
 import { adminIncomeService, type AdminIncomeRow } from '../../services/adminIncomeService';
 import {
   INCOME_EXPORT_PAGE_SIZE,
   buildIncomeCsv,
-  buildIncomeStatementHtml,
   downloadIncomeCsv,
   fetchAllIncomeRows,
   incomeCsvFilename,
-  incomeSourceLabel,
-  printHtmlDocument
+  incomeSourceLabel
 } from '../../utils/incomeExport';
 import { safeDate } from '../../utils/dates';
 import { formatNumberEn } from '../../utils/money';
@@ -56,7 +54,7 @@ export const AdminIncomeView: React.FC<AdminIncomeViewProps> = ({ showToast }) =
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [historyState, setHistoryState] = useState<LoadState>('loading');
   const [loadingMore, setLoadingMore] = useState(false);
-  const [exporting, setExporting] = useState<'csv' | 'print' | null>(null);
+  const [exporting, setExporting] = useState<'csv' | null>(null);
 
   const loadSummary = useCallback(async () => {
     setSummaryState('loading');
@@ -102,33 +100,24 @@ export const AdminIncomeView: React.FC<AdminIncomeViewProps> = ({ showToast }) =
     }
   };
 
-  const runExport = async (kind: 'csv' | 'print') => {
+  const runExport = async () => {
     if (exporting) return;
-    setExporting(kind);
+    setExporting('csv');
     try {
       // The export re-walks the history door itself, so it works even when
-      // the on-screen list is still loading or failed — the statement is
+      // the on-screen list is still loading or failed — the file is
       // always the complete, freshest money-in record.
       const { rows: allRows, truncated } = await fetchAllIncomeRows(
         (cursor) => adminIncomeService.getIncomeHistoryPage(cursor, INCOME_EXPORT_PAGE_SIZE)
       );
       if (truncated) {
-        showToast?.(`السجل أطول من حد التصدير — الكشف بيشمل أول ${allRows.length} عملية بس.`, 'info');
+        showToast?.(`السجل أطول من حد التصدير — الملف بيشمل أول ${allRows.length} عملية بس.`, 'info');
       }
-      if (kind === 'csv') {
-        const generatedAt = new Date();
-        downloadIncomeCsv(buildIncomeCsv(allRows), incomeCsvFilename(generatedAt));
-        showToast?.(`تم تنزيل سجل الدخل — ${allRows.length} عملية.`, 'success');
-      } else {
-        printHtmlDocument(buildIncomeStatementHtml({
-          rows: allRows,
-          lifetimeTotalEgp: total ?? 0,
-          generatedAt: new Date(),
-          truncated,
-        }));
-      }
+      const generatedAt = new Date();
+      downloadIncomeCsv(buildIncomeCsv(allRows), incomeCsvFilename(generatedAt));
+      showToast?.(`تم تنزيل سجل الدخل — ${allRows.length} عملية.`, 'success');
     } catch {
-      showToast?.('حصلت مشكلة وإحنا بنجهّز الكشف. جرّب تاني.', 'error');
+      showToast?.('حصلت مشكلة وإحنا بنجهّز الملف. جرّب تاني.', 'error');
     } finally {
       setExporting(null);
     }
@@ -174,20 +163,7 @@ export const AdminIncomeView: React.FC<AdminIncomeViewProps> = ({ showToast }) =
         <div className="mb-4 flex items-center gap-2" aria-label="أدوات التصدير">
           <button
             type="button"
-            onClick={() => runExport('print')}
-            disabled={exporting !== null}
-            className="h-10 px-4 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 font-extrabold text-xs rounded-xl cursor-pointer flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {exporting === 'print' ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
-            ) : (
-              <Printer className="w-4 h-4" />
-            )}
-            <span>{'طباعة الكشف'}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => runExport('csv')}
+            onClick={() => void runExport()}
             disabled={exporting !== null}
             className="h-10 px-4 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 font-extrabold text-xs rounded-xl cursor-pointer flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
           >

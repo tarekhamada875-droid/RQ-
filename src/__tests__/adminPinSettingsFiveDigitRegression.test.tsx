@@ -35,7 +35,7 @@ describe('AdminPinSettingsView five-digit PIN change', () => {
     render(<AdminPinSettingsView onCancel={vi.fn()} />);
 
     fillFastInput(screen.getByLabelText('رمز الدخول الحالي'), '88899');
-    fireEvent.click(screen.getByRole('button', { name: /تأكيد ودخول/ }));
+    fireEvent.click(screen.getByRole('button', { name: /تأكيد/ }));
 
     const newPin = await screen.findByLabelText('رمز الدخول الجديد');
     expect(newPin).toHaveAttribute('minLength', '5');

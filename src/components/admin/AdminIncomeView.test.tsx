@@ -10,15 +10,11 @@ const { getIncomeSummary, getIncomeHistoryPage } = vi.hoisted(() => ({
 const {
   fetchAllIncomeRows,
   buildIncomeCsv,
-  buildIncomeStatementHtml,
   downloadIncomeCsv,
-  printHtmlDocument,
 } = vi.hoisted(() => ({
   fetchAllIncomeRows: vi.fn(),
   buildIncomeCsv: vi.fn(),
-  buildIncomeStatementHtml: vi.fn(),
   downloadIncomeCsv: vi.fn(),
-  printHtmlDocument: vi.fn(),
 }));
 
 vi.mock('../../services/adminIncomeService', () => ({
@@ -34,9 +30,7 @@ vi.mock('../../utils/incomeExport', () => ({
   incomeCsvFilename: () => 'سجل-الدخل-2026-11-23.csv',
   fetchAllIncomeRows,
   buildIncomeCsv,
-  buildIncomeStatementHtml,
   downloadIncomeCsv,
-  printHtmlDocument,
 }));
 
 const row = (overrides: Record<string, unknown>) => ({
@@ -60,7 +54,6 @@ describe('AdminIncomeView — admin income page (الدخل)', () => {
     getIncomeHistoryPage.mockResolvedValue({ rows: [], hasMore: false, nextCursor: null });
     fetchAllIncomeRows.mockResolvedValue({ rows: [], truncated: false });
     buildIncomeCsv.mockReturnValue('CSV');
-    buildIncomeStatementHtml.mockReturnValue('<html />');
   });
 
   it('shows the lifetime total in the shared canonical number format (F-18)', async () => {
@@ -144,31 +137,11 @@ describe('AdminIncomeView — admin income page (الدخل)', () => {
     });
   });
 
-  it('shows the print and CSV export tools once the history is ready', async () => {
+  it('shows the CSV export tool once the history is ready', async () => {
     render(<AdminIncomeView />);
 
     expect(await screen.findByLabelText('أدوات التصدير')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'طباعة الكشف' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'تنزيل ملف CSV' })).toBeEnabled();
-  });
-
-  it('print walks the whole ledger and prints a statement carrying the lifetime total', async () => {
-    fetchAllIncomeRows.mockResolvedValue({ rows: [row({})], truncated: false });
-    render(<AdminIncomeView />);
-
-    fireEvent.click(await screen.findByRole('button', { name: 'طباعة الكشف' }));
-
-    await waitFor(() => {
-      expect(printHtmlDocument).toHaveBeenCalledTimes(1);
-    });
-    expect(fetchAllIncomeRows).toHaveBeenCalledWith(expect.any(Function));
-    expect(buildIncomeStatementHtml).toHaveBeenCalledWith({
-      rows: [row({})],
-      lifetimeTotalEgp: 1234,
-      generatedAt: expect.any(Date),
-      truncated: false,
-    });
-    expect(downloadIncomeCsv).not.toHaveBeenCalled();
   });
 
   it('csv walks the ledger, downloads a dated file, and confirms with a toast', async () => {
@@ -182,23 +155,19 @@ describe('AdminIncomeView — admin income page (الدخل)', () => {
       expect(downloadIncomeCsv).toHaveBeenCalledWith('CSV', 'سجل-الدخل-2026-11-23.csv');
     });
     expect(buildIncomeCsv).toHaveBeenCalledWith([row({}), row({ id: 'r2' })]);
-    expect(printHtmlDocument).not.toHaveBeenCalled();
     expect(showToast).toHaveBeenCalledWith(expect.stringContaining('2 عملية'), 'success');
   });
 
-  it('discloses a truncated export with an info toast and passes the flag to the statement', async () => {
+  it('discloses a truncated export with an info toast', async () => {
     const showToast = vi.fn();
     fetchAllIncomeRows.mockResolvedValue({ rows: [row({}), row({ id: 'r2' })], truncated: true });
     render(<AdminIncomeView showToast={showToast} />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'طباعة الكشف' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'تنزيل ملف CSV' }));
 
     await waitFor(() => {
-      expect(printHtmlDocument).toHaveBeenCalledTimes(1);
+      expect(downloadIncomeCsv).toHaveBeenCalledTimes(1);
     });
-    expect(buildIncomeStatementHtml).toHaveBeenCalledWith(
-      expect.objectContaining({ truncated: true, rows: [row({}), row({ id: 'r2' })] })
-    );
     expect(showToast).toHaveBeenCalledWith(expect.stringContaining('أول 2 عملية بس'), 'info');
   });
 
@@ -221,10 +190,10 @@ describe('AdminIncomeView — admin income page (الدخل)', () => {
     fetchAllIncomeRows.mockImplementationOnce(() => new Promise(() => { /* pending walk */ }));
     render(<AdminIncomeView />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'طباعة الكشف' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'تنزيل ملف CSV' }));
 
     expect(await screen.findByText('بيجهّز الكشف...')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'طباعة الكشف' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'تنزيل ملف CSV' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'تنزيل ملف CSV' })).toBeDisabled();
   });
 });
