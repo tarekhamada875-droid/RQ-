@@ -64,6 +64,7 @@ describe('GarageBackupView', () => {
     expect(giantSaveButton()).toBeInTheDocument();
     const reminder = screen.getByText('عمر ما حفظت');
     expect(reminder.className).toContain('text-amber-300');
+    expect(screen.getByRole('button', { name: /ابعت واتساب/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /ارجّع نسخة قديمة/ })).toBeInTheDocument();
   });
 
@@ -118,6 +119,7 @@ describe('GarageBackupView', () => {
     expect(screen.getByText('بياناتك زي النسخة الأخيرة — مفيش جديد')).toBeInTheDocument();
     const button = screen.getByText('محفوظ').closest('button') as HTMLButtonElement;
     expect(button).toBeDisabled();
+    expect(screen.getByRole('button', { name: /ابعت واتساب/ })).toBeDisabled();
   });
 
   it('wakes up when the data changed after the last backup', async () => {
@@ -213,7 +215,7 @@ describe('GarageBackupView', () => {
     );
   });
 
-  it('stays awake with a retry notice when WhatsApp refuses (owner report 2026-12-19)', async () => {
+  it('keeps the WhatsApp button awake with a plain notice when WhatsApp refuses (owner report 2026-12-19)', async () => {
     const storage = createMemoryNotebookStorage();
     await storage.putGarageProfile(profile);
     setNotebookForTests(storage);
@@ -222,21 +224,46 @@ describe('GarageBackupView', () => {
     Object.defineProperty(navigator, 'share', { value: share, configurable: true });
 
     render(<GarageBackupView garage={garage} onClose={() => {}} />);
-    fireEvent.click(giantSaveButton());
+    const whatsappButton = screen.getByRole('button', { name: /ابعت واتساب/ });
+    fireEvent.click(whatsappButton);
 
     await waitFor(() => {
-      expect(createObjectUrl).toHaveBeenCalled();
+      expect(share).toHaveBeenCalled();
     });
-    expect(await screen.findByText(/النسخة اتحفظت في ملفات الهاتف — جرّب تاني عشان تتبعت واتساب/)).toBeInTheDocument();
+    expect(await screen.findByText(/ما قدرناش نفتح واتساب/)).toBeInTheDocument();
+    expect(whatsappButton).toBeEnabled();
     expect(giantSaveButton()).toBeEnabled();
+    expect(createObjectUrl).not.toHaveBeenCalled();
     expect(window.localStorage.getItem('rq-last-backup-hash')).toBeNull();
     expect(window.localStorage.getItem('rq-last-backup-at')).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
 
-    fireEvent.click(giantSaveButton());
+    fireEvent.click(whatsappButton);
     await waitFor(() => {
       expect(share).toHaveBeenCalledTimes(2);
     });
+  });
+
+  it('puts the giant button to sleep when the WhatsApp send succeeds', async () => {
+    const storage = createMemoryNotebookStorage();
+    await storage.putGarageProfile(profile);
+    setNotebookForTests(storage);
+    Object.defineProperty(navigator, 'canShare', { value: () => true, configurable: true });
+    Object.defineProperty(navigator, 'share', { value: vi.fn(() => Promise.resolve()), configurable: true });
+
+    render(<GarageBackupView garage={garage} onClose={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: /ابعت واتساب/ }));
+
+    await waitFor(() => {
+      expect(navigator.share).toHaveBeenCalled();
+    });
+    expect(await screen.findByText('اتحفظت')).toBeInTheDocument();
+    expect(screen.getByText('النسخة في واتساب')).toBeInTheDocument();
+    const expectedFingerprint = backupFingerprint(await buildBackup(storage, garage.id));
+    expect(window.localStorage.getItem('rq-last-backup-hash')).toBe(expectedFingerprint);
+    const savedButton = screen.getByText('اتحفظت').closest('button') as HTMLButtonElement;
+    expect(savedButton).toBeDisabled();
+    expect(createObjectUrl).not.toHaveBeenCalled();
   });
 
   it('does not treat closing the share sheet as a failure', async () => {
@@ -250,24 +277,31 @@ describe('GarageBackupView', () => {
     });
 
     render(<GarageBackupView garage={garage} onClose={() => {}} />);
-    fireEvent.click(giantSaveButton());
+    fireEvent.click(screen.getByRole('button', { name: /ابعت واتساب/ }));
 
     await waitFor(() => {
       expect(navigator.share).toHaveBeenCalled();
     });
     expect(createObjectUrl).not.toHaveBeenCalled();
     expect(screen.queryByText('اتحفظت')).toBeNull();
+    expect(screen.queryByText(/ما قدرناش نفتح واتساب/)).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('falls back to plain download when the browser cannot share files', async () => {
+  it('explains itself when the phone cannot share files at all', async () => {
     const storage = createMemoryNotebookStorage();
     await storage.putGarageProfile(profile);
     setNotebookForTests(storage);
 
     render(<GarageBackupView garage={garage} onClose={() => {}} />);
-    fireEvent.click(giantSaveButton());
+    fireEvent.click(screen.getByRole('button', { name: /ابعت واتساب/ }));
 
+    expect(await screen.findByText(/ما قدرناش نفتح واتساب/)).toBeInTheDocument();
+    expect(createObjectUrl).not.toHaveBeenCalled();
+    expect(window.localStorage.getItem('rq-last-backup-hash')).toBeNull();
+    const giant = giantSaveButton();
+    expect(giant).toBeEnabled();
+    fireEvent.click(giant);
     await waitFor(() => {
       expect(createObjectUrl).toHaveBeenCalled();
     });
