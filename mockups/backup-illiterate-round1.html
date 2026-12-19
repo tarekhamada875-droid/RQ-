@@ -137,6 +137,7 @@
   <button data-v="a" class="on">١ — الزر الواحد</button>
   <button data-v="b">٢ — الصورة الكبيرة</button>
   <button data-v="c">٣ — إشارة المرور</button>
+  <button data-v="d">٤ — الخزنة</button>
 </div>
 
 <div class="phone">
@@ -201,6 +202,30 @@
       <button class="rest" onclick="show('conf')">استعادة نسخة قديمة</button>
       <div class="toast" id="toast-c">✅ تم الحفظ</div>
       <div class="note">أخضر = تمام · أصفر = احفظ · أحمر = لازم تحفظ دلوقتي</div>
+    </div>
+  </div>
+
+  <!-- ============ D: the vault ============ -->
+  <div class="view" id="view-d">
+    <div class="bar"><button class="back">›</button><h1>حفظ واستعادة</h1></div>
+    <div class="body">
+      <div class="stamp ok" id="stamp-d">
+        <div class="icon">🔐</div>
+        <div class="big">الخزنة مقفولة</div>
+        <div class="sub">آخر نسخة: من ٣ أيام</div>
+      </div>
+      <div class="head" style="font-size:18px; font-weight:900; color:var(--ink); text-align:center;">اللي هيتحفظ جوه النسخة:</div>
+      <div class="nums">
+        <div class="num"><span class="v">١٢</span><span class="k">🚗 سيارة</span></div>
+        <div class="num"><span class="v">٤</span><span class="k">⭐ مشتركين</span></div>
+      </div>
+      <button class="mega" onclick="saved('d')">
+        <span class="glyph">💾</span>
+        <span>احفظ كل ده دلوقتي</span>
+      </button>
+      <button class="rest" onclick="show('conf')">استعادة نسخة قديمة</button>
+      <div class="toast" id="toast-d">✅ اتحفظ كل حاجة — النسخة عندك دلوقتي</div>
+      <div class="note">النسخة دي هي اللي بترجع سياراتك لو الهاتف اتغير</div>
     </div>
   </div>
 
