@@ -72,6 +72,7 @@ Arabic is the sole supported application language, RTL, Egyptian colloquial Arab
 - **Server-side vehicle check-in/out** — visits are notebook-local; those routes and their per-visit D1 writes no longer exist.
 - **Server garage dashboard/report routes** (`dashboard-summary`, `reports/today-stats`, `reports/monthly-revenue`) — they served frozen `daily_stats` aggregates; removed 2026-12.
 - **The live dashboard layer** (per-garage Durable Object rooms, WebSocket live tickets, live/reconnecting pills) — removed with the online visit flow.
+- **Loading and offline decorations** (owner decision 2026-12-19): the gray `PageSkeleton` and the animated no-internet phone guide (`OfflineView`, including the pre-React copy in `index.html` and its CSS section) are retired "as if they never existed" — no screen may show a skeleton or an offline animation; lazy routes fall back to `null` and the app simply keeps rendering while offline. The "جاري التحميل..." initial-sync gate on garage reopen is a stale-data guard, not decoration, and stays.
 - Announcements, the invite feature (links/landing/requests — new garages are created by Admin/Delegates only), entry-type correction, checkout price override, old recharge/wallet workflows, the old two-day trial, the per-movement event diary, and the Firestore/Node-adapter runtimes.
 
 New writes must reject retired fields; the server endpoints for these features no longer exist.
