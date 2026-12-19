@@ -385,6 +385,20 @@ jobs:
           --package=wrangler@4.147.0
           --call 'wrangler d1 migrations apply rq --remote --config wrangler.deploy.toml'
 
+      # The frontend ships from this pipeline too (2026-12-19): Cloudflare's
+      # GitHub integration builds Pages unreliably and has twice skipped the
+      # frontend deploy after a merge (the #1185 and #1189 doc-nudge
+      # incidents). Deploying the same verified dist/ artifact here, right
+      # before the live smoke fetches the frontend, removes that dependency.
+      - name: Deploy verified frontend to Cloudflare Pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: >-
+          npx --yes
+          --package=wrangler@4.147.0
+          --call 'wrangler pages deploy dist --project-name=rq-acg --branch=main'
+
       - name: Deploy and smoke-test verified Worker artifact
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -519,6 +533,15 @@ jobs:
           npx --yes
           --package=wrangler@4.147.0
           --call 'wrangler d1 migrations apply rq --remote --config wrangler.deploy.toml'
+
+      - name: Deploy verified frontend to Cloudflare Pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: >-
+          npx --yes
+          --package=wrangler@4.147.0
+          --call 'wrangler pages deploy dist --project-name=rq-acg --branch=main'
 
       - name: Deploy and live-smoke reused Worker artifact
         env:
