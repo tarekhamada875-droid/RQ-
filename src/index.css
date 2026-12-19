@@ -434,15 +434,16 @@ input[type="number"]::-webkit-outer-spin-button {
   to { opacity: 1; transform: translate3d(0, 0, 0); }
 }
 
-/* ── Owner-approved checkout redesign (design-lab checkout-v9, 2026-12-14) ──
-   The paper IS the checkout button: tap once → armed (hazard yellow + black
-   tape + sonar rings, the price alone scales), tap again → confirmed.
-   4s without confirming reverts silently (no shake — owner simplification,
-   2026-12-17: the plate is the only actor, so arming is a plain color
-   change + a static hint line). Deletion is a red slide under the paper
-   with a single trash-icon knob; the bar fills solid dark red while
-   dragging; lifting the finger past 60% finishes it. GPU contract:
-   every animation below is transform/opacity only. */
+/* ── Owner-approved checkout redesign (design-lab checkout-v9, 2026-12-14;
+   refined 2026-12-19, owner design 5 + live testing) ──
+   The paper IS the checkout button: tap once → armed (the whole paper turns
+   yellow — the color is the instruction, no hint line), tap again →
+   confirmed. 4s without confirming reverts silently. The entry day/time is
+   a dark ink strip with big white bold text across the full top of the
+   paper. Deletion is an INK slide under the paper with a single trash-icon
+   knob that follows the finger 1:1; the delete fires only when the finger
+   itself reaches the end of the track. GPU contract: every animation below
+   is transform/opacity only. */
 
 .receipt-paper {
   transition: background-color 250ms, border-color 250ms;
@@ -466,23 +467,23 @@ input[type="number"]::-webkit-outer-spin-button {
   border-color: #0f172a !important;
 }
 
-.receipt-armhint {
-  position: absolute;
-  top: 18px;
-  inset-inline: 0;
-  display: flex;
-  justify-content: center;
-  pointer-events: none;
-  z-index: 4;
-}
-.receipt-armhint span {
+.receipt-entrystrip {
+  margin: 0 -16px;
   background: #0f172a;
-  color: #fde047;
-  font-size: 11px;
+  color: #ffffff;
+  text-align: center;
+  font-size: 17px;
   font-weight: 900;
-  border-radius: 999px;
-  padding: 5px 12px;
+  padding: 11px 12px;
+  letter-spacing: 0.3px;
+  font-variant-numeric: tabular-nums;
 }
+.receipt-entrystrip-label {
+  color: #94a3b8;
+  font-size: 13px;
+  font-weight: 800;
+}
+.receipt-entrystrip-dot { color: #64748b; }
 
 /* The delete slide */
 .receipt-dtrack {
@@ -490,7 +491,7 @@ input[type="number"]::-webkit-outer-spin-button {
   height: 64px;
   flex: none;
   background: #ffffff;
-  border: 2px solid #dc2626;
+  border: 2px solid #1e293b;
   border-radius: 16px;
   overflow: hidden;
   transition: opacity 250ms, transform 250ms;
@@ -507,7 +508,7 @@ input[type="number"]::-webkit-outer-spin-button {
 .receipt-dfill {
   position: absolute;
   inset: 0;
-  background: #7f1d1d;
+  background: #1e293b;
   transform-origin: right;
   transform: scaleX(0);
 }
@@ -518,7 +519,7 @@ input[type="number"]::-webkit-outer-spin-button {
   display: flex;
   align-items: center;
   justify-content: flex-start;
-  color: #dc2626;
+  color: #334155;
   transition: opacity 200ms;
   pointer-events: none;
 }
@@ -547,7 +548,7 @@ input[type="number"]::-webkit-outer-spin-button {
   bottom: 4px;
   inset-inline-start: 4px;
   width: 88px;
-  background: #dc2626;
+  background: #1e293b;
   color: #ffffff;
   border-radius: 12px;
   display: flex;
