@@ -4,7 +4,7 @@ import { SubscribersView } from "./SubscribersView";
 import { GaragePackageHistoryView } from "./GaragePackageHistoryView";
 import { GarageBackupView } from "./dashboard/GarageBackupView";
 import { lazyWithRetry } from "../../utils/lazyWithRetry";
-import { DelayedFallback, ModalSuspenseBackdrop, PageSkeleton } from "../layout/LoadingFallbacks";
+import { ModalSuspenseBackdrop } from "../layout/LoadingFallbacks";
 import type { Garage } from "../../types";
 import type { SharedSubscriberPage } from "../../hooks/useGarageDashboardLiveData";
 
@@ -71,7 +71,7 @@ export const GarageDashboardOverlays = ({
         <SubscribersView garage={garage} onClose={onCloseSubscribers} showToast={showToast} subscriberPage={subscriberPage ?? undefined} />
       )}
       {isReportsOpen && (
-        <Suspense fallback={<DelayedFallback><PageSkeleton /></DelayedFallback>}>
+        <Suspense fallback={null}>
           <GarageReportsLazy
             garage={garage}
             onClose={onCloseReports}
@@ -90,7 +90,7 @@ export const GarageDashboardOverlays = ({
         />
       )}
       {showTermsModal && (
-        <Suspense fallback={<DelayedFallback><ModalSuspenseBackdrop /></DelayedFallback>}>
+        <Suspense fallback={<ModalSuspenseBackdrop />}>
           <TermsAndConditionsModal audience="garage" onClose={onCloseTerms} />
         </Suspense>
       )}

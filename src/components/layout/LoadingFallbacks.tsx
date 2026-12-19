@@ -14,12 +14,10 @@ import { Spinner } from '../ui/Spinner';
 //                        resolve faster (warm-cache chunk loads, sub-300ms
 //                        session claims) render NOTHING at all, because a
 //                        spinner flash on a fast transition makes the app
-//                        feel slower, not faster.
-// 2. PageSkeleton      — ghost preview of a dashboard-shaped page for
-//                        full-page route swaps. Static gray blocks: the
-//                        UI-LIGHT-SPEED plan removed pulse/animation effects,
-//                        so skeletons intentionally do NOT animate.
-// 3. ModalSuspenseBackdrop — dimmed layer + small card, rendered while a lazy
+//                        feel slower, not faster. Route swaps render nothing
+//                        at all (owner decision 2026-12-19: skeletons are
+//                        retired — a blank beat beats a ghost page).
+// 2. ModalSuspenseBackdrop — dimmed layer + small card, rendered while a lazy
 //                        modal chunk is downloading, so the first-ever tap on
 //                        a modal is never silent.
 
@@ -34,29 +32,6 @@ export function DelayedFallback({ delayMs = DELAY_DEFAULT_MS, children }: { dela
   }, [delayMs]);
 
   return visible ? <>{children}</> : null;
-}
-
-export function PageSkeleton({ hint = 'جاري تجهيز الصفحة...' }: { hint?: string }) {
-  return (
-    <div className="min-h-screen w-full bg-[#faf9f6] dark:bg-slate-950" dir="rtl">
-      <div className="max-w-md md:max-w-2xl lg:max-w-3xl xl:max-w-4xl mx-auto p-4 w-full">
-        <div className="h-14 md:h-16 rounded-2xl bg-slate-200/80 dark:bg-slate-800/60 flex items-center justify-center gap-3">
-          <Spinner className="w-4 h-4 text-slate-400 dark:text-slate-500" />
-          <span className="text-xs font-bold text-slate-400 dark:text-slate-500">{hint}</span>
-        </div>
-        <div className="grid grid-cols-2 gap-4 mt-4">
-          <div className="h-24 md:h-28 rounded-2xl bg-slate-200/80 dark:bg-slate-800/60" />
-          <div className="h-24 md:h-28 rounded-2xl bg-slate-200/80 dark:bg-slate-800/60" />
-        </div>
-        <div className="mt-4 space-y-3">
-          <div className="h-16 rounded-2xl bg-slate-200/60 dark:bg-slate-800/40" />
-          <div className="h-16 rounded-2xl bg-slate-200/60 dark:bg-slate-800/40" />
-          <div className="h-16 rounded-2xl bg-slate-200/60 dark:bg-slate-800/40" />
-          <div className="h-16 rounded-2xl bg-slate-200/60 dark:bg-slate-800/40" />
-        </div>
-      </div>
-    </div>
-  );
 }
 
 export function ModalSuspenseBackdrop() {
