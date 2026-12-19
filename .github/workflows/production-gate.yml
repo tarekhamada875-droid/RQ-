@@ -390,14 +390,26 @@ jobs:
       # frontend deploy after a merge (the #1185 and #1189 doc-nudge
       # incidents). Deploying the same verified dist/ artifact here, right
       # before the live smoke fetches the frontend, removes that dependency.
+      # The pages.dev subdomain is not necessarily the project name, so the
+      # project that actually serves rq-acg.pages.dev is resolved from the
+      # account's project list instead of guessed.
       - name: Deploy verified frontend to Cloudflare Pages
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: >-
-          npx --yes
-          --package=wrangler@4.147.0
-          --call 'wrangler pages deploy dist --project-name=rq-acg --branch=main'
+        run: |
+          set -euo pipefail
+          projects="$(mktemp)"
+          curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects" > "$projects"
+          read -r project_name production_branch < <(jq -r '.result[] | select((.subdomain // "") | contains("rq-acg.pages.dev")) | "\(.name) \(.production_branch // "main")"' "$projects" | head -n 1) || true
+          if [[ -z "${project_name:-}" ]]; then
+            echo "No Pages project serves rq-acg.pages.dev in this account. Projects found:" >&2
+            jq -r '.result[] | "  \(.name) -> \(.subdomain)"' "$projects" >&2 || true
+            exit 1
+          fi
+          echo "Deploying frontend to Pages project '$project_name' (production branch: $production_branch)"
+          npx --yes --package=wrangler@4.147.0 wrangler pages deploy dist --project-name="$project_name" --branch="$production_branch"
 
       - name: Deploy and smoke-test verified Worker artifact
         env:
@@ -538,10 +550,19 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: >-
-          npx --yes
-          --package=wrangler@4.147.0
-          --call 'wrangler pages deploy dist --project-name=rq-acg --branch=main'
+        run: |
+          set -euo pipefail
+          projects="$(mktemp)"
+          curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects" > "$projects"
+          read -r project_name production_branch < <(jq -r '.result[] | select((.subdomain // "") | contains("rq-acg.pages.dev")) | "\(.name) \(.production_branch // "main")"' "$projects" | head -n 1) || true
+          if [[ -z "${project_name:-}" ]]; then
+            echo "No Pages project serves rq-acg.pages.dev in this account. Projects found:" >&2
+            jq -r '.result[] | "  \(.name) -> \(.subdomain)"' "$projects" >&2 || true
+            exit 1
+          fi
+          echo "Deploying frontend to Pages project '$project_name' (production branch: $production_branch)"
+          npx --yes --package=wrangler@4.147.0 wrangler pages deploy dist --project-name="$project_name" --branch="$production_branch"
 
       - name: Deploy and live-smoke reused Worker artifact
         env:
