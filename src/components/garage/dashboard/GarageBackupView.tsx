@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronRight, Download, Share2, Upload } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { useBodyScrollLock } from '../../../hooks/useBodyScrollLock';
 import { formatNumberAr } from '../../../utils/money';
 import {
@@ -49,33 +49,29 @@ function formatBackupDate(timestamp: number): string {
   });
 }
 
-function formatLastBackup(timestamp: number | null): string {
-  if (timestamp == null) return 'لم تقم بتحميل نسخة احتياطية بعد';
-  const diff = Date.now() - timestamp;
-  if (diff < 60 * 1000) return 'آخر نسخة احتياطية: الآن';
-  const days = Math.floor(diff / (24 * 60 * 60 * 1000));
-  if (days < 1) {
-    const hours = Math.floor(diff / (60 * 60 * 1000));
-    return `آخر نسخة احتياطية: منذ ${formatNumberAr(hours)} ساعة`;
-  }
-  return `آخر نسخة احتياطية: منذ ${formatNumberAr(days)} يوم`;
+function formatStaleDays(timestamp: number): string {
+  const days = Math.max(1, Math.floor((Date.now() - timestamp) / (24 * 60 * 60 * 1000)));
+  return `متسجلش من ${formatNumberAr(days)} يوم`;
 }
 
 type RestoreState =
   | { phase: 'idle' }
   | { phase: 'reading' }
   | { phase: 'error'; error: BackupParseError }
-  | { phase: 'preview'; backup: GarageBackupFile; fileName: string; raw: string }
+  | { phase: 'preview'; backup: GarageBackupFile; fileName: string }
   | { phase: 'restoring' }
-  | { phase: 'done' };
+  | { phase: 'done'; cars: number; subscribers: number };
+
+type SavedState = { phase: 'fresh'; viaDownloadFallback: boolean } | { phase: 'idle' };
 
 export const GarageBackupView = memo(
   ({ garage, onClose, pendingFile, onPendingFileConsumed }: GarageBackupViewProps) => {
     const [lastBackupAt, setLastBackupAt] = useState<number | null>(null);
+    const [counts, setCounts] = useState<{ cars: number; subscribers: number } | null>(null);
+    const [savedState, setSavedState] = useState<SavedState>({ phase: 'idle' });
     const [restoreState, setRestoreState] = useState<RestoreState>({ phase: 'idle' });
     const [isExporting, setIsExporting] = useState(false);
     const [exportError, setExportError] = useState(false);
-    const [fellBackToDownload, setFellBackToDownload] = useState(false);
     const fileInputRef = useRef<HTMLInputElement | null>(null);
 
     useBodyScrollLock();
@@ -84,6 +80,19 @@ export const GarageBackupView = memo(
       const stored = window.localStorage.getItem(LAST_BACKUP_KEY);
       const parsed = stored == null ? null : Number(stored);
       setLastBackupAt(parsed != null && Number.isFinite(parsed) ? parsed : null);
+      let alive = true;
+      getNotebook()
+        .then(async (notebook) => {
+          const [cars, subscribers] = await Promise.all([
+            notebook.listCars(),
+            notebook.listSubscribers(),
+          ]);
+          if (alive) setCounts({ cars: cars.length, subscribers: subscribers.length });
+        })
+        .catch(() => {});
+      return () => {
+        alive = false;
+      };
     }, []);
 
     const handleParsedText = useCallback(
@@ -93,7 +102,7 @@ export const GarageBackupView = memo(
           setRestoreState({ phase: 'error', error: result.error });
           return;
         }
-        setRestoreState({ phase: 'preview', backup: result.backup, fileName, raw });
+        setRestoreState({ phase: 'preview', backup: result.backup, fileName });
       },
       [garage.id],
     );
@@ -116,55 +125,48 @@ export const GarageBackupView = memo(
       }
     }, [pendingFile, handleFile, onPendingFileConsumed]);
 
-    const exportBackup = useCallback(
-      async (preferShare: boolean): Promise<void> => {
-        setIsExporting(true);
-        setExportError(false);
-        setFellBackToDownload(false);
-        try {
-          const notebook = await getNotebook();
-          const backup = await buildBackup(notebook, garage.id);
-          const json = JSON.stringify(backup);
-          const fileName = backupFileName(garage.name, backup.createdAt);
-          const file = new File([json], fileName, { type: 'application/json' });
-          let shared = false;
-          if (preferShare) {
-            const canShare =
-              typeof navigator !== 'undefined' &&
-              typeof navigator.canShare === 'function' &&
-              navigator.canShare({ files: [file] }) &&
-              typeof navigator.share === 'function';
-            if (canShare) {
-              try {
-                await navigator.share({ files: [file], title: fileName });
-                shared = true;
-              } catch (error) {
-                if ((error as { name?: string } | null)?.name === 'AbortError') {
-                  setIsExporting(false);
-                  return;
-                }
-              }
+    const exportBackup = useCallback(async (): Promise<void> => {
+      setIsExporting(true);
+      setExportError(false);
+      try {
+        const notebook = await getNotebook();
+        const backup = await buildBackup(notebook, garage.id);
+        const json = JSON.stringify(backup);
+        const fileName = backupFileName(garage.name, backup.createdAt);
+        const file = new File([json], fileName, { type: 'application/json' });
+        let shared = false;
+        let fellBack = false;
+        const canShare =
+          typeof navigator !== 'undefined' &&
+          typeof navigator.canShare === 'function' &&
+          navigator.canShare({ files: [file] }) &&
+          typeof navigator.share === 'function';
+        if (canShare) {
+          try {
+            await navigator.share({ files: [file], title: fileName });
+            shared = true;
+          } catch (error) {
+            if ((error as { name?: string } | null)?.name === 'AbortError') {
+              setIsExporting(false);
+              return;
             }
           }
-          if (!shared) {
-            if (preferShare) setFellBackToDownload(true);
-            downloadJson(fileName, json);
-          }
-          const now = Date.now();
-          window.localStorage.setItem(LAST_BACKUP_KEY, String(now));
-          setLastBackupAt(now);
-        } catch {
-          setExportError(true);
-        } finally {
-          setIsExporting(false);
         }
-      },
-      [garage.id, garage.name],
-    );
-
-    const handleExport = useCallback(() => exportBackup(true), [exportBackup]);
-
-    const handleDownload = useCallback(() => exportBackup(false), [exportBackup]);
+        if (!shared) {
+          fellBack = true;
+          downloadJson(fileName, json);
+        }
+        const now = Date.now();
+        window.localStorage.setItem(LAST_BACKUP_KEY, String(now));
+        setLastBackupAt(now);
+        setSavedState({ phase: 'fresh', viaDownloadFallback: fellBack });
+        setCounts({ cars: backup.cars.length, subscribers: backup.subscribers.length });
+      } catch {
+        setExportError(true);
+      } finally {
+        setIsExporting(false);
+      }
+    }, [garage.id, garage.name]);
 
     const confirmRestore = useCallback(async () => {
       if (restoreState.phase !== 'preview') return;
@@ -172,14 +174,41 @@ export const GarageBackupView = memo(
       try {
         const notebook = await getNotebook();
         await restoreBackup(notebook, restoreState.backup);
-        setRestoreState({ phase: 'done' });
+        setRestoreState({
+          phase: 'done',
+          cars: restoreState.backup.cars.length,
+          subscribers: restoreState.backup.subscribers.length,
+        });
       } catch {
         setRestoreState({ phase: 'error', error: 'not-backup' });
       }
     }, [restoreState]);
 
-    const lastBackupStale = lastBackupAt == null || Date.now() - lastBackupAt > SEVEN_DAYS_MS;
+    const saved =
+      savedState.phase === 'fresh'
+        ? true
+        : lastBackupAt != null && Date.now() - lastBackupAt <= SEVEN_DAYS_MS;
     const isBusy = restoreState.phase === 'reading' || restoreState.phase === 'restoring' || isExporting;
+
+    const ringGlyph = saved ? '✓' : '↓';
+    const headline =
+      restoreState.phase === 'reading' || restoreState.phase === 'restoring' || isExporting
+        ? 'لحظة من فضلك…'
+        : savedState.phase === 'fresh'
+          ? 'اتحفظت'
+          : 'دوس هنا تحفظ سياراتك';
+    const subline = savedState.phase === 'fresh'
+      ? savedState.viaDownloadFallback
+        ? 'النسخة في ملفات الهاتف'
+        : 'النسخة في واتساب أو ملفات الهاتف'
+      : counts
+        ? `${formatNumberAr(counts.cars)} سيارة · ${formatNumberAr(counts.subscribers)} مشتركين`
+        : 'سياراتك ومشتركينك كلهم';
+    const urgentLine = saved
+      ? null
+      : lastBackupAt == null
+        ? 'عمر ما حفظت'
+        : formatStaleDays(lastBackupAt);
 
     return (
       <div
@@ -195,152 +224,139 @@ export const GarageBackupView = memo(
           >
             <ChevronRight className="w-5 h-5" />
           </button>
-          <h2 className="text-lg font-black text-slate-900 dark:text-slate-100">النسخة الاحتياطية</h2>
+          <h2 className="text-lg font-black text-slate-900 dark:text-slate-100">حفظ سياراتك</h2>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4 custom-scrollbar-slate">
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 text-sm font-bold text-slate-600 dark:text-slate-300 leading-relaxed">
-            <p>
-              {
-                'الاشتراكات محفوظة على السيرفر ولا تضيع أبداً — أما سجلات السيارات فتعيش على هذا الهاتف فقط. لذا حمّل نسخة احتياطية قبل تغيير الهاتف أو تصفيره.'
-              }
+        {restoreState.phase === 'preview' ? (
+          <div className="flex-1 overflow-y-auto px-4 py-6 flex flex-col gap-4 custom-scrollbar-slate" role="region" aria-label="تأكيد الاستعادة">
+            <p className="text-center text-xl font-black text-slate-900 dark:text-slate-100">
+              {'النسخة دي فيها:'}
             </p>
-          </div>
-
-          <p
-            className={`text-sm font-bold ${lastBackupStale ? 'text-yellow-600 dark:text-yellow-400' : 'text-slate-500 dark:text-slate-400'}`}
-          >
-            {formatLastBackup(lastBackupAt)}
-          </p>
-
-          {restoreState.phase === 'error' && (
-            <div
-              role="alert"
-              className="rounded-xl border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/40 p-4 text-sm font-black text-red-600 dark:text-red-400"
-            >
-              {ERROR_MESSAGES[restoreState.error]}
-            </div>
-          )}
-
-          {fellBackToDownload && (
-            <div
-              role="status"
-              className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 text-sm font-bold text-slate-600 dark:text-slate-300"
-            >
-              {'تعذّرت المشاركة — تم حفظ النسخة في ملفات الهاتف بدلاً منها'}
-            </div>
-          )}
-
-          {exportError && (
-            <div
-              role="alert"
-              className="rounded-xl border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/40 p-4 text-sm font-black text-red-600 dark:text-red-400"
-            >
-              {'تعذر إنشاء النسخة — حاول مرة أخرى'}
-            </div>
-          )}
-
-          {restoreState.phase === 'done' && (
-            <div
-              role="status"
-              className="rounded-xl border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 p-4 text-sm font-black text-emerald-600 dark:text-emerald-400"
-            >
-              {'تم استعادة البيانات بنجاح'}
-            </div>
-          )}
-
-          {restoreState.phase === 'preview' && (
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
-              <p className="text-sm font-bold text-slate-600 dark:text-slate-300">
-                {'ملف النسخة:'}
-                <span className="block text-xs font-mono text-slate-500 dark:text-slate-400 break-all">
-                  {restoreState.fileName}
+            <div className="flex flex-col gap-2.5">
+              <div className="flex items-center justify-between rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-5 py-4">
+                <span className="text-4xl font-black text-slate-900 dark:text-slate-100 tabular-nums">
+                  {formatNumberAr(restoreState.backup.cars.length)}
                 </span>
-              </p>
-              <p className="text-sm font-bold text-slate-600 dark:text-slate-300">
-                {`حُفظ في ${formatBackupDate(restoreState.backup.createdAt)} — به ${formatNumberAr(restoreState.backup.cars.length)} سيارة و ${formatNumberAr(restoreState.backup.subscribers.length)} مشترك.`}
-              </p>
-              <p className="text-sm font-black text-slate-900 dark:text-slate-100">
-                {'هل تريد استبدال بيانات هذا الهاتف بالكامل بهذه النسخة؟'}
-              </p>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={confirmRestore}
-                  className="flex-1 py-2.5 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-black text-sm outline-none"
-                >
-                  {'استبدال البيانات'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setRestoreState({ phase: 'idle' })}
-                  className="flex-1 py-2.5 rounded-xl border-2 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-black text-sm outline-none"
-                >
-                  {'إلغاء'}
-                </button>
+                <span className="text-base font-extrabold text-slate-500 dark:text-slate-400">سيارة</span>
+              </div>
+              <div className="flex items-center justify-between rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-5 py-4">
+                <span className="text-4xl font-black text-slate-900 dark:text-slate-100 tabular-nums">
+                  {formatNumberAr(restoreState.backup.subscribers.length)}
+                </span>
+                <span className="text-base font-extrabold text-slate-500 dark:text-slate-400">مشتركين</span>
+              </div>
+              <div className="flex items-center justify-between rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-5 py-4">
+                <span className="text-xl font-black text-slate-900 dark:text-slate-100">
+                  {formatBackupDate(restoreState.backup.createdAt)}
+                </span>
+                <span className="text-base font-extrabold text-slate-500 dark:text-slate-400">تاريخها</span>
               </div>
             </div>
-          )}
-
-          {restoreState.phase !== 'preview' && restoreState.phase !== 'done' && (
-            <div className="space-y-2">
+            <div className="mt-auto flex flex-col gap-2.5">
               <button
                 type="button"
-                onClick={handleDownload}
+                onClick={confirmRestore}
                 disabled={isBusy}
-                className="w-full flex items-center justify-between p-3 bg-[#faf9f6] dark:bg-slate-900 text-slate-800 dark:text-slate-200 rounded-xl border-2 border-slate-200 dark:border-slate-800 outline-none disabled:opacity-60"
+                className="w-full py-5 rounded-2xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-black text-lg outline-none disabled:opacity-60"
               >
-                <span className="flex items-center gap-2.5">
-                  <Download className="w-4 h-4" aria-hidden="true" />
-                  <span className="font-bold text-sm">{'تنزيل نسخة احتياطية'}</span>
-                </span>
+                {'استبدل بيانات الهاتف ده'}
               </button>
               <button
                 type="button"
-                onClick={handleExport}
+                onClick={() => setRestoreState({ phase: 'idle' })}
                 disabled={isBusy}
-                className="w-full flex items-center justify-between p-3 bg-[#faf9f6] dark:bg-slate-900 text-slate-800 dark:text-slate-200 rounded-xl border-2 border-slate-200 dark:border-slate-800 outline-none disabled:opacity-60"
+                className="w-full py-3 rounded-2xl text-slate-400 dark:text-slate-500 font-extrabold text-sm outline-none"
               >
-                <span className="flex items-center gap-2.5">
-                  <Share2 className="w-4 h-4" aria-hidden="true" />
-                  <span className="font-bold text-sm">{'مشاركة النسخة'}</span>
-                </span>
+                {'سيبيها زي ما هي'}
               </button>
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                disabled={isBusy}
-                className="w-full flex items-center justify-between p-3 bg-[#faf9f6] dark:bg-slate-900 text-slate-800 dark:text-slate-200 rounded-xl border-2 border-slate-200 dark:border-slate-800 outline-none disabled:opacity-60"
-              >
-                <span className="flex items-center gap-2.5">
-                  <Upload className="w-4 h-4" aria-hidden="true" />
-                  <span className="font-bold text-sm">{'استعادة نسخة احتياطية'}</span>
-                </span>
-              </button>
-              <p className="px-1 text-[11px] font-bold text-slate-400 dark:text-slate-500">
-                {'اختر الملف الذي يبدأ اسمه بـ RQ-Backup'}
-              </p>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".json,application/json"
-                className="hidden"
-                aria-label="اختيار ملف النسخة الاحتياطية"
-                onChange={(event) => {
-                  const file = event.target.files?.[0];
-                  event.target.value = '';
-                  if (file) handleFile(file);
-                }}
-              />
             </div>
-          )}
-
-          {isBusy && (
-            <p role="status" className="text-sm font-bold text-slate-500 dark:text-slate-400">
-              {'لحظة من فضلك…'}
+          </div>
+        ) : restoreState.phase === 'done' ? (
+          <div className="flex-1 overflow-y-auto px-4 py-6 flex flex-col items-center justify-center gap-5 custom-scrollbar-slate" role="region" aria-label="تمت الاستعادة">
+            <div className="text-7xl font-black text-emerald-500 dark:text-emerald-400 leading-none">✓</div>
+            <p className="text-2xl font-black text-slate-900 dark:text-slate-100">{'كل حاجة رجعت زي ما كانت'}</p>
+            <p className="text-sm font-bold text-slate-500 dark:text-slate-400">
+              {`${formatNumberAr(restoreState.cars)} سيارة · ${formatNumberAr(restoreState.subscribers)} مشتركين`}
             </p>
-          )}
-        </div>
+            <button
+              type="button"
+              onClick={() => setRestoreState({ phase: 'idle' })}
+              className="w-full py-5 rounded-2xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-black text-lg outline-none"
+            >
+              {'يلا نكمل شغل'}
+            </button>
+          </div>
+        ) : (
+          <div className="flex-1 overflow-y-auto px-4 py-4 flex flex-col gap-3 custom-scrollbar-slate">
+            {restoreState.phase === 'error' && (
+              <div
+                role="alert"
+                className="rounded-xl border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/40 p-4 text-sm font-black text-red-600 dark:text-red-400"
+              >
+                {ERROR_MESSAGES[restoreState.error]}
+              </div>
+            )}
+            {exportError && (
+              <div
+                role="alert"
+                className="rounded-xl border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/40 p-4 text-sm font-black text-red-600 dark:text-red-400"
+              >
+                {'تعذر إنشاء النسخة — حاول مرة أخرى'}
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => void exportBackup()}
+              disabled={isBusy || restoreState.phase === 'error'}
+              className={`flex-1 min-h-[380px] w-full rounded-3xl outline-none disabled:opacity-70 flex flex-col items-center justify-center gap-5 px-6 py-8 ${
+                saved
+                  ? 'bg-emerald-500 dark:bg-emerald-600 text-white'
+                  : 'bg-slate-900 dark:bg-slate-800 text-white dark:text-slate-100'
+              }`}
+            >
+              <span
+                className={`w-24 h-24 rounded-full border-4 flex items-center justify-center text-5xl font-black leading-none ${
+                  saved
+                    ? 'border-white/60 text-white'
+                    : 'border-white/35 dark:border-white/25 text-white dark:text-slate-100'
+                }`}
+                aria-hidden="true"
+              >
+                {ringGlyph}
+              </span>
+              <span className="text-3xl font-black leading-snug text-center">{headline}</span>
+              <span
+                className={`text-base font-bold text-center ${
+                  saved ? 'text-white/85' : urgentLine ? 'text-amber-300 dark:text-amber-300' : 'text-white/70 dark:text-slate-300'
+                }`}
+              >
+                {saved ? subline : urgentLine ?? subline}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={isBusy}
+              className="w-full py-4 rounded-2xl text-slate-400 dark:text-slate-500 font-extrabold text-base outline-none disabled:opacity-60"
+            >
+              {'عندك نسخة قديمة وعايز ترجّعها؟'}
+            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".json,application/json"
+              className="hidden"
+              aria-label="اختيار ملف النسخة الاحتياطية"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = '';
+                if (file) handleFile(file);
+              }}
+            />
+          </div>
+        )}
       </div>
     );
   },

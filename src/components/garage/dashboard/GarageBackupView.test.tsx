@@ -42,6 +42,10 @@ async function makeBackupFile(garageId = garage.id): Promise<File> {
   return new File([JSON.stringify(backup)], 'RQ-Backup-x.json', { type: 'application/json' });
 }
 
+function giantSaveButton() {
+  return screen.getByRole('button', { name: /دوس هنا تحفظ سياراتك/ });
+}
+
 describe('GarageBackupView', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
@@ -55,20 +59,28 @@ describe('GarageBackupView', () => {
     Object.defineProperty(URL, 'revokeObjectURL', { value: revokeObjectUrl, writable: true });
   });
 
-  it('shows the subscription promise note and the never-backed-up reminder in amber', () => {
+  it('shows the one giant save button with the never-backed-up reminder in amber', () => {
     render(<GarageBackupView garage={garage} onClose={() => {}} />);
-    expect(screen.getByText(/الاشتراكات محفوظة على السيرفر/)).toBeInTheDocument();
-    const reminder = screen.getByText('لم تقم بتحميل نسخة احتياطية بعد');
-    expect(reminder.className).toContain('text-yellow-600');
+    expect(giantSaveButton()).toBeInTheDocument();
+    const reminder = screen.getByText('عمر ما حفظت');
+    expect(reminder.className).toContain('text-amber-300');
+    expect(screen.getByRole('button', { name: /عايز ترجّعها؟/ })).toBeInTheDocument();
   });
 
-  it('downloads a smart-named backup and stamps the last backup time', async () => {
+  it('shows the stale reminder in amber when the last backup is older than a week', () => {
+    window.localStorage.setItem('rq-last-backup-at', String(Date.now() - 9 * 24 * 60 * 60 * 1000));
+    render(<GarageBackupView garage={garage} onClose={() => {}} />);
+    const reminder = screen.getByText(/متسجلش من/);
+    expect(reminder.className).toContain('text-amber-300');
+  });
+
+  it('saves through the giant button with a smart-named file and stamps the last backup time', async () => {
     const storage = createMemoryNotebookStorage();
     await storage.putGarageProfile(profile);
     setNotebookForTests(storage);
 
     render(<GarageBackupView garage={garage} onClose={() => {}} />);
-    fireEvent.click(screen.getByRole('button', { name: /تنزيل نسخة احتياطية/ }));
+    fireEvent.click(giantSaveButton());
 
     await waitFor(() => {
       expect(createObjectUrl).toHaveBeenCalled();
@@ -82,7 +94,8 @@ describe('GarageBackupView', () => {
     await waitFor(() => {
       expect(window.localStorage.getItem('rq-last-backup-at')).not.toBeNull();
     });
-    expect(screen.getByText('آخر نسخة احتياطية: الآن')).toBeInTheDocument();
+    expect(screen.getByText('اتحفظت')).toBeInTheDocument();
+    expect(await screen.findByText('النسخة في ملفات الهاتف')).toBeInTheDocument();
   });
 
   it('rejects a file that is not an RQ backup', async () => {
@@ -109,7 +122,7 @@ describe('GarageBackupView', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('هذا الملف يخص جراج آخر');
   });
 
-  it('previews a valid backup and restores it only after confirmation', async () => {
+  it('previews a valid backup as big numbers and restores it only after confirmation', async () => {
     const target = createMemoryNotebookStorage();
     await target.putGarageProfile({ ...profile, hourlyRate: 99 });
     setNotebookForTests(target);
@@ -122,26 +135,25 @@ describe('GarageBackupView', () => {
       fireEvent.change(input, { target: { files: [file] } });
     });
 
-    const preview = await screen.findByText(/هل تريد استبدال بيانات هذا الهاتف/);
-    expect(preview).toBeInTheDocument();
-    expect(screen.getByText(/مشترك/)).toBeInTheDocument();
+    expect(await screen.findByText('النسخة دي فيها:')).toBeInTheDocument();
+    expect(screen.getByText('سيارة')).toBeInTheDocument();
+    expect(screen.getByText('مشتركين')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'استبدال البيانات' }));
+    fireEvent.click(screen.getByRole('button', { name: 'استبدل بيانات الهاتف ده' }));
 
-    expect(await screen.findByText('تم استعادة البيانات بنجاح')).toBeInTheDocument();
+    expect(await screen.findByText('كل حاجة رجعت زي ما كانت')).toBeInTheDocument();
     const restored = await target.getGarageProfile();
     expect(restored?.hourlyRate).toBe(10);
   });
 
-  it('shows the picker hint so owners know which file to tap', () => {
+  it('keeps the restore file input strict: only .json backups are accepted', () => {
     render(<GarageBackupView garage={garage} onClose={() => {}} />);
-    expect(screen.getByText(/اختر الملف الذي يبدأ اسمه بـ RQ-Backup/)).toBeInTheDocument();
     expect((document.querySelector('input[type="file"]') as HTMLInputElement).accept).toBe(
       '.json,application/json',
     );
   });
 
-  it('falls back to download with a notice when the share sheet fails (owner bug report 2026-12-19)', async () => {
+  it('falls back to download with a plain saved state when the share sheet fails (owner bug report 2026-12-19)', async () => {
     const storage = createMemoryNotebookStorage();
     await storage.putGarageProfile(profile);
     setNotebookForTests(storage);
@@ -152,14 +164,13 @@ describe('GarageBackupView', () => {
     });
 
     render(<GarageBackupView garage={garage} onClose={() => {}} />);
-    fireEvent.click(screen.getByRole('button', { name: /مشاركة النسخة/ }));
+    fireEvent.click(giantSaveButton());
 
     await waitFor(() => {
       expect(createObjectUrl).toHaveBeenCalled();
     });
-    expect(await screen.findByRole('status')).toHaveTextContent(
-      'تعذّرت المشاركة — تم حفظ النسخة في ملفات الهاتف بدلاً منها',
-    );
+    expect(await screen.findByText('اتحفظت')).toBeInTheDocument();
+    expect(screen.getByText('النسخة في ملفات الهاتف')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).toBeNull();
     await waitFor(() => {
       expect(window.localStorage.getItem('rq-last-backup-at')).not.toBeNull();
@@ -177,14 +188,14 @@ describe('GarageBackupView', () => {
     });
 
     render(<GarageBackupView garage={garage} onClose={() => {}} />);
-    fireEvent.click(screen.getByRole('button', { name: /مشاركة النسخة/ }));
+    fireEvent.click(giantSaveButton());
 
     await waitFor(() => {
       expect(navigator.share).toHaveBeenCalled();
     });
     expect(createObjectUrl).not.toHaveBeenCalled();
+    expect(screen.queryByText('اتحفظت')).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
-    expect(screen.queryByText(/تم حفظ النسخة/)).toBeNull();
   });
 
   it('falls back to plain download when the browser cannot share files', async () => {
@@ -193,10 +204,11 @@ describe('GarageBackupView', () => {
     setNotebookForTests(storage);
 
     render(<GarageBackupView garage={garage} onClose={() => {}} />);
-    fireEvent.click(screen.getByRole('button', { name: /مشاركة النسخة/ }));
+    fireEvent.click(giantSaveButton());
 
     await waitFor(() => {
       expect(createObjectUrl).toHaveBeenCalled();
     });
+    expect(await screen.findByText('اتحفظت')).toBeInTheDocument();
   });
 });
