@@ -257,6 +257,8 @@ describe('GarageBackupView', () => {
     await waitFor(() => {
       expect(navigator.share).toHaveBeenCalled();
     });
+    const sharedFile = (navigator.share as ReturnType<typeof vi.fn>).mock.calls[0]?.[0]?.files?.[0] as File;
+    expect(sharedFile?.name).toBe('RQ-backup.json');
     expect(await screen.findByText('اتحفظت')).toBeInTheDocument();
     expect(screen.getByText('النسخة في واتساب')).toBeInTheDocument();
     const expectedFingerprint = backupFingerprint(await buildBackup(storage, garage.id));

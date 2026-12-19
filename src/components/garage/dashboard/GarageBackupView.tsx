@@ -25,6 +25,7 @@ const LAST_BACKUP_KEY = 'rq-last-backup-at';
 const LAST_BACKUP_HASH_KEY = 'rq-last-backup-hash';
 const LAST_RESTORED_HASH_KEY = 'rq-last-restored-hash';
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+const WHATSAPP_SHARE_NAME = 'RQ-backup.json';
 
 const ERROR_MESSAGES: Record<BackupParseError, string> = {
   'not-backup': 'هذا ليس ملف نسخة احتياطية من RQ',
@@ -171,7 +172,7 @@ export const GarageBackupView = memo(
         const backup = await buildBackup(notebook, garage.id);
         const json = JSON.stringify(backup);
         const fileName = backupFileName(garage.name, backup.createdAt);
-        const file = new File([json], fileName, { type: 'application/json' });
+        const file = new File([json], WHATSAPP_SHARE_NAME, { type: 'application/json' });
         const canShare =
           typeof navigator !== 'undefined' &&
           typeof navigator.canShare === 'function' &&
