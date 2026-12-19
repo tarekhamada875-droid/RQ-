@@ -280,7 +280,7 @@ export const GarageBackupView = memo(
             </p>
             <button
               type="button"
-              onClick={() => setRestoreState({ phase: 'idle' })}
+              onClick={() => window.location.reload()}
               className="w-full py-5 rounded-2xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-black text-lg outline-none"
             >
               {'يلا نكمل شغل'}
@@ -308,8 +308,8 @@ export const GarageBackupView = memo(
             <button
               type="button"
               onClick={() => void exportBackup()}
-              disabled={isBusy || restoreState.phase === 'error'}
-              className={`flex-1 min-h-[380px] w-full rounded-3xl outline-none disabled:opacity-70 flex flex-col items-center justify-center gap-5 px-6 py-8 ${
+              disabled={isBusy || restoreState.phase === 'error' || savedState.phase === 'fresh'}
+              className={`flex-[2] min-h-[240px] w-full rounded-3xl outline-none disabled:opacity-70 disabled:cursor-default flex flex-col items-center justify-center gap-4 px-6 py-6 ${
                 saved
                   ? 'bg-emerald-500 dark:bg-emerald-600 text-white'
                   : 'bg-slate-900 dark:bg-slate-800 text-white dark:text-slate-100'
@@ -339,9 +339,10 @@ export const GarageBackupView = memo(
               type="button"
               onClick={() => fileInputRef.current?.click()}
               disabled={isBusy}
-              className="w-full py-4 rounded-2xl text-slate-400 dark:text-slate-500 font-extrabold text-base outline-none disabled:opacity-60"
+              className="flex-1 min-h-[100px] w-full rounded-2xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 outline-none disabled:opacity-60 flex flex-col items-center justify-center gap-1.5 px-6 py-4"
             >
-              {'عندك نسخة قديمة وعايز ترجّعها؟'}
+              <span className="text-3xl font-black leading-none" aria-hidden="true">↑</span>
+              <span className="font-black text-base">{'ارجّع نسخة قديمة'}</span>
             </button>
             <input
               ref={fileInputRef}

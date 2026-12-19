@@ -52,19 +52,20 @@ const subscriber: NotebookSubscriber = {
 };
 
 describe('backupFileName', () => {
-  it('uses the smart name with garage name and local date', () => {
+  it('uses an Arabic-only name with garage name and full Arabic date', () => {
     const name = backupFileName('جراج النصر', new Date(2026, 11, 18, 21, 30).getTime());
-    expect(name).toBe('RQ-Backup-جراج-النصر-2026-12-18.json');
+    expect(name).toBe('نسخة جراج النصر ١٨ ديسمبر ٢٠٢٦.json');
+    expect(name.replace(/\.json$/, '')).not.toMatch(/[A-Za-z]/);
   });
 
   it('strips characters that break file names', () => {
     const name = backupFileName('جراج: A/B?', new Date(2026, 0, 2).getTime());
-    expect(name).toBe('RQ-Backup-جراج-AB-2026-01-02.json');
+    expect(name).toBe('نسخة جراج AB ٢ يناير ٢٠٢٦.json');
   });
 
   it('falls back when the name is empty', () => {
     const name = backupFileName('   ', new Date(2026, 0, 2).getTime());
-    expect(name).toBe('RQ-Backup-جراج-2026-01-02.json');
+    expect(name).toBe('نسخة جراج ٢ يناير ٢٠٢٦.json');
   });
 });
 

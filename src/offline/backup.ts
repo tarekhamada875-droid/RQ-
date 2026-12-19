@@ -45,11 +45,12 @@ export async function buildBackup(
   };
 }
 
-function localDateString(timestamp: number): string {
-  const d = new Date(timestamp);
-  const month = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${d.getFullYear()}-${month}-${day}`;
+function backupDateString(timestamp: number): string {
+  return new Date(timestamp).toLocaleDateString('ar-EG', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
 }
 
 export function backupFileName(garageName: string, createdAt: number = Date.now()): string {
@@ -57,8 +58,9 @@ export function backupFileName(garageName: string, createdAt: number = Date.now(
     garageName
       .trim()
       .replace(/[\\/:*?"<>|]+/g, '')
-      .replace(/\s+/g, '-') || 'جراج';
-  return `RQ-Backup-${safeName}-${localDateString(createdAt)}.json`;
+      .replace(/\s+/g, ' ')
+      .trim() || 'جراج';
+  return `نسخة ${safeName} ${backupDateString(createdAt)}.json`;
 }
 
 export function parseBackup(raw: string, expectedGarageId: string): BackupParseResult {
