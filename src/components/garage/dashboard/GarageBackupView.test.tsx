@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { GarageBackupView } from './GarageBackupView';
 import { createMemoryNotebookStorage } from '../../../offline/memoryStorage';
 import { setNotebookForTests } from '../../../offline/notebookInstance';
-import { buildBackup, BACKUP_FORMAT } from '../../../offline/backup';
+import { buildBackup, backupFingerprint, BACKUP_FORMAT } from '../../../offline/backup';
 import type { NotebookGarageProfile } from '../../../offline/types';
 import type { Garage } from '../../../types';
 
@@ -74,7 +74,7 @@ describe('GarageBackupView', () => {
     expect(reminder.className).toContain('text-amber-300');
   });
 
-  it('saves through the giant button with a smart-named file and stamps the last backup time', async () => {
+  it('saves through the giant button with a smart-named file and stamps the last backup time and fingerprint', async () => {
     const storage = createMemoryNotebookStorage();
     await storage.putGarageProfile(profile);
     setNotebookForTests(storage);
@@ -94,8 +94,42 @@ describe('GarageBackupView', () => {
     await waitFor(() => {
       expect(window.localStorage.getItem('rq-last-backup-at')).not.toBeNull();
     });
+    const expectedFingerprint = backupFingerprint(await buildBackup(storage, garage.id));
+    expect(window.localStorage.getItem('rq-last-backup-hash')).toBe(expectedFingerprint);
     expect(screen.getByText('اتحفظت')).toBeInTheDocument();
     expect(await screen.findByText('النسخة في ملفات الهاتف')).toBeInTheDocument();
+    const savedButton = screen.getByText('اتحفظت').closest('button') as HTMLButtonElement;
+    expect(savedButton).toBeDisabled();
+    const callsAfterSave = createObjectUrl.mock.calls.length;
+    fireEvent.click(savedButton);
+    expect(createObjectUrl.mock.calls.length).toBe(callsAfterSave);
+  });
+
+  it('sleeps when the phone data is identical to the last backup', async () => {
+    const storage = createMemoryNotebookStorage();
+    await storage.putGarageProfile(profile);
+    setNotebookForTests(storage);
+    const fingerprint = backupFingerprint(await buildBackup(storage, garage.id));
+    window.localStorage.setItem('rq-last-backup-hash', fingerprint);
+    window.localStorage.setItem('rq-last-backup-at', String(Date.now() - 2 * 60 * 60 * 1000));
+
+    render(<GarageBackupView garage={garage} onClose={() => {}} />);
+    expect(await screen.findByText('محفوظ')).toBeInTheDocument();
+    expect(screen.getByText('بياناتك زي النسخة الأخيرة — مفيش جديد')).toBeInTheDocument();
+    const button = screen.getByText('محفوظ').closest('button') as HTMLButtonElement;
+    expect(button).toBeDisabled();
+  });
+
+  it('wakes up when the data changed after the last backup', async () => {
+    const storage = createMemoryNotebookStorage();
+    await storage.putGarageProfile(profile);
+    setNotebookForTests(storage);
+    window.localStorage.setItem('rq-last-backup-hash', 'stale-hash');
+    window.localStorage.setItem('rq-last-backup-at', String(Date.now() - 2 * 60 * 60 * 1000));
+
+    render(<GarageBackupView garage={garage} onClose={() => {}} />);
+    expect(await screen.findByText(/سيارة · .*مشتركين/)).toBeInTheDocument();
+    expect(giantSaveButton()).toBeEnabled();
   });
 
   it('rejects a file that is not an RQ backup', async () => {
@@ -153,15 +187,13 @@ describe('GarageBackupView', () => {
     );
   });
 
-  it('falls back to download with a plain saved state when the share sheet fails (owner bug report 2026-12-19)', async () => {
+  it('stays awake with a retry notice when WhatsApp refuses (owner report 2026-12-19)', async () => {
     const storage = createMemoryNotebookStorage();
     await storage.putGarageProfile(profile);
     setNotebookForTests(storage);
     Object.defineProperty(navigator, 'canShare', { value: () => true, configurable: true });
-    Object.defineProperty(navigator, 'share', {
-      value: vi.fn(() => Promise.reject(new DOMException('denied', 'NotAllowedError'))),
-      configurable: true,
-    });
+    const share = vi.fn(() => Promise.reject(new DOMException('denied', 'NotAllowedError')));
+    Object.defineProperty(navigator, 'share', { value: share, configurable: true });
 
     render(<GarageBackupView garage={garage} onClose={() => {}} />);
     fireEvent.click(giantSaveButton());
@@ -169,16 +201,15 @@ describe('GarageBackupView', () => {
     await waitFor(() => {
       expect(createObjectUrl).toHaveBeenCalled();
     });
-    expect(await screen.findByText('اتحفظت')).toBeInTheDocument();
-    expect(screen.getByText('النسخة في ملفات الهاتف')).toBeInTheDocument();
-    const savedButton = screen.getByText('اتحفظت').closest('button') as HTMLButtonElement;
-    expect(savedButton).toBeDisabled();
-    const callsAfterSave = createObjectUrl.mock.calls.length;
-    fireEvent.click(savedButton);
-    expect(createObjectUrl.mock.calls.length).toBe(callsAfterSave);
+    expect(await screen.findByText(/النسخة اتحفظت في ملفات الهاتف — جرّب تاني عشان تتبعت واتساب/)).toBeInTheDocument();
+    expect(giantSaveButton()).toBeEnabled();
+    expect(window.localStorage.getItem('rq-last-backup-hash')).toBeNull();
+    expect(window.localStorage.getItem('rq-last-backup-at')).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
+
+    fireEvent.click(giantSaveButton());
     await waitFor(() => {
-      expect(window.localStorage.getItem('rq-last-backup-at')).not.toBeNull();
+      expect(share).toHaveBeenCalledTimes(2);
     });
   });
 
