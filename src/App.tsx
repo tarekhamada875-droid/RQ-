@@ -7,7 +7,6 @@ import { useEffect, useRef, Suspense } from 'react';
 import { useSystemConfig } from './hooks/useSystemConfig';
 import { ErrorBoundary } from './components/layout/ErrorBoundary';
 import { LandscapeMobileView } from './components/layout/LandscapeMobileView';
-import { OfflineView } from './components/layout/OfflineView';
 import { logDiagnostic } from './utils/authDiagnosticLogger';
 import { useGarageApp } from './hooks/useGarageApp';
 import { useBackTrapping } from './hooks/useBackTrapping';
@@ -18,7 +17,7 @@ import { NavigationUiProvider } from './hooks/navigationUiContext';
 import { GarageDataProvider } from './hooks/garageDataContext';
 import { AdminMutationsProvider } from './hooks/adminMutationsContext';
 import { shouldWaitForSessionReady } from './utils/authViewGuard';
-import { DelayedFallback, PageSkeleton } from './components/layout/LoadingFallbacks';
+import { DelayedFallback } from './components/layout/LoadingFallbacks';
 import { FullScreenStatus } from './components/layout/FullScreenStatus';
 import { AppRoutes } from './components/app/AppRoutes';
 import { AppOverlays } from './components/app/AppOverlays';
@@ -28,7 +27,7 @@ export default function App() {
   const app = useGarageApp();
   const { session, navigationUi, garageData, vehicleOperations, adminManagement } = app;
   const { isAuthReady, isSessionReady, isLoggingOut, showLogoutConfirm, setShowLogoutConfirm } = session;
-  const { view, setView, showOfflineScreen, isLandscapeMobile, showSubscribers, setShowSubscribers, showDeleteConfirm, setShowDeleteConfirm, setSelectedGarageForDetails, setSelectedDelegateForDetails } = navigationUi;
+  const { view, setView, isLandscapeMobile, showSubscribers, setShowSubscribers, showDeleteConfirm, setShowDeleteConfirm, setSelectedGarageForDetails, setSelectedDelegateForDetails } = navigationUi;
   const { garage } = garageData;
   const { showSubscriberWarning, setShowSubscriberWarning, setSubscriberWarningPlate } = vehicleOperations;
 
@@ -89,14 +88,6 @@ export default function App() {
   // to main.tsx's BootSplash — one component replaces all three.
   if (isLoggingOut) return <FullScreenStatus label="جاري الخروج..." />;
   if (isLandscapeMobile) return <LandscapeMobileView garage={view === 'garage' ? garage : null} />;
-  // The garage keeps WORKING offline — the notebook answers check-in/out/
-  // delete from the phone, so the full-screen "no internet" guide must
-  // never replace the app for it. It still shows for login screens, admin,
-  // and delegate views. The check-out of cars already inside is the
-  // operation this protects — it is exactly what a garage needs when the
-  // internet dies mid-day.
-  const offlineBlockable = view !== 'garage';
-  if (showOfflineScreen && offlineBlockable) return <OfflineView />;
   // Initial-sync gate (fixes the reopen-refresh race): for the garage view
   // only, keep the loading screen up until both Firestore listeners have
   // delivered their first fresh (non-cached) snapshot, OR the 10s safety
@@ -119,7 +110,7 @@ export default function App() {
     <VehicleOpsProvider value={vehicleOperations}>
     <ErrorBoundary>
       <AppOverlays />
-      <Suspense fallback={<DelayedFallback><PageSkeleton /></DelayedFallback>}>
+      <Suspense fallback={null}>
         <AppRoutes />
       </Suspense>
     </ErrorBoundary>

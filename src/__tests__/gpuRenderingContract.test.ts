@@ -127,7 +127,8 @@ describe('GPU-only rendering contract (owner perf plan 2026-12-01)', () => {
   // Mistral-grade arrival/spring motion ON the low-end-Android constraint:
   // compositor properties only, ≤180ms, fill-mode backwards (nothing
   // lingers), no reduced-motion gate (owner decision 2026-12-13: animations
-  // always play), and the will-change quota (4, all offline-guide) untouched.
+  // always play), and the will-change quota (1, the legacy debit arrow) after
+  // the offline guide was retired (owner decision 2026-12-19).
   it('defines the arrival physics as transform+opacity compositor animations', () => {
     expect(indexCss).toMatch(/\.screen-arrive\s*\{[^}]*animation:\s*arrive-in-kf\s+150ms\s+ease-out\s+backwards/);
     expect(indexCss).toMatch(/\.screen-slide\s*\{[^}]*animation:\s*screen-slide-kf\s+180ms\s+ease-out\s+backwards/);
@@ -172,11 +173,11 @@ describe('GPU-only rendering contract (owner perf plan 2026-12-01)', () => {
     expect(indexCss).toMatch(/\.arrive-pending\s*\{[^}]*opacity:\s*0/);
   });
 
-  it('keeps the will-change quota: 4 offline-guide + 1 legacy debit arrow, none added', () => {
+  it('keeps the will-change quota: 1 legacy debit arrow, none added', () => {
     // Strip comments first — prose mentions of will-change must not count.
     const cssWithoutComments = indexCss.replace(/\/\*[\s\S]*?\*\//g, '');
     const occurrences = cssWithoutComments.match(/will-change:/g)?.length ?? 0;
-    expect(occurrences).toBe(5);
+    expect(occurrences).toBe(1);
     // The physics pass adds no will-change of its own.
     for (const file of ['src/components/ui/Arrive.tsx', 'src/components/ui/ModalShell.tsx', 'src/components/garage/dashboard/GarageActiveCountCard.tsx']) {
       expect(readFileSync(join(root, file), 'utf8')).not.toContain('will-change');
