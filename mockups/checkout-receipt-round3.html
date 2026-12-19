@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>الإيصال — لغة ظهور وقت الدخول (٥ اتجاهات)</title>
+<style>
+  :root {
+    --delfill: #1e293b;
+    --paper: #faf9f6;
+    --ink: #0f172a;
+    --yellow: #fde047;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    font-family: -apple-system, 'Segoe UI', Tahoma, Arial, sans-serif;
+    background: #e2e8f0;
+    padding: 16px 12px 80px;
+    color: var(--ink);
+  }
+  .wrap { max-width: 430px; margin: 0 auto; }
+  h1 { font-size: 20px; font-weight: 900; margin: 18px 0 4px; }
+  .sub { font-size: 13px; color: #475569; margin-bottom: 14px; line-height: 1.7; }
+  .divider { height: 1px; background: #cbd5e1; margin: 26px 0; }
+  .tag {
+    display: inline-block;
+    background: var(--ink);
+    color: #fde047;
+    font-size: 12px; font-weight: 900;
+    border-radius: 999px;
+    padding: 4px 12px;
+    margin-bottom: 8px;
+  }
+
+  .receipt {
+    background: var(--paper);
+    border: 2px solid var(--ink);
+    border-radius: 18px;
+    overflow: hidden;
+    position: relative;
+    transition: background 200ms, transform 200ms, opacity 250ms;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .receipt.armed { background: var(--yellow); }
+  .receipt.done { transform: scale(0.96); opacity: 0.35; }
+
+  .platebar {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    align-items: center;
+    background: #ffffff;
+    padding: 12px 10px;
+  }
+  .slot {
+    min-width: 44px; height: 56px;
+    border: 2px solid var(--ink);
+    border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 34px; font-weight: 900;
+    background: #fff;
+    font-family: 'Courier New', monospace;
+  }
+  .slot.letter { min-width: 48px; }
+
+  .pricebox { display: flex; justify-content: center; align-items: baseline; gap: 10px; padding: 6px 0 2px; }
+  .price { font-size: 88px; font-weight: 900; line-height: 1; font-family: 'Courier New', monospace; }
+  .currency { font-size: 22px; font-weight: 900; color: #64748b; }
+
+  .durationbox { display: flex; justify-content: center; padding: 4px 0 16px; }
+  .duration {
+    background: #d97706; color: #fff;
+    font-weight: 900; font-size: 17px;
+    border-radius: 999px; padding: 8px 22px;
+  }
+  .receipt.armed .duration { background: var(--ink); }
+
+  .subonly { text-align: center; font-size: 42px; font-weight: 900; padding: 22px 0 24px; }
+
+  /* delete slide (approved: ink, 1:1 follow) */
+  .dtrack {
+    position: relative;
+    height: 64px;
+    background: #fff;
+    border: 2px solid var(--delfill);
+    border-radius: 16px;
+    overflow: hidden;
+    margin-top: 12px;
+    touch-action: none;
+  }
+  .dfill { position: absolute; inset: 0; background: var(--delfill); transform-origin: right; transform: scaleX(0); }
+  .dknob {
+    position: absolute; top: 4px; bottom: 4px; inset-inline-start: 4px;
+    width: 88px;
+    background: var(--delfill); color: #fff;
+    border-radius: 12px;
+    display: flex; align-items: center; justify-content: center;
+    z-index: 2;
+  }
+  .dknob svg { width: 30px; height: 30px; }
+
+  .checkline { font-size: 13px; color: #16a34a; font-weight: 800; min-height: 18px; margin-top: 6px; text-align: center; }
+
+  /* ============ 1) full-width strip ============ */
+  .d1-strip {
+    display: flex; justify-content: center; align-items: baseline; gap: 8px;
+    padding: 10px 12px;
+    border-bottom: 2px dashed #e2e8f0;
+    background: #fff;
+  }
+  .d1-label { font-size: 13px; font-weight: 800; color: #94a3b8; }
+  .d1-value { font-size: 20px; font-weight: 900; }
+
+  /* ============ 2) big clock chip ============ */
+  .d2-clock {
+    display: flex; flex-direction: column; align-items: center; gap: 2px;
+    margin: 12px auto 2px;
+    width: fit-content;
+    border: 2.5px solid var(--ink);
+    border-radius: 16px;
+    padding: 8px 26px;
+    background: #fff;
+  }
+  .d2-when { font-size: 12px; font-weight: 900; color: #64748b; }
+  .d2-time { font-size: 26px; font-weight: 900; line-height: 1.1; }
+
+  /* ============ 3) inside the plate block ============ */
+  .d3-plateblock { background: #fff; border-bottom: 2px dashed #e2e8f0; padding-bottom: 10px; }
+  .d3-when {
+    text-align: center;
+    font-size: 16px; font-weight: 900;
+    padding-top: 9px;
+  }
+  .d3-when .lab { color: #94a3b8; font-size: 13px; font-weight: 800; }
+
+  /* ============ 4) cashier ledger ============ */
+  .d4-ledger {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 11px 16px;
+    border-bottom: 2px dashed #e2e8f0;
+    border-top: 2px dashed #e2e8f0;
+    margin-top: 10px;
+    background: #fff;
+  }
+  .d4-lab { font-size: 15px; font-weight: 900; color: #94a3b8; }
+  .d4-val { font-size: 19px; font-weight: 900; }
+
+  /* ============ 5) dark ink strip ============ */
+  .d5-strip {
+    background: var(--ink);
+    color: #ffffff;
+    text-align: center;
+    font-size: 17px; font-weight: 900;
+    padding: 11px 12px;
+    letter-spacing: 0.3px;
+  }
+  .d5-strip .lab { color: #94a3b8; font-size: 13px; font-weight: 800; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>ظهور وقت الدخول — ٥ لغات تصميم</h1>
+  <p class="sub">
+    نفس إيصالك المعتمد: لوحة بعرض كامل، حذف حبري يتابع صباعك، الورقة تصفر عند أول دوسة.
+    الجديد الوحيد: طريقة ظهور (اليوم والساعة). كلها حية — العب.
+  </p>
+
+  <!-- 1 -->
+  <span class="tag">١ — الشريط العريض</span>
+  <p class="sub">سطر أبيض بعرض الإيصال تحت اللوحة: "اليوم · ٩:٣٥ م" بخط كبير غامق — زي اسم الضيف تحت اللوحة.</p>
+  <div class="receipt" id="r1">
+    <div class="platebar">
+      <div class="slot">٨</div><div class="slot">١</div>
+      <div class="slot letter">ج</div><div class="slot letter">س</div>
+    </div>
+    <div class="d1-strip">
+      <span class="d1-label">دخول</span>
+      <span class="d1-value">اليوم · ٩:٣٥ م</span>
+    </div>
+    <div class="pricebox"><span class="price">٣٣</span><span class="currency">ج.م</span></div>
+    <div class="durationbox"><span class="duration">١٠ س ٤٠ د</span></div>
+  </div>
+  <div class="dtrack" id="t1">
+    <div class="dfill"></div>
+    <div class="dknob"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M3 6h18M8 6V4h8v2m-1 0v14H9V6"/></svg></div>
+  </div>
+  <div class="checkline" id="c1"></div>
+
+  <div class="divider"></div>
+
+  <!-- 2 -->
+  <span class="tag">٢ — الساعة الكبيرة</span>
+  <p class="sub">الساعة بقت بطاقة قوية بإطار حبري، متمركزة بين اللوحة والسعر — "دخول اليوم" فوق و"٩:٣٥ م" كبيرة تحتها.</p>
+  <div class="receipt" id="r2">
+    <div class="platebar">
+      <div class="slot">٨</div><div class="slot">١</div>
+      <div class="slot letter">ج</div><div class="slot letter">س</div>
+    </div>
+    <div class="d2-clock">
+      <span class="d2-when">دخول اليوم</span>
+      <span class="d2-time">٩:٣٥ م</span>
+    </div>
+    <div class="pricebox"><span class="price">٣٣</span><span class="currency">ج.م</span></div>
+    <div class="durationbox"><span class="duration">١٠ س ٤٠ د</span></div>
+  </div>
+  <div class="dtrack" id="t2">
+    <div class="dfill"></div>
+    <div class="dknob"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M3 6h18M8 6V4h8v2m-1 0v14H9V6"/></svg></div>
+  </div>
+  <div class="checkline" id="c2"></div>
+
+  <div class="divider"></div>
+
+  <!-- 3 -->
+  <span class="tag">٣ — جوه بلوك اللوحة</span>
+  <p class="sub">اللوحة ووقت الدخول كتلة واحدة بيضاء بعرض الإيصال: اللوحة فوق والوقت تحتها مباشرة بخط غامق واضح — "هويّة السيارة كاملة في بلوك واحد".</p>
+  <div class="receipt" id="r3">
+    <div class="d3-plateblock">
+      <div class="platebar" style="padding-bottom:4px">
+        <div class="slot">٨</div><div class="slot">١</div>
+        <div class="slot letter">ج</div><div class="slot letter">س</div>
+      </div>
+      <div class="d3-when"><span class="lab">دخول · </span>اليوم ٩:٣٥ م</div>
+    </div>
+    <div class="pricebox"><span class="price">٣٣</span><span class="currency">ج.م</span></div>
+    <div class="durationbox"><span class="duration">١٠ س ٤٠ د</span></div>
+  </div>
+  <div class="dtrack" id="t3">
+    <div class="dfill"></div>
+    <div class="dknob"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M3 6h18M8 6V4h8v2m-1 0v14H9V6"/></svg></div>
+  </div>
+  <div class="checkline" id="c3"></div>
+
+  <div class="divider"></div>
+
+  <!-- 4 -->
+  <span class="tag">٤ — دفتر الكاشير</span>
+  <p class="sub">سطر كاشير كلاسيكي: "دخول" على اليمين و"اليوم ٩:٣٥ م" غامق على الشمال، بين خطين منقّطين — زي فاتورة حقيقية.</p>
+  <div class="receipt" id="r4">
+    <div class="platebar" style="border-bottom:2px dashed #e2e8f0">
+      <div class="slot">٨</div><div class="slot">١</div>
+      <div class="slot letter">ج</div><div class="slot letter">س</div>
+    </div>
+    <div class="d4-ledger">
+      <span class="d4-lab">دخول</span>
+      <span class="d4-val">اليوم · ٩:٣٥ م</span>
+    </div>
+    <div class="pricebox"><span class="price">٣٣</span><span class="currency">ج.م</span></div>
+    <div class="durationbox"><span class="duration">١٠ س ٤٠ د</span></div>
+  </div>
+  <div class="dtrack" id="t4">
+    <div class="dfill"></div>
+    <div class="dknob"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M3 6h18M8 6V4h8v2m-1 0v14H9V6"/></svg></div>
+  </div>
+  <div class="checkline" id="c4"></div>
+
+  <div class="divider"></div>
+
+  <!-- 5 -->
+  <span class="tag">٥ — الشريط الحبري</span>
+  <p class="sub">أعلى تباين ممكن: شريط حبري غامق بعرض الإيصال وخط أبيض كبير — "من امبارح الجمعة · ٩:٣٥ م". مش هيتبعد عن العين مهما كانت الشمس.</p>
+  <div class="receipt" id="r5">
+    <div class="platebar">
+      <div class="slot">٨</div><div class="slot">١</div>
+      <div class="slot letter">ج</div><div class="slot letter">س</div>
+    </div>
+    <div class="d5-strip"><span class="lab">من </span>امبارح الجمعة · ٩:٣٥ م</div>
+    <div class="pricebox"><span class="price">٣٣</span><span class="currency">ج.م</span></div>
+    <div class="durationbox"><span class="duration">١٠ س ٤٠ د</span></div>
+  </div>
+  <div class="dtrack" id="t5">
+    <div class="dfill"></div>
+    <div class="dknob"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M3 6h18M8 6V4h8v2m-1 0v14H9V6"/></svg></div>
+  </div>
+  <div class="checkline" id="c5"></div>
+
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  function attachPaper(receiptId, msgId) {
+    var paper = document.getElementById(receiptId);
+    var msg = document.getElementById(msgId);
+    var armed = false, done = false, timer = null, coolUntil = 0;
+    paper.addEventListener('click', function () {
+      if (done || Date.now() < coolUntil) return;
+      if (!armed) {
+        armed = true;
+        paper.classList.add('armed');
+        timer = setTimeout(function () {
+          armed = false;
+          paper.classList.remove('armed');
+          coolUntil = Date.now() + 600;
+        }, 4000);
+      } else {
+        clearTimeout(timer);
+        armed = false;
+        paper.classList.remove('armed');
+        paper.classList.add('done');
+        done = true;
+        msg.textContent = 'تم الخروج';
+      }
+    });
+  }
+
+  function attachNew(trackId, receiptId, msgId) {
+    var track = document.getElementById(trackId);
+    var knob = track.querySelector('.dknob');
+    var fill = track.querySelector('.dfill');
+    var receipt = document.getElementById(receiptId);
+    var msg = document.getElementById(msgId);
+    var startX = 0, dx = 0, dragging = false, done = false;
+
+    function maxDrag() { return Math.max(1, track.clientWidth - 12 - knob.offsetWidth); }
+    function progress() { return Math.min(1, Math.abs(dx) / maxDrag()); }
+
+    knob.addEventListener('pointerdown', function (e) {
+      if (done) return;
+      e.preventDefault();
+      try { knob.setPointerCapture(e.pointerId); } catch (err) {}
+      startX = e.clientX; dx = 0; dragging = true;
+      knob.style.transition = 'none';
+      fill.style.transition = 'none';
+    });
+    knob.addEventListener('pointermove', function (e) {
+      if (!dragging || done) return;
+      dx = Math.min(0, e.clientX - startX);
+      knob.style.transform = 'translateX(' + dx + 'px)';
+      fill.style.transform = 'scaleX(' + progress() + ')';
+    });
+    function up() {
+      if (!dragging || done) return;
+      dragging = false;
+      if (progress() >= 0.97) {
+        knob.style.transition = 'transform 200ms ease-in, opacity 200ms';
+        knob.style.transform = 'translateX(' + (-maxDrag() - 40) + 'px)';
+        knob.style.opacity = '0';
+        fill.style.transition = 'transform 200ms';
+        fill.style.transform = 'scaleX(1)';
+        done = true;
+        receipt.style.transition = 'transform 200ms, opacity 250ms';
+        receipt.style.transform = 'scale(0.96)';
+        receipt.style.opacity = '0.35';
+        msg.textContent = 'اتحذف — عند الوصول فقط';
+        if (navigator.vibrate) navigator.vibrate([40, 60, 40]);
+      } else {
+        knob.style.transition = 'transform 450ms cubic-bezier(0.2, 1.6, 0.4, 1)';
+        knob.style.transform = 'translateX(0)';
+        fill.style.transition = 'transform 300ms';
+        fill.style.transform = 'scaleX(0)';
+      }
+    }
+    knob.addEventListener('pointerup', up);
+    knob.addEventListener('pointercancel', up);
+  }
+
+  [1, 2, 3, 4, 5].forEach(function (n) {
+    attachPaper('r' + n, 'c' + n);
+    attachNew('t' + n, 'r' + n, 'c' + n);
+  });
+})();
+</script>
+</body>
+</html>
