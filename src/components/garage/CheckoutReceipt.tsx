@@ -27,18 +27,20 @@ interface CheckoutReceiptProps {
 
 export const CHECKOUT_PAPER_ARIA = '\u062a\u0623\u0643\u064a\u062f \u0627\u0644\u062e\u0631\u0648\u062c';
 export const DELETE_KNOB_ARIA = '\u0627\u0633\u062d\u0628 \u0644\u0625\u062a\u0645\u0627\u0645 \u0627\u0644\u062d\u0630\u0641';
-export const ARM_HINT_LABEL = '\u0627\u0636\u063a\u0637 \u062a\u0627\u0646\u064a \u0644\u0644\u062a\u0623\u0643\u064a\u062f';
 
 const DEFAULT_TAP_COOL_DOWN_MS = 700;
 
 // Owner-approved design (simplified 2026-12-17): the paper IS the checkout
-// button — tap once to arm (plain amber + a static hint line), tap again to
-// confirm. 4s without confirming reverts silently. No rings, no tape, no
-// shake — the plate is the only actor in the garage (owner rule).
+// button — tap once to arm (the whole paper turns yellow: the color IS the
+// instruction, no hint line), tap again to confirm. 4s without confirming
+// reverts silently. No rings, no tape, no shake — the plate is the only
+// actor in the garage (owner rule).
 const ARM_REVERT_MS = 4000;
-// Delete is a full-width red slide under the paper: drag past 60% and LIFT
-// the finger — the slide finishes on its own. Lifting earlier snaps back.
-const DELETE_COMPLETE_AT = 0.6;
+// Owner decision (2026-12-19, after live testing): the delete follows the
+// finger 1:1 and completes ONLY when the finger itself reaches the end of
+// the track — no auto-race, no flinging, no delete on an early lift.
+// Lifting earlier rubber-bands back.
+const DELETE_COMPLETE_AT = 0.97;
 const DELETE_SNAP_DENY_AT = 0.3;
 // The payoff beat: knob glides out and the fill floods before onDelete fires.
 const DELETE_SETTLE_MS = 380;
@@ -276,13 +278,13 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
           className={`receipt-paper touch-manipulation relative flex-1 min-w-0 rounded-2xl border-2 border-slate-900 bg-[#faf9f6] px-4 pt-5 pb-4 flex flex-col gap-4 justify-center overflow-hidden${armed ? ' receipt-paper-armed' : ''}${cooling ? ' receipt-guard' : ''}`}
         >
 
-          {/* Receipt header — owner meta pick ٤ (2026-12-05): the arrival time
-              as a tiny cash-receipt header line above the price. */}
-          <div className="flex justify-center items-center text-[10.5px] text-slate-400 font-black tracking-wide border-b border-dashed border-slate-200 pb-1.5 tabular-nums">
-            <span>{'دخول'}</span>
-            <span className="px-1.5 opacity-60">{'·'}</span>
+          {/* Entry strip — owner design 5 (2026-12-19): the entry day/time is
+              the most visible line on the receipt — dark ink bar, big white
+              bold text, full width. Replaces the old tiny gray header. */}
+          <div className="receipt-entrystrip" aria-hidden="true">
+            <span className="receipt-entrystrip-label">{'من '}</span>
             <span>{parts.isToday ? 'اليوم' : parts.sub}</span>
-            <span className="px-1.5 opacity-60">{'·'}</span>
+            <span className="receipt-entrystrip-dot">{' · '}</span>
             <span>{parts.main}</span>
           </div>
 
@@ -292,9 +294,6 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
             <div className="flex flex-col items-center leading-none">
               <span className="text-4xl font-black text-amber-600">
                 {'مشترك شهري'}
-              </span>
-              <span className="text-xs font-bold text-slate-400 mt-2">
-                {'مفيش رسوم خروج'}
               </span>
             </div>
           ) : (
@@ -316,12 +315,6 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
               {duration}
             </span>
           </div>
-
-          {armed && (
-            <div className="receipt-armhint" aria-hidden="true">
-              <span>{ARM_HINT_LABEL}</span>
-            </div>
-          )}
         </div>
 
         {/* The confirm is the confirmation (nothing flies — owner decision

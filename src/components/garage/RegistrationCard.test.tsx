@@ -2,7 +2,7 @@ import { createRef, memo } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RegistrationCard } from './RegistrationCard';
-import { CheckoutReceipt, CHECKOUT_PAPER_ARIA, DELETE_KNOB_ARIA, ARM_HINT_LABEL } from './CheckoutReceipt';
+import { CheckoutReceipt, CHECKOUT_PAPER_ARIA, DELETE_KNOB_ARIA } from './CheckoutReceipt';
 import type { Vehicle } from '../../types';
 import { createMemoryNotebookStorage } from '../../offline/memoryStorage';
 import { setNotebookForTests } from '../../offline/notebookInstance';
@@ -863,7 +863,7 @@ describe('RegistrationCard fly-to-plate slots (owner spec 2026-12-02)', () => {
       document.querySelectorAll('[data-rq-flight]').forEach((el) => el.remove());
     });
 
-    it('the first tap alone never fires; after 4s the arm reverts silently (owner simplification 2026-12-17: plain amber + static hint, no rings/tape/shake)', async () => {
+    it('the first tap alone never fires; after 4s the arm reverts silently (owner simplification 2026-12-17: the yellow paper IS the instruction, no hint line)', async () => {
       const { props } = await renderInsideReceipt();
       typePlateSa5();
       const paper = await screen.findByRole('button', { name: RECEIPT_PAPER });
@@ -874,7 +874,11 @@ describe('RegistrationCard fly-to-plate slots (owner spec 2026-12-02)', () => {
       vi.useFakeTimers();
       fireEvent.click(paper);
       expect(document.querySelector('.receipt-paper-armed')).not.toBeNull();
-      expect(screen.getByText(ARM_HINT_LABEL)).toBeInTheDocument();
+      // No hint line exists anywhere — the yellow paper IS the instruction.
+      expect(screen.queryByText('\u0627\u0636\u063a\u0637 \u062a\u0627\u0646\u064a \u0644\u0644\u062a\u0623\u0643\u064a\u062f')).toBeNull();
+      expect(document.querySelector('.receipt-armhint')).toBeNull();
+      // The entry strip is the visible top line of the paper (owner design 5).
+      expect(document.querySelector('.receipt-entrystrip')).not.toBeNull();
       // The retired theatrics exist nowhere (owner rule: the plate is the
       // only actor).
       expect(document.querySelector('.receipt-tape')).toBeNull();
@@ -900,7 +904,7 @@ describe('RegistrationCard fly-to-plate slots (owner spec 2026-12-02)', () => {
       vi.useRealTimers();
     });
 
-    it('delete: dragging past 60% and LIFTING the finger fires exactly once', async () => {
+    it('delete: the knob follows the finger — lifting before the END never fires (owner report 2026-12-19: no racing, no flinging)', async () => {
       const { props } = await renderInsideReceipt();
       typePlateSa5();
       await screen.findByRole('button', { name: RECEIPT_PAPER });
@@ -908,11 +912,32 @@ describe('RegistrationCard fly-to-plate slots (owner spec 2026-12-02)', () => {
       const knob = screen.getByRole('button', { name: DELETE_KNOB });
       const deleteSpy = props.onDeleteVehicle as ReturnType<typeof vi.fn>;
 
-      // Drag ~70% of the track (max 212px) and lift — completes on its own.
+      // Drag ~70% of the track (max 212px) and lift — NOT the end, so the
+      // old auto-race would have fired here; the new contract snaps back.
       fireEvent.pointerDown(knob, { clientX: 250 });
       fireEvent.pointerMove(knob, { clientX: 100 });
       expect(document.querySelector('.receipt-dtrack-gone')).toBeNull();
       fireEvent.pointerUp(knob, { clientX: 100 });
+
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      expect(deleteSpy).not.toHaveBeenCalled();
+      expect((knob as HTMLElement).style.transform).toBe('translateX(0px)');
+      const fill = document.querySelector('.receipt-dfill') as HTMLElement;
+      expect(fill.style.transform).toBe('scaleX(0)');
+    });
+
+    it('delete: the finger itself reaching the end fires exactly once', async () => {
+      const { props } = await renderInsideReceipt();
+      typePlateSa5();
+      await screen.findByRole('button', { name: RECEIPT_PAPER });
+      mockSlideWidths();
+      const knob = screen.getByRole('button', { name: DELETE_KNOB });
+      const deleteSpy = props.onDeleteVehicle as ReturnType<typeof vi.fn>;
+
+      // Drag to the very end of the track (~99% of 212px) and lift.
+      fireEvent.pointerDown(knob, { clientX: 250 });
+      fireEvent.pointerMove(knob, { clientX: 40 });
+      fireEvent.pointerUp(knob, { clientX: 40 });
 
       // The slide keeps its space (fade-out only — no layout shift), the
       // knob flies out, and after the settle beat the delete fires once.
@@ -924,7 +949,7 @@ describe('RegistrationCard fly-to-plate slots (owner spec 2026-12-02)', () => {
       );
     });
 
-    it('delete: lifting before 60% never fires — rubber-band snap back', async () => {
+    it('delete: lifting well before the end never fires — rubber-band snap back', async () => {
       const { props } = await renderInsideReceipt();
       typePlateSa5();
       await screen.findByRole('button', { name: RECEIPT_PAPER });
