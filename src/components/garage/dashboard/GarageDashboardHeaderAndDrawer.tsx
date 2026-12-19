@@ -191,7 +191,7 @@ export const GarageDashboardHeaderAndDrawer = memo(({
                       <div className="w-8 h-8 rounded-lg bg-amber-500/10 dark:bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 ">
                         <DatabaseBackup className="w-4 h-4" />
                       </div>
-                      <span className="font-bold text-sm">النسخة الاحتياطية</span>
+                      <span className="font-bold text-sm">حفظ واستعادة</span>
                     </div>
                   </button>
                 </div>
