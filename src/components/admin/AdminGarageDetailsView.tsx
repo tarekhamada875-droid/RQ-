@@ -182,6 +182,7 @@ export const AdminGarageDetailsView = memo(({
 
         <AdminGarageFinancialsSection
           garage={selectedGarageForDetails}
+          isUpdatingMonthly={actions.isUpdatingMonthly}
           onToggleMonthlySubscribers={actions.handleToggleMonthlySubscribers}
         />
 

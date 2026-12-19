@@ -9,6 +9,7 @@ import { Garage } from '../../../types';
 
 interface AdminGarageFinancialsSectionProps {
   garage: Garage;
+  isUpdatingMonthly: boolean;
   onToggleMonthlySubscribers: () => Promise<void>;
 }
 
@@ -20,6 +21,7 @@ interface AdminGarageFinancialsSectionProps {
  */
 export const AdminGarageFinancialsSection = memo(({
   garage,
+  isUpdatingMonthly,
   onToggleMonthlySubscribers,
 }: AdminGarageFinancialsSectionProps) => {
   return (
@@ -34,8 +36,9 @@ export const AdminGarageFinancialsSection = memo(({
         </p>
         <button
           type="button"
-          onClick={onToggleMonthlySubscribers}
-          className={`w-11 h-[25px] rounded-full p-[3px] relative shrink-0 cursor-pointer ${
+          onClick={() => void onToggleMonthlySubscribers()}
+          disabled={isUpdatingMonthly}
+          className={`w-11 h-[25px] rounded-full p-[3px] relative shrink-0 cursor-pointer disabled:opacity-60 ${
             garage.hasMonthlySubscribers ? 'bg-slate-900 dark:bg-slate-600' : 'bg-slate-200 dark:bg-slate-800'
           }`}
           aria-label={garage.hasMonthlySubscribers ? 'تعطيل المشتركين الشهريين' : 'تفعيل المشتركين الشهريين'}
