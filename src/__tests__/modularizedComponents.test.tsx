@@ -128,7 +128,7 @@ describe('Modularized Admin Components Integrity', () => {
     renderWithTheme(
       <AdminGarageFinancialsSection
         garage={mockGarage}
-       
+        isUpdatingMonthly={false}
         onToggleMonthlySubscribers={onToggleMonthly}
       />
     );

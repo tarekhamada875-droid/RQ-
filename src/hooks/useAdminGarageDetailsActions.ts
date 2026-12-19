@@ -28,6 +28,7 @@ interface UseAdminGarageDetailsActionsResult {
   handleSaveRates: () => Promise<void>;
   // Lock
   isUpdatingLock: boolean;
+  isUpdatingMonthly: boolean;
   handleToggleLock: () => Promise<void>;
   // Monthly subscribers
   handleToggleMonthlySubscribers: () => Promise<void>;
@@ -142,16 +143,17 @@ export function useAdminGarageDetailsActions({
   };
 
   // ── Monthly subscribers toggle ───────────────────────────────────────
+  const { isLoading: isUpdatingMonthly, run: runMonthlyToggle } = useAsyncAction();
   const handleToggleMonthlySubscribers = async () => {
+    if (isUpdatingMonthly) return;
     const newState = !garage.hasMonthlySubscribers;
-    try {
+    await runMonthlyToggle(async () => {
       await garageService.updateGarage(garage.id, { hasMonthlySubscribers: newState });
       setSelectedGarageForDetails({ ...garage, hasMonthlySubscribers: newState });
       void refreshAdminListsAfterMutation();
-    } catch (e) {
-      console.error('Failed to toggle monthly subscribers:', e);
+    }, () => {
       showToast('تعذّر تحديث حالة الاشتراك الشهري. حاول مرة أخرى.', 'error');
-    }
+    });
   };
 
   // ── Nomination (referral reward) ─────────────────────────────────────
@@ -237,6 +239,7 @@ export function useAdminGarageDetailsActions({
     handleSaveRates,
     isUpdatingLock,
     handleToggleLock,
+    isUpdatingMonthly,
     handleToggleMonthlySubscribers,
     isSavingNomination,
     handleSaveNomination,

@@ -178,6 +178,32 @@ describe('GarageBackupView', () => {
     expect(await screen.findByText('كل حاجة رجعت زي ما كانت')).toBeInTheDocument();
     const restored = await target.getGarageProfile();
     expect(restored?.hourlyRate).toBe(10);
+
+    const restoredBackup = JSON.parse(await file.text());
+    expect(window.localStorage.getItem('rq-last-restored-hash')).toBe(
+      backupFingerprint(restoredBackup),
+    );
+  });
+
+  it('warns and asks for a deliberate confirm when restoring the same file twice', async () => {
+    const target = createMemoryNotebookStorage();
+    await target.putGarageProfile(profile);
+    setNotebookForTests(target);
+    const file = await makeBackupFile();
+    const backup = JSON.parse(await file.text());
+    window.localStorage.setItem('rq-last-restored-hash', backupFingerprint(backup));
+
+    render(<GarageBackupView garage={garage} onClose={() => {}} />);
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+
+    await act(async () => {
+      fireEvent.change(input, { target: { files: [file] } });
+    });
+
+    expect(await screen.findByText('النسخة دي فيها:')).toBeInTheDocument();
+    expect(screen.getByText('دي نفس آخر نسخة استعادتها — تأكد قبل ما تستبدل تاني')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'استبدل تاني' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'استبدل بيانات الهاتف ده' })).toBeNull();
   });
 
   it('keeps the restore file input strict: only .json backups are accepted', () => {

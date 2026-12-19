@@ -86,7 +86,7 @@ export const AdminPackagesView: React.FC<AdminPackagesViewProps> = ({ onBack, sh
   }, [isSaving, showToast]);
 
   const handleSaveDraft = () => {
-    if (!draft) return;
+    if (isSaving || !draft) return;
     const v = validateDraft(draft);
     if (!v.ok) { showToast?.(v.error!, 'error'); return; }
     const id = draft.id.trim() || `pkg_${Date.now()}`;
@@ -102,6 +102,7 @@ export const AdminPackagesView: React.FC<AdminPackagesViewProps> = ({ onBack, sh
   };
 
   const handleDelete = (id: string) => {
+    if (isSaving) return;
     const next = packages.filter((x) => x.id !== id);
     setPackages(next);
     // A1: same rollback — if the server reject the delete (e.g. network
@@ -159,7 +160,8 @@ export const AdminPackagesView: React.FC<AdminPackagesViewProps> = ({ onBack, sh
             <button
               type="button"
               onClick={handleSaveDraft}
-              className="flex-1 min-h-11 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-sm font-black flex items-center justify-center gap-2"
+              disabled={isSaving}
+              className="flex-1 min-h-11 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-sm font-black flex items-center justify-center gap-2 disabled:opacity-50"
             >
               <Save className="w-4 h-4" />
               {'حفظ الباقة'}

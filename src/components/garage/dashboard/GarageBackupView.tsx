@@ -23,6 +23,7 @@ interface GarageBackupViewProps {
 
 const LAST_BACKUP_KEY = 'rq-last-backup-at';
 const LAST_BACKUP_HASH_KEY = 'rq-last-backup-hash';
+const LAST_RESTORED_HASH_KEY = 'rq-last-restored-hash';
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
 const ERROR_MESSAGES: Record<BackupParseError, string> = {
@@ -60,7 +61,7 @@ type RestoreState =
   | { phase: 'idle' }
   | { phase: 'reading' }
   | { phase: 'error'; error: BackupParseError }
-  | { phase: 'preview'; backup: GarageBackupFile; fileName: string }
+  | { phase: 'preview'; backup: GarageBackupFile; fileName: string; isRepeat: boolean }
   | { phase: 'restoring' }
   | { phase: 'done'; cars: number; subscribers: number };
 
@@ -109,7 +110,9 @@ export const GarageBackupView = memo(
           setRestoreState({ phase: 'error', error: result.error });
           return;
         }
-        setRestoreState({ phase: 'preview', backup: result.backup, fileName });
+        const lastRestoredHash = window.localStorage.getItem(LAST_RESTORED_HASH_KEY);
+        const isRepeat = lastRestoredHash != null && lastRestoredHash === backupFingerprint(result.backup);
+        setRestoreState({ phase: 'preview', backup: result.backup, fileName, isRepeat });
       },
       [garage.id],
     );
@@ -188,6 +191,7 @@ export const GarageBackupView = memo(
       try {
         const notebook = await getNotebook();
         await restoreBackup(notebook, restoreState.backup);
+        window.localStorage.setItem(LAST_RESTORED_HASH_KEY, backupFingerprint(restoreState.backup));
         setRestoreState({
           phase: 'done',
           cars: restoreState.backup.cars.length,
@@ -271,6 +275,14 @@ export const GarageBackupView = memo(
                 <span className="text-base font-extrabold text-slate-500 dark:text-slate-400">تاريخها</span>
               </div>
             </div>
+            {restoreState.isRepeat && (
+              <div
+                role="status"
+                className="rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 p-4 text-sm font-black text-amber-600 dark:text-amber-400 text-center"
+              >
+                {'دي نفس آخر نسخة استعادتها — تأكد قبل ما تستبدل تاني'}
+              </div>
+            )}
             <div className="mt-auto flex flex-col gap-2.5">
               <button
                 type="button"
@@ -278,7 +290,7 @@ export const GarageBackupView = memo(
                 disabled={isBusy}
                 className="w-full py-5 rounded-2xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-black text-lg outline-none disabled:opacity-60"
               >
-                {'استبدل بيانات الهاتف ده'}
+                {restoreState.isRepeat ? 'استبدل تاني' : 'استبدل بيانات الهاتف ده'}
               </button>
               <button
                 type="button"
