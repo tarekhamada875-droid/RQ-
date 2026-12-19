@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>الإيصال — جولة التطوير الثانية</title>
+<style>
+  :root {
+    --delfill: #1e293b;
+    --delfill-border: #0f172a;
+    --paper: #faf9f6;
+    --ink: #0f172a;
+    --yellow: #fde047;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    font-family: -apple-system, 'Segoe UI', Tahoma, Arial, sans-serif;
+    background: #e2e8f0;
+    padding: 16px 12px 80px;
+    color: var(--ink);
+  }
+  .wrap { max-width: 430px; margin: 0 auto; }
+  h1 { font-size: 20px; font-weight: 900; margin: 18px 0 4px; }
+  .sub { font-size: 13px; color: #475569; margin-bottom: 14px; line-height: 1.7; }
+  .divider { height: 1px; background: #cbd5e1; margin: 26px 0; }
+
+  /* ===== the receipt (shared skeleton) ===== */
+  .receipt {
+    background: var(--paper);
+    border: 2px solid var(--ink);
+    border-radius: 18px;
+    overflow: hidden;
+    position: relative;
+    transition: background 200ms, border-color 200ms, transform 200ms, opacity 250ms;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .receipt.armed { background: var(--yellow); }
+  .receipt.done { transform: scale(0.96); opacity: 0.35; }
+
+  /* full-width plate bar */
+  .platebar {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    align-items: center;
+    background: #ffffff;
+    border-bottom: 2px dashed #e2e8f0;
+    padding: 12px 10px;
+    direction: rtl;
+  }
+  .slot {
+    min-width: 44px;
+    height: 56px;
+    border: 2px solid var(--ink);
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 34px;
+    font-weight: 900;
+    background: #fff;
+    font-family: 'Courier New', monospace;
+  }
+  .slot.letter { min-width: 48px; }
+
+  .entryline {
+    text-align: center;
+    font-size: 11px;
+    font-weight: 800;
+    color: #94a3b8;
+    padding: 7px 0 0;
+    letter-spacing: 0.4px;
+  }
+
+  .pricebox { display: flex; justify-content: center; align-items: baseline; gap: 10px; padding: 8px 0 2px; }
+  .price { font-size: 96px; font-weight: 900; line-height: 1; font-family: 'Courier New', monospace; }
+  .currency { font-size: 24px; font-weight: 900; color: #64748b; }
+
+  .durationbox { display: flex; justify-content: center; padding: 6px 0 18px; }
+  .duration {
+    background: #d97706;
+    color: #fff;
+    font-weight: 900;
+    font-size: 17px;
+    border-radius: 999px;
+    padding: 8px 22px;
+  }
+  .receipt.armed .duration { background: var(--ink); }
+
+  .subonly { text-align: center; font-size: 44px; font-weight: 900; padding: 26px 0 30px; }
+
+  /* tap hint = none. color only. */
+
+  /* ===== delete slide ===== */
+  .dtrack {
+    position: relative;
+    height: 64px;
+    background: #fff;
+    border: 2px solid var(--delfill-border);
+    border-radius: 16px;
+    overflow: hidden;
+    margin-top: 12px;
+    touch-action: none;
+  }
+  .dfill {
+    position: absolute; inset: 0;
+    background: var(--delfill);
+    transform-origin: right;
+    transform: scaleX(0);
+  }
+  .dknob {
+    position: absolute;
+    top: 4px; bottom: 4px;
+    inset-inline-start: 4px;
+    width: 88px;
+    background: var(--delfill);
+    color: #fff;
+    border-radius: 12px;
+    display: flex; align-items: center; justify-content: center;
+    z-index: 2;
+  }
+  .dknob svg { width: 30px; height: 30px; }
+  .dendzone {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 0;
+    width: 72px;
+    display: flex; align-items: center; justify-content: center;
+    color: rgba(255,255,255,0);
+    transition: color 150ms, background 150ms;
+    z-index: 1;
+    font-weight: 900;
+  }
+  .dtrack.zone .dendzone {
+    color: #fff;
+    background: color-mix(in srgb, var(--delfill) 82%, #000);
+  }
+
+  /* ===== old delete (for comparison) ===== */
+  .dtrack.old { border-color: #dc2626; }
+  .dtrack.old .dfill, .dtrack.old .dknob { background: #7f1d1d; }
+
+  /* ===== palette ===== */
+  .palette { display: flex; gap: 10px; flex-wrap: wrap; margin: 14px 0 6px; }
+  .swatch {
+    width: 64px; height: 44px;
+    border-radius: 12px;
+    border: 3px solid transparent;
+    display: flex; align-items: center; justify-content: center;
+    color: #fff; font-size: 12px; font-weight: 900;
+    cursor: pointer;
+  }
+  .swatch.active { border-color: var(--ink); }
+  .sw-note { font-size: 12px; color: #475569; margin-top: 6px; }
+
+  .tag {
+    display: inline-block;
+    background: var(--ink);
+    color: #fde047;
+    font-size: 12px; font-weight: 900;
+    border-radius: 999px;
+    padding: 4px 12px;
+    margin-bottom: 8px;
+  }
+  .checkline { font-size: 13px; color: #16a34a; font-weight: 800; min-height: 18px; margin-top: 6px; text-align: center; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>جولة تطوير الإيصال — التانية</h1>
+  <p class="sub">
+    العنوان اللي تحت بيعرض كل الاتجاهات حية: العب بإيدك — دوس على الورقة، اسحب المقبض.
+    مفيش ولا كلمة شرح في التصميمات كلها: اللون هو اللي بيتكلم.
+  </p>
+
+  <!-- ================= DIRECTION 1 ================= -->
+  <div class="divider"></div>
+  <span class="tag">الاتجاه ١ — حبري</span>
+  <p class="sub">
+    الوردة (اللوحة) بعرض كامل فوق. مفيش أي جملة شرح — أول دوسة الورقة كلها تصفر (ده هو الشرح)،
+    تانية تأكيد. الحذف: المقبض يتابع صباعك ١:١، والحذف يحصل لما صباعك يوصل الآخر بنفسه.
+    سحب أقل = يرجع نطّاط.
+  </p>
+
+  <div class="receipt" id="r1">
+    <div class="platebar">
+      <div class="slot">٨</div>
+      <div class="slot">١</div>
+      <div class="slot letter">ج</div>
+      <div class="slot letter">س</div>
+    </div>
+    <div class="entryline">دخول · اليوم · ٩:٣٥ م</div>
+    <div class="pricebox"><span class="price">٣٣</span><span class="currency">ج.م</span></div>
+    <div class="durationbox"><span class="duration">١٠ س ٤٠ د</span></div>
+  </div>
+  <div class="dtrack" id="t1">
+    <div class="dfill"></div>
+    <div class="dendzone">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" style="width:26px;height:26px"><path d="M3 6h18M8 6V4h8v2m-1 0v14H9V6"/></svg>
+    </div>
+    <div class="dknob">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M3 6h18M8 6V4h8v2m-1 0v14H9V6"/></svg>
+    </div>
+  </div>
+  <div class="checkline" id="c1"></div>
+
+  <!-- ================= DIRECTION 2 ================= -->
+  <div class="divider"></div>
+  <span class="tag">الاتجاه ٢ — منطقة الهبوط</span>
+  <p class="sub">
+    نفس حبري، بس آخر ١٥٪ من المسار فيها منطقةهبوط غامقة تنور لما المقبض يوصلها —
+    إشارة بصرية إن "الصباع هنا = حذف". نفس القاعدة: من غير ما توصل، يرجع.
+  </p>
+
+  <div class="receipt" id="r2">
+    <div class="platebar">
+      <div class="slot">٤</div>
+      <div class="slot">٧</div>
+      <div class="slot letter">ح</div>
+      <div class="slot letter">ن</div>
+    </div>
+    <div class="entryline">دخول · امبارح · ١١:٢٠ ص</div>
+    <div class="subonly">مشترك شهري</div>
+  </div>
+  <div class="dtrack zone" id="t2">
+    <div class="dfill"></div>
+    <div class="dendzone">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" style="width:26px;height:26px"><path d="M3 6h18M8 6V4h8v2m-1 0v14H9V6"/></svg>
+    </div>
+    <div class="dknob">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M3 6h18M8 6V4h8v2m-1 0v14H9V6"/></svg>
+    </div>
+  </div>
+  <div class="checkline" id="c2"></div>
+
+  <!-- ================= OLD vs NEW delete ================= -->
+  <div class="divider"></div>
+  <span class="tag">القديم ضد الجديد — حس الفرق</span>
+  <p class="sub">
+    فوق: الميكانيزم القديم (الدم + الورق بيجري لوحده بعد ٦٠٪).
+    تحت: الجديد (متابعة كاملة للصباع، الحذف عند الوصول فقط).
+  </p>
+
+  <p class="sw-note" style="font-weight:900;color:#7f1d1d">القديم</p>
+  <div class="dtrack old" id="told">
+    <div class="dfill"></div>
+    <div class="dknob">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M3 6h18M8 6V4h8v2m-1 0v14H9V6"/></svg>
+    </div>
+  </div>
+  <div class="checkline" id="cold"></div>
+
+  <p class="sw-note" style="font-weight:900;color:var(--delfill)">الجديد</p>
+  <div class="dtrack" id="tnew">
+    <div class="dfill"></div>
+    <div class="dendzone">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" style="width:26px;height:26px"><path d="M3 6h18M8 6V4h8v2m-1 0v14H9V6"/></svg>
+    </div>
+    <div class="dknob">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M3 6h18M8 6V4h8v2m-1 0v14H9V6"/></svg>
+    </div>
+  </div>
+  <div class="checkline" id="cnew"></div>
+
+  <!-- ================= PALETTE ================= -->
+  <div class="divider"></div>
+  <span class="tag">لون الحذف — دوس وشوف كل الاتجاهات</span>
+  <p class="sub">الدم شيلناه. دي البدائل — الدوس على أي لون يغير كل المقابض الحية فوق وأحت.</p>
+  <div class="palette" id="palette">
+    <div class="swatch active" data-fill="#1e293b" style="background:#1e293b">حبري</div>
+    <div class="swatch" data-fill="#475569" style="background:#475569">رمادي</div>
+    <div class="swatch" data-fill="#c2410c" style="background:#c2410c">طوب</div>
+    <div class="swatch" data-fill="#b45309" style="background:#b45309">كهرمان</div>
+    <div class="swatch" data-fill="#86198f" style="background:#86198f">أرجوان</div>
+  </div>
+  <p class="sw-note">لو عايز لون تاني قولّي عليه وأنا أضيفه.</p>
+
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ===== palette ===== */
+  var palette = document.getElementById('palette');
+  palette.addEventListener('click', function (e) {
+    var sw = e.target.closest('.swatch');
+    if (!sw) return;
+    document.documentElement.style.setProperty('--delfill', sw.dataset.fill);
+    document.documentElement.style.setProperty('--delfill-border', sw.dataset.fill);
+    palette.querySelectorAll('.swatch').forEach(function (s) { s.classList.remove('active'); });
+    sw.classList.add('active');
+  });
+
+  var settleMs = 380;
+
+  function makeComplete(el, msgEl, msg) {
+    return function () {
+      el.style.transition = 'transform 200ms, opacity 250ms';
+      el.style.transform = 'scale(0.96)';
+      el.style.opacity = '0.35';
+      if (msgEl) msgEl.textContent = msg;
+      if (navigator.vibrate) navigator.vibrate([40, 60, 40]);
+    };
+  }
+
+  /* NEW mechanics: knob follows the finger 1:1; delete fires only when the
+     finger itself reaches the end (>=97%). Early lift = rubber-band back. */
+  function attachNew(trackId, receiptId, msgId, doneMsg) {
+    var track = document.getElementById(trackId);
+    var knob = track.querySelector('.dknob');
+    var fill = track.querySelector('.dfill');
+    var receipt = receiptId ? document.getElementById(receiptId) : null;
+    var msg = document.getElementById(msgId);
+    var startX = 0, dx = 0, dragging = false, done = false;
+
+    var onDone = receipt ? makeComplete(receipt, msg, doneMsg) : function () {
+      if (msg) msg.textContent = doneMsg;
+      if (navigator.vibrate) navigator.vibrate([40, 60, 40]);
+    };
+
+    function maxDrag() { return Math.max(1, track.clientWidth - 12 - knob.offsetWidth); }
+    function progress() { return Math.min(1, Math.abs(dx) / maxDrag()); }
+
+    knob.addEventListener('pointerdown', function (e) {
+      if (done) return;
+      e.preventDefault();
+      try { knob.setPointerCapture(e.pointerId); } catch (err) {}
+      startX = e.clientX; dx = 0; dragging = true;
+      knob.style.transition = 'none';
+      fill.style.transition = 'none';
+    });
+    knob.addEventListener('pointermove', function (e) {
+      if (!dragging || done) return;
+      dx = Math.min(0, e.clientX - startX);
+      knob.style.transform = 'translateX(' + dx + 'px)';
+      fill.style.transform = 'scaleX(' + progress() + ')';
+      track.classList.toggle('zone', progress() >= 0.85);
+    });
+    function up() {
+      if (!dragging || done) return;
+      dragging = false;
+      if (progress() >= 0.97) {
+        knob.style.transition = 'transform 200ms ease-in, opacity 200ms';
+        knob.style.transform = 'translateX(' + (-maxDrag() - 40) + 'px)';
+        knob.style.opacity = '0';
+        fill.style.transition = 'transform 200ms';
+        fill.style.transform = 'scaleX(1)';
+        done = true;
+        onDone();
+      } else {
+        knob.style.transition = 'transform 450ms cubic-bezier(0.2, 1.6, 0.4, 1)';
+        knob.style.transform = 'translateX(0)';
+        fill.style.transition = 'transform 300ms';
+        fill.style.transform = 'scaleX(0)';
+        track.classList.remove('zone');
+      }
+    }
+    knob.addEventListener('pointerup', up);
+    knob.addEventListener('pointercancel', up);
+  }
+
+  /* OLD mechanics: 60% lift = the knob races to the end on its own. */
+  function attachOld(trackId, msgId) {
+    var track = document.getElementById(trackId);
+    var knob = track.querySelector('.dknob');
+    var fill = track.querySelector('.dfill');
+    var msg = document.getElementById(msgId);
+    var startX = 0, dx = 0, dragging = false, done = false;
+    function maxDrag() { return Math.max(1, track.clientWidth - 12 - knob.offsetWidth); }
+    function progress() { return Math.min(1, Math.abs(dx) / maxDrag()); }
+
+    knob.addEventListener('pointerdown', function (e) {
+      if (done) return;
+      e.preventDefault();
+      try { knob.setPointerCapture(e.pointerId); } catch (err) {}
+      startX = e.clientX; dx = 0; dragging = true;
+      knob.style.transition = 'none';
+      fill.style.transition = 'none';
+    });
+    knob.addEventListener('pointermove', function (e) {
+      if (!dragging || done) return;
+      dx = Math.min(0, e.clientX - startX);
+      knob.style.transform = 'translateX(' + dx + 'px)';
+      fill.style.transform = 'scaleX(' + progress() + ')';
+    });
+    function up() {
+      if (!dragging || done) return;
+      dragging = false;
+      if (progress() >= 0.6) {
+        done = true;
+        knob.style.transition = 'transform 300ms ease-in, opacity 300ms';
+        knob.style.transform = 'translateX(' + (-maxDrag() - 40) + 'px)';
+        knob.style.opacity = '0';
+        fill.style.transition = 'transform 300ms';
+        fill.style.transform = 'scaleX(1)';
+        msg.textContent = 'اتحذف — وصباعك لسه في نص المسار (ده اللي مش عاجبك)';
+        if (navigator.vibrate) navigator.vibrate([40, 60, 40]);
+      } else {
+        knob.style.transition = 'transform 450ms cubic-bezier(0.2, 1.6, 0.4, 1)';
+        knob.style.transform = 'translateX(0)';
+        fill.style.transition = 'transform 300ms';
+        fill.style.transform = 'scaleX(0)';
+      }
+    }
+    knob.addEventListener('pointerup', up);
+    knob.addEventListener('pointercancel', up);
+  }
+
+  /* paper: tap = armed (yellow speaks), tap again = checkout, 4s revert */
+  function attachPaper(receiptId, msgId) {
+    var paper = document.getElementById(receiptId);
+    var msg = document.getElementById(msgId);
+    var armed = false, done = false, timer = null, coolUntil = 0;
+    paper.addEventListener('click', function () {
+      if (done || Date.now() < coolUntil) return;
+      if (!armed) {
+        armed = true;
+        paper.classList.add('armed');
+        timer = setTimeout(function () {
+          armed = false;
+          paper.classList.remove('armed');
+          coolUntil = Date.now() + 600;
+        }, 4000);
+      } else {
+        clearTimeout(timer);
+        armed = false;
+        paper.classList.remove('armed');
+        paper.classList.add('done');
+        done = true;
+        msg.textContent = 'تم الخروج — مفيش ولا كلمة ظهرت';
+      }
+    });
+  }
+
+  attachPaper('r1', 'c1');
+  attachNew('t1', 'r1', 'c1', 'اتحذف — والحذف حصل لما صباعك وصل الآخر بنفسه');
+  attachPaper('r2', 'c2');
+  attachNew('t2', 'r2', 'c2', 'اتحذف — وصلت منطقة الهبوط');
+  attachOld('told', 'cold');
+  attachNew('tnew', null, 'cnew', 'اتحذف — عند الوصول فقط');
+})();
+</script>
+</body>
+</html>
