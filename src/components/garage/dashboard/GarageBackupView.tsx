@@ -4,6 +4,7 @@ import { useBodyScrollLock } from '../../../hooks/useBodyScrollLock';
 import { formatNumberAr } from '../../../utils/money';
 import {
   backupFileName,
+  backupFingerprint,
   buildBackup,
   parseBackup,
   restoreBackup,
@@ -21,6 +22,7 @@ interface GarageBackupViewProps {
 }
 
 const LAST_BACKUP_KEY = 'rq-last-backup-at';
+const LAST_BACKUP_HASH_KEY = 'rq-last-backup-hash';
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
 const ERROR_MESSAGES: Record<BackupParseError, string> = {
@@ -68,6 +70,9 @@ export const GarageBackupView = memo(
   ({ garage, onClose, pendingFile, onPendingFileConsumed }: GarageBackupViewProps) => {
     const [lastBackupAt, setLastBackupAt] = useState<number | null>(null);
     const [counts, setCounts] = useState<{ cars: number; subscribers: number } | null>(null);
+    const [currentFingerprint, setCurrentFingerprint] = useState<string | null>(null);
+    const [storedFingerprint, setStoredFingerprint] = useState<string | null>(null);
+    const [shareFailed, setShareFailed] = useState(false);
     const [savedState, setSavedState] = useState<SavedState>({ phase: 'idle' });
     const [restoreState, setRestoreState] = useState<RestoreState>({ phase: 'idle' });
     const [isExporting, setIsExporting] = useState(false);
@@ -80,20 +85,22 @@ export const GarageBackupView = memo(
       const stored = window.localStorage.getItem(LAST_BACKUP_KEY);
       const parsed = stored == null ? null : Number(stored);
       setLastBackupAt(parsed != null && Number.isFinite(parsed) ? parsed : null);
+      const storedHash = window.localStorage.getItem(LAST_BACKUP_HASH_KEY);
+      setStoredFingerprint(storedHash == null || storedHash === '' ? null : storedHash);
       let alive = true;
       getNotebook()
         .then(async (notebook) => {
-          const [cars, subscribers] = await Promise.all([
-            notebook.listCars(),
-            notebook.listSubscribers(),
-          ]);
-          if (alive) setCounts({ cars: cars.length, subscribers: subscribers.length });
+          const backup = await buildBackup(notebook, garage.id);
+          if (alive) {
+            setCounts({ cars: backup.cars.length, subscribers: backup.subscribers.length });
+            setCurrentFingerprint(backupFingerprint(backup));
+          }
         })
         .catch(() => {});
       return () => {
         alive = false;
       };
-    }, []);
+    }, [garage.id]);
 
     const handleParsedText = useCallback(
       (raw: string, fileName: string) => {
@@ -128,6 +135,7 @@ export const GarageBackupView = memo(
     const exportBackup = useCallback(async (): Promise<void> => {
       setIsExporting(true);
       setExportError(false);
+      setShareFailed(false);
       try {
         const notebook = await getNotebook();
         const backup = await buildBackup(notebook, garage.id);
@@ -135,7 +143,7 @@ export const GarageBackupView = memo(
         const fileName = backupFileName(garage.name, backup.createdAt);
         const file = new File([json], fileName, { type: 'application/json' });
         let shared = false;
-        let fellBack = false;
+        let shareAttemptFailed = false;
         const canShare =
           typeof navigator !== 'undefined' &&
           typeof navigator.canShare === 'function' &&
@@ -150,16 +158,22 @@ export const GarageBackupView = memo(
               setIsExporting(false);
               return;
             }
+            shareAttemptFailed = true;
           }
         }
         if (!shared) {
-          fellBack = true;
           downloadJson(fileName, json);
+        }
+        if (shareAttemptFailed) {
+          setShareFailed(true);
+          return;
         }
         const now = Date.now();
         window.localStorage.setItem(LAST_BACKUP_KEY, String(now));
+        window.localStorage.setItem(LAST_BACKUP_HASH_KEY, backupFingerprint(backup));
+        setStoredFingerprint(backupFingerprint(backup));
         setLastBackupAt(now);
-        setSavedState({ phase: 'fresh', viaDownloadFallback: fellBack });
+        setSavedState({ phase: 'fresh', viaDownloadFallback: !canShare });
         setCounts({ cars: backup.cars.length, subscribers: backup.subscribers.length });
       } catch {
         setExportError(true);
@@ -184,10 +198,9 @@ export const GarageBackupView = memo(
       }
     }, [restoreState]);
 
-    const saved =
-      savedState.phase === 'fresh'
-        ? true
-        : lastBackupAt != null && Date.now() - lastBackupAt <= SEVEN_DAYS_MS;
+    const hashMatch =
+      currentFingerprint != null && storedFingerprint != null && currentFingerprint === storedFingerprint;
+    const saved = savedState.phase === 'fresh' || hashMatch;
     const isBusy = restoreState.phase === 'reading' || restoreState.phase === 'restoring' || isExporting;
 
     const ringGlyph = saved ? '✓' : '↓';
@@ -196,19 +209,25 @@ export const GarageBackupView = memo(
         ? 'لحظة من فضلك…'
         : savedState.phase === 'fresh'
           ? 'اتحفظت'
-          : 'دوس هنا تحفظ سياراتك';
-    const subline = savedState.phase === 'fresh'
+          : hashMatch
+            ? 'محفوظ'
+            : 'دوس هنا تحفظ سياراتك';
+    const asleepLine = savedState.phase === 'fresh'
       ? savedState.viaDownloadFallback
         ? 'النسخة في ملفات الهاتف'
         : 'النسخة في واتساب أو ملفات الهاتف'
-      : counts
-        ? `${formatNumberAr(counts.cars)} سيارة · ${formatNumberAr(counts.subscribers)} مشتركين`
-        : 'سياراتك ومشتركينك كلهم';
-    const urgentLine = saved
-      ? null
-      : lastBackupAt == null
+      : 'بياناتك زي النسخة الأخيرة — مفيش جديد';
+    const urgentLine =
+      lastBackupAt == null
         ? 'عمر ما حفظت'
-        : formatStaleDays(lastBackupAt);
+        : Date.now() - lastBackupAt > SEVEN_DAYS_MS
+          ? formatStaleDays(lastBackupAt)
+          : null;
+    const awakeLine = shareFailed
+      ? 'النسخة اتحفظت في ملفات الهاتف — جرّب تاني عشان تتبعت واتساب'
+      : urgentLine ?? (counts
+        ? `${formatNumberAr(counts.cars)} سيارة · ${formatNumberAr(counts.subscribers)} مشتركين`
+        : 'سياراتك ومشتركينك كلهم');
 
     return (
       <div
@@ -308,7 +327,7 @@ export const GarageBackupView = memo(
             <button
               type="button"
               onClick={() => void exportBackup()}
-              disabled={isBusy || restoreState.phase === 'error' || savedState.phase === 'fresh'}
+              disabled={isBusy || restoreState.phase === 'error' || saved}
               className={`flex-[2] min-h-[240px] w-full rounded-3xl outline-none disabled:opacity-70 disabled:cursor-default flex flex-col items-center justify-center gap-4 px-6 py-6 ${
                 saved
                   ? 'bg-emerald-500 dark:bg-emerald-600 text-white'
@@ -328,10 +347,14 @@ export const GarageBackupView = memo(
               <span className="text-3xl font-black leading-snug text-center">{headline}</span>
               <span
                 className={`text-base font-bold text-center ${
-                  saved ? 'text-white/85' : urgentLine ? 'text-amber-300 dark:text-amber-300' : 'text-white/70 dark:text-slate-300'
+                  saved
+                    ? 'text-white/85'
+                    : shareFailed || urgentLine
+                      ? 'text-amber-300 dark:text-amber-300'
+                      : 'text-white/70 dark:text-slate-300'
                 }`}
               >
-                {saved ? subline : urgentLine ?? subline}
+                {saved ? asleepLine : awakeLine}
               </span>
             </button>
 

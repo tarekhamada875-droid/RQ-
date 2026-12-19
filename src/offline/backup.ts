@@ -63,6 +63,19 @@ export function backupFileName(garageName: string, createdAt: number = Date.now(
   return `نسخة ${safeName} ${backupDateString(createdAt)}.json`;
 }
 
+export function backupFingerprint(backup: GarageBackupFile): string {
+  const json = JSON.stringify({
+    profile: backup.profile,
+    cars: backup.cars,
+    subscribers: backup.subscribers,
+  });
+  let hash = 5381;
+  for (let i = 0; i < json.length; i += 1) {
+    hash = ((hash << 5) + hash + json.charCodeAt(i)) | 0;
+  }
+  return (hash >>> 0).toString(16);
+}
+
 export function parseBackup(raw: string, expectedGarageId: string): BackupParseResult {
   let data: unknown;
   try {
