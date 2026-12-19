@@ -17,7 +17,7 @@ Use synthetic fixture workflows for local tests. Review the diff for unintended 
 
 ## Merge and deployment
 
-Merge only after required PR checks pass. A merge to `main` may publish Pages; non-Markdown-only changes may trigger the guarded Worker deployment. Verify the Production Gate, deployed artifact identity, live `/api/health`, and live `/api/version` when application code or deployment configuration changes.
+Merge only after required PR checks pass. Every non-Markdown-only merge to `main` deploys both artifacts from the Production Gate itself: the Worker via `wrangler deploy` and the frontend via `wrangler pages deploy` (since 2026-12-19; Cloudflare's GitHub Pages integration is no longer relied on — it twice skipped the frontend deploy after a merge, the #1185 and #1189 doc-nudge incidents). Docs-only merges publish nothing, by design. Verify the Production Gate, deployed artifact identity, live `/api/health`, and live `/api/version` when application code or deployment configuration changes.
 
 Markdown-only merges run the lightweight documentation validation and do not dispatch a Worker deployment from the post-merge fallback. The fallback checks the merged PR’s changed paths and suppresses deployment when every changed file ends in `.md`. Do not confuse repository `main` with the live Worker version.
 
