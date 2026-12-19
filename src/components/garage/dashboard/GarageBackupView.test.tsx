@@ -45,6 +45,10 @@ async function makeBackupFile(garageId = garage.id): Promise<File> {
 describe('GarageBackupView', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    createObjectUrl.mockClear();
+    revokeObjectUrl.mockClear();
+    delete (navigator as unknown as { canShare?: unknown }).canShare;
+    delete (navigator as unknown as { share?: unknown }).share;
     window.localStorage.clear();
     setNotebookForTests(createMemoryNotebookStorage());
     Object.defineProperty(URL, 'createObjectURL', { value: createObjectUrl, writable: true });
@@ -135,6 +139,52 @@ describe('GarageBackupView', () => {
     expect((document.querySelector('input[type="file"]') as HTMLInputElement).accept).toBe(
       '.json,application/json',
     );
+  });
+
+  it('falls back to download with a notice when the share sheet fails (owner bug report 2026-12-19)', async () => {
+    const storage = createMemoryNotebookStorage();
+    await storage.putGarageProfile(profile);
+    setNotebookForTests(storage);
+    Object.defineProperty(navigator, 'canShare', { value: () => true, configurable: true });
+    Object.defineProperty(navigator, 'share', {
+      value: vi.fn(() => Promise.reject(new DOMException('denied', 'NotAllowedError'))),
+      configurable: true,
+    });
+
+    render(<GarageBackupView garage={garage} onClose={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: /مشاركة النسخة/ }));
+
+    await waitFor(() => {
+      expect(createObjectUrl).toHaveBeenCalled();
+    });
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'تعذّرت المشاركة — تم حفظ النسخة في ملفات الهاتف بدلاً منها',
+    );
+    expect(screen.queryByRole('alert')).toBeNull();
+    await waitFor(() => {
+      expect(window.localStorage.getItem('rq-last-backup-at')).not.toBeNull();
+    });
+  });
+
+  it('does not treat closing the share sheet as a failure', async () => {
+    const storage = createMemoryNotebookStorage();
+    await storage.putGarageProfile(profile);
+    setNotebookForTests(storage);
+    Object.defineProperty(navigator, 'canShare', { value: () => true, configurable: true });
+    Object.defineProperty(navigator, 'share', {
+      value: vi.fn(() => Promise.reject(new DOMException('cancelled', 'AbortError'))),
+      configurable: true,
+    });
+
+    render(<GarageBackupView garage={garage} onClose={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: /مشاركة النسخة/ }));
+
+    await waitFor(() => {
+      expect(navigator.share).toHaveBeenCalled();
+    });
+    expect(createObjectUrl).not.toHaveBeenCalled();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByText(/تم حفظ النسخة/)).toBeNull();
   });
 
   it('falls back to plain download when the browser cannot share files', async () => {
