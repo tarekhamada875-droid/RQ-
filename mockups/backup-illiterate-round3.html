@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>النسخة الاحتياطية — ٤ تصميمات أساسية</title>
+<style>
+  :root {
+    --ink: #0f172a;
+    --ink-soft: #475569;
+    --ink-faint: #94a3b8;
+    --line: #e2e8f0;
+    --paper: #faf9f6;
+    --card: #ffffff;
+    --green: #16a34a;
+    --green-bg: #f0fdf4;
+    --green-line: #bbf7d0;
+    --amber: #d97706;
+    --amber-bg: #fffbeb;
+    --amber-line: #fde68a;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    font-family: "Segoe UI", Tahoma, "Noto Naskh Arabic", sans-serif;
+    background: #e8e6e1;
+    min-height: 100vh;
+    display: flex; flex-direction: column; align-items: center;
+    padding: 16px 12px 48px;
+  }
+  .tabs { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; justify-content: center; direction: rtl; }
+  .tabs button {
+    border: 1px solid #cbd5e1; background: #fff; color: #334155;
+    padding: 8px 14px; border-radius: 999px; font-family: inherit;
+    font-size: 13px; font-weight: 700; cursor: pointer;
+  }
+  .tabs button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .phone {
+    width: 100%; max-width: 380px;
+    background: var(--paper);
+    border-radius: 28px; border: 1px solid #d6d3cc;
+    box-shadow: 0 1px 3px rgba(15,23,42,.12);
+    overflow: hidden; min-height: 720px; display: flex; flex-direction: column;
+  }
+  .bar { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--line); background: var(--card); }
+  .back {
+    width: 38px; height: 38px; border-radius: 12px; border: none;
+    background: #f1f5f9; color: #475569; font-size: 20px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .bar h1 { font-size: 17px; font-weight: 900; color: var(--ink); }
+  .body { flex: 1; padding: 16px; display: flex; flex-direction: column; gap: 14px; overflow-y: auto; }
+  .view { display: none; flex-direction: column; gap: 14px; flex: 1; }
+  .view.on { display: flex; }
+  .mega {
+    border: none; border-radius: 20px; padding: 22px 16px; width: 100%;
+    background: var(--ink); color: #fff; font-family: inherit;
+    font-size: 21px; font-weight: 900; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; gap: 10px;
+  }
+  .mega:active { transform: scale(.985); }
+  .quiet {
+    border: none; background: none; color: var(--ink-faint);
+    font-family: inherit; font-size: 15px; font-weight: 800; cursor: pointer;
+    padding: 12px; text-align: center;
+  }
+  .okcard {
+    border-radius: 20px; padding: 24px 16px; text-align: center;
+    background: var(--green-bg); border: 1px solid var(--green-line);
+  }
+  .okcard .mark { font-size: 44px; line-height: 1; color: var(--green); font-weight: 900; }
+  .okcard .big { font-size: 23px; font-weight: 900; color: var(--green); margin-top: 8px; }
+  .okcard .sub { font-size: 15px; font-weight: 700; color: var(--ink-soft); margin-top: 4px; }
+  .note { text-align: center; font-size: 13px; font-weight: 700; color: var(--ink-faint); }
+  .chip { display: inline-block; background: var(--green-bg); border: 1px solid var(--green-line); color: var(--green); border-radius: 12px; padding: 8px 16px; font-size: 17px; font-weight: 900; }
+
+  /* ============ 1: the steps path ============ */
+  .track { display: flex; align-items: center; justify-content: center; padding: 10px 8px 2px; }
+  .step-dot {
+    width: 46px; height: 46px; border-radius: 999px; flex: none;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 20px; font-weight: 900;
+    background: var(--card); color: var(--ink-faint); border: 2px solid var(--line);
+  }
+  .step-dot.now { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .step-dot.done { background: var(--green-bg); color: var(--green); border-color: var(--green-line); font-size: 24px; }
+  .step-line { width: 52px; height: 3px; background: var(--line); flex: none; }
+  .step-line.done { background: var(--green); }
+  .step-word { text-align: center; font-size: 24px; font-weight: 900; color: var(--ink); line-height: 1.5; }
+  .step-sub { text-align: center; font-size: 16px; font-weight: 700; color: var(--ink-soft); }
+
+  /* ============ 2: the whole screen is the button ============ */
+  .hugebtn {
+    flex: 1; border: none; border-radius: 24px; width: 100%;
+    background: var(--ink); color: #fff; font-family: inherit; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+    padding: 24px; min-height: 420px;
+  }
+  .hugebtn .ring {
+    width: 92px; height: 92px; border-radius: 999px;
+    border: 3px solid rgba(255,255,255,.35);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 46px; font-weight: 900;
+  }
+  .hugebtn .line1 { font-size: 30px; font-weight: 900; line-height: 1.4; }
+  .hugebtn .line2 { font-size: 15px; font-weight: 700; color: rgba(255,255,255,.75); }
+  .hugebtn.saved { background: var(--green); }
+
+  /* ============ 3: the paper ============ */
+  .paper {
+    background: var(--card); border: 1px solid var(--line); border-radius: 18px;
+    overflow: hidden; box-shadow: 0 1px 2px rgba(15,23,42,.06);
+  }
+  .paper .head {
+    background: var(--ink); color: #fff; padding: 14px 16px;
+    font-size: 18px; font-weight: 900; text-align: center;
+  }
+  .paper .rowline {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 18px; border-bottom: 1px dashed var(--line);
+  }
+  .paper .rowline:last-child { border-bottom: none; }
+  .paper .k { font-size: 15px; font-weight: 800; color: var(--ink-soft); }
+  .paper .v { font-size: 26px; font-weight: 900; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .copy-paper { transition: opacity .25s ease, transform .25s ease; opacity: 0; transform: translateY(10px); display: none; }
+  .copy-paper.out { display: block; opacity: 1; transform: translateY(0); }
+  .copy-paper .tag { background: var(--green-bg); color: var(--green); font-size: 13px; font-weight: 900; text-align: center; padding: 8px; }
+
+  /* ============ 4: two doors ============ */
+  .doors { flex: 1; display: flex; flex-direction: column; gap: 12px; }
+  .door {
+    flex: 1; border-radius: 24px; border: none; font-family: inherit; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+    min-height: 190px; padding: 16px;
+  }
+  .door .glyph { font-size: 54px; font-weight: 900; line-height: 1; }
+  .door .word { font-size: 24px; font-weight: 900; }
+  .door.save { background: var(--ink); color: #fff; }
+  .door.save .state { font-size: 14px; font-weight: 800; color: rgba(255,255,255,.8); display: flex; align-items: center; gap: 8px; }
+  .door .dot { width: 12px; height: 12px; border-radius: 999px; display: inline-block; }
+  .door.restore { background: var(--card); border: 2px solid var(--line); color: var(--ink-soft); }
+  .door:active { transform: scale(.985); }
+
+  /* shared confirm */
+  .conf .head { text-align: center; font-size: 21px; font-weight: 900; color: var(--ink); margin-top: 8px; }
+  .nums { display: flex; flex-direction: column; gap: 10px; }
+  .num { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 18px; display: flex; align-items: center; justify-content: space-between; }
+  .num .v { font-size: 40px; font-weight: 900; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .num .k { font-size: 17px; font-weight: 800; color: var(--ink-soft); }
+  .actions { margin-top: auto; display: flex; flex-direction: column; gap: 10px; }
+  .go { border: none; border-radius: 18px; padding: 20px; width: 100%; background: var(--ink); color: #fff; font-family: inherit; font-size: 20px; font-weight: 900; cursor: pointer; }
+  .no { border: none; background: none; color: var(--ink-faint); font-family: inherit; font-size: 16px; font-weight: 800; cursor: pointer; padding: 10px; }
+  .foot { margin-top: 10px; font-size: 12px; color: #64748b; direction: rtl; text-align: center; max-width: 380px; }
+</style>
+</head>
+<body>
+
+<div class="tabs">
+  <button data-v="a" class="on">١ — الخط</button>
+  <button data-v="b">٢ — الشاشة زرار</button>
+  <button data-v="c">٣ — الورقة</button>
+  <button data-v="d">٤ — البابين</button>
+</div>
+
+<div class="phone">
+
+  <!-- ============ 1: the steps path ============ -->
+  <div class="view on" id="view-a">
+    <div class="bar"><button class="back">›</button><h1>حفظ سياراتك</h1></div>
+    <div class="body">
+      <div class="track">
+        <div class="step-dot now" id="a-dot1">١</div>
+        <div class="step-line" id="a-line1"></div>
+        <div class="step-dot" id="a-dot2">٢</div>
+        <div class="step-line" id="a-line2"></div>
+        <div class="step-dot" id="a-dot3">٣</div>
+      </div>
+      <div id="a-s1">
+        <div class="step-word">اضغط الزر اللي تحت</div>
+        <div class="step-sub">التطبيق هيعمل نسخة من كل سياراتك</div>
+      </div>
+      <div id="a-s2" style="display:none;">
+        <div class="step-word">هتفتح لك واتساب</div>
+        <div class="step-sub">اختار الشات بتاعك ودوس إرسال</div>
+      </div>
+      <div id="a-s3" style="display:none;">
+        <div class="step-word">كده بياناتك في أمان</div>
+        <div class="step-sub">النسخة واصلة عندك في واتساب</div>
+      </div>
+
+      <div id="a-done" class="okcard" style="display:none;">
+        <div class="mark">✓</div>
+        <div class="big">تم الحفظ</div>
+        <div class="sub">لو الهاتف اتغيّر — رجّع النسخة دي</div>
+      </div>
+
+      <div style="margin-top:auto;">
+        <button class="mega" id="a-btn" onclick="aNext()">ابدأ الحفظ</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 2: the whole screen is the button ============ -->
+  <div class="view" id="view-b">
+    <div class="bar"><button class="back">›</button><h1>حفظ سياراتك</h1></div>
+    <div class="body">
+      <button class="hugebtn" id="b-btn" onclick="bSave()">
+        <div class="ring">↓</div>
+        <div class="line1">دوس هنا<br>تحفظ سياراتك</div>
+        <div class="line2">١٢ سيارة · ٤ مشتركين</div>
+      </button>
+      <button class="quiet" onclick="show('conf')">عندك نسخة قديمة وعايز ترجّعها؟</button>
+    </div>
+  </div>
+
+  <!-- ============ 3: the paper ============ -->
+  <div class="view" id="view-c">
+    <div class="bar"><button class="back">›</button><h1>حفظ سياراتك</h1></div>
+    <div class="body">
+      <div class="paper">
+        <div class="head">جراج النور</div>
+        <div class="rowline"><span class="v">١٢</span><span class="k">سيارة</span></div>
+        <div class="rowline"><span class="v">٤</span><span class="k">مشتركين</span></div>
+        <div class="rowline"><span class="v" style="font-size:19px;">١٥ ديسمبر</span><span class="k">التاريخ</span></div>
+      </div>
+
+      <div class="paper copy-paper" id="c-copy">
+        <div class="tag">✓ نسخة مطابقة</div>
+        <div class="head" style="background:var(--green);">جراج النور</div>
+        <div class="rowline"><span class="v">١٢</span><span class="k">سيارة</span></div>
+        <div class="rowline"><span class="v">٤</span><span class="k">مشتركين</span></div>
+      </div>
+
+      <div id="c-send" style="display:none; text-align:center;">
+        <span class="chip">ابعتهالك في واتساب ←</span>
+      </div>
+
+      <div style="margin-top:auto;">
+        <button class="mega" id="c-btn" onclick="cMake()">اعمل نسخة</button>
+      </div>
+      <div class="note">النسخة هي نفس الورقة دي — لو الهاتف اتغيّر ترجّعها</div>
+    </div>
+  </div>
+
+  <!-- ============ 4: two doors ============ -->
+  <div class="view" id="view-d">
+    <div class="bar"><button class="back">›</button><h1>حفظ واستعادة</h1></div>
+    <div class="body" style="padding:14px;">
+      <div class="doors">
+        <button class="door save" onclick="bSave2()">
+          <div class="glyph">↓</div>
+          <div class="word">احفظ</div>
+          <div class="state"><span class="dot" style="background:#4ade80;"></span>بياناتك محفوظة من ٣ أيام</div>
+        </button>
+        <button class="door restore" onclick="show('conf')">
+          <div class="glyph" style="color:var(--ink-faint);">↑</div>
+          <div class="word">ارجّع نسخة</div>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ shared: restore confirm ============ -->
+  <div class="view conf" id="view-conf">
+    <div class="bar"><button class="back" onclick="show('a')">›</button><h1>استعادة</h1></div>
+    <div class="body">
+      <div class="head">النسخة دي فيها:</div>
+      <div class="nums">
+        <div class="num"><span class="v">١٢</span><span class="k">سيارة</span></div>
+        <div class="num"><span class="v">٤</span><span class="k">مشتركين</span></div>
+        <div class="num"><span class="v" style="font-size:22px;">١٥ ديسمبر</span><span class="k">تاريخها</span></div>
+      </div>
+      <div class="actions">
+        <button class="go" onclick="show('done')">استبدل بيانات الهاتف ده</button>
+        <button class="no" onclick="show('a')">سيبيها زي ما هي</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ shared: done ============ -->
+  <div class="view" id="view-done">
+    <div class="bar"><button class="back" onclick="show('a')">›</button><h1>تمام</h1></div>
+    <div class="body" style="justify-content:center; text-align:center; gap:16px;">
+      <div style="font-size:72px; color:var(--green); font-weight:900;">✓</div>
+      <div style="font-size:26px; font-weight:900; color:var(--ink);">كل حاجة رجعت زي ما كانت</div>
+      <div class="note">١٢ سيارة · ٤ مشتركين</div>
+      <button class="go" onclick="show('a')">يلا نكمل شغل</button>
+    </div>
+  </div>
+
+  <!-- ============ shared: saved (screen-button result) ============ -->
+  <div class="view" id="view-bsaved">
+    <div class="bar"><button class="back" onclick="show('a')">›</button><h1>حفظ سياراتك</h1></div>
+    <div class="body" style="justify-content:center;">
+      <div class="okcard">
+        <div class="mark">✓</div>
+        <div class="big">اتحفظت</div>
+        <div class="sub">١٢ سيارة · ٤ مشتركين — النسخة في واتساب أو ملفات الهاتف</div>
+      </div>
+      <button class="go" style="margin-top:auto;" onclick="show('a')">تمام</button>
+    </div>
+  </div>
+
+</div>
+
+<div class="foot">مسودّة تصميم — ٤ أفكار أساسية مختلفة. جرّب كل زرار.</div>
+
+<script>
+  function show(name) {
+    document.querySelectorAll('.view').forEach(v => v.classList.remove('on'));
+    document.getElementById('view-' + name).classList.add('on');
+    document.querySelectorAll('.tabs button').forEach(b => b.classList.remove('on'));
+    if (['a','b','c','d'].includes(name)) {
+      document.querySelector('.tabs button[data-v="' + name + '"]').classList.add('on');
+    }
+  }
+  document.querySelectorAll('.tabs button').forEach(b => {
+    b.addEventListener('click', () => show(b.dataset.v));
+  });
+
+  var aStep = 1;
+  function aNext() {
+    if (aStep === 1) {
+      aStep = 2;
+      document.getElementById('a-dot1').className = 'step-dot done'; document.getElementById('a-dot1').textContent = '✓';
+      document.getElementById('a-line1').className = 'step-line done';
+      document.getElementById('a-dot2').className = 'step-dot now';
+      document.getElementById('a-s1').style.display = 'none';
+      document.getElementById('a-s2').style.display = 'block';
+      document.getElementById('a-btn').textContent = 'فتحت واتساب؟ دوس بعدين';
+    } else if (aStep === 2) {
+      aStep = 3;
+      document.getElementById('a-dot2').className = 'step-dot done'; document.getElementById('a-dot2').textContent = '✓';
+      document.getElementById('a-line2').className = 'step-line done';
+      document.getElementById('a-dot3').className = 'step-dot now';
+      document.getElementById('a-s2').style.display = 'none';
+      document.getElementById('a-s3').style.display = 'block';
+      document.getElementById('a-btn').style.display = 'none';
+      document.getElementById('a-done').style.display = 'block';
+    }
+  }
+
+  function bSave() {
+    var btn = document.getElementById('b-btn');
+    btn.classList.add('saved');
+    btn.querySelector('.ring').textContent = '✓';
+    btn.querySelector('.line1').innerHTML = 'اتحفظت';
+    btn.querySelector('.line2').textContent = 'النسخة في واتساب أو ملفات الهاتف';
+  }
+  function bSave2() { show('bsaved'); }
+
+  function cMake() {
+    document.getElementById('c-copy').classList.add('out');
+    document.getElementById('c-send').style.display = 'block';
+    var btn = document.getElementById('c-btn');
+    btn.textContent = 'اعمل نسخة تانية';
+    btn.style.background = 'var(--ink-soft)';
+  }
+</script>
+</body>
+</html>
