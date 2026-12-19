@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>النسخة الاحتياطية — تصميم لأصحاب الجراجات</title>
+<style>
+  :root {
+    --ink: #0f172a;
+    --ink-soft: #475569;
+    --line: #e2e8f0;
+    --paper: #faf9f6;
+    --card: #ffffff;
+    --green: #16a34a;
+    --green-bg: #f0fdf4;
+    --amber: #d97706;
+    --amber-bg: #fffbeb;
+    --red: #dc2626;
+    --red-bg: #fef2f2;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    font-family: "Segoe UI", Tahoma, "Noto Naskh Arabic", sans-serif;
+    background: #e8e6e1;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 16px 12px 48px;
+  }
+  .tabs {
+    display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; justify-content: center;
+    direction: rtl;
+  }
+  .tabs button {
+    border: 1px solid #cbd5e1; background: #fff; color: #334155;
+    padding: 8px 14px; border-radius: 999px; font-family: inherit;
+    font-size: 13px; font-weight: 700; cursor: pointer;
+  }
+  .tabs button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .phone {
+    width: 100%; max-width: 380px;
+    background: var(--paper);
+    border-radius: 28px;
+    border: 1px solid #d6d3cc;
+    box-shadow: 0 1px 3px rgba(15,23,42,.12);
+    overflow: hidden;
+    min-height: 720px;
+    display: flex; flex-direction: column;
+  }
+  .bar {
+    display: flex; align-items: center; gap: 10px;
+    padding: 14px 16px; border-bottom: 1px solid var(--line); background: var(--card);
+  }
+  .back {
+    width: 38px; height: 38px; border-radius: 12px; border: none;
+    background: #f1f5f9; color: #475569; font-size: 20px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .bar h1 { font-size: 17px; font-weight: 900; color: var(--ink); }
+  .body { flex: 1; padding: 18px 16px; display: flex; flex-direction: column; gap: 14px; overflow-y: auto; }
+  .view { display: none; flex-direction: column; gap: 14px; flex: 1; }
+  .view.on { display: flex; }
+
+  /* ---------- shared: status stamp ---------- */
+  .stamp {
+    border-radius: 20px; padding: 22px 16px; text-align: center;
+    border: 1px solid var(--line); background: var(--card);
+  }
+  .stamp .icon { font-size: 52px; line-height: 1; }
+  .stamp .big { font-size: 24px; font-weight: 900; margin-top: 10px; color: var(--ink); }
+  .stamp .sub { font-size: 15px; font-weight: 700; margin-top: 4px; color: var(--ink-soft); }
+  .stamp.ok { background: var(--green-bg); border-color: #bbf7d0; }
+  .stamp.warn { background: var(--amber-bg); border-color: #fde68a; }
+  .stamp.bad { background: var(--red-bg); border-color: #fecaca; }
+  .stamp.ok .big { color: var(--green); }
+  .stamp.warn .big { color: var(--amber); }
+  .stamp.bad .big { color: var(--red); }
+
+  /* ---------- giant primary button ---------- */
+  .mega {
+    border: none; border-radius: 20px; padding: 24px 16px; width: 100%;
+    background: var(--ink); color: #fff; font-family: inherit;
+    font-size: 22px; font-weight: 900; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; gap: 8px;
+  }
+  .mega .glyph { font-size: 34px; line-height: 1; }
+  .mega:active { transform: scale(.985); }
+
+  /* ---------- secondary restore ---------- */
+  .rest {
+    width: 100%; border-radius: 16px; padding: 16px; border: 2px solid var(--line);
+    background: var(--card); color: var(--ink-soft); font-family: inherit;
+    font-size: 16px; font-weight: 800; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+  }
+
+  /* ---------- WhatsApp path hint (visual only) ---------- */
+  .path {
+    display: flex; align-items: center; justify-content: center; gap: 10px;
+    font-size: 30px;
+  }
+  .path .arrow { font-size: 22px; color: #94a3b8; }
+  .path .chip {
+    background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px;
+  }
+
+  .toast {
+    margin-top: auto;
+    border-radius: 16px; padding: 16px; font-size: 16px; font-weight: 900; text-align: center;
+    background: var(--green-bg); color: var(--green); border: 1px solid #bbf7d0;
+    display: none;
+  }
+  .toast.show { display: block; }
+
+  /* ---------- restore confirm screen ---------- */
+  .conf { gap: 18px; }
+  .conf .head { text-align: center; font-size: 21px; font-weight: 900; color: var(--ink); margin-top: 8px; }
+  .nums { display: flex; flex-direction: column; gap: 10px; }
+  .num {
+    background: var(--card); border: 1px solid var(--line); border-radius: 20px;
+    padding: 18px; display: flex; align-items: center; justify-content: space-between;
+  }
+  .num .v { font-size: 40px; font-weight: 900; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .num .k { font-size: 17px; font-weight: 800; color: var(--ink-soft); display: flex; align-items: center; gap: 8px; }
+  .actions { margin-top: auto; display: flex; flex-direction: column; gap: 10px; }
+  .go { border: none; border-radius: 18px; padding: 20px; width: 100%; background: var(--ink); color: #fff; font-family: inherit; font-size: 20px; font-weight: 900; cursor: pointer; }
+  .no { border: none; background: none; color: #94a3b8; font-family: inherit; font-size: 16px; font-weight: 800; cursor: pointer; padding: 10px; }
+
+  .note { text-align: center; font-size: 13px; font-weight: 700; color: #94a3b8; }
+  .foot { margin-top: 10px; font-size: 12px; color: #64748b; direction: rtl; text-align: center; max-width: 380px; }
+</style>
+</head>
+<body>
+
+<div class="tabs">
+  <button data-v="a" class="on">١ — الزر الواحد</button>
+  <button data-v="b">٢ — الصورة الكبيرة</button>
+  <button data-v="c">٣ — إشارة المرور</button>
+</div>
+
+<div class="phone">
+
+  <!-- ============ A: one giant button ============ -->
+  <div class="view on" id="view-a">
+    <div class="bar"><button class="back">›</button><h1>حفظ واستعادة</h1></div>
+    <div class="body">
+      <div class="stamp ok" id="stamp-a">
+        <div class="icon">✅</div>
+        <div class="big">بياناتك في أمان</div>
+        <div class="sub">آخر نسخة: من ٣ أيام</div>
+      </div>
+      <button class="mega" onclick="saved('a')">
+        <span class="glyph">💾</span>
+        <span>احفظ نسخة جديدة</span>
+      </button>
+      <button class="rest" onclick="show('conf')">استعادة نسخة قديمة</button>
+      <div class="path">
+        <span class="chip">📱</span><span class="arrow">⬅</span><span class="chip">واتساب</span>
+      </div>
+      <div class="toast" id="toast-a">✅ تم الحفظ — أرسلها لواتساب أو اتساب ليك</div>
+      <div class="note">اضغط الزر الأخضر الكبير وسيب — التطبيق يعرف الباقي</div>
+    </div>
+  </div>
+
+  <!-- ============ B: big picture ============ -->
+  <div class="view" id="view-b">
+    <div class="bar"><button class="back">›</button><h1>حفظ واستعادة</h1></div>
+    <div class="body">
+      <div class="stamp warn" id="stamp-b">
+        <div class="icon">⚠️</div>
+        <div class="big">نسختك قديمة</div>
+        <div class="sub">من ٩ أيام — احفظ واحدة جديدة</div>
+      </div>
+      <div class="path">
+        <span class="chip">📱 التطبيق</span><span class="arrow">⬅</span><span class="chip">واتساب</span>
+      </div>
+      <button class="mega" onclick="saved('b')">
+        <span class="glyph">📤</span>
+        <span>ابعت النسخة لواتساب</span>
+      </button>
+      <button class="rest" onclick="show('conf')">استعادة نسخة قديمة</button>
+      <div class="toast" id="toast-b">✅ النسخة عندك في واتساب — انساها</div>
+      <div class="note">النسخة بتروح لواتساب — ولو واتساب مش شغال تتسجل في ملفات الهاتف</div>
+    </div>
+  </div>
+
+  <!-- ============ C: traffic light ============ -->
+  <div class="view" id="view-c">
+    <div class="bar"><button class="back">›</button><h1>حفظ واستعادة</h1></div>
+    <div class="body">
+      <div class="stamp bad" id="stamp-c">
+        <div class="icon">🚨</div>
+        <div class="big">عمر ما حفظت</div>
+        <div class="sub">لو الهاتف ضيع — سياراتك تضيع معاه</div>
+      </div>
+      <button class="mega" onclick="saved('c')">
+        <span class="glyph">💾</span>
+        <span>احفظ دلوقتي</span>
+      </button>
+      <button class="rest" onclick="show('conf')">استعادة نسخة قديمة</button>
+      <div class="toast" id="toast-c">✅ تم الحفظ</div>
+      <div class="note">أخضر = تمام · أصفر = احفظ · أحمر = لازم تحفظ دلوقتي</div>
+    </div>
+  </div>
+
+  <!-- ============ restore confirm (shared) ============ -->
+  <div class="view conf" id="view-conf">
+    <div class="bar"><button class="back" onclick="show('a')">›</button><h1>استعادة</h1></div>
+    <div class="body">
+      <div class="head">الملف ده فيه:</div>
+      <div class="nums">
+        <div class="num"><span class="v">١٢</span><span class="k">🚗 سيارة</span></div>
+        <div class="num"><span class="v">٤</span><span class="k">⭐ مشتركين</span></div>
+        <div class="num"><span class="v" style="font-size:22px;">١٥ ديسمبر</span><span class="k">📅 تاريخه</span></div>
+      </div>
+      <div class="actions">
+        <button class="go" onclick="done()">استبدل بيانات الهاتف ده</button>
+        <button class="no" onclick="show('a')">سيبيها زي ما هي</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ done (shared) ============ -->
+  <div class="view" id="view-done">
+    <div class="bar"><button class="back" onclick="show('a')">›</button><h1>تمام</h1></div>
+    <div class="body" style="justify-content:center; text-align:center;">
+      <div style="font-size:72px;">✅</div>
+      <div style="font-size:26px; font-weight:900; color:var(--ink);">كل حاجة رجعت زي ما كانت</div>
+      <div class="note">١٢ سيارة · ٤ مشتركين</div>
+      <button class="go" onclick="show('a')">يلا نكمل شغل</button>
+    </div>
+  </div>
+
+</div>
+
+<div class="foot">مسودّة تصميم — جرّب كل الأزرار. الزر الأخضر/الأسود الكبير يبقى هو الزر الوحيد اللي محتاجينه.</div>
+
+<script>
+  function show(name) {
+    document.querySelectorAll('.view').forEach(v => v.classList.remove('on'));
+    document.getElementById('view-' + name).classList.add('on');
+    document.querySelectorAll('.tabs button').forEach(b => b.classList.remove('on'));
+    if (['a','b','c'].includes(name)) {
+      document.querySelector('.tabs button[data-v="' + name + '"]').classList.add('on');
+    }
+  }
+  function saved(v) {
+    const t = document.getElementById('toast-' + v);
+    document.querySelectorAll('.toast').forEach(x => x.classList.remove('show'));
+    t.classList.add('show');
+    const s = document.getElementById('stamp-' + v);
+    s.className = 'stamp ok';
+    s.querySelector('.icon').textContent = '✅';
+    s.querySelector('.big').textContent = 'بياناتك في أمان';
+    s.querySelector('.sub').textContent = 'آخر نسخة: الآن';
+  }
+  document.querySelectorAll('.tabs button').forEach(b => {
+    b.addEventListener('click', () => show(b.dataset.v));
+  });
+</script>
+</body>
+</html>
