@@ -75,6 +75,7 @@ export const GarageBackupView = memo(
     const [restoreState, setRestoreState] = useState<RestoreState>({ phase: 'idle' });
     const [isExporting, setIsExporting] = useState(false);
     const [exportError, setExportError] = useState(false);
+    const [fellBackToDownload, setFellBackToDownload] = useState(false);
     const fileInputRef = useRef<HTMLInputElement | null>(null);
 
     useBodyScrollLock();
@@ -115,36 +116,55 @@ export const GarageBackupView = memo(
       }
     }, [pendingFile, handleFile, onPendingFileConsumed]);
 
-    const handleExport = useCallback(async () => {
-      setIsExporting(true);
-      setExportError(false);
-      try {
-        const notebook = await getNotebook();
-        const backup = await buildBackup(notebook, garage.id);
-        const json = JSON.stringify(backup);
-        const fileName = backupFileName(garage.name, backup.createdAt);
-        const file = new File([json], fileName, { type: 'application/json' });
-        const canShare =
-          typeof navigator !== 'undefined' &&
-          typeof navigator.canShare === 'function' &&
-          navigator.canShare({ files: [file] }) &&
-          typeof navigator.share === 'function';
-        if (canShare) {
-          await navigator.share({ files: [file], title: fileName });
-        } else {
-          downloadJson(fileName, json);
-        }
-        const now = Date.now();
-        window.localStorage.setItem(LAST_BACKUP_KEY, String(now));
-        setLastBackupAt(now);
-      } catch (error) {
-        if ((error as { name?: string } | null)?.name !== 'AbortError') {
+    const exportBackup = useCallback(
+      async (preferShare: boolean): Promise<void> => {
+        setIsExporting(true);
+        setExportError(false);
+        setFellBackToDownload(false);
+        try {
+          const notebook = await getNotebook();
+          const backup = await buildBackup(notebook, garage.id);
+          const json = JSON.stringify(backup);
+          const fileName = backupFileName(garage.name, backup.createdAt);
+          const file = new File([json], fileName, { type: 'application/json' });
+          let shared = false;
+          if (preferShare) {
+            const canShare =
+              typeof navigator !== 'undefined' &&
+              typeof navigator.canShare === 'function' &&
+              navigator.canShare({ files: [file] }) &&
+              typeof navigator.share === 'function';
+            if (canShare) {
+              try {
+                await navigator.share({ files: [file], title: fileName });
+                shared = true;
+              } catch (error) {
+                if ((error as { name?: string } | null)?.name === 'AbortError') {
+                  setIsExporting(false);
+                  return;
+                }
+              }
+            }
+          }
+          if (!shared) {
+            if (preferShare) setFellBackToDownload(true);
+            downloadJson(fileName, json);
+          }
+          const now = Date.now();
+          window.localStorage.setItem(LAST_BACKUP_KEY, String(now));
+          setLastBackupAt(now);
+        } catch {
           setExportError(true);
+        } finally {
+          setIsExporting(false);
         }
-      } finally {
-        setIsExporting(false);
-      }
-    }, [garage.id, garage.name]);
+      },
+      [garage.id, garage.name],
+    );
+
+    const handleExport = useCallback(() => exportBackup(true), [exportBackup]);
+
+    const handleDownload = useCallback(() => exportBackup(false), [exportBackup]);
 
     const confirmRestore = useCallback(async () => {
       if (restoreState.phase !== 'preview') return;
@@ -199,6 +219,15 @@ export const GarageBackupView = memo(
               className="rounded-xl border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/40 p-4 text-sm font-black text-red-600 dark:text-red-400"
             >
               {ERROR_MESSAGES[restoreState.error]}
+            </div>
+          )}
+
+          {fellBackToDownload && (
+            <div
+              role="status"
+              className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 text-sm font-bold text-slate-600 dark:text-slate-300"
+            >
+              {'تعذّرت المشاركة — تم حفظ النسخة في ملفات الهاتف بدلاً منها'}
             </div>
           )}
 
@@ -257,7 +286,7 @@ export const GarageBackupView = memo(
             <div className="space-y-2">
               <button
                 type="button"
-                onClick={handleExport}
+                onClick={handleDownload}
                 disabled={isBusy}
                 className="w-full flex items-center justify-between p-3 bg-[#faf9f6] dark:bg-slate-900 text-slate-800 dark:text-slate-200 rounded-xl border-2 border-slate-200 dark:border-slate-800 outline-none disabled:opacity-60"
               >
