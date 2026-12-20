@@ -847,3 +847,12 @@ input[type="number"]::-webkit-outer-spin-button {
 .toast-flash { animation: toast-flash-in 160ms ease-out both; }
 .toast-flash-leaving { animation: toast-flash-out 180ms ease-in forwards; }
 .toast-flash-icon { animation: toast-flash-pop 380ms cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+
+@keyframes tachometer-shake-kf {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  20% { transform: translate3d(-6px, 0, 0); }
+  40% { transform: translate3d(6px, 0, 0); }
+  60% { transform: translate3d(-4px, 0, 0); }
+  80% { transform: translate3d(4px, 0, 0); }
+}
+.tachometer-shake { animation: tachometer-shake-kf 320ms ease-in-out; }
