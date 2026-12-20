@@ -1,12 +1,14 @@
 import React, { memo, useCallback, useDeferredValue, useEffect, useMemo, useState, useRef } from 'react';
-import { Delete, Loader2 } from 'lucide-react';
+import { Delete } from 'lucide-react';
 import { getCleanPlate, getRawPlate, getPlateParts, isPlateValid, formatArabicDigits } from '../../utils/plates';
 import { Garage, Vehicle } from '../../types';
 import { LicensePlateKeyboard } from './LicensePlateKeyboard';
 import { notebookGetVehicleDoc } from '../../offline/localVehicleService';
 import { CheckoutReceipt } from "./CheckoutReceipt";
+import { PlateDisplay } from './PlateDisplay';
+import { CheckInRateButtons } from './CheckInRateButtons';
 import { launchPlateFlight, sweepAllPlateFlights, supportsPlateFlight as supportsFlight, PLATE_FLIGHT_MS } from './plateFlight';
-import { FLIGHT_MS, SETTLE_MS, SHRINK_MS, SHAKE_MS, FLIGHT_SCALE, GHOST_POOL_SIZE, NUM_SLOTS, LET_SLOTS, GHOST_BASE, NUM_CHAR_CLASSES, LET_CHAR_CLASSES, isDigitChar, digitCount, letterCount, buildFlightKeyframes, applyGhostLook, releaseGhost, acquireGhost } from './ghostFlight';
+import { FLIGHT_MS, SETTLE_MS, SHRINK_MS, SHAKE_MS, FLIGHT_SCALE, GHOST_POOL_SIZE, GHOST_BASE, isDigitChar, digitCount, letterCount, buildFlightKeyframes, applyGhostLook, releaseGhost, acquireGhost } from './ghostFlight';
 
 interface RegistrationCardProps {
   isInputFocused: boolean;
@@ -516,80 +518,17 @@ export const RegistrationCard = memo(({
               </button>
             )}
             
-            <div className="relative h-28 sm:h-36 md:h-52 lg:h-60 overflow-hidden cursor-pointer" onClick={() => { if (isLoading) return; setIsInputFocused(true); }}>
-              <span id="registration-plate-input-description" className="sr-only">
-                استخدم لوحة المفاتيح الظاهرة لإدخال أحرف وأرقام اللوحة المصرية.
-              </span>
-
-              <div ref={plateCardRef} className={`absolute inset-0 w-full h-full bg-white rounded-xl overflow-hidden flex flex-col z-10 ${
-                isInputFocused ? 'border-[3px] ring-2 ring-blue-500/20' : 'border-2 md:border-[3px]'
-              } ${isPlateValidMemo ? 'border-amber-600' : 'border-slate-900'}`} dir="ltr" role="textbox" aria-label="رقم لوحة السيارة" aria-describedby="registration-plate-input-description">
-                {/* Authentic Egyptian Plate Header */}
-                <div className="flex items-center justify-between px-3 sm:px-6 font-black bg-[#0057b7] text-white shrink-0 h-8 sm:h-11 md:h-14 border-b-2 border-slate-900/20 select-none">
-                  {/* Left Screw Rivet */}
-                  <div className="flex items-center gap-2">
-                    <span className="w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 rounded-full bg-gradient-to-tr from-slate-400 to-slate-100 border border-slate-600/40 inline-block" />
-                  </div>
-
-                  {/* Right Screw Rivet */}
-                  <div className="flex items-center gap-2">
-                    <span className="w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 rounded-full bg-gradient-to-tr from-slate-400 to-slate-100 border border-slate-600/40 inline-block" />
-                  </div>
-                </div>
-
-                {/* Plate Content — isolated slots (owner spec 2026-12-02).
-                    Numbers: 4 slots filled left→right (visual left half).
-                    Letters: 4 slots, DOM order = visual right→left via dir=rtl,
-                    so the first typed letter lands in the rightmost slot —
-                    Arabic reading order — and letters never connect cursively. */}
-                <div className="flex-1 flex items-stretch justify-between bg-[#ffffff] overflow-hidden">
-                  {/* Numbers Section (Left) */}
-                  <div ref={numHalfRef} className="flex-1 h-full min-w-0 grid grid-cols-4 gap-1 px-2 sm:px-3 items-center">
-                    {Array.from({ length: NUM_SLOTS }, (_, i) => {
-                      const slotKey = `n${i}`;
-                      const ch = !hiddenSlots.has(slotKey) && plateParts.numbers[i]
-                        ? formatArabicDigits(plateParts.numbers[i]) : '';
-                      return (
-                        <div
-                          key={slotKey}
-                          data-slot={slotKey}
-                          ref={(el) => { slotRefs.current[slotKey] = el; }}
-                          className="h-3/4 min-h-0 flex items-center justify-center border-b-2 border-slate-200 dark:border-slate-700"
-                        >
-                          {ch ? <span className={`inline-block select-none text-slate-950 ${NUM_CHAR_CLASSES}`}>{ch}</span> : null}
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  {/* Vertical Divider */}
-                  <div className="w-[2px] md:w-[3px] h-[70%] bg-slate-300 rounded-full self-center shrink-0" />
-
-                  {/* Letters Section (Right) */}
-                  <div ref={letHalfRef} dir="rtl" className="flex-1 h-full min-w-0 grid grid-cols-4 gap-1 px-2 sm:px-3 items-center">
-                    {Array.from({ length: LET_SLOTS }, (_, i) => {
-                      const slotKey = `l${i}`;
-                      const ch = !hiddenSlots.has(slotKey) ? plateParts.letters[i] || '' : '';
-                      return (
-                        <div
-                          key={slotKey}
-                          data-slot={slotKey}
-                          ref={(el) => { slotRefs.current[slotKey] = el; }}
-                          className="h-3/4 min-h-0 flex items-center justify-center border-b-2 border-slate-200 dark:border-slate-700"
-                        >
-                          {ch ? <span className={`inline-block select-none text-slate-950 ${LET_CHAR_CLASSES}`}>{ch}</span> : null}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
- 
-                {/* Fixed Cursor Line */}
-                {isInputFocused && (
-                  <div className="absolute bottom-1.5 md:bottom-3 left-1/2 -translate-x-1/2 w-12 md:w-20 h-1 md:h-1.5 bg-blue-600 rounded-full" />
-                )}
-              </div>
-            </div>
+            <PlateDisplay
+              plateParts={plateParts}
+              hiddenSlots={hiddenSlots}
+              isInputFocused={isInputFocused}
+              isPlateValid={isPlateValidMemo}
+              onActivate={() => { if (!isLoading) setIsInputFocused(true); }}
+              plateCardRef={plateCardRef}
+              numHalfRef={numHalfRef}
+              letHalfRef={letHalfRef}
+              slotRefs={slotRefs}
+            />
             {insideVehicleForPlate ? (
               <CheckoutReceipt
                 vehicle={insideVehicleForPlate}
@@ -602,48 +541,17 @@ export const RegistrationCard = memo(({
               />
             ) : (isInputFocused || (newPlateNumber && isPlateValidMemo)) ? (
                   <div className="overflow-hidden">
-                    <div className="flex gap-4 mt-1">
-                      {(showBoth || showOnlyHourly) && (
-                        <button 
-                          disabled={!isPlateValidMemo || isLoading || isDebouncing}
-                          onClick={() => handleGuardedCheckIn('hourly')}
-                          className={`tactile-press touch-manipulation ${showOnlyHourly ? 'w-full' : 'flex-1'} py-4 md:py-8 rounded-2xl md:rounded-[2rem] flex flex-col items-center justify-center gap-1 md:gap-2 focus-visible:ring-2 focus-visible:ring-amber-500 ${
-                            isPlateValidMemo && !isLoading && !isDebouncing
-                              ? 'bg-white dark:bg-slate-900 border-2 md:border-3 border-slate-900 dark:border-slate-100 text-slate-900 dark:text-slate-100 ' 
-                              : 'bg-slate-100 dark:bg-slate-800/40 border-2 border-slate-200 dark:border-slate-800/80 text-slate-400 dark:text-slate-600 cursor-not-allowed opacity-50'
-                          }`}
-                        >
-                          <div className="text-base md:text-2xl uppercase tracking-tight font-black flex items-center justify-center gap-2">
-                            {(isLoading || isDebouncing) ? <Loader2 className="w-5 h-5 md:w-6 md:h-6 animate-spin" /> : 'ساعة'}
-                          </div>
-                          <span className={`text-[10px] md:text-xs font-black tracking-widest whitespace-nowrap ${
-                            isPlateValidMemo ? 'text-slate-500 dark:text-slate-300' : 'text-slate-400/70 dark:text-slate-700'
-                          }`}>
-                            <span className="font-mono">{formatArabicDigits(garage?.hourlyRate ?? 0)}</span> ج.م / ساعة
-                          </span>
-                        </button>
-                      )}
-                      {(showBoth || showOnlyOvernight) && (
-                        <button 
-                          disabled={!isPlateValidMemo || isLoading || isDebouncing}
-                          onClick={() => handleGuardedCheckIn('overnight')}
-                          className={`tactile-press touch-manipulation ${showOnlyOvernight ? 'w-full' : 'flex-1'} py-4 md:py-8 rounded-2xl md:rounded-[2rem] flex flex-col items-center justify-center gap-1 md:gap-2 focus-visible:ring-2 focus-visible:ring-amber-500 ${
-                            isPlateValidMemo && !isLoading && !isDebouncing
-                              ? 'bg-amber-600 dark:bg-amber-600 border-2 md:border-3 border-amber-700 dark:border-amber-500 text-white font-black '
-                              : 'bg-slate-100 dark:bg-slate-800/40 border-2 border-slate-200 dark:border-slate-800/80 text-slate-400 dark:text-slate-600 cursor-not-allowed opacity-50'
-                          }`}
-                        >
-                          <div className="text-base md:text-2xl uppercase tracking-tight font-black flex items-center justify-center gap-2">
-                            {(isLoading || isDebouncing) ? <Loader2 className="w-5 h-5 md:w-6 md:h-6 animate-spin" /> : 'مبيت'}
-                          </div>
-                          <span className={`text-[10px] md:text-xs font-black tracking-widest whitespace-nowrap ${
-                            isPlateValidMemo ? 'text-slate-950/80 dark:text-slate-950/85' : 'text-slate-400/70 dark:text-slate-700'
-                          }`}>
-                            <span className="font-mono">{formatArabicDigits(garage?.overnightRate ?? 0)}</span> ج.م مبيت
-                          </span>
-                        </button>
-                      )}
-                    </div>
+                    <CheckInRateButtons
+                    hourlyRate={garage?.hourlyRate ?? 0}
+                    overnightRate={garage?.overnightRate ?? 0}
+                    showBoth={showBoth}
+                    showOnlyHourly={showOnlyHourly}
+                    showOnlyOvernight={showOnlyOvernight}
+                    isPlateValid={isPlateValidMemo}
+                    isLoading={isLoading}
+                    isDebouncing={isDebouncing}
+                    onCheckIn={handleGuardedCheckIn}
+                  />
 
                     {isInputFocused && (
                       <div className="mt-4 md:mt-8">
