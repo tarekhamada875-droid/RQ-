@@ -3,16 +3,15 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { memo, useCallback, useDeferredValue, useEffect, useState } from 'react';
+import React, { memo, useCallback, useDeferredValue } from 'react';
 import { ChevronRight, Delete } from 'lucide-react';
 import { Spinner } from '../ui/Spinner';
 import { normalizeDigits } from '../../utils/plates';
-import { TachometerPin, type TachometerPinStatus } from './TachometerPin';
 
 interface LoginViewProps {
   loginPhone: string;
   setLoginPhone: (phone: string) => void;
-  handleGarageLogin: (overrideInput?: string, onVerified?: () => void) => Promise<'ok' | 'bad'>;
+  handleGarageLogin: () => Promise<void>;
   isLoading: boolean;
   closeKeyboard: () => void;
 }
@@ -31,17 +30,6 @@ export const LoginView: React.FC<LoginViewProps> = memo(({
 }) => {
   const cleanPin = normalizeDigits(loginPhone || '').replace(/\D/g, '');
   const deferredPin = useDeferredValue(cleanPin);
-  const [tacStatus, setTacStatus] = useState<TachometerPinStatus>('idle');
-
-  useEffect(() => {
-    setTacStatus('idle');
-  }, [cleanPin]);
-
-  const handleLogin = useCallback(async () => {
-    if (isLoading || cleanPin.length === 0) return;
-    const result = await handleGarageLogin(undefined, () => setTacStatus('ok'));
-    if (result === 'bad') setTacStatus('bad');
-  }, [isLoading, cleanPin.length, handleGarageLogin]);
 
   const handleKeyPress = useCallback((key: string) => {
     if (isLoading) return;
@@ -71,14 +59,14 @@ export const LoginView: React.FC<LoginViewProps> = memo(({
       } else if (e.key === 'Backspace') {
         setLoginPhone(cleanPin.slice(0, -1));
       } else if (e.key === 'Enter' && cleanPin.length > 0) {
-        void handleLogin();
+        handleGarageLogin();
       } else if (e.key === 'Escape') {
         setLoginPhone('');
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isLoading, cleanPin, setLoginPhone, handleLogin]);
+  }, [isLoading, cleanPin, setLoginPhone, handleGarageLogin]);
 
   return (
     <div 
@@ -90,16 +78,49 @@ export const LoginView: React.FC<LoginViewProps> = memo(({
         onClick={(e) => e.stopPropagation()}
         className="relative bg-white dark:bg-slate-900 w-full max-w-sm sm:max-w-md md:max-w-lg rounded-2xl pt-6 pb-8 sm:pt-8 sm:pb-10 px-5 sm:px-8 border border-slate-100 dark:border-slate-800/80 elev-panel overflow-hidden"
       >
-        {/* Central Display: one tachometer gauge per PIN digit */}
-        <div className="mb-5 sm:mb-7" dir="ltr">
-          <div className="flex justify-center">
-            <TachometerPin pin={deferredPin} status={tacStatus} />
+        {/* Central Display: Authentic Egyptian License Plate Design */}
+        <div className="mb-5 sm:mb-7 select-none" dir="ltr">
+          <div className="relative w-full max-w-[320px] sm:max-w-[380px] mx-auto bg-white dark:bg-slate-900 border-[3px] border-slate-900 dark:border-slate-700 rounded-2xl overflow-hidden flex flex-col">
+            {/* Top Bar - Standard Egyptian Blue */}
+            <div className="h-7 sm:h-8 bg-[#0057b7] text-white flex items-center justify-center px-3 sm:px-4 font-black border-b border-slate-900/10 relative">
+              {/* Integrated Live Digit Counter Badge */}
+              {deferredPin.length > 0 ? (
+                <div 
+                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/20 text-white shadow-xs "
+                  dir="rtl"
+                >
+                  <span className="font-mono font-black text-xs text-white">
+                    {deferredPin.length}
+                  </span>
+                  <span className="font-sans font-medium text-[10px] text-blue-100">
+                    {deferredPin.length === 1 ? 'رقم' : deferredPin.length === 2 ? 'رقمان' : deferredPin.length <= MAX_PIN_LENGTH ? 'أرقام' : 'رقم'}
+                  </span>
+                </div>
+              ) : (
+                <span className="text-[10px] text-blue-200/60 font-sans tracking-wide">
+                  {/* Empty plate text */}
+                </span>
+              )}
+            </div>
+
+            {/* Plate Interior: Monospace Egyptian PIN Numbers */}
+            <div className="h-20 sm:h-24 bg-[#fcfcfc] dark:bg-slate-900/90 flex items-center justify-center px-4 relative">
+              {deferredPin.length > 0 ? (
+                <span className="font-mono font-black text-3xl sm:text-4xl md:text-5xl text-slate-900 dark:text-slate-100 tracking-[0.25em] antialiased">
+                  {deferredPin}
+                </span>
+              ) : (
+                <span className="text-slate-400 dark:text-slate-600 text-sm sm:text-base font-bold tracking-normal font-sans" dir="rtl">
+                  أدخل الرمز السري...
+                </span>
+              )}
+
+              {/* Blinking Cursor Indicator when active */}
+              {deferredPin.length > 0 && deferredPin.length < MAX_PIN_LENGTH && !isLoading && (
+                <span className="inline-block w-1 h-7 sm:h-8 bg-[#0057b7] ml-1 rounded-full" />
+              )}
+            </div>
           </div>
-          {deferredPin.length === 0 && (
-            <p className="mt-2 text-center text-sm font-bold text-slate-400 dark:text-slate-600" dir="rtl">
-              أدخل الرمز السري...
-            </p>
-          )}
         </div>
 
         {/* Keypad */}
@@ -139,7 +160,7 @@ export const LoginView: React.FC<LoginViewProps> = memo(({
 
         {/* Action Button */}
         <button 
-          onClick={() => { void handleLogin(); }}
+          onClick={() => handleGarageLogin()}
           disabled={isLoading || cleanPin.length === 0}
           className="w-full bg-[#0057b7] hover:bg-[#004494] text-white py-3.5 sm:py-4 rounded-xl font-bold text-base sm:text-lg disabled:opacity-40 disabled:grayscale flex items-center justify-center mt-5 sm:mt-6 outline-none shadow-sm "
         >
