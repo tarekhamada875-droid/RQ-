@@ -261,29 +261,4 @@ describe('useAdminAndGarageManagement garage-owner login', () => {
     expect(props.setView).not.toHaveBeenCalledWith('admin_dashboard');
   });
 
-  it('reports ok and fires onVerified before navigating on successful login', async () => {
-    const props = createProps();
-    const { result } = renderHook(() => useAdminAndGarageManagement(props));
-    const onVerified = vi.fn();
-    let loginResult: 'ok' | 'bad' | undefined;
-    await act(async () => {
-      loginResult = await result.current.handleGarageLogin(undefined, onVerified);
-    });
-    expect(onVerified).toHaveBeenCalledTimes(1);
-    expect(loginResult).toBe('ok');
-    expect(props.setView).toHaveBeenCalledWith('garage');
-  });
-
-  it('reports bad when credentials are rejected', async () => {
-    mocks.authenticateUserCredentials.mockResolvedValue({ success: false, error: 'INVALID_PIN' });
-    const props = createProps();
-    const { result } = renderHook(() => useAdminAndGarageManagement(props));
-    let loginResult: 'ok' | 'bad' | undefined;
-    await act(async () => {
-      loginResult = await result.current.handleGarageLogin();
-    });
-    expect(loginResult).toBe('bad');
-    expect(props.setView).not.toHaveBeenCalled();
-  });
-
 });

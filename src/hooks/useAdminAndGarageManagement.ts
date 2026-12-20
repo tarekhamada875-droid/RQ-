@@ -65,16 +65,16 @@ export function useAdminAndGarageManagement({
   const garageCreationAttemptRef = useRef<{ fingerprint: string; idempotencyKey: string } | null>(null);
 
   // Login via single PIN / Phone credentials
-  const handleGarageLogin = useCallback(async (overrideInput?: string, onVerified?: () => void): Promise<'ok' | 'bad'> => {
+  const handleGarageLogin = useCallback(async (overrideInput?: string) => {
     if (!isOnline) {
       showToast('لا يوجد اتصال بالإنترنت. يرجى المحاولة عند عودة النت.', 'error');
-      return 'bad';
+      return;
     }
     const rawInput = (typeof overrideInput === 'string' && overrideInput.trim().length > 0) ? overrideInput : loginPhone;
     const cleanInput = normalizeDigits(rawInput ? rawInput.trim() : '').replace(/\D/g, '');
     if (!cleanInput) {
       showToast('الرقم السري غير صحيح', 'error');
-      return 'bad';
+      return;
     }
     closeKeyboard();
     setIsLoading(true);
@@ -100,7 +100,7 @@ export function useAdminAndGarageManagement({
           });
           console.error("Device session bootstrap failed during login:", authErr);
 showToast('تعذر تسجيل الدخول. يرجى المحاولة مرة أخرى', 'error');
-          return 'bad';
+          return;
         }
       }
 
@@ -116,7 +116,7 @@ showToast('تعذر تسجيل الدخول. يرجى المحاولة مرة أ
         const err = authRes?.error;
         const _authFailure = classifyAuthFailure(err);
         showToast(_authFailure.message, 'error');
-        return 'bad';
+        return;
       }
 
       const { role, account } = authRes;
@@ -130,7 +130,7 @@ showToast('تعذر تسجيل الدخول. يرجى المحاولة مرة أ
 
       if (!entityId) {
         showToast('الرقم السري غير صحيح', 'error');
-        return 'bad';
+        return;
       }
 
       if (authRes.sessionClaimed) {
@@ -174,7 +174,7 @@ showToast('تعذر تسجيل الدخول. يرجى المحاولة مرة أ
           }).catch((releaseError) => {
             console.warn('Failed to release uncertain login claim:', releaseError);
           });
-          return 'bad';
+          return;
         }
       }
 
@@ -182,18 +182,13 @@ showToast('تعذر تسجيل الدخول. يرجى المحاولة مرة أ
         if ((account as Garage | undefined)?.status === 'pending' || (account as Garage | undefined)?.status === 'rejected') {
           showToast('عذراً، هذا الحساب قيد المراجعة والإنشاء من قبل الإدارة', 'error');
           await releaseEntitySession({ role: 'garage', entityId, sessionId, uid }).catch(() => {});
-          return 'bad';
+          return;
         }
       }
 
       const cleanAccount = account ? { ...account } : null;
       if (cleanAccount && cleanAccount.pin) {
         delete (cleanAccount as { pin?: string }).pin;
-      }
-
-      if (onVerified) {
-        onVerified();
-        await new Promise((resolve) => setTimeout(resolve, 650));
       }
 
       setLoginPhone('');
@@ -208,7 +203,6 @@ showToast('تعذر تسجيل الدخول. يرجى المحاولة مرة أ
         setView('garage');
       }
 
-      return 'ok';
     } catch (err: unknown) {
       console.error('Login critical error:', err);
       const errMsg = (err as { message?: string } | null | undefined)?.message || String(err);
@@ -220,7 +214,6 @@ showToast('تعذر تسجيل الدخول. يرجى المحاولة مرة أ
       } else {
         showToast('تعذر تسجيل الدخول. يرجى المحاولة مرة أخرى', 'error');
       }
-      return 'bad';
     } finally {
       setIsLoading(false);
     }
