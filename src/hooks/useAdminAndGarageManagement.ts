@@ -1,5 +1,6 @@
 import { useCallback, useRef, useMemo } from 'react';
-import { Garage } from '../types';
+import { Garage, Delegate, View } from '../types';
+import type { GarageCreationInput } from '../domain/garage/validation';
 import { delegateService, garageService } from '../services';
 import { deleteGarageWithRecovery, garageDeletionFailureMessage } from '../services/garageDeletionService';
 import type { GarageDeletionProgress } from '../services/garageDeletionService';
@@ -9,18 +10,18 @@ import { normalizeDigits, normalizePhone } from '../utils/plates';
 
 import { logDiagnostic } from '../utils/authDiagnosticLogger';
 import { classifyAuthFailure } from '../utils/classifyAuthFailure';
-import { ensureDeviceSession, getDeviceSessionUser } from '../services/deviceSession';
+import { ensureDeviceSession, getDeviceSessionUser, type DeviceSessionUser } from '../services/deviceSession';
 
 interface UseAdminAndGarageManagementProps {
   allGarages: Garage[];
-  delegate: any | null;
+  delegate: Delegate | null;
   loginPhone: string;
   setLoginPhone: (s: string) => void;
-  setUser: (u: any) => void;
+  setUser: (u: DeviceSessionUser | null) => void;
   setGarage: (g: Garage | null) => void;
-  setDelegate: (d: any | null) => void;
+  setDelegate: (d: Delegate | null) => void;
   setSelectedGarageForDetails: (g: Garage | null) => void;
-  setView: (view: any) => void;
+  setView: (view: View) => void;
   setIsLoading: (b: boolean) => void;
   setShowDeleteConfirm: (b: boolean) => void;
   setGarageDeletionProgress: (p: GarageDeletionProgress | null) => void;
@@ -30,6 +31,14 @@ interface UseAdminAndGarageManagementProps {
   closeKeyboard: () => void;
   showToast: (msg: string, type?: 'success' | 'error' | 'info') => void;
   refreshAdminLists: () => Promise<void>;
+}
+
+interface GarageFormPayload extends GarageCreationInput {
+  hasMonthlySubscribers?: boolean;
+  createdByDelegateId?: string;
+  createdByDelegateName?: string;
+  isPending?: boolean;
+  [key: string]: unknown;
 }
 
 export function useAdminAndGarageManagement({
@@ -85,9 +94,9 @@ export function useAdminAndGarageManagement({
           currentUser = await ensureDeviceSession();
           setUser(currentUser);
           logDiagnostic('LOGIN_DEVICE_SESSION_BOOTSTRAP_SUCCESS', { uid: currentUser.uid });
-        } catch (authErr: any) {
+        } catch (authErr: unknown) {
           logDiagnostic('LOGIN_DEVICE_SESSION_BOOTSTRAP_FAILED', {
-            error: authErr?.message || String(authErr),
+            error: (authErr as { message?: string } | null | undefined)?.message || String(authErr),
           });
           console.error("Device session bootstrap failed during login:", authErr);
 showToast('تعذر تسجيل الدخول. يرجى المحاولة مرة أخرى', 'error');
@@ -137,13 +146,13 @@ showToast('تعذر تسجيل الدخول. يرجى المحاولة مرة أ
             pin: cleanInput
           });
           logDiagnostic('LOGIN_CLAIM_SESSION_SUCCESS', { role, entityId });
-        } catch (claimErr: any) {
+        } catch (claimErr: unknown) {
           logDiagnostic('LOGIN_CLAIM_SESSION_FAILED', {
-            error: claimErr?.message || String(claimErr),
-            code: claimErr?.code || null,
+            error: (claimErr as { message?: string } | null | undefined)?.message || String(claimErr),
+            code: (claimErr as { code?: string } | null | undefined)?.code || null,
           });
           console.warn('Login session claim error:', claimErr);
-          const errMsg = claimErr?.message || String(claimErr);
+          const errMsg = (claimErr as { message?: string } | null | undefined)?.message || String(claimErr);
           if (errMsg.includes('permission') || errMsg.includes('Permission')) {
             showToast('انتهت الجلسة لعدم النشاط، يرجى تسجيل الدخول مجدداً', 'error');
           } else {
@@ -194,10 +203,10 @@ showToast('تعذر تسجيل الدخول. يرجى المحاولة مرة أ
         setView('garage');
       }
 
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Login critical error:', err);
-      const errMsg = err?.message || String(err);
-      const errCode = err?.code || '';
+      const errMsg = (err as { message?: string } | null | undefined)?.message || String(err);
+      const errCode = (err as { code?: string } | null | undefined)?.code || '';
       if (errCode === 'RATE_LIMIT_EXCEEDED' || errCode === 'RATE_LIMITER_UNAVAILABLE' || errMsg.includes('RATE_LIMIT')) {
         showToast('محاولات كثيرة خاطئة. انتظر دقيقة ثم حاول مرة أخرى', 'error');
       } else if (errMsg.includes('permission') || errMsg.includes('Permission')) {
@@ -221,7 +230,7 @@ showToast('تعذر تسجيل الدخول. يرجى المحاولة مرة أ
     try {
       const form = e.currentTarget;
       const formData = new FormData(form);
-      const data: any = Object.fromEntries(formData.entries());
+      const data = Object.fromEntries(formData.entries()) as GarageFormPayload;
 
       // Trial credits are no longer set at creation — the Worker forces
       // isTrial: false and grants a 7-day trial package automatically on admin approval.
@@ -314,9 +323,9 @@ showToast('تعذر تسجيل الدخول. يرجى المحاولة مرة أ
         showToast(result.error || 'حدث خطأ أثناء إنشاء الجراج', 'error');
         return false;
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('createNewGarage error:', err);
-      showToast(err.message || 'حدث خطأ أثناء إنشاء الجراج', 'error');
+      showToast((err as { message?: string }).message || 'حدث خطأ أثناء إنشاء الجراج', 'error');
       return false;
     } finally {
       setIsLoading(false);

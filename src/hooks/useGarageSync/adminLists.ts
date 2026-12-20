@@ -6,12 +6,13 @@
  */
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { Garage } from '../../types';
+import type { DeviceSessionUser } from '../../services/deviceSession';
 import { delegateService, garageService } from '../../services';
 
 interface UseAdminListsProps {
   isSessionReady: boolean;
   isAuthReady: boolean;
-  user: any;
+  user: DeviceSessionUser | null;
   view: string;
   selectedGarageForDetails: Garage | null;
   setSelectedGarageForDetails: (g: Garage | null) => void;
@@ -31,8 +32,8 @@ export function useAdminLists({
   const [adminDelegateHasMore, setAdminDelegateHasMore] = useState(false);
   const [adminListsLoading, setAdminListsLoading] = useState(false);
   const [adminListsError, setAdminListsError] = useState(false);
-  const adminGarageCursorRef = useRef<any>(null);
-  const adminDelegateCursorRef = useRef<any>(null);
+  const adminGarageCursorRef = useRef<string | null>(null);
+  const adminDelegateCursorRef = useRef<string | null>(null);
   const adminGarageLoadingRef = useRef(false);
   const adminDelegateLoadingRef = useRef(false);
   const adminGarageRequestVersionRef = useRef(0);

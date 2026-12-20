@@ -1,7 +1,18 @@
+import type { Delegate } from '../types';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useGarageSync } from './useGarageSync';
+
+
+const makeDelegate = (overrides: { id: string; name: string }): Delegate => ({
+  id: overrides.id,
+  name: overrides.name,
+  phone: '01000000000',
+  pin: '12345',
+  role: 'delegate',
+  createdAt: new Date('2026-01-01T00:00:00.000Z'),
+});
 
 const serviceMocks = vi.hoisted(() => ({
   getDashboardData: vi.fn(),
@@ -84,7 +95,7 @@ describe('useGarageSync Delegate dashboard polling (FE-003)', () => {
       ({ isSessionReady }: { isSessionReady: boolean }) => useGarageSync({
         ...baseProps,
         isSessionReady,
-        delegate: { id: 'delegate-1', name: 'Initial delegate' }
+        delegate: makeDelegate({ id: 'delegate-1', name: 'Initial delegate' })
       }),
       { initialProps: { isSessionReady: false } }
     );
@@ -112,7 +123,7 @@ describe('useGarageSync Delegate dashboard polling (FE-003)', () => {
 
     const baseProps = createBaseProps();
     const { result, unmount } = renderHook(() => {
-      const [delegate, setDelegate] = useState({ id: 'delegate-1', name: 'Initial delegate' });
+      const [delegate, setDelegate] = useState<Delegate | null>(makeDelegate({ id: 'delegate-1', name: 'Initial delegate' }));
       const sync = useGarageSync({ ...baseProps, delegate, setDelegate });
       return { delegate, sync };
     });
@@ -137,7 +148,7 @@ describe('useGarageSync Delegate dashboard polling (FE-003)', () => {
 
     const baseProps = createBaseProps();
     const { result, unmount } = renderHook(() => {
-      const [delegate, setDelegate] = useState({ id: 'delegate-1', name: 'Initial delegate' });
+      const [delegate, setDelegate] = useState<Delegate | null>(makeDelegate({ id: 'delegate-1', name: 'Initial delegate' }));
       const sync = useGarageSync({ ...baseProps, delegate, setDelegate });
       return { delegate, setDelegate, sync };
     });
@@ -163,7 +174,7 @@ describe('useGarageSync Delegate dashboard polling (FE-003)', () => {
     expect(serviceMocks.getDashboardData).toHaveBeenCalledTimes(2);
     expect(serviceMocks.getDashboardData.mock.calls.every(([delegateId]) => delegateId === 'delegate-1')).toBe(true);
 
-    act(() => result.current.setDelegate({ id: 'delegate-2', name: 'Switched delegate' }));
+    act(() => result.current.setDelegate(makeDelegate({ id: 'delegate-2', name: 'Switched delegate' })));
     await act(async () => {
       await Promise.resolve();
     });
@@ -186,7 +197,7 @@ describe('useGarageSync Delegate dashboard polling (FE-003)', () => {
     const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
     const { unmount } = renderHook(() => useGarageSync({
       ...createBaseProps(),
-      delegate: { id: 'delegate-1', name: 'Initial delegate' }
+      delegate: makeDelegate({ id: 'delegate-1', name: 'Initial delegate' })
     }));
 
     await act(async () => {
@@ -218,7 +229,7 @@ describe('useGarageSync Delegate dashboard polling (FE-003)', () => {
     const setDelegate = vi.fn();
     const { unmount } = renderHook(() => useGarageSync({
       ...baseProps,
-      delegate: { id: 'delegate-1', name: 'Initial delegate' },
+      delegate: makeDelegate({ id: 'delegate-1', name: 'Initial delegate' }),
       setDelegate
     }));
 
@@ -243,7 +254,7 @@ describe('useGarageSync Delegate dashboard polling (FE-003)', () => {
 
     const { unmount } = renderHook(() => useGarageSync({
       ...createBaseProps(),
-      delegate: { id: 'delegate-1', name: 'Initial delegate' }
+      delegate: makeDelegate({ id: 'delegate-1', name: 'Initial delegate' })
     }));
 
     expect(serviceMocks.getDashboardData).toHaveBeenCalledTimes(1);
@@ -286,7 +297,7 @@ describe('useGarageSync Delegate dashboard polling (FE-003)', () => {
 
     const baseProps = createBaseProps();
     const { result, unmount } = renderHook(() => {
-      const [delegate, setDelegate] = useState({ id: 'delegate-1', name: 'First delegate' });
+      const [delegate, setDelegate] = useState<Delegate | null>(makeDelegate({ id: 'delegate-1', name: 'First delegate' }));
       const sync = useGarageSync({ ...baseProps, delegate, setDelegate });
       return { delegate, setDelegate, sync };
     });
@@ -300,11 +311,11 @@ describe('useGarageSync Delegate dashboard polling (FE-003)', () => {
     });
     expect(serviceMocks.getDashboardDataPage).toHaveBeenCalledTimes(1);
 
-    act(() => result.current.setDelegate({ id: 'delegate-2', name: 'Other delegate' }));
+    act(() => result.current.setDelegate(makeDelegate({ id: 'delegate-2', name: 'Other delegate' })));
     await act(async () => {
       await Promise.resolve();
     });
-    act(() => result.current.setDelegate({ id: 'delegate-1', name: 'First delegate again' }));
+    act(() => result.current.setDelegate(makeDelegate({ id: 'delegate-1', name: 'First delegate again' })));
     await act(async () => {
       await Promise.resolve();
     });
@@ -326,7 +337,7 @@ describe('useGarageSync Delegate dashboard polling (FE-003)', () => {
   it('loads only created and referred garage continuations when requested', async () => {
     vi.useRealTimers();
     const initial = {
-      delegate: { id: 'delegate-1', name: 'Delegate' },
+      delegate: makeDelegate({ id: 'delegate-1', name: 'Delegate' }),
       garages: [{ id: 'garage-1' }],
       pagination: {
         createdGarages: { hasMore: true, nextCursor: 'created-cursor' },
@@ -676,7 +687,7 @@ describe('useGarageSync Delegate dashboard polling (FE-003)', () => {
 
     const { result, unmount } = renderHook(() => useGarageSync({
       ...createBaseProps(),
-      delegate: { id: 'delegate-1', name: 'Delegate' },
+      delegate: makeDelegate({ id: 'delegate-1', name: 'Delegate' }),
     }));
 
     await act(async () => {

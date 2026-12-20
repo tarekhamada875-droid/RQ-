@@ -6,16 +6,17 @@
  */
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { getDeviceSessionUser } from '../../services/deviceSession';
+import type { Delegate, Garage, View } from '../../types';
 import { releaseEntitySession, type EntityRole } from '../../services/authService';
 
 interface UseLogoutFlowProps {
   view: string;
-  garage: any | null;
-  delegate: any | null;
+  garage: Garage | null;
+  delegate: Delegate | null;
   sessionId: string;
-  setGarage: (g: any | null) => void;
-  setDelegate: (d: any | null) => void;
-  setView: (view: any) => void;
+  setGarage: (g: Garage | null) => void;
+  setDelegate: (d: Delegate | null) => void;
+  setView: (view: View) => void;
   showToast: (msg: string, type?: 'success' | 'error' | 'info') => void;
 }
 
@@ -140,10 +141,10 @@ export function useLogoutFlow({
 
   // API Session Expiration Listener
   useEffect(() => {
-    const handleApiSessionExpired = (e: any) => {
+    const handleApiSessionExpired = (e: Event) => {
       if (isDeliberateLogoutRef.current) return;
-      console.warn('[Session] Global api-session-expired event detected. Triggering forced logout:', e.detail);
-      const detail = e.detail || {};
+      const detail = (e as CustomEvent<{ error?: string }>).detail || {};
+      console.warn('[Session] Global api-session-expired event detected. Triggering forced logout:', detail);
       const msg = detail.error || 'انتهت الجلسة لعدم النشاط، يرجى تسجيل الدخول مجدداً';
       showLogoutToastOnce(msg);
       handleLogout(true);
