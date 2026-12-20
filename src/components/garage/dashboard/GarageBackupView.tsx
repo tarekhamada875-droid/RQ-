@@ -201,9 +201,6 @@ export const GarageBackupView = memo(
         : Date.now() - lastBackupAt > SEVEN_DAYS_MS
           ? formatStaleDays(lastBackupAt)
           : null;
-    const awakeLine = urgentLine ?? (counts
-      ? `${formatNumberAr(counts.cars)} سيارة · ${formatNumberAr(counts.subscribers)} مشتركين`
-      : 'سياراتك ومشتركينك كلهم');
 
     return (
       <div
@@ -329,17 +326,28 @@ export const GarageBackupView = memo(
                 {ringGlyph}
               </span>
               <span className="text-3xl font-black leading-snug text-center">{headline}</span>
-              <span
-                className={`text-base font-bold text-center ${
-                  saved
-                    ? 'text-white/85'
-                    : urgentLine
-                      ? 'text-amber-300 dark:text-amber-300'
-                      : 'text-white/70 dark:text-slate-300'
-                }`}
-              >
-                {saved ? asleepLine : awakeLine}
-              </span>
+              {saved ? (
+                <span className="text-base font-bold text-center text-white/85">{asleepLine}</span>
+              ) : urgentLine ? (
+                <span className="text-base font-bold text-center text-amber-300 dark:text-amber-300">
+                  {urgentLine}
+                </span>
+              ) : counts ? (
+                <span className="flex items-center justify-center gap-3" dir="rtl">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/10 px-3 py-1 text-base font-bold text-white dark:text-slate-100">
+                    <span className="tabular-nums">{formatNumberAr(counts.cars)}</span>
+                    <span>سيارة</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/10 px-3 py-1 text-base font-bold text-white dark:text-slate-100">
+                    <span className="tabular-nums">{formatNumberAr(counts.subscribers)}</span>
+                    <span>مشتركين</span>
+                  </span>
+                </span>
+              ) : (
+                <span className="text-base font-bold text-center text-white/70 dark:text-slate-300">
+                  سياراتك ومشتركينك كلهم
+                </span>
+              )}
             </button>
 
             <button
@@ -349,7 +357,7 @@ export const GarageBackupView = memo(
               className="min-h-[100px] w-full rounded-2xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 outline-none disabled:opacity-60 flex flex-col items-center justify-center gap-1.5 px-4 py-4"
             >
               <span className="text-3xl font-black leading-none" aria-hidden="true">↑</span>
-              <span className="font-black text-base">{'ارجّع نسخة قديمة'}</span>
+              <span className="font-black text-base">{'ارفع نسخة مختلفة'}</span>
             </button>
             <input
               ref={fileInputRef}
