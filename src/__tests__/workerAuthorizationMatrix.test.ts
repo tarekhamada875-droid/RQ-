@@ -1,18 +1,16 @@
-import { describe, expect, it, beforeEach, vi } from 'vitest';
-import { MockFirestore, installDefaultWorkerTestSessionHeaders } from '../../server/workerTestFirestore';
-import { installD1BackendEnv, type D1BackendTestState } from '../../server/workerTestD1';
+import { describe, expect, it, beforeEach } from 'vitest';
+import { installD1BackendEnv, type D1BackendTestState, installWorkerTestSessionHeaders } from '../../server/workerTestD1';
 import { createTestD1 } from '../../server/db/testD1';
 import { insertGarage } from '../../server/db/repos/garages';
 import { upsertSession, upsertSessionIndex } from '../../server/db/repos/sessions';
 import { hashSessionId } from '../../server/auth/sessionMarkers';
 import { __resetAllAuthCachesForTests } from '../../server/authCache';
 
-const mockDb = new MockFirestore();
 const d1State: D1BackendTestState = { db: null };
 
 import { api } from '../../server/api';
 
-installDefaultWorkerTestSessionHeaders(api as any, mockDb, d1State);
+installWorkerTestSessionHeaders(api as any, d1State);
 installD1BackendEnv(api as any, d1State);
 
 const tokens = {
@@ -32,24 +30,10 @@ async function call(path: string, token: string, init: RequestInit = {}) {
   ) {
     const sessionId = `matrix-session-${token}`;
     const roleDetails = token === 'valid-admin-token'
-      ? { uid: 'admin-uid', role: 'admin', entityId: 'auth_pin', sessions: 'admin_sessions', collection: 'admin_settings', documentId: 'auth_pin' }
+      ? { uid: 'admin-uid', role: 'admin', entityId: 'auth_pin', collection: 'admin_settings' }
       : token === 'valid-delegate-token'
-        ? { uid: 'delegate-uid', role: 'delegate', entityId: 'delegate-a', sessions: 'delegate_sessions', collection: 'delegates', documentId: 'delegate-a' }
-        : { uid: 'garage-uid-garage-a', role: 'garage', entityId: 'garage-a', sessions: 'garage_sessions', collection: 'garages', documentId: 'garage-a' };
-    // Root session docs are retired (#937) — the device doc is the auth record.
-    mockDb.seed(`${roleDetails.sessions}/${roleDetails.uid}/sessions/${sessionId}`, {
-      uid: roleDetails.uid,
-      role: roleDetails.role,
-      entityId: roleDetails.entityId,
-      sessionId,
-      isActive: true,
-      lastActive: new Date()
-    });
-    const entityPath = `${roleDetails.collection}/${roleDetails.documentId}`;
-    const currentEntity = mockDb.records.get(entityPath) || {};
-    mockDb.seed(entityPath, {
-      ...currentEntity
-    });
+        ? { uid: 'delegate-uid', role: 'delegate', entityId: 'delegate-a', collection: 'delegates' }
+        : { uid: 'garage-uid-garage-a', role: 'garage', entityId: 'garage-a', collection: 'garages' };
     if (d1State.db) {
       // Under the D1 backend the auth middleware resolves sessions from the
       // sessions/session_index tables — mirror the session fixture as rows.
@@ -124,17 +108,12 @@ async function seedD1Session(opts: {
 
 describe('Worker role and garage-scope authorization matrix', () => {
   beforeEach(async () => {
-    mockDb.clear();
     d1State.db = createTestD1();
     await insertGarage(d1State.db, { id: 'garage-a', name: 'Garage Alpha', createdAt: Date.now(), updatedAt: Date.now() });
     await insertGarage(d1State.db, { id: 'garage-b', name: 'Garage Beta', createdAt: Date.now(), updatedAt: Date.now() });
     // PR-F: clear auth caches between tests so each test sees a fresh
-    // (uncached) auth flow. Without this, the first test's session
-    // resolution populates the cache, and subsequent tests hit the cache
-    // (0 Firestore reads) — which breaks assertions on requestedPaths.
+    // (uncached) auth flow.
     __resetAllAuthCachesForTests();
-    mockDb.seed('garages/garage-a', { id: 'garage-a', name: 'Garage Alpha' });
-    mockDb.seed('garages/garage-b', { id: 'garage-b', name: 'Garage Beta' });
   });
 
   it.each([
@@ -156,36 +135,21 @@ describe('Worker role and garage-scope authorization matrix', () => {
     expect(await response.json()).toMatchObject({ success: false, error: 'SESSION_REVOKED' });
   });
 
-  it('checks only the verified role session paths for an active garage session', async () => {
-    const documentPathSpy = vi.spyOn(mockDb, 'doc');
-    try {
-      const response = await call('/api/garages/garage-a', tokens.garage);
-      expect(response.status).toBe(200);
-      const requestedPaths = documentPathSpy.mock.calls.map(([path]) => path);
-      expect(requestedPaths).not.toContain('garage_sessions/garage-uid-garage-a');
-      expect(requestedPaths).not.toContain('admin_sessions/garage-uid-garage-a');
-      expect(requestedPaths).not.toContain('delegate_sessions/garage-uid-garage-a');
-    } finally {
-      documentPathSpy.mockRestore();
-    }
+  it('authenticates an active garage session through the D1 session tables', async () => {
+    // The legacy-probe spy assertions went away with the Firestore backend:
+    // the auth middleware is D1-only, so probing retired role collections is
+    // impossible by construction.
+    const response = await call('/api/garages/garage-a', tokens.garage);
+    expect(response.status).toBe(200);
   });
 
-  it('resolves an indexed garage session without probing the four legacy role collections', async () => {
+  it('resolves an indexed garage session from the D1 session_index row', async () => {
     const sessionId = 'indexed-garage-session';
     const uid = 'garage-uid-garage-a';
     await seedD1Session({ uid, sessionId, role: 'garage', entityId: 'garage-a', garageId: 'garage-a' });
 
-    const documentPathSpy = vi.spyOn(mockDb, 'doc');
-    try {
-      const response = await call('/api/garages/garage-a', tokens.garage, { headers: { 'x-session-id': sessionId } });
-      expect(response.status).toBe(200);
-      const requestedPaths = documentPathSpy.mock.calls.map(([path]) => path);
-      expect(requestedPaths).not.toContain(`garage_sessions/${uid}`);
-      expect(requestedPaths).not.toContain(`admin_sessions/${uid}`);
-      expect(requestedPaths).not.toContain(`delegate_sessions/${uid}`);
-    } finally {
-      documentPathSpy.mockRestore();
-    }
+    const response = await call('/api/garages/garage-a', tokens.garage, { headers: { 'x-session-id': sessionId } });
+    expect(response.status).toBe(200);
   });
 
   it.each([

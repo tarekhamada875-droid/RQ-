@@ -1,17 +1,15 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { MockFirestore, installDefaultWorkerTestSessionHeaders } from '../../server/workerTestFirestore';
 import { __resetAllAuthCachesForTests } from '../../server/authCache';
-import { installD1BackendEnv, type D1BackendTestState } from '../../server/workerTestD1';
+import { installD1BackendEnv, type D1BackendTestState, installWorkerTestSessionHeaders } from '../../server/workerTestD1';
 import { createTestD1 } from '../../server/db/testD1';
 import { insertDelegate } from '../../server/db/repos/delegates';
 import { insertGarage } from '../../server/db/repos/garages';
 import { insertSubscriber } from '../../server/db/repos/subscribers';
 
-const mockDb = new MockFirestore();
 const d1State: D1BackendTestState = { db: null };
 
 import { api } from '../../server/api';
-installDefaultWorkerTestSessionHeaders(api, mockDb, d1State);
+installWorkerTestSessionHeaders(api, d1State);
 installD1BackendEnv(api as any, d1State);
 
 describe('CF4 — Cloudflare Worker Read-Heavy Business Routes', () => {
@@ -19,18 +17,10 @@ describe('CF4 — Cloudflare Worker Read-Heavy Business Routes', () => {
   const workerEnv = { BACKEND_OPERATOR_TOKEN: operatorToken };
 
   beforeEach(() => {
-    mockDb.clear();
     d1State.db = null;
     // PR-F: reset auth caches between tests so each test sees a fresh
     // (uncached) auth flow.
     __resetAllAuthCachesForTests();
-    mockDb.seed('garages/test-garage', {
-      name: 'Summary Test Garage',
-      hourlyRate: 10,
-      overnightRate: 50,
-      status: 'approved',
-      dailyCapacity: 40
-    });
   });
 
   // Ported from the removed /api/check-subscriber route tests (2026-11-21):

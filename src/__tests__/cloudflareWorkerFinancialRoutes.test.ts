@@ -1,41 +1,22 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { MockFirestore, installDefaultWorkerTestSessionHeaders } from '../../server/workerTestFirestore';
-import { installD1BackendEnv, type D1BackendTestState } from '../../server/workerTestD1';
+import { installD1BackendEnv, type D1BackendTestState, installWorkerTestSessionHeaders } from '../../server/workerTestD1';
 import { createTestD1 } from '../../server/db/testD1';
 import { insertDelegate } from '../../server/db/repos/delegates';
 import { insertGarage } from '../../server/db/repos/garages';
 
-const mockDb = new MockFirestore();
 const d1State: D1BackendTestState = { db: null };
 
 import { api } from '../../server/api';
-installDefaultWorkerTestSessionHeaders(api, mockDb, d1State);
+installWorkerTestSessionHeaders(api, d1State);
 installD1BackendEnv(api as any, d1State);
 
 describe('CF7 — Cloudflare Worker Financial, Recharge & Reporting Routes', () => {
   const operatorToken = 'test-operator-token-32-chars-long!!';
   const workerEnv = { BACKEND_OPERATOR_TOKEN: operatorToken };
-  const testGarageId = 'worker-test-garage-cf7';
   const testDelegateId = 'worker-test-delegate-cf7';
 
-  beforeEach(async () => {
-    mockDb.clear();
+  beforeEach(() => {
     d1State.db = null;
-    mockDb.seed(`garages/${testGarageId}`, {
-      name: 'Financial Test Garage',
-      balance: 100,
-      balanceExpiry: '2026-10-01',
-      dailyCapacity: 50,
-      isTrial: false,
-      createdByDelegateId: testDelegateId
-    });
-
-    mockDb.seed(`delegates/${testDelegateId}`, {
-      name: 'Financial Delegate',
-      phone: '01012345678',
-      totalRechargedAmount: 500,
-      totalCommissionEarned: 100
-    });
   });
 
   it('pages delegate garages only and rejects unknown sections without querying them', async () => {

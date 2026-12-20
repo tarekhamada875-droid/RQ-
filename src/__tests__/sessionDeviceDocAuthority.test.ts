@@ -26,65 +26,22 @@
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { hashSessionId } from '../../server/auth/sessionMarkers';
-import { MockFirestore, installDefaultWorkerTestSessionHeaders } from '../../server/workerTestFirestore';
-import { installD1BackendEnv, type D1BackendTestState } from '../../server/workerTestD1';
+import { installD1BackendEnv, type D1BackendTestState, installWorkerTestSessionHeaders } from '../../server/workerTestD1';
 import { createTestD1 } from '../../server/db/testD1';
 import { insertGarage } from '../../server/db/repos/garages';
 import { upsertSession, upsertSessionIndex } from '../../server/db/repos/sessions';
 
-const mockDb = new MockFirestore();
 const d1State: D1BackendTestState = { db: null };
 
 import { api } from '../../server/api';
 import { __resetAllAuthCachesForTests } from '../../server/authCache';
 
-installDefaultWorkerTestSessionHeaders(api as any, mockDb, d1State);
+installWorkerTestSessionHeaders(api as any, d1State);
 installD1BackendEnv(api as any, d1State);
 
 const GARAGE_UID = 'garage-uid-garage-a';
 const GARAGE_ID = 'garage-a';
 const SESSION_A = 'device-a';
-
-function seedLiveDeviceWithoutEntityMarker(): void {
-  const now = new Date();
-  mockDb.seed('garages/garage-a', {
-    id: GARAGE_ID,
-    name: 'Garage Alpha',
-    // The incident state: another device's session is marked, this device's
-    // entry was lost by one of the shared-array writers. No activeSessionIds
-    // entry and no currentSessionId pointing at device-a.
-    activeSessionIds: ['some-other-device'],
-    currentSessionId: 'some-other-device'
-  });
-  mockDb.seed(`garage_sessions/${GARAGE_UID}`, {
-    uid: GARAGE_UID,
-    role: 'garage',
-    entityId: GARAGE_ID,
-    sessionId: SESSION_A,
-    isActive: true,
-    activeSessionIds: [SESSION_A],
-    lastActive: now
-  });
-  mockDb.seed(`garage_sessions/${GARAGE_UID}/sessions/${SESSION_A}`, {
-    uid: GARAGE_UID,
-    role: 'garage',
-    entityId: GARAGE_ID,
-    garageId: GARAGE_ID,
-    sessionId: SESSION_A,
-    isActive: true,
-    createdAt: now,
-    lastActive: now
-  });
-  mockDb.seed(`session_index/${hashSessionId(`${GARAGE_UID}:${SESSION_A}`)}`, {
-    uid: GARAGE_UID,
-    sessionHash: hashSessionId(SESSION_A),
-    role: 'garage',
-    entityCollection: 'garages',
-    entityId: GARAGE_ID,
-    isActive: true,
-    lastActive: now
-  });
-}
 
 // Batch 9: validate-or-refresh-session is D1-only. This test arms D1 with
 // the same live-device state (sessions + session_index + entity row) so the
@@ -155,20 +112,20 @@ async function seedD1Session(opts: { sessionId: string; isActive?: boolean; last
 
 describe('device-doc session authority (2026-11-13 incident)', () => {
   beforeEach(async () => {
-    mockDb.clear();
     await armD1();
     __resetAllAuthCachesForTests();
   });
 
   it('authenticates a live device whose entity marker was lost by another writer', async () => {
-    seedLiveDeviceWithoutEntityMarker();
+    // D1 entities carry no shared marker array at all, so the incident state
+    // (marker missing) is the constant condition; the device session row is
+    // the auth record.
     await seedD1Session({ sessionId: SESSION_A });
     const response = await garageRequest('/api/system-config');
     expect(response.status).toBe(200);
   });
 
   it('does not deactivate a live device doc during validate-or-refresh when the entity marker is missing', async () => {
-    seedLiveDeviceWithoutEntityMarker();
     await armD1ForValidateOrRefresh();
     const response = await garageRequest('/api/auth/validate-or-refresh-session', {
       method: 'POST',
@@ -183,31 +140,20 @@ describe('device-doc session authority (2026-11-13 incident)', () => {
   });
 
   it('still rejects a genuinely revoked (deactivated) device doc', async () => {
-    seedLiveDeviceWithoutEntityMarker();
-    mockDb.seed(`garage_sessions/${GARAGE_UID}/sessions/${SESSION_A}`, {
-      uid: GARAGE_UID,
-      role: 'garage',
-      entityId: GARAGE_ID,
-      garageId: GARAGE_ID,
-      sessionId: SESSION_A,
-      isActive: false, // admin revoked this device
-      createdAt: new Date(),
-      lastActive: new Date()
-    });
+    await seedD1Session({ sessionId: SESSION_A, isActive: false });
     const response = await garageRequest('/api/system-config');
     expect(response.status).toBe(401);
     expect(await response.json()).toMatchObject({ success: false, error: 'SESSION_REVOKED' });
   });
 
   it('still rejects the device when the entity was deleted', async () => {
-    seedLiveDeviceWithoutEntityMarker();
-    mockDb.records.delete('garages/garage-a');
+    await seedD1Session({ sessionId: SESSION_A });
+    await d1State.db!.prepare('DELETE FROM garages WHERE id = ?').bind(GARAGE_ID).run();
     const response = await garageRequest('/api/system-config');
     expect(response.status).toBe(401);
   });
 
   it('still reports expiry (not revocation) for an idle-expired device doc', async () => {
-    seedLiveDeviceWithoutEntityMarker();
     const stale = Date.now() - 25 * 60 * 60 * 1000;
     await seedD1Session({ sessionId: SESSION_A, lastActive: stale });
     const response = await garageRequest('/api/system-config');
@@ -222,7 +168,6 @@ describe('device-doc session authority (2026-11-13 incident)', () => {
     // gone. New logins need the NEW PIN; existing sessions stay bounded by the
     // 24h idle expiry and remain revocable per device
     // (DELETE /api/auth/sessions/:key) or fleet-wide (invalidate-all-sessions).
-    seedLiveDeviceWithoutEntityMarker();
     // Firebase erasure PR 2 batch 7: update-pin is D1-only — arm D1, mirror
     // the admin and device sessions as D1 rows, and pin the no-kick contract
     // against the D1 session tables.
@@ -235,19 +180,6 @@ describe('device-doc session authority (2026-11-13 incident)', () => {
     await db.prepare('INSERT OR IGNORE INTO admin_settings (id, updatedAt) VALUES (?, ?)').bind('auth_pin', now).run();
     await upsertSession(db, { role: 'garage', uid: GARAGE_UID, sessionId: SESSION_A, entityId: GARAGE_ID, garageId: GARAGE_ID, isActive: true, lastActive: now, createdAt: now, updatedAt: now });
     await upsertSessionIndex(db, { id: hashSessionId(`${GARAGE_UID}:${SESSION_A}`), uid: GARAGE_UID, sessionHash: hashSessionId(SESSION_A), role: 'garage', entityCollection: 'garages', entityId: GARAGE_ID, garageId: GARAGE_ID, isActive: true, lastActive: now, updatedAt: now });
-    mockDb.seed('admin_sessions/admin-uid', {
-      uid: 'admin-uid', role: 'admin', entityId: 'auth_pin', sessionId: 'admin-session',
-      isActive: true, activeSessionIds: ['admin-session'], lastActive: new Date()
-    });
-    mockDb.seed('admin_sessions/admin-uid/sessions/admin-session', {
-      uid: 'admin-uid', role: 'admin', entityId: 'auth_pin', sessionId: 'admin-session',
-      isActive: true, lastActive: new Date()
-    });
-    mockDb.seed('admin_settings/auth_pin', { activeSessionIds: ['admin-session'], currentSessionId: 'admin-session' });
-    mockDb.seed(`session_index/${hashSessionId('admin-uid:admin-session')}`, {
-      uid: 'admin-uid', sessionHash: hashSessionId('admin-session'), role: 'admin',
-      entityCollection: 'admin_settings', entityId: 'auth_pin', isActive: true, lastActive: new Date()
-    });
 
     const response = await api.fetch(new Request('http://localhost/api/people/update-pin', {
       method: 'POST',
@@ -262,10 +194,6 @@ describe('device-doc session authority (2026-11-13 incident)', () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ success: true });
     // The live device under the OLD PIN stays active — no kick anywhere.
-    expect(mockDb.records.get(`garage_sessions/${GARAGE_UID}/sessions/${SESSION_A}`)?.isActive).toBe(true);
-    expect(mockDb.records.get(`session_index/${hashSessionId(`${GARAGE_UID}:${SESSION_A}`)}`)?.isActive).toBe(true);
-    // The admin's own session (different entity) is untouched.
-    expect(mockDb.records.get('admin_sessions/admin-uid/sessions/admin-session')?.isActive).toBe(true);
     const deviceRow = await db.prepare('SELECT isActive FROM sessions WHERE sessionId = ?').bind(SESSION_A).first() as any;
     expect(Number(deviceRow?.isActive)).toBe(1);
     const adminRow = await db.prepare('SELECT isActive FROM sessions WHERE sessionId = ?').bind('admin-session').first() as any;
