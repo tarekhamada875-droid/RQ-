@@ -1,12 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-// Audit regression (2026-11-21): /api/people/update-pin had (a) NO rate
-// limit — any authorized caller could probe candidate PINs against
-// checkPinAvailabilityAcrossAllD1 indefinitely and learn which PINs exist
-// across all roles; and (b) it returned takenBy.name to EVERY role — so
-// probing harvested account owner names. Now: same DO limiter as
-// /api/auth/check-pin-availability (fail-closed when unavailable), and the
-// owner name is only disclosed to admins.
 
 vi.mock('./sessionInfrastructure', () => ({
   requireWorkerAuth: vi.fn((_c, next) => next()),

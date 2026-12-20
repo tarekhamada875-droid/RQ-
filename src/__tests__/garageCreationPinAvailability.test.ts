@@ -58,9 +58,6 @@ describe('Garage Creation PIN Availability & Validation', () => {
           } as any;
         }
 
-        // Phase 1.3 (owner connected-audit): the Worker is authoritative for
-        // garage name/phone uniqueness and rejects with distinct codes. The
-        // service must translate them into Arabic user-facing messages.
         if (body.name === 'جراج الاسم المكرر') {
           return {
             ok: false,

@@ -117,24 +117,12 @@ export const AdminDashboard = memo(({
     mainScrollRef,
   } = useAdminGarageLists(allGarages);
 
-  // Phase 3 (owner connected-audit plan): server-authoritative search. While
-  // the query is active and the server has answered, its result set replaces
-  // the local page-filtered list. Until then (debounce, <2 chars, or failure)
-  // the instant local filter over loaded pages stays on screen — progressive,
-  // never a blank flash. Failures surface as the amber retry strip.
   const { results: serverSearchResults, searchError: serverSearchError, retry: retryServerSearch } = useAdminGarageSearch(adminSearch);
   const isServerSearchActive = adminSearch.trim().length >= 2;
   const effectiveDisplayedGarages = isServerSearchActive && serverSearchResults !== null
     ? serverSearchResults
     : displayedGarages;
 
-  // Phase 1 fix (owner audit #1 + #2): the Requests view + tab badge now read
-  // the Worker's server-authoritative /api/admin/pending-queues endpoint —
-  // NEVER the paginated UI list, which silently hides pending garages once
-  // the collection passes its first page. Fetch failures surface as the
-  // view's explicit error + retry state; they are never silently patched
-  // over with the stale derived list. The derived list remains only inside
-  // useAdminGarageLists for the garages tab's own rendering.
   const {
     pendingGarages,
     packageRequests,

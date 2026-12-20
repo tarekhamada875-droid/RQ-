@@ -2,18 +2,12 @@
 <html lang="ar" dir="rtl">
   <head>
     <meta charset="UTF-8" />
-    <!-- ============================================================
-         PERMANENT OWNER RULE (stated twice by the owner, reconfirmed
-         2026-11-21): ZOOM IS FORBIDDEN in RQ. See AGENTS.md.
-         Do not remove, weaken, or "fix" any part of this lock — audits
-         and cleanups must treat it as intentional, never as a bug.
-         ============================================================ -->
+    <!-- Zoom lock (product-wide): viewport meta, gesture blockers below, and
+         touch-action CSS below work together. Guarded by zoomLockContract.test.ts. -->
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
     <script>
-      // Zoom lock 1/3 (viewport meta above + touch-action CSS below).
-      // iPhone/iPad Safari ignores user-scalable=no, so kill its gesture
-      // zoom events directly, plus ctrl/cmd wheel zoom and trackpad pinch
-      // (trackpad pinch arrives as wheel events with ctrlKey set).
+      // iOS Safari ignores user-scalable=no, so block its gesture zoom events
+      // and ctrl/cmd wheel zoom (trackpad pinch arrives as wheel + ctrlKey).
       (function () {
         'use strict';
         var stopGesture = function (e) { e.preventDefault(); };
@@ -33,41 +27,13 @@
     <link rel="manifest" href="/manifest.json" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-    <!-- PERF (2026-12-04): the Firestore preconnects (the REST host,
-         and the older firebaseio.com one before it) were removed — since PRs
-         #933/#934/#936 the browser does ZERO Firestore I/O: the Worker's Admin
-         SDK is the only data path, firestore.rules deny all direct client
-         access, and the Firestore SDK chunk is gone from the bundle. Keeping a
-         preconnect here just opened a useless TLS connection on every cold
-         page-load to a host nothing talks to. -->
-    <!-- PERF (2026-11-20): pre-warm the Worker API connection.
-         API calls go to rq.tarekhamada875.workers.dev (separate subdomain
-         from rq-acg.pages.dev → separate TLS connection). Without this
-         preconnect, the first API call after login (verify-pin) pays the
-         DNS+TLS handshake on the critical path — ~100-300ms on good
-         networks, 1-2s on 2G. The verify-pin call is the longest single
-         step in the login flow (1.5-2.5s server-side on slow networks);
-         pre-warming the connection shaves the TLS overhead off the top.
-         The CSP already allows this origin in connect-src. -->
+    <!-- Pre-warm the Worker API origin: it is a separate subdomain from the
+         app origin, so the first API call otherwise pays a DNS+TLS handshake. -->
     <link rel="preconnect" href="https://rq.tarekhamada875.workers.dev" />
-    <!-- PERF (2026-11-20): self-hosted fonts. Previously loaded from a
-         cross-origin Google Fonts URL which cost a DNS+TLS round-trip on
-         every cold boot (80ms on good networks, 1-2s on 2G). Now the fonts
-         ship from the same Cloudflare Pages origin as the JS/CSS and
-         reuse the already-warm HTTP/3 connection. See public/fonts/fonts.css
-         for the @font-face declarations. The local CSS loads synchronously
-         (no media=print hack needed) because it's tiny (~2KB) and
-         same-origin — first paint renders with the right font immediately. -->
-    <!-- PERF (2026-12-04): no font preload. First-paint Arabic text is styled
-         font-sans (Inter), but Inter's @font-face is Latin-only (unicode-range
-         U+0000-00FF), so the browser paints Arabic with the phone's SYSTEM
-         font — zero font download on the critical path. Amiri (font-serif) is
-         used only behind the admin header tagline and the landscape-rotation
-         prompt, which are not on the landing screen; it loads on demand with
-         those lazy views. The 2026-12-03 Amiri preload ("LCP renders in
-         Amiri") was verified against LoginView/AdminHeader and corrected —
-         preloading it made every cold visitor fetch ~100KB that competed
-         with the JS bundle and rendered nothing on the first paint. -->
+    <!-- Self-hosted fonts, same origin as the app bundle.
+         @font-face declarations: public/fonts/fonts.css -->
+    <!-- No font preload: Inter is Latin-only, so first-paint Arabic renders
+         with the system font and downloads nothing on the critical path. -->
     <link rel="stylesheet" href="/fonts/fonts.css" />
     <meta name="theme-color" content="#000000" />
     <meta name="mobile-web-app-capable" content="yes" />
@@ -77,10 +43,8 @@
       // Browser compatibility and theme initialization check
       (function() {
         try {
-          // Instantly set dark/light theme class to avoid flash on reload.
-          // Owner decision 2026-12-13: the app never follows the device's
-          // prefers-color-scheme — the saved choice is the only input,
-          // and without one the app is light.
+          // Apply the saved theme before first paint to avoid a flash;
+          // the saved choice is the only input, default is light.
           var savedTheme = localStorage.getItem('theme');
           var theme = savedTheme === 'dark' ? 'dark' : 'light';
           document.documentElement.classList.remove('dark', 'light');
@@ -95,35 +59,13 @@
         }
       })();
 
-      // Performance: SW registration moved here (non-blocking, after First Paint).
-      // Previously this was a render-blocking <script src="/registerSW.js"> tag
-      // in <head> — now it's an inline script that runs after window 'load' event,
-      // so it doesn't delay First Contentful Paint.
+      // Register the service worker after load so it never blocks first paint.
       if ('serviceWorker' in navigator) {
         window.addEventListener('load', function() {
           navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).then(function(reg) {
-            // PWA shell freshness (owner debug rq-debug-2026-11-18-05-04-25):
-            // the garage device reopens through a browser tab discard, and the
-            // first reopen after a deploy was still running the PREVIOUS
-            // precached shell — that capture shows the pre-#771 boot waterfall
-            // (data listeners attaching after the session claim, T+3.7s) a full
-            // 12h after #771 shipped. This app sets skipWaiting + clientsClaim,
-            // so the freshly installed worker takes control of the live page
-            // seconds after registration; without a reload the whole session
-            // keeps running stale code until a SECOND manual reload. Reload
-            // once, guarded:
-            //   - only when an older controller was already serving this load
-            //     (an upgrade in progress) — never on a first-ever install,
-            //     where the page was just fetched fresh from the network;
-            //   - only once per page instance (the reloaded page runs the new
-            //     worker, so no further controllerchange fires — no loop).
-            // Since skipWaiting:false (vite.config), the worker never takes
-            // over a live page on its own: controllerchange fires only via
-            // the "new version ready" toast below (user taps -> SKIP_WAITING
-            // -> clientsClaim) — the reload is user-initiated, never
-            // mid-work. On the reopen path (upgrade already in flight at
-            // load time) the toast shows instead, and the update applies on
-            // the next full reopen even with no tap.
+            // Reload once when an update takes over an older controller
+            // (an upgrade already in flight) — never on first install,
+            // and never more than once per page instance.
             if (navigator.serviceWorker.controller) {
               var shellRefreshing = false;
               navigator.serviceWorker.addEventListener('controllerchange', function() {
@@ -137,17 +79,9 @@
             };
             document.addEventListener('visibilitychange', updateOnForeground);
             window.addEventListener('pageshow', updateOnForeground);
-            // Non-blocking "new version ready" toast (owner complaint
-            // 2026-11-18: mid-work refreshes cut off data entry). The worker
-            // no longer auto-skips-waiting (vite.config skipWaiting:false), so
-            // a newly installed version waits; the running session is never
-            // interrupted. This toast lets the user apply the update NOW when
-            // convenient — tap posts SKIP_WAITING, the waiting worker
-            // activates, clientsClaim takes over the live page and the
-            // guarded controllerchange listener above performs the reload.
-            // No tap: the update still applies automatically on the next full
-            // reopen (discarded tab -> no clients -> waiting worker activates
-            // -> next navigation is served by the new precache).
+            // "New version ready" toast: the waiting worker activates only
+            // via this toast (SKIP_WAITING) or on the next full reopen, so a
+            // running session is never interrupted mid-data-entry.
             var updateToastShown = false;
             var showUpdateToast = function() {
               if (updateToastShown || !document.body) return;
@@ -182,17 +116,15 @@
                 );
               }
             };
-            // A waiting worker may already exist before this script runs
-            // (update installed during an earlier session, or a very fast
-            // install right after navigation).
+            // A waiting worker may already exist when this script runs
+            // (an update installed during an earlier session).
             if (reg.waiting && navigator.serviceWorker.controller) showUpdateToast();
             reg.addEventListener('updatefound', function() {
               var fresh = reg.installing;
               if (!fresh) return;
               fresh.addEventListener('statechange', function() {
-                // controller non-null => this is an UPDATE of an existing
-                // worker, not a first-ever install (first install serves the
-                // page that fetched it, no toast needed).
+                // A non-null controller means this is an update of an
+                // existing worker, not a first-ever install.
                 if (fresh.state === 'installed' && navigator.serviceWorker.controller) showUpdateToast();
               });
             });
@@ -202,13 +134,9 @@
         });
       }
 
-      // In-app install (owner report 2026-12-17: Chrome's install sheet kept
-      // producing only a shortcut). This toast fires ONLY on
-      // beforeinstallprompt — Chrome emits that event exactly when the site
-      // passes its installability check — so a tap here always triggers the
-      // real install (standalone app), never a shortcut. If the toast never
-      // appears, the site is NOT installable yet and Chrome's own menu will
-      // degrade to a shortcut too.
+      // In-app install toast: beforeinstallprompt fires only when the site
+      // passes Chrome's installability check, so a tap here always triggers
+      // a real install (standalone), never a shortcut.
       (function() {
         var installPromptEvent = null;
         var toast = null;
@@ -268,10 +196,8 @@
       })();
     </script>
     <style>
-      /* Prevent initial white/dark flashes before React script compiles.
-         color-scheme tells the browser which themes this page supports
-         BEFORE Tailwind CSS loads — prevents flash of wrong-colored
-         scrollbars, form controls, and default text. */
+      /* color-scheme is set before Tailwind loads, so scrollbars, form
+         controls, and default text never flash in the wrong theme. */
       html { color-scheme: light dark; }
       html, body {
         background-color: #faf9f6;
@@ -283,10 +209,8 @@
         background-color: #020617;
         color: #f1f5f9;
       }
-      /* PERMANENT OWNER RULE (reconfirmed 2026-11-21): zoom is forbidden in
-         RQ (see AGENTS.md). pan-x pan-y keeps normal scrolling but blocks
-         pinch-zoom and double-tap zoom on every element — Safari ignores
-         user-scalable=no, so touch-action is the real iOS lock. */
+      /* Zoom lock: pan-x pan-y keeps normal scrolling but blocks pinch-zoom
+         and double-tap zoom — the effective lock on iOS Safari. */
       html, body {
         touch-action: pan-x pan-y;
       }

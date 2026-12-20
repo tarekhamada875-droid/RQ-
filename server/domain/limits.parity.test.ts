@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest';
 
-// Audit P0-1 (owner-approved plan 2026-11-19): the client module must mirror
-// the server source of truth exactly. A one-sided edit to either side fails
-// here before it can ship.
 
 import * as serverLimits from './limits';
 import * as clientLimits from '../../src/utils/limits';

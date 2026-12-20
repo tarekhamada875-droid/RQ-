@@ -6,7 +6,7 @@
  * 1 read per ledger row (+ legacy garage-name lookups) and it only burns
  * coins when the owner actually presses a button. Nothing here is polled
  * or prefetched. Pages of 100 are a transport detail only (server clamps
- * at MAX_FIRESTORE_PAGE_SIZE = 100) — per-row coin cost is unchanged, we
+ * at MAX_PAGE_SIZE = 100) — per-row coin cost is unchanged, we
  * just halve the number of round trips.
  *
  * INCOME_EXPORT_MAX_ROWS is a runaway guard: a 20-year ledger can never

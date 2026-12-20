@@ -56,8 +56,6 @@ export const LogoutConfirmModal: React.FC<LogoutConfirmModalProps> = memo(({
     return id;
   }, []);
 
-  // PERF (audit 2026-11-08): deferred so PIN box display doesn't block
-  // the next keystroke. The actual `pin` state is used only on submit.
   const deferredPin = useDeferredValue(pin);
   const displayLength = Math.max(4, deferredPin.length);
 

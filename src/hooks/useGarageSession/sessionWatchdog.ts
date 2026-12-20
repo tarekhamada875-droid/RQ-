@@ -11,11 +11,6 @@ import { debugRecorder } from '../../debug/debugRecorder';
 import { hasValidStoredEntity } from './storedEntity';
 
 export function useSessionWatchdog(isAuthReady: boolean, isSessionReady: boolean, view: string) {
-  // AUDIT EXTENSION (2026-11-19, owner login-hang investigation):
-  // The next debug file from a hung login will then show the exact moment the
-  // coordinator stalled and the state at that moment — no more "0 events past
-  // boot" mystery files. The 15s window is generous: normal coordinator flow
-  // completes in 1-3s; anything past 15s is a real hang worth flagging.
   useEffect(() => {
     if (!isAuthReady) return;
     if (isSessionReady) return;

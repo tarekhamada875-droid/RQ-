@@ -1,12 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { validateGarageCreation } from '../domain/garage/validation';
 
-// Audit regression (2026-11-21): delegate garage creation was broken
-// end-to-end — the delegate path strips data.pin (the Worker generates one
-// server-side and rejects client-provided pins), but creation validation
-// unconditionally demanded a 5-digit PIN, so every delegate "open a new
-// garage" attempt failed client-side with رمز الدخول يجب أن يكون 5 أرقام
-// before ever reaching the server.
 
 const validGarageBody = {
   name: 'جراج الاختبار',

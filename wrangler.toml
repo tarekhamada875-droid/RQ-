@@ -13,11 +13,8 @@ name = "PIN_RATE_LIMITER"
 class_name = "PinRateLimiterDurableObject"
 
 
-# D1 binding (Phase 2 PR 4 of the Firebase-to-Cloudflare migration). Used for
-# local dev and `npx wrangler d1 migrations apply rq --local`. The database_id
-# is intentionally a placeholder: the real D1 database is created at cutover
-# (migration-plan PR 10) — Phase 2/3 leave production untouched, so
-# wrangler.deploy.toml must NOT gain this binding until then.
+# Local-dev D1 binding for `npx wrangler d1 migrations apply rq --local`.
+# database_id is an intentional placeholder; production uses wrangler.deploy.toml.
 [[d1_databases]]
 binding = "DB"
 database_name = "rq"
@@ -38,10 +35,9 @@ deleted_classes = ["GarageLiveRoomDurableObject"]
 
 # Documented Cloudflare Worker Secrets (configured via Cloudflare secret put, never in Git):
 # - BACKEND_OPERATOR_TOKEN
-# - SESSION_TOKEN_SECRET: HMAC key for Worker-issued session tokens
-#     (Phase 1 PR 1, 2026-12-06). Must be >= 32 chars. Rotate with care:
-#     rotation invalidates every outstanding session token, forcing a
-#     fresh PIN login on each device.
+# - SESSION_TOKEN_SECRET: HMAC key for Worker-issued session tokens.
+#     Must be >= 32 chars. Rotate with care: rotation invalidates every
+#     outstanding session token, forcing a fresh PIN login on each device.
 # - ALLOWED_ORIGINS
 # - PIN_LOOKUP_SALT: RETIRED. PIN lookup hashes use the single documented
 #     salt in server/pinCrypto.ts. Do NOT set this secret — changing the

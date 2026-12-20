@@ -3,17 +3,8 @@ main = "dist/worker.js"
 compatibility_date = "2025-06-01"
 compatibility_flags = ["nodejs_compat", "allow_eval_during_startup"]
 
-# Placement region hint (2026-11-28, replaces mode = "smart"): pins the Worker
-# to run next to its single backend — the D1 database located in weur (Western
-# Europe) — instead of at the edge near the user. The user↔Worker leg gains
-# ~15ms but each Worker↔D1 round trip drops from ~35ms (cross-cloud) to ~3ms
-# (same region). With ~5 sequential reads per check-in/out, net saving ≈ 145ms
-# per operation. Chosen over mode = "smart" because smart placement needs
-# consistent traffic from multiple locations (up to 15 min of analysis per
-# deploy) and can silently stay at the edge with INSUFFICIENT_INVOCATIONS on
-# our low traffic; the region hint is deterministic from the first request.
-# The two options are mutually exclusive — region replaces mode, it does not
-# accompany it.
+# Placement hint: run the Worker near its D1 database region instead of at
+# the edge near the user. Region and mode are mutually exclusive.
 [placement]
 region = "gcp:europe-west3"
 
@@ -25,14 +16,7 @@ head_sampling_rate = 0.1
 ALLOWED_ORIGINS = "https://rq-acg.pages.dev"
 ENVIRONMENT = "production"
 WORKER_VERSION = "1.0.1-d1-cutover"
-# Phase 5 PR 10 (2/2) — the flip (2026-12-08): every route now has a tested D1
-# door, the fresh-start import verified the PIN/settings lockboxes, and the
-# nightly cron has D1 sweeps. Rollback = worker-rollback.yml redeploys the
-# last verified artifact by commit SHA (see docs/RELEASES.md); there is no
-# Firestore code path anymore.
-
-# D1 binding (Phase 5 PR 10): the production rq database, created at cutover
-# (migration-cutover run 47856632478, location weur).
+# Production D1 database (location weur).
 [[d1_databases]]
 binding = "DB"
 database_name = "rq"
@@ -56,20 +40,11 @@ new_sqlite_classes = ["GarageLiveRoomDurableObject"]
 tag = "v3"
 deleted_classes = ["GarageLiveRoomDurableObject"]
 
-# Nightly maintenance cron: drives the growth cleanup (idempotency_records,
-# deactivated session_index) and the anonymous-auth cleanup through the
-# scheduled handler in server/cloudflareWorker.ts. The former keep-warm
-# self-ping was removed on 2026-12-03; this cron must not be dropped while
-# those cleanups run from it.
-# PERF (2026-12-04): replaced the every-minute trigger (1,440 wake-ups/day,
-# ~2 useful) with four daily ticks. Both cleanups self-gate to Africa/Cairo
-# windows (growth 04:00-04:04, anon-auth 04:30-04:34) computed with the
-# DST-aware Intl timezone, and Egypt alternates between UTC+2 and UTC+3:
-#   - UTC+3 (summer): 01:00 UTC = 04:00 Cairo, 01:30 UTC = 04:30 Cairo
-#   - UTC+2 (winter): 02:00 UTC = 04:00 Cairo, 02:30 UTC = 04:30 Cairo
-# So each day exactly two ticks land inside the windows and run the
-# cleanups; the other two are no-ops rejected by the self-gates. The
-# in-code windows remain the source of truth — these ticks only need to
-# intersect them.
+# Nightly maintenance cron for the scheduled handler in
+# server/cloudflareWorker.ts (growth cleanup + anonymous-auth cleanup).
+# Four daily ticks: exactly two land inside the Africa/Cairo cleanup windows
+# across the UTC+2/UTC+3 DST change; the other two are no-ops rejected by the
+# in-code self-gates, which remain the source of truth. Do not drop this cron
+# while those cleanups depend on it.
 [triggers]
 crons = ["0 1 * * *", "30 1 * * *", "0 2 * * *", "30 2 * * *"]

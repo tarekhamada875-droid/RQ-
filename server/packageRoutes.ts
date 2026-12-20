@@ -48,10 +48,6 @@ const PACKAGE_ERROR_STATUS: Record<string, number> = {
   INVALID_IDEMPOTENCY_KEY: 400,
   IDEMPOTENCY_KEY_REQUIRED: 400,
   IDEMPOTENCY_KEY_REUSE: 500,
-  // Audit F4: the activate door's optimistic CAS exhausted its retries
-  // (another writer kept moving packageEndsAt). 503 tells the client to
-  // retry with a fresh idempotency key rather than treating it as a hard
-  // failure — the sale simply didn't land yet.
   PACKAGE_ACTIVATE_BUSY: 503,
   D1_NOT_CONFIGURED: 500
 };
@@ -99,11 +95,6 @@ export function registerPackageRoutes(app: WorkerApp): void {
     } catch {
       return c.json(packageErrorResponse('GARAGE_ID_AND_PACKAGE_ID_REQUIRED'), 400);
     }
-    // Audit F10: delegateId is optional but if present it must be a valid id.
-    // The original code called validateId OUTSIDE any try/catch — a
-    // malformed delegateId (spaces, special chars) threw ValidationError
-    // uncaught, surfacing as a 500 instead of a 400. Wrap it so format
-    // failures return a clean 400, mirroring the garageId/packageId guard.
     let delegateId: string | null;
     try {
       delegateId = typeof sanitized.delegateId === 'string' && sanitized.delegateId.trim()
@@ -112,9 +103,6 @@ export function registerPackageRoutes(app: WorkerApp): void {
     } catch {
       return c.json(packageErrorResponse('INVALID_DELEGATE_ID'), 400);
     }
-    // Audit F10: validateIdempotencyKey throws ValidationError on a non-string
-    // or bad-length/charset key. Wrap it (matching the approve route) so a
-    // malformed key returns 400 instead of an uncaught 500.
     let idempotencyKey: string | null;
     try {
       idempotencyKey = validateIdempotencyKey(
@@ -188,11 +176,6 @@ export function registerPackageRoutes(app: WorkerApp): void {
     } catch {
       return c.json(packageErrorResponse('REQUEST_ID_REQUIRED'), 400);
     }
-    // Audit F1: approve is a money path (it triggers activatePackageDoor →
-    // sale + days). The client always sends a key today, but
-    // the server MUST require it — otherwise a buggy or hostile client that
-    // omits the header bypasses idempotency entirely and can replay the
-    // approve N times for N sales. Mirrors the sibling activate-package route.
     let idempotencyKey: string | null;
     try {
       idempotencyKey = validateIdempotencyKey(c.req.header('idempotency-key') || c.req.header('x-idempotency-key'));
@@ -308,8 +291,6 @@ export function registerPackageRoutes(app: WorkerApp): void {
   app.get('/api/admin/income/history', requireWorkerAuth, withAdmin(async (c: any) => {
     if (!c.env.DB) return c.json(packageErrorResponse('D1_NOT_CONFIGURED'), 500);
     const limit = Math.min(100, Math.max(1, validateNumber(c.req.query('limit') ?? 50, 'limit', { min: 1, max: 100, integerOnly: true })));
-    // Audit F9: composite cursor (same opaque `${createdAt}.${id}` format as
-    // the sales endpoints) so income history never skips same-ms rows.
     const cursor = decodePackageSalesCursor(c.req.query('cursor'));
     const { sales, hasMore, nextCursor } = await listPackageSalesD1(c.env.DB, limit, cursor);
     const rows = sales.map((sale) => ({

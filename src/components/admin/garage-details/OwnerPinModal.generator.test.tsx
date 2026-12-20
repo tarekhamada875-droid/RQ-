@@ -3,16 +3,6 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-// Owner request 2026-11-19: the garage owner-PIN edit modal must be
-// connected to the PIN generator. Regression contract:
-//   1. Opening the modal suggests a fresh generated 5-digit PIN — never the
-//      garage's current PIN.
-//   2. «توليد رمز آخر» replaces the suggestion with another 5-digit PIN that
-//      never equals what is currently in the field.
-//   3. Manually typed PINs are still validated at save: a PIN held by an
-//      active account is refused and names the holder; a previously-used
-//      (retired) PIN gets its own clear message. Nothing is saved in either
-//      case (the server enforces the same rules independently).
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { ThemeProvider } from '../../../utils/ThemeContext';

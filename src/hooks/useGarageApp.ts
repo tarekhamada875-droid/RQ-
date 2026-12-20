@@ -160,8 +160,6 @@ export function useGarageApp() {
     setDelegate,
     selectedGarageForDetails,
     setSelectedGarageForDetails,
-    // Audit F-4 (Phase 3b, 2026-11-26): for garage-owner sessions, the feed is
-    // the single listener and also handles account-deletion detection.
     onAccountRevoked: session.handleAccountRevoked,
   });
 

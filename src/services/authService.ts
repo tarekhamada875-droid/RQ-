@@ -223,9 +223,6 @@ export const authService = {
         body: { ...credentials }
       });
       if (typeof data.success === 'boolean') {
-        // Phase 1 PR 2 (2026-12-06): upgrade the stored device credential with
-        // the Worker-issued role session token. Same uid, new token — the
-        // device-doc session claim on the server is unchanged.
         if (data.success && data.sessionToken) {
           setRoleSessionToken(
             data.sessionToken,

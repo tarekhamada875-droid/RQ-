@@ -10,7 +10,7 @@
 import type { WorkerApp } from './cloudflareWorker';
 import { requireWorkerAuth } from './sessionInfrastructure';
 import { withAdmin, withErrorHandler } from './routes/combinators';
-import { parseFirestorePageRequest } from './firestorePagination';
+import { parsePageRequest } from './pagination';
 import { eventsExportDoor, eventsRetentionDoor } from './db/readPort/adminReads';
 
 export function registerAdminEventsRoutes(app: WorkerApp): void {
@@ -22,7 +22,7 @@ app.get('/api/admin/events/retention', requireWorkerAuth, withErrorHandler(withA
 }), 'Events'));
 
 app.get('/api/admin/events/export', requireWorkerAuth, withErrorHandler(withAdmin(async (c: any) => {
-  const pageRequest = parseFirestorePageRequest(c.req.query('limit'), c.req.query('cursor'), 'admin-events-export');
+  const pageRequest = parsePageRequest(c.req.query('limit'), c.req.query('cursor'), 'admin-events-export');
   if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
   const cursor = pageRequest.cursor
     ? {

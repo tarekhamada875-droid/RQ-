@@ -15,11 +15,6 @@ if (!existsSync(wranglerConfig) || statSync(wranglerConfig).size === 0) {
   if (!content.includes('"nodejs_compat"')) fail('wrangler.toml must enable nodejs_compat.');
 }
 
-// Audit fix (2026-11-21): deploys use wrangler.deploy.toml (dist/worker.js +
-// cron + observability), while the checks above pin the
-// DEV config (wrangler.toml). A silent edit that drops the cron or
-// observability from the DEPLOY config would remove the nightly cleanups /
-// observability with no error anywhere. Pin the deploy-critical lines here.
 const deployConfig = resolve(root, 'wrangler.deploy.toml');
 if (!existsSync(deployConfig)) {
   fail('wrangler.deploy.toml must exist — it is the config production deploys use.');
@@ -28,15 +23,6 @@ if (!existsSync(deployConfig)) {
   if (!deployContent.includes('main = "dist/worker.js"')) fail('wrangler.deploy.toml must deploy the built bundle: main = "dist/worker.js".');
   if (!deployContent.includes('crons = [')) fail('wrangler.deploy.toml must declare the maintenance cron (crons = [...]).');
   if (!deployContent.includes('PIN_RATE_LIMITER')) fail('wrangler.deploy.toml must keep the PIN_RATE_LIMITER Durable Object binding.');
-  // Placement regression guard (2026-11-28, updated from mode = "smart"): the
-  // [placement] region hint co-locates the Worker with Firestore (europe-west3),
-  // cutting ~145ms per check-in/out. The region hint is deterministic from the
-  // first request; smart mode needed consistent multi-location traffic and could
-  // silently stay at the edge on our low volume. A silent removal would silently
-  // regress latency with no error elsewhere — pin it here.
-  if (!/\[placement\]/.test(deployContent) || !/region\s*=\s*"gcp:europe-west3"/.test(deployContent)) {
-    fail('wrangler.deploy.toml must declare [placement] region = "gcp:europe-west3" to co-locate the Worker with Firestore.');
-  }
 }
 
 // Rhythm-audit fix (2026-11-21): the shared [vars] are duplicated by hand

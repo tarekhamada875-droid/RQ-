@@ -7,9 +7,6 @@ import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { useTransactionLock } from './useTransactionLock';
 
-// Owner decision 2026-12-17: the online-era 3-second minimum floor is gone.
-// The lock guards exactly the in-flight window — the UI unlocks the instant
-// the write confirms, and a tap landing mid-write still gets the guard.
 describe('useTransactionLock (no minimum floor)', () => {
   it('locks only while in flight — release clears it immediately, no 3s floor', async () => {
     const { result } = renderHook(() => useTransactionLock(false));

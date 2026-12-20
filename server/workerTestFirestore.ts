@@ -24,21 +24,6 @@ export class MockDocumentSnapshot {
   }
 }
 
-// Audit A1 (Phase 3, 2026-11-06): apply FieldValue.increment transforms
-// during mock merge/update writes, mirroring real Firestore semantics.
-//
-// The real firebase-admin SDK's FieldValue.increment(n) returns a
-// NumericIncrementTransform instance (with an `operand` property). The
-// worker's REST surface used the sentinel {__op:'increment', value:n}.
-// Both shapes are recognized here so the mock works for both dev (real SDK)
-// and the legacy REST-translator shape (which never reaches the mock in
-// tests, but is recognized for defensive symmetry).
-//
-// Before this helper, the mock persisted the transform object as a
-// literal map — so isUsableMaintainedSummary got NaN and the O(1)
-// maintained-summary fast path silently never worked in dev. A test
-// (cloudflareWorkerSubscriberRoutes.test.ts:445-448) even papered over
-// this by unwrapping __op manually. That workaround is no longer needed.
 function applyFieldTransforms(data: any, existing: any): any {
   if (!data || typeof data !== 'object') return data;
   const result: Record<string, unknown> = {};
@@ -217,12 +202,6 @@ export class MockQuery {
         for (let index = 0; index < this.orderings.length; index += 1) {
           const ordering = this.orderings[index];
           const docValue = comparable(ordering.field === '__name__' ? doc.ref?.path : doc.data()?.[ordering.field]);
-          // Audit A1/N12: handle DocumentSnapshot inputs to startAfter.
-          // The real Firestore SDK accepts startAfter(snapshot) and
-          // extracts the field value internally. The mock previously
-          // only handled raw values, so startAfter(lastDoc) where
-          // lastDoc is a snapshot would compare against undefined and
-          // filter out all docs → infinite loop.
           const cursorRaw = this.cursor?.[index];
           const cursorValue = comparable(
             ordering.field === '__name__'
@@ -479,10 +458,6 @@ export function installDefaultWorkerTestSessionHeaders(
     }
 
     if (seedDefaultSession && d1State?.db) {
-      // PR 7 (2026-12-06): under the D1 backend the auth middleware resolves
-      // sessions from the sessions/session_index tables, so the virtual
-      // session fixtures are mirrored as real D1 rows. The entity row is
-      // INSERT OR IGNORE — data-backend tests seed their own richer rows.
       const d1 = d1State.db;
       const now = Date.now();
       await upsertSession(d1, {

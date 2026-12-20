@@ -34,11 +34,6 @@ interface UseGarageSyncProps {
   selectedGarageForDetails: Garage | null;
   setSelectedGarageForDetails: (g: Garage | null) => void;
   showToast?: (message: string, type?: 'success' | 'error' | 'info') => void;
-  // Audit F-4 (Phase 3b, 2026-11-26): for garage-owner sessions, the feed is
-  // the single Firestore listener on garages/{id}. When it receives a fresh
-  // (non-cached) snapshot where the doc no longer exists, it calls this
-  // callback to trigger the same account-revoked toast + force-logout the
-  // session guard used to perform on its own (now-removed) second onSnapshot.
   onAccountRevoked?: () => void;
 }
 
@@ -172,11 +167,6 @@ export function useGarageSync({
     loadMoreDelegateGarages,
     delegateGarages,
     isInitialSyncComplete,
-  // AUDIT F-1b (2026-11-26): the return object is memoized so the hook's host
-  // (useGarageApp) can spread it into the memoized GarageDataProvider bucket
-  // without busting that memo on every render. Before, every host render
-  // produced a new return object → a new context value → unnecessary
-  // re-renders of every context consumer.
   }), [allGarages, setAllGarages, delegates, setDelegates, adminGarageHasMore, adminDelegateHasMore,
     adminListsLoading, adminListsError, loadAdminGaragePage, loadAdminDelegatePage,
     refreshAdminLists, delegatePagination, delegateListsLoading,

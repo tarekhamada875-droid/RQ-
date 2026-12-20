@@ -60,10 +60,6 @@ describe('AdminIncomeView — admin income page (الدخل)', () => {
     render(<AdminIncomeView />);
 
     expect(await screen.findByText('إجمالي الدخل')).toBeInTheDocument();
-    // Audit F-18: the income view previously used ar-EG while every other
-    // admin money screen used en-US — the same amount rendered ١٬٢٣٤ here and
-    // 1,234 elsewhere. The shared formatNumberEn is the canonical format;
-    // this assertion imports it so the test can never drift from it again.
     const expected = formatNumberEn(1234);
     await waitFor(() => {
       expect(screen.getByText(expected)).toBeInTheDocument();

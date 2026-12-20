@@ -13,11 +13,6 @@ interface UseGarageFeedProps {
   view: string;
   garage: Garage | null;
   setGarage: React.Dispatch<React.SetStateAction<Garage | null>>;
-  // Audit F-4 (Phase 3b, 2026-11-26): for garage-owner sessions, the feed is
-  // the single Firestore listener on garages/{id}. When it receives a fresh
-  // (non-cached) snapshot where the doc no longer exists, it calls this
-  // callback to trigger the same account-revoked toast + force-logout the
-  // session guard used to perform on its own (now-removed) second onSnapshot.
   onAccountRevoked?: () => void;
 }
 
@@ -66,10 +61,6 @@ export function useGarageFeed({
   const initialSyncTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const INITIAL_SYNC_TIMEOUT_MS = 10_000;
 
-  // Audit F-4 (Phase 3b, 2026-11-26): re-entrance guard for account-revoked
-  // eviction. Once the feed fires onAccountRevoked (fresh snapshot, doc gone),
-  // subsequent snapshots must not re-trigger the toast/logout. Reset when the
-  // subscription target changes (garageId/view) via the effect below.
   const accountRevokedRef = useRef(false);
 
   // Churn-loop fix (owner debug export rq-debug-2026-12-02-17-02-51.json):
@@ -115,10 +106,6 @@ export function useGarageFeed({
       return;
     }
 
-    // Audit F-4 (Phase 3b, 2026-11-26): reset the account-revoked guard for
-    // each new subscription target. A fresh subscription to a different garage
-    // (or the same garage after re-login) must be able to fire onAccountRevoked
-    // again if that doc disappears.
     accountRevokedRef.current = false;
 
     let garageSubscriptionCurrent = true;
@@ -131,14 +118,6 @@ export function useGarageFeed({
 
           const fromCache = metadata?.fromCache ?? false;
 
-          // Audit F-4 (Phase 3b, 2026-11-26): account-deletion detection.
-          // The session guard used to detect this on a separate onSnapshot;
-          // now the feed is the single listener for garage-owner sessions and
-          // also handles this. Only act on FRESH (non-cached) non-existence —
-          // cached non-existence can be stale (the doc exists on the server
-          // but the local cache hasn't synced it). Mirrors the guard's original
-          // fromCache rule. Once fired, the re-entrance guard prevents repeat
-          // toasts/logout from subsequent snapshots during teardown.
           if (!updatedGarage) {
             if (!fromCache && !accountRevokedRef.current && onAccountRevokedRef.current) {
               accountRevokedRef.current = true;

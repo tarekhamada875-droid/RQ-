@@ -178,7 +178,6 @@ async function grantReferralRewards(
     const bonusDue = dueCount - Number(garage.delegateBonusCount ?? 0);
     if (bonusDue > 0) {
       const amount = bonusDue * DELEGATE_BONUS_EGP;
-      // Audit F8's COALESCE guard stays: insertDelegate may leave the pot NULL.
       const payout = await db.prepare(
         'UPDATE delegates SET totalRechargedAmount = COALESCE(totalRechargedAmount, 0) + ?, updatedAt = ? WHERE id = ?'
       ).bind(amount, attemptNow, createdByDelegateId).run();
@@ -375,14 +374,6 @@ export async function createPackageRequestDoor(
   const delegateName = await delegateNameOf(db, args.delegateId);
   const garageName = typeof garageRow.name === 'string' ? garageRow.name : '';
 
-  // Audit F5: the original SELECT-then-INSERT duplicate check was a TOCTOU
-  // race — two concurrent requests from the same delegate for the same
-  // garage+package both saw no pending row, both inserted, and the admin
-  // could then approve both → double sale. We collapse the check + insert
-  // into a single atomic `INSERT ... SELECT ... WHERE NOT EXISTS (...)`
-  // statement: exactly one of the racing requests wins (1 row inserted),
-  // the other gets 0 changes → REQUEST_ALREADY_PENDING. SQLite/D1 evaluate
-  // the NOT EXISTS at statement-commit time, so the guard is race-proof.
   const insertResult = await db.prepare(
     `INSERT INTO package_requests (id, delegateId, delegateName, garageId, garageName, packageId, packageName, days, priceEgp, status, createdAt)
      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?

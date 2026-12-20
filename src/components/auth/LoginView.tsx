@@ -29,9 +29,6 @@ export const LoginView: React.FC<LoginViewProps> = memo(({
   closeKeyboard,
 }) => {
   const cleanPin = normalizeDigits(loginPhone || '').replace(/\D/g, '');
-  // PERF (audit 2026-11-08): deferred so PIN display + badge don't block
-  // the next keystroke. The state itself (loginPhone) updates instantly
-  // for the parent's submit handler; only the display is deferred.
   const deferredPin = useDeferredValue(cleanPin);
 
   const handleKeyPress = useCallback((key: string) => {

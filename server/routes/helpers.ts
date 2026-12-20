@@ -14,9 +14,6 @@ export function mapDomainErrorToStatus(err: any): { statusCode: number; code: st
     return { statusCode: 409, code: 'GARAGE_NOT_PREPAID', message: errMsg };
   }
 
-  // Phase 1.3 (owner connected-audit): garage identity uniqueness. The raw
-  // code is returned as `message` so the client service maps it to an
-  // Arabic user-facing string (same contract as PIN_ALREADY_TAKEN).
   if (errMsg.includes('GARAGE_NAME_TAKEN')) {
     return { statusCode: 400, code: 'GARAGE_NAME_TAKEN', message: 'GARAGE_NAME_TAKEN' };
   }

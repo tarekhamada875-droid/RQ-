@@ -43,12 +43,6 @@ export default function App() {
   const adminColor = systemConfig?.adminColor || '#16A34A';
   const activeColor = (view && (view.startsWith('admin_') || view === 'admin_dashboard')) ? adminColor : (garage?.shimmerColor || '#16A34A');
 
-  // Audit F-8 (Phase 3, 2026-11-26): the duplicate 4-branch view guard that
-  // lived here was deleted. The single source of truth is the router's copy in
-  // AppRoutes.tsx (useEffect ~L40), which runs on the same deps and is
-  // co-located with the view rendering it protects. Two copies invited the
-  // exact drift that produced the refresh→login regression class — a new view
-  // guarded in one file but not the other stranded the user on a blank screen.
 
   // UX-C soft loading: the FIRST gate of a page load renders immediately so
   // the handoff from main.tsx's BootSplash stays seamless. Any gate that
@@ -83,9 +77,6 @@ export default function App() {
     setSelectedDelegateForDetails,
   });
 
-  // Audit F-17 (Phase 4a, 2026-11-26): the logout and gate screens now use
-  // the shared FullScreenStatus component. The inline copies were byte-identical
-  // to main.tsx's BootSplash — one component replaces all three.
   if (isLoggingOut) return <FullScreenStatus label="جاري الخروج..." />;
   if (isLandscapeMobile) return <LandscapeMobileView garage={view === 'garage' ? garage : null} />;
   // Initial-sync gate (fixes the reopen-refresh race): for the garage view
