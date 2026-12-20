@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LoginView } from './LoginView';
 
@@ -75,5 +75,39 @@ describe('LoginView safe interaction contract', () => {
     renderLogin();
     expect(screen.getByText('أرق لتطوير البرمجيات')).toBeInTheDocument();
     expect(screen.queryByText('ARQ FOR SOFTWARE DEVELOPMENT')).not.toBeInTheDocument();
+  });
+
+  it('renders one tachometer gauge per PIN digit with a five-gauge minimum', () => {
+    renderLogin({ loginPhone: '12' });
+    expect(screen.getAllByTestId('tach-gauge')).toHaveLength(5);
+
+    cleanup();
+    renderLogin({ loginPhone: '12345678' });
+    expect(screen.getAllByTestId('tach-gauge')).toHaveLength(8);
+  });
+
+  it('shows the denied state on the gauges when login fails', async () => {
+    const handleGarageLogin = vi.fn().mockResolvedValue('bad');
+    renderLogin({ loginPhone: '1234', handleGarageLogin });
+
+    fireEvent.click(screen.getByRole('button', { name: /تسجيل الدخول/ }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('tachometer-pin').getAttribute('data-status')).toBe('bad');
+    });
+  });
+
+  it('shows the unlocked state on the gauges when login succeeds', async () => {
+    const handleGarageLogin = vi.fn().mockImplementation(async (_override?: string, onVerified?: () => void) => {
+      onVerified?.();
+      return 'ok';
+    });
+    renderLogin({ loginPhone: '1234', handleGarageLogin });
+
+    fireEvent.click(screen.getByRole('button', { name: /تسجيل الدخول/ }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('tachometer-pin').getAttribute('data-status')).toBe('ok');
+    });
   });
 });
