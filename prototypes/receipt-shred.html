@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Receipt shred demo — vertical shred</title>
+<title>Receipt drag-to-shred demo</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { font-family: Tahoma, Arial, sans-serif; background: #faf9f6; min-height: 100vh;
@@ -12,9 +12,10 @@
   p.hint { font-size: 13px; color: #64748b; text-align: center; max-width: 340px; line-height: 1.7; }
 
   .stage { position: relative; width: 320px; }
-  .receipt { position: relative; width: 100%; background: #faf9f6; border: 2px solid #0f172a;
-             border-radius: 16px; padding: 20px 16px 16px; display: flex; flex-direction: column;
-             gap: 16px; justify-content: center; overflow: hidden; }
+  .receipt-wrap { position: relative; width: 100%; }
+  .receipt { width: 100%; background: #faf9f6; border: 2px solid #0f172a; border-radius: 16px;
+             padding: 20px 16px 16px; display: flex; flex-direction: column; gap: 16px;
+             justify-content: center; overflow: hidden; visibility: hidden; }
   .entrystrip { background: #0f172a; color: #fff; border-radius: 8px; padding: 8px 12px;
                 font-size: 14px; font-weight: 900; text-align: center; }
   .price-row { display: flex; align-items: baseline; justify-content: center; gap: 10px; direction: ltr; }
@@ -23,20 +24,16 @@
   .duration-pill { align-self: center; background: #ca8a04; color: #fff; border-radius: 999px;
                    padding: 8px 16px; font-size: 16px; font-weight: 900; }
 
-  .delete-bar { margin-top: 14px; width: 100%; display: flex; justify-content: flex-end; }
-  .delete-btn { width: 56px; height: 48px; border: none; border-radius: 12px; background: #0f172a;
-                color: #fbbf24; font-size: 24px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
-  .delete-btn:active { transform: scale(0.94); }
+  .layer { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
+  .shred-strip { position: absolute; inset: 0; will-change: transform, opacity; }
 
-  /* Vertical shred: long thin strips, like a real paper shredder */
-  .shred-layer { position: absolute; inset: 0; pointer-events: none; z-index: 10; }
-  .shred-strip { position: absolute; inset: 0;
-                 animation: shred-fall 700ms cubic-bezier(0.4, 0, 1, 1) forwards;
-                 will-change: transform, opacity; }
-  @keyframes shred-fall {
-    0%   { transform: translate(0, 0) rotate(0deg); opacity: 1; }
-    100% { transform: translate(var(--shred-x, 0px), 340px) rotate(var(--shred-rot, 2deg)); opacity: 0; }
-  }
+  /* delete slide — same mechanism as the app */
+  .track { position: relative; margin-top: 14px; width: 100%; height: 48px;
+           background: #fee2e2; border-radius: 12px; overflow: hidden; touch-action: none; }
+  .fill { position: absolute; inset: 0; background: #b91c1c; transform-origin: right; transform: scaleX(0); }
+  .knob { position: absolute; top: 4px; right: 4px; width: 56px; height: 40px; border: none;
+          border-radius: 10px; background: #0f172a; color: #fbbf24; font-size: 22px; cursor: grab;
+          display: flex; align-items: center; justify-content: center; touch-action: none; }
 
   .reset-btn { padding: 10px 22px; border: none; border-radius: 12px; background: #ca8a04;
                color: #fff; font-size: 15px; font-weight: 900; cursor: pointer; font-family: inherit; }
@@ -45,21 +42,25 @@
 </style>
 </head>
 <body>
-  <h1>معاينة التمزيق الطولي — قصاصات طويلة</h1>
-  <p class="hint">اضغط زر سلة المهملات — الإيصال بيتقص طولية لشرائح رفيعة طويلة وبيعُد زي المفرمة بالظبط. بعدين «إعادة التجربة» لتجرب تاني.</p>
+  <h1>اسحب لإزالة التمزيق — واسحب رجوع عشان ترجع</h1>
+  <p class="hint">اسحب زر سلة المهملات شمال: الإيصال بيتمزق شريحة ورا شريحة مع السحب. اسحب رجوع يمين و بيرجع زي ما كان. سيبه وهو لسة → بيرجع كامل. سيبه بعد آخر المسافة → الحذف بيكمل.</p>
 
   <div class="stage" id="stage">
-    <div class="receipt" id="receipt">
-      <div class="entrystrip">من الجمعة · ١٢:٠٥ م</div>
-      <div class="price-row">
-        <span class="price">٩٨٠</span>
-        <span class="currency">ج.م</span>
+    <div class="receipt-wrap" id="wrap">
+      <div class="receipt" id="receipt">
+        <div class="entrystrip">من الجمعة · ١٢:٠٥ م</div>
+        <div class="price-row">
+          <span class="price">٩٨٠</span>
+          <span class="currency">ج.م</span>
+        </div>
+        <span class="duration-pill">٢ يوم ١٢ د</span>
       </div>
-      <span class="duration-pill">٢ يوم ١٢ د</span>
+      <div class="layer" id="layer"></div>
     </div>
 
-    <div class="delete-bar" id="deleteBar">
-      <button class="delete-btn" id="deleteBtn" aria-label="حذف الإيصال">🗑</button>
+    <div class="track" id="track">
+      <div class="fill" id="fill"></div>
+      <button class="knob" id="knob" aria-label="اسحب للحذف">🗑</button>
     </div>
 
     <p class="deleted-note hidden" id="deletedNote">تم حذف الإيصال ✓</p>
@@ -67,64 +68,111 @@
   </div>
 
 <script>
-  var STRIPS = 14;           // long vertical strips, like a real shredder
-  var STAGGER_MS = 25;
-  var FALL_MS = 700;
+  var STRIPS = 14;
+  var COMPLETE_AT = 0.97;
   var receipt = document.getElementById('receipt');
-  var stage = document.getElementById('stage');
-  var deleteBar = document.getElementById('deleteBar');
+  var layer = document.getElementById('layer');
+  var track = document.getElementById('track');
+  var fill = document.getElementById('fill');
+  var knob = document.getElementById('knob');
   var resetBtn = document.getElementById('resetBtn');
   var deletedNote = document.getElementById('deletedNote');
-  var shredding = false;
 
-  document.getElementById('deleteBtn').addEventListener('click', function () {
-    if (shredding) return;
-    shredding = true;
-    deleteBar.classList.add('hidden');
+  var progress = 0;       // 0 = intact, 1 = fully shredded — the single source of truth
+  var dragging = false;
+  var startX = 0;
+  var strips = [];
 
-    var layer = document.createElement('div');
-    layer.className = 'shred-layer';
-
+  // Build the vertical strips once. At progress 0 they reconstruct the intact receipt.
+  (function build() {
     for (var i = 0; i < STRIPS; i++) {
       var left = (i / STRIPS) * 100;
       var right = 100 - ((i + 1) / STRIPS) * 100;
       var strip = document.createElement('div');
       strip.className = 'shred-strip';
-      // vertical slice: show only this strip's column of the receipt
       strip.style.clipPath = 'inset(0 ' + right + '% 0 ' + left + '%)';
-      strip.style.animationDelay = (i * STAGGER_MS) + 'ms';
-      var dir = i % 2 === 0 ? -1 : 1;
-      strip.style.setProperty('--shred-x', (dir * (2 + i)) + 'px');
-      strip.style.setProperty('--shred-rot', (dir * (1 + i * 0.4)) + 'deg');
-
       var clone = receipt.cloneNode(true);
       clone.removeAttribute('id');
       strip.appendChild(clone);
       layer.appendChild(strip);
+      strips.push(strip);
     }
+  })();
 
-    stage.appendChild(layer);
-    receipt.style.visibility = 'hidden';
+  function maxDrag() {
+    return Math.max(1, track.clientWidth - knob.offsetWidth - 8);
+  }
 
-    var totalMs = FALL_MS + (STRIPS - 1) * STAGGER_MS + 100;
-    setTimeout(function () {
-      layer.remove();
-      receipt.classList.add('hidden');
+  // Pure function of progress: strip i starts falling at its threshold and
+  // finishes 0.2 later. Dragging back reverses everything exactly.
+  function render() {
+    for (var i = 0; i < STRIPS; i++) {
+      var start = (i / STRIPS) * 0.8;
+      var local = Math.max(0, Math.min(1, (progress - start) / 0.2));
+      var dir = i % 2 === 0 ? -1 : 1;
+      var x = dir * (2 + i) * local;
+      var rot = dir * (1 + i * 0.4) * local;
+      strips[i].style.transform = 'translate(' + x + 'px,' + (local * 340) + 'px) rotate(' + rot + 'deg)';
+      strips[i].style.opacity = String(1 - local);
+    }
+    fill.style.transform = 'scaleX(' + progress + ')';
+    knob.style.transform = 'translateX(' + (-progress * maxDrag()) + 'px)';
+  }
+
+  knob.addEventListener('pointerdown', function (e) {
+    if (progress >= 1) return;
+    e.preventDefault();
+    try { knob.setPointerCapture(e.pointerId); } catch (err) {}
+    dragging = true;
+    startX = e.clientX;
+  });
+
+  knob.addEventListener('pointermove', function (e) {
+    if (!dragging) return;
+    var dx = Math.min(0, e.clientX - startX);   // RTL: knob travels left
+    progress = Math.min(1, Math.abs(dx) / maxDrag());
+    render();
+  });
+
+  function release() {
+    if (!dragging) return;
+    dragging = false;
+    if (progress >= COMPLETE_AT) {
+      // dragged all the way: shred completes and the receipt is deleted
+      progress = 1;
+      render();
+      track.classList.add('hidden');
+      layer.classList.add('hidden');
       deletedNote.classList.remove('hidden');
       resetBtn.classList.remove('hidden');
-      shredding = false;
-    }, totalMs);
-  });
+    } else {
+      // released early: unshred — everything springs back together
+      var from = progress;
+      var t0 = null;
+      function step(ts) {
+        if (t0 === null) t0 = ts;
+        var k = Math.min(1, (ts - t0) / 250);
+        progress = from * (1 - k);
+        render();
+        if (k < 1) requestAnimationFrame(step);
+      }
+      requestAnimationFrame(step);
+    }
+  }
+
+  knob.addEventListener('pointerup', release);
+  knob.addEventListener('pointercancel', release);
 
   resetBtn.addEventListener('click', function () {
-    var old = stage.querySelector('.shred-layer');
-    if (old) old.remove();
-    receipt.classList.remove('hidden');
-    receipt.style.visibility = '';
+    progress = 0;
+    render();
+    track.classList.remove('hidden');
+    layer.classList.remove('hidden');
     deletedNote.classList.add('hidden');
     resetBtn.classList.add('hidden');
-    deleteBar.classList.remove('hidden');
   });
+
+  render();
 </script>
 </body>
 </html>
