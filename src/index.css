@@ -467,6 +467,26 @@ input[type="number"]::-webkit-outer-spin-button {
   border-color: #0f172a !important;
 }
 
+/* Drag-to-shred: while the delete knob is dragged, the paper is swapped for
+   vertical clipped strips whose transform/opacity are pure functions of the
+   drag progress — dragging back unshreds exactly. Transform/opacity only
+   (GPU contract). */
+.receipt-paper-hidden {
+  visibility: hidden;
+}
+
+.receipt-shred-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 30;
+}
+
+.receipt-shred-strip {
+  position: absolute;
+  inset: 0;
+}
+
 .receipt-entrystrip {
   margin: 0 -16px;
   background: #0f172a;
