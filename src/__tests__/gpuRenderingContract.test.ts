@@ -110,8 +110,11 @@ describe('GPU-only rendering contract (owner perf plan 2026-12-01)', () => {
 
   it('keeps the tactile press on the high-frequency controls', () => {
     const registrationCard = readFileSync(join(root, 'src/components/garage/RegistrationCard.tsx'), 'utf8');
+    const rateButtons = readFileSync(join(root, 'src/components/garage/CheckInRateButtons.tsx'), 'utf8');
     // ساعة + مبيت rate buttons and the red checkout button.
-    expect(registrationCard.match(/tactile-press/g)?.length ?? 0).toBeGreaterThanOrEqual(3);
+    const tactileCount = (registrationCard.match(/tactile-press/g)?.length ?? 0)
+      + (rateButtons.match(/tactile-press/g)?.length ?? 0);
+    expect(tactileCount).toBeGreaterThanOrEqual(3);
     const keyboard = readFileSync(join(root, 'src/components/garage/LicensePlateKeyboard.tsx'), 'utf8');
     expect(keyboard).toContain('tactile-press');
   });
