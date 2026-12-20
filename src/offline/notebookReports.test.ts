@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { createMemoryNotebookStorage } from './memoryStorage';
 import { notebookDailyReport, notebookMonthlyReport } from './notebookReports';
 import { setNotebookForTests } from './notebookInstance';
+import { getCairoDateKey } from '../../shared/domain/cairoDate';
 import type { NotebookCarRecord, NotebookGarageProfile, NotebookStorage } from './types';
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -63,10 +64,15 @@ describe('notebookDailyReport', () => {
 
   it('counts only cars exited TODAY, split by type, revenue summed from today exits (never a stored counter)', async () => {
     await seedProfile(storage);
-    const now = Date.now();
-    await storage.putCar(car({ plateNumberRaw: 'a1', exitTime: now - HOUR_MS, type: 'hourly', totalCost: 20 }));
-    await storage.putCar(car({ plateNumberRaw: 'a2', exitTime: now - 2 * HOUR_MS, type: 'overnight', totalCost: 20 }));
-    await storage.putCar(car({ plateNumberRaw: 'a3', exitTime: now - 2 * DAY_MS, type: 'hourly', totalCost: 500 }));
+    // Noon UTC on today's Cairo calendar date is always inside that same
+    // Cairo day (Cairo is UTC+2/+3). Seeding from "now minus N hours" instead
+    // broke every night between 00:00 and 02:00 Cairo, when those timestamps
+    // fell on the previous Cairo day.
+    const [year, month, day] = getCairoDateKey(new Date()).split('-').map(Number);
+    const noonUtc = Date.UTC(year, month - 1, day, 12, 0, 0);
+    await storage.putCar(car({ plateNumberRaw: 'a1', exitTime: noonUtc - HOUR_MS, type: 'hourly', totalCost: 20 }));
+    await storage.putCar(car({ plateNumberRaw: 'a2', exitTime: noonUtc - 2 * HOUR_MS, type: 'overnight', totalCost: 20 }));
+    await storage.putCar(car({ plateNumberRaw: 'a3', exitTime: noonUtc - 2 * DAY_MS, type: 'hourly', totalCost: 500 }));
     await storage.putCar(car({ plateNumberRaw: 'a4', exitTime: null, status: 'inside', totalCost: null }));
 
     const report = await notebookDailyReport(storage);
