@@ -223,7 +223,7 @@ describe('Modularized Garage Dashboard Components Integrity', () => {
     const counter = screen.getByRole('status').querySelector('[aria-live="polite"]') as HTMLElement;
     expect(counter).toBeDefined();
     expect(counter.className).toContain('justify-center');
-    expect(counter.textContent?.startsWith('20')).toBe(true);
+    expect(counter.textContent?.startsWith('٢٠')).toBe(true);
     expect(screen.getByText('يوم').parentElement).toBe(counter.firstChild);
     expect(screen.queryByTestId('package-warning-indicator')).toBeNull();
   });
@@ -236,7 +236,7 @@ describe('Modularized Garage Dashboard Components Integrity', () => {
     const expiredGarage = { ...mockGarage, packageEndsAt: Date.now() - 24 * 60 * 60 * 1000 } as any;
     rerender(<ThemeProvider><ToastProvider><GarageSubscriptionCard garage={expiredGarage} /></ToastProvider></ThemeProvider>);
     expect(screen.getByTestId('package-warning-indicator')).toHaveTextContent('انتهت الباقة');
-    expect(screen.getByText('0')).toBeDefined();
+    expect(screen.getByText('٠')).toBeDefined();
   });
 
   it('the notebook expiry WINS over a stale feed snapshot (offline display must match enforcement)', () => {
@@ -266,7 +266,7 @@ describe('Modularized Garage Dashboard Components Integrity', () => {
       <GarageSubscriptionCard garage={feedGarage} notebookHasProfile={false} notebookPackageEndsAt={null} />
     );
     expect(screen.queryByTestId('package-warning-indicator')).toBeNull();
-    expect(screen.getByText('20')).toBeDefined();
+    expect(screen.getByText('٢٠')).toBeDefined();
   });
 
   it('renders GarageDashboardView orchestrator with plate registration and menu drawer triggers', () => {

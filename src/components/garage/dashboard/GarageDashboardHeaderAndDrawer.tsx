@@ -16,6 +16,7 @@ import {
   Menu,
 } from 'lucide-react';
 import { Garage } from '../../../types';
+import { formatNumberAr } from '../../../utils/money';
 import { IconButton } from '../../ui/IconButton';
 
 interface GarageDashboardHeaderAndDrawerProps {
@@ -159,7 +160,7 @@ export const GarageDashboardHeaderAndDrawer = memo(({
                       </div>
                       {expiringSubscribersCount > 0 && (
                         <span className="px-2 py-0.5 rounded-md bg-red-600 text-white dark:bg-red-500 dark:text-slate-950 text-xs font-black">
-                          {expiringSubscribersCount}
+                          {formatNumberAr(expiringSubscribersCount)}
                         </span>
                       )}
                     </button>
