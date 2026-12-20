@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { AlertTriangle } from "lucide-react";
 import { SubscribersView } from "./SubscribersView";
-import { GaragePackageHistoryView } from "./GaragePackageHistoryView";
+import { GaragePackagesView } from "./GaragePackagesView";
 import { GarageBackupView } from "./dashboard/GarageBackupView";
 import { lazyWithRetry } from "../../utils/lazyWithRetry";
 import { ModalSuspenseBackdrop } from "../layout/LoadingFallbacks";
@@ -79,7 +79,7 @@ export const GarageDashboardOverlays = ({
         </Suspense>
       )}
       {isPackageHistoryOpen && (
-        <GaragePackageHistoryView onClose={onClosePackageHistory} />
+        <GaragePackagesView garage={garage} onClose={onClosePackageHistory} />
       )}
       {isBackupOpen && (
         <GarageBackupView
