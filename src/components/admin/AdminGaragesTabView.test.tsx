@@ -1,12 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { AdminGaragesTabView, garageDaysLeft } from './AdminGaragesTabView';
 import { Garage } from '../../types';
 
-// Signal design (owner pick 2026-12-17): the garages list carries no
-// "باقة حتى <date>" pill anymore. A garage with a stamped package expiry
-// shows its exact days-left number plus a signal bar (role=progressbar);
-// garages without a stamp show neither.
+// Signal design (owner pick 2026-12-20): the garages list carries no progress
+// bar and no "باقة حتى <date>" pill. A garage with a stamped package expiry
+// shows its exact days-left number, colored by the 1–30 day scale:
+// <=7 red, <=15 orange, <=30 amber, >30 green. Garages without a stamp show
+// neither number nor color.
 
 const garageBase = {
   id: 'g-1',
@@ -28,18 +29,20 @@ const renderList = (garages: Garage[]) =>
   );
 
 describe('AdminGaragesTabView signal row', () => {
-  it('shows the exact days-left number and a signal bar for a stamped garage', () => {
-    renderList([{ ...garageBase, packageEndsAt: inDays(12) }]);
-    const bar = screen.getByRole('progressbar');
-    expect(bar.getAttribute('aria-label')).toBe('أيام متبقية: 12');
-    expect(Number(bar.getAttribute('aria-valuenow'))).toBeGreaterThan(0);
-    expect(Number(bar.getAttribute('aria-valuenow'))).toBeLessThanOrEqual(100);
-    expect(within(bar.parentElement as HTMLElement).getByText('12')).toBeInTheDocument();
+  it.each([
+    [5, 'text-red-600'],
+    [12, 'text-orange-600'],
+    [25, 'text-amber-600'],
+    [120, 'text-emerald-600'],
+  ])('shows %i days left in color %s with no progress bar', (days, colorClass) => {
+    renderList([{ ...garageBase, packageEndsAt: inDays(days) }]);
+    expect(screen.getByText(String(days)).className).toContain(colorClass);
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
   });
 
-  it('shows no days number and no bar for garages without a package stamp', () => {
+  it('shows no days number for garages without a package stamp', () => {
     renderList([garageBase]);
-    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+    expect(screen.queryByText(/^\d+$/)).not.toBeInTheDocument();
     expect(garageDaysLeft(garageBase)).toBeNull();
   });
 
