@@ -88,6 +88,7 @@ export const GarageBackupView = memo(
     const [currentFingerprint, setCurrentFingerprint] = useState<string | null>(null);
     const [storedFingerprint, setStoredFingerprint] = useState<string | null>(null);
     const [whatsappFailed, setWhatsappFailed] = useState(false);
+    const [shareDiagnostic, setShareDiagnostic] = useState<string | null>(null);
     const [savedState, setSavedState] = useState<SavedState>({ phase: 'idle' });
     const [restoreState, setRestoreState] = useState<RestoreState>({ phase: 'idle' });
     const [isSaving, setIsSaving] = useState(false);
@@ -185,37 +186,50 @@ export const GarageBackupView = memo(
     const sendToWhatsapp = useCallback(async (): Promise<void> => {
       setIsSharing(true);
       setWhatsappFailed(false);
+      setShareDiagnostic(null);
       try {
         const payloadPromise = sharePayloadRef.current ?? prepareSharePayload(garage.id);
         sharePayloadRef.current = payloadPromise;
         const { file, backup } = await payloadPromise;
-        const shareSupported =
-          typeof navigator.share === 'function' && typeof navigator.canShare === 'function';
-        let fileToShare = file;
-        if (shareSupported && !navigator.canShare({ files: [fileToShare] })) {
-          const textFile = new File([JSON.stringify(backup)], WHATSAPP_SHARE_NAME, { type: 'text/plain' });
-          if (navigator.canShare({ files: [textFile] })) fileToShare = textFile;
-        }
-        if (!shareSupported || !navigator.canShare({ files: [fileToShare] })) {
+        const json = JSON.stringify(backup);
+        const fileName = backupFileName(garage.name, backup.createdAt);
+        if (typeof navigator.share !== 'function') {
+          setShareDiagnostic('share-unavailable');
+          downloadJson(fileName, json);
+          stampBackup(backup, 'phone');
           setWhatsappFailed(true);
           return;
         }
-        try {
-          await navigator.share({ files: [fileToShare], title: WHATSAPP_SHARE_NAME });
-        } catch (error) {
-          if ((error as { name?: string } | null)?.name === 'AbortError') {
+        const candidates = [
+          file,
+          new File([json], WHATSAPP_SHARE_NAME, { type: 'text/plain' }),
+        ];
+        let lastError: unknown = null;
+        for (const candidate of candidates) {
+          try {
+            await navigator.share({ files: [candidate], title: WHATSAPP_SHARE_NAME });
+            stampBackup(backup, 'whatsapp');
             return;
+          } catch (error) {
+            if ((error as { name?: string } | null)?.name === 'AbortError') {
+              return;
+            }
+            lastError = error;
           }
-          setWhatsappFailed(true);
-          return;
         }
-        stampBackup(backup, 'whatsapp');
-      } catch {
+        const err = lastError as { name?: string; message?: string } | null;
+        setShareDiagnostic(`${err?.name ?? 'Error'}: ${err?.message ?? String(lastError)}`);
+        downloadJson(fileName, json);
+        stampBackup(backup, 'phone');
         setWhatsappFailed(true);
+      } catch (error) {
+        const err = error as { name?: string; message?: string } | null;
+        setShareDiagnostic(`${err?.name ?? 'Error'}: ${err?.message ?? String(error)}`);
+        setExportError(true);
       } finally {
         setIsSharing(false);
       }
-    }, [garage.id, stampBackup]);
+    }, [garage.id, garage.name, stampBackup]);
 
     const confirmRestore = useCallback(async () => {
       if (restoreState.phase !== 'preview') return;
@@ -265,7 +279,7 @@ export const GarageBackupView = memo(
     const whatsappLine = isSharing
       ? 'بنحاول نفتح واتساب…'
       : whatsappFailed
-        ? 'ما قدرناش نفتح واتساب — دوس الزر الكبير وابعت الملف بنفسك'
+        ? 'ما قدرناش نفتح واتساب — نزلت النسخة على هاتفك، افتح واتساب وابعت الملف من هناك'
         : null;
 
     return (
@@ -435,6 +449,15 @@ export const GarageBackupView = memo(
                 }`}
               >
                 {whatsappLine}
+              </div>
+            )}
+            {shareDiagnostic && (
+              <div
+                data-testid="share-diagnostic"
+                className="text-center font-mono text-[10px] text-slate-400 dark:text-slate-500"
+                dir="ltr"
+              >
+                {shareDiagnostic}
               </div>
             )}
             <input
