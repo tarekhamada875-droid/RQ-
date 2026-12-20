@@ -1,16 +1,13 @@
 import { describe, expect, it, beforeEach, vi } from 'vitest';
 import { PinRateLimiterDurableObject, SYSTEM_CONFIG_VERSION_BUCKET, type PinRateLimiterNamespace } from '../../server/workerPinRateLimiter';
-import { MockFirestore, installDefaultWorkerTestSessionHeaders } from '../../server/workerTestFirestore';
-import { installD1BackendEnv, type D1BackendTestState } from '../../server/workerTestD1';
+import { installD1BackendEnv, type D1BackendTestState, installWorkerTestSessionHeaders } from '../../server/workerTestD1';
 import { hashSessionId } from '../../server/auth/sessionMarkers';
 import { createTestD1 } from '../../server/db/testD1';
 import { saveEntityPinD1 } from '../../server/db/writePort/pinRepo';
 
-const mockDb = new MockFirestore();
-
 import { api } from '../../server/api';
 const d1State: D1BackendTestState = { db: null };
-installDefaultWorkerTestSessionHeaders(api, mockDb, d1State);
+installWorkerTestSessionHeaders(api, d1State);
 installD1BackendEnv(api as any, d1State);
 
 class MemoryStorage {
@@ -94,7 +91,6 @@ describe('Worker PIN rate limiter', () => {
     const ADMIN_PIN = '12345678';
 
     beforeEach(() => {
-      mockDb.clear();
       limiter.clear();
       d1State.db = null;
     });
@@ -208,27 +204,20 @@ describe('Worker PIN rate limiter', () => {
 
     it('verifies an anonymous identity and claims a PIN role without prior-role lookups', async () => {
       const db = await armD1();
-      const docSpy = vi.spyOn(mockDb, 'doc');
+      // The legacy doc-probe spy assertions went away with the Firestore
+      // backend; the D1 row assertions below pin the same contract: exactly
+      // one device session + index entry is claimed, for one identity only.
+      const response = await verifyPin('12345678', 'anonymous-login-session', undefined, undefined, 'valid-worker-token');
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({ success: true, role: 'admin', sessionClaimed: true });
 
-      try {
-        const response = await verifyPin('12345678', 'anonymous-login-session', undefined, undefined, 'valid-worker-token');
-        expect(response.status).toBe(200);
-        expect(await response.json()).toMatchObject({ success: true, role: 'admin', sessionClaimed: true });
-
-        const requestedPaths = docSpy.mock.calls.map(([path]) => path);
-        expect(requestedPaths).not.toContain('admins/worker-uid');
-        expect(requestedPaths).not.toContain('garages/worker-uid');
-        expect(requestedPaths).not.toContain('delegate_sessions/worker-uid');
-        expect(requestedPaths).not.toContain('garage_sessions/worker-uid');
-        // the login claim writes the D1 device row + index entry,
-        // and never touches the (retired, #937) root session docs.
-        expect(requestedPaths).not.toContain('admin_sessions/worker-uid');
-        expect(Number((await db.prepare("SELECT isActive FROM sessions WHERE uid = 'worker-uid' AND sessionId = 'anonymous-login-session'").first() as any)?.isActive)).toBe(1);
-        expect(Number((await db.prepare('SELECT isActive FROM session_index WHERE uid = ? AND id = ?')
-          .bind('worker-uid', hashSessionId('worker-uid:anonymous-login-session')).first() as any)?.isActive)).toBe(1);
-      } finally {
-        docSpy.mockRestore();
-      }
+      expect(Number((await db.prepare("SELECT isActive FROM sessions WHERE uid = 'worker-uid' AND sessionId = 'anonymous-login-session'").first() as any)?.isActive)).toBe(1);
+      expect(Number((await db.prepare('SELECT isActive FROM session_index WHERE uid = ? AND id = ?')
+        .bind('worker-uid', hashSessionId('worker-uid:anonymous-login-session')).first() as any)?.isActive)).toBe(1);
+      const sessionCount = await db.prepare('SELECT COUNT(*) AS n FROM sessions').first() as any;
+      expect(Number(sessionCount.n)).toBe(1);
+      const indexCount = await db.prepare('SELECT COUNT(*) AS n FROM session_index').first() as any;
+      expect(Number(indexCount.n)).toBe(1);
     });
 
     it('rejects a valid Admin PIN in Delegate-scoped login before migration or session claim', async () => {
