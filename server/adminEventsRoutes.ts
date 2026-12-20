@@ -15,13 +15,13 @@ import { eventsExportDoor, eventsRetentionDoor } from './db/readPort/adminReads'
 
 export function registerAdminEventsRoutes(app: WorkerApp): void {
 
-app.get('/api/admin/events/retention', requireWorkerAuth, withErrorHandler(withAdmin(async (c: any) => {
+app.get('/api/admin/events/retention', requireWorkerAuth, withErrorHandler(withAdmin(async (c) => {
   if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
   const payload = await eventsRetentionDoor(c.env.DB);
   return c.json({ success: true, data: payload });
 }), 'Events'));
 
-app.get('/api/admin/events/export', requireWorkerAuth, withErrorHandler(withAdmin(async (c: any) => {
+app.get('/api/admin/events/export', requireWorkerAuth, withErrorHandler(withAdmin(async (c) => {
   const pageRequest = parsePageRequest(c.req.query('limit'), c.req.query('cursor'), 'admin-events-export');
   if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
   const cursor = pageRequest.cursor

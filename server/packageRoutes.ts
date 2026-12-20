@@ -28,8 +28,9 @@ import {
 } from './db/writePort/packageWrites';
 import { bumpSystemConfigCacheVersion } from './systemConfigCache';
 import type { ErrorLike } from './errors';
+import type { ContentfulStatusCode } from 'hono/utils/http-status';
 
-const PACKAGE_ERROR_STATUS: Record<string, number> = {
+const PACKAGE_ERROR_STATUS: Record<string, ContentfulStatusCode> = {
   GARAGE_NOT_FOUND: 404,
   PACKAGE_NOT_FOUND: 404,
   REQUEST_NOT_FOUND: 404,
@@ -67,7 +68,7 @@ export function registerPackageRoutes(app: WorkerApp): void {
   });
 
   // The admin saves the WHOLE catalog in one call (create/edit/retire).
-  app.post('/api/admin/packages', requireWorkerAuth, withAdmin(async (c: any) => {
+  app.post('/api/admin/packages', requireWorkerAuth, withAdmin(async (c) => {
     if (!c.env.DB) return c.json(packageErrorResponse('D1_NOT_CONFIGURED'), 500);
     const body = await c.req.json().catch(() => ({}));
     let packages;
@@ -79,12 +80,13 @@ export function registerPackageRoutes(app: WorkerApp): void {
     await savePackageCatalogD1(c.env.DB, packages);
     // The catalog rides the system-config edge cache — bump the version board
     // so every colo drops its stale copy (same mechanism as update-system-config).
-    await bumpSystemConfigCacheVersion(c.env);
+    const versionBoard = c.env.PIN_RATE_LIMITER;
+    if (versionBoard) await bumpSystemConfigCacheVersion(versionBoard);
     return c.json({ success: true, packages });
   }));
 
   // Admin puts days on a garage directly (walk-in sale).
-  app.post('/api/admin/activate-package', requireWorkerAuth, withAdmin(async (c: any) => {
+  app.post('/api/admin/activate-package', requireWorkerAuth, withAdmin(async (c) => {
     if (!c.env.DB) return c.json(packageErrorResponse('D1_NOT_CONFIGURED'), 500);
     const body = await c.req.json().catch(() => ({}));
     const sanitized = sanitizePayload(body, ['garageId', 'packageId', 'delegateId', 'idempotencyKey'], false);
@@ -124,7 +126,7 @@ export function registerPackageRoutes(app: WorkerApp): void {
       idempotencyKey,
       requestFingerprint: createRequestFingerprint({ garageId, packageId, delegateId })
     });
-    if (outcome.status === 'duplicate') return c.json((outcome.cachedResult as any) || { success: true });
+    if (outcome.status === 'duplicate') return c.json((outcome.cachedResult as Record<string, unknown> | null) || { success: true });
     if (outcome.status === 'reuse-error') return c.json(packageErrorResponse('IDEMPOTENCY_KEY_REUSE'), 500);
     if (outcome.status === 'not-found') {
       return c.json(packageErrorResponse(outcome.error), PACKAGE_ERROR_STATUS[outcome.error] ?? 404);
@@ -153,7 +155,7 @@ export function registerPackageRoutes(app: WorkerApp): void {
     const delegateId = user.entityId;
     const outcome = await createPackageRequestDoor(c.env.DB, { delegateId, garageId, packageId });
     if (!outcome.ok) {
-      return c.json(packageErrorResponse(outcome.error), (PACKAGE_ERROR_STATUS[outcome.error] ?? 400) as any);
+      return c.json(packageErrorResponse(outcome.error), PACKAGE_ERROR_STATUS[outcome.error] ?? 400);
     }
     return c.json({ success: true, id: outcome.id });
   });
@@ -169,7 +171,7 @@ export function registerPackageRoutes(app: WorkerApp): void {
   });
 
   // ── Admin decides a delegate's package request ───────────────────────
-  app.post('/api/admin/package-requests/:id/approve', requireWorkerAuth, withAdmin(async (c: any) => {
+  app.post('/api/admin/package-requests/:id/approve', requireWorkerAuth, withAdmin(async (c) => {
     if (!c.env.DB) return c.json(packageErrorResponse('D1_NOT_CONFIGURED'), 500);
     let requestId: string;
     try {
@@ -192,7 +194,7 @@ export function registerPackageRoutes(app: WorkerApp): void {
     });
     if (outcome.status === 'request-not-found') return c.json(packageErrorResponse('REQUEST_NOT_FOUND'), 404);
     if (outcome.status === 'request-not-pending') return c.json(packageErrorResponse('REQUEST_NOT_PENDING'), 409);
-    if (outcome.status === 'duplicate') return c.json((outcome.cachedResult as any) || { success: true });
+    if (outcome.status === 'duplicate') return c.json((outcome.cachedResult as Record<string, unknown> | null) || { success: true });
     if (outcome.status === 'reuse-error') return c.json(packageErrorResponse('IDEMPOTENCY_KEY_REUSE'), 500);
     if (outcome.status === 'not-found') {
       return c.json(packageErrorResponse(outcome.error), PACKAGE_ERROR_STATUS[outcome.error] ?? 404);
@@ -200,7 +202,7 @@ export function registerPackageRoutes(app: WorkerApp): void {
     return c.json(outcome.resultData);
   }));
 
-  app.post('/api/admin/package-requests/:id/reject', requireWorkerAuth, withAdmin(async (c: any) => {
+  app.post('/api/admin/package-requests/:id/reject', requireWorkerAuth, withAdmin(async (c) => {
     if (!c.env.DB) return c.json(packageErrorResponse('D1_NOT_CONFIGURED'), 500);
     let requestId: string;
     try {
@@ -226,7 +228,7 @@ export function registerPackageRoutes(app: WorkerApp): void {
   // entityId (the canonical entity identity, same as every other entity-scoped
   // route), never from the query string and never from `uid`, which is the
   // device bootstrap identity and does not equal the garage id in production.
-  app.get('/api/garages/package-sales', requireWorkerAuth, async (c: any) => {
+  app.get('/api/garages/package-sales', requireWorkerAuth, async (c) => {
     if (!c.env.DB) return c.json(packageErrorResponse('D1_NOT_CONFIGURED'), 500);
     const user = c.get('user') as WorkerUser;
     if (user?.role !== 'garage' || !user?.entityId) {
@@ -247,7 +249,7 @@ export function registerPackageRoutes(app: WorkerApp): void {
   // page shows the last sales under the charging buttons). Same composite
   // cursor contract as the garage's own list; the garageId comes from the
   // query and is validated — admins only.
-  app.get('/api/admin/garage-sales', requireWorkerAuth, withAdmin(async (c: any) => {
+  app.get('/api/admin/garage-sales', requireWorkerAuth, withAdmin(async (c) => {
     if (!c.env.DB) return c.json(packageErrorResponse('D1_NOT_CONFIGURED'), 500);
     const garageId = validateId(c.req.query('garageId'), 'garageId', true);
     const limit = Math.min(100, Math.max(1, validateNumber(c.req.query('limit') ?? 5, 'limit', { min: 1, max: 100, integerOnly: true })));
@@ -268,7 +270,7 @@ export function registerPackageRoutes(app: WorkerApp): void {
   // only the latest 20 with no cursor, so a delegate with >20 sales could
   // never see the rest). Default page size stays 20 to preserve the existing
   // dashboard shape; the client opts into paging via `before`.
-  app.get('/api/delegates/package-sales', requireWorkerAuth, async (c: any) => {
+  app.get('/api/delegates/package-sales', requireWorkerAuth, async (c) => {
     if (!c.env.DB) return c.json(packageErrorResponse('D1_NOT_CONFIGURED'), 500);
     const user = c.get('user') as WorkerUser;
     if (user?.role !== 'delegate' || !user?.entityId) {
@@ -283,13 +285,13 @@ export function registerPackageRoutes(app: WorkerApp): void {
   // Admin income (الدخل) — rebuilt on package_sales after the credit model
   // was retired. Same response shape the client service has always consumed,
   // so the Income page and its print/CSV export keep working unchanged.
-  app.get('/api/admin/income/summary', requireWorkerAuth, withAdmin(async (c: any) => {
+  app.get('/api/admin/income/summary', requireWorkerAuth, withAdmin(async (c) => {
     if (!c.env.DB) return c.json(packageErrorResponse('D1_NOT_CONFIGURED'), 500);
     const total = await totalPackageRevenueD1(c.env.DB);
     return c.json({ success: true, totalIncomeEgp: total });
   }));
 
-  app.get('/api/admin/income/history', requireWorkerAuth, withAdmin(async (c: any) => {
+  app.get('/api/admin/income/history', requireWorkerAuth, withAdmin(async (c) => {
     if (!c.env.DB) return c.json(packageErrorResponse('D1_NOT_CONFIGURED'), 500);
     const limit = Math.min(100, Math.max(1, validateNumber(c.req.query('limit') ?? 50, 'limit', { min: 1, max: 100, integerOnly: true })));
     const cursor = decodePackageSalesCursor(c.req.query('cursor'));

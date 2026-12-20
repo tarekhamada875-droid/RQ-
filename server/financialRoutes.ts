@@ -7,6 +7,7 @@ import { withAdmin, withErrorHandler } from './routes/combinators';
 import { delegateGaragePageDoor, readDashboardDelegate, type DelegateDashboardSection } from './db/readPort/delegateReads';
 import { settleDelegateAccountDoor } from './db/writePort/settlementWrites';
 import type { ErrorLike } from './errors';
+import type { WorkerContext } from './cloudflareWorker';
 
 export function registerFinancialRoutes(app: WorkerApp): void {
 // 9. Financial Transactions, Recharge Requests, Delegate Commissions & Reporting (CF7)
@@ -18,8 +19,8 @@ export function registerFinancialRoutes(app: WorkerApp): void {
 // ?includeDelegate=false to skip the delegate doc read on the Worker, saving
 // 1 read per poll. The response then returns `delegate: null` and the client
 // uses its cached snapshot for the delegate field.
-const wantsDelegateDoc = (c: any): boolean => c.req.query('includeDelegate') !== 'false';
-const handleDelegateDashboard = withErrorHandler(async (c: any) => {
+const wantsDelegateDoc = (c: WorkerContext): boolean => c.req.query('includeDelegate') !== 'false';
+const handleDelegateDashboard = withErrorHandler(async (c) => {
   const user = c.get('user');
   if (user?.role !== 'delegate' || !user.entityId) {
     return c.json({ success: false, error: 'FORBIDDEN' }, 403);
@@ -80,7 +81,7 @@ const handleDelegateDashboard = withErrorHandler(async (c: any) => {
 app.get('/api/delegates/dashboard', requireWorkerAuth, handleDelegateDashboard);
 
 // Handler 8: Settle Delegate Commission / Withdrawal (POST /api/delegate/withdraw-commission & POST /api/delegates/settle-account)
-const handleSettleDelegateAccount = withAdmin(async (c: any) => {
+const handleSettleDelegateAccount = withAdmin(async (c) => {
   try {
     const user = c.get('user');
     const body = await c.req.json().catch(() => ({}));
@@ -102,7 +103,7 @@ const handleSettleDelegateAccount = withAdmin(async (c: any) => {
       idempotencyKey,
       requestFingerprint
     });
-    if (outcome.status === 'duplicate') return c.json((outcome.cachedResult as any) || { success: true });
+    if (outcome.status === 'duplicate') return c.json((outcome.cachedResult as Record<string, unknown> | null) || { success: true });
     if (outcome.status === 'reuse-error') return c.json({ success: false, error: 'IDEMPOTENCY_KEY_REUSE' }, 500);
     if (outcome.status === 'not-found') return c.json({ success: false, error: 'DELEGATE_NOT_FOUND' }, 500);
     if (outcome.status === 'no-unsettled-commission') return c.json({ success: false, error: 'NO_UNSETTLED_COMMISSION' }, 409);

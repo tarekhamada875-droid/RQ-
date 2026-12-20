@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { cors } from 'hono/cors';
 import { isGrowthCleanupWindow } from './growthCleanup';
 import { withTraceContext } from './operationTrace';
@@ -32,7 +32,7 @@ export interface WorkerUser {
   displayName?: string;
 }
 
-const workerApp = new Hono<{
+export interface WorkerEnv {
   Bindings: {
     ENVIRONMENT?: string;
     ALLOWED_ORIGINS?: string;
@@ -48,8 +48,11 @@ const workerApp = new Hono<{
     operationId: string;
     user?: WorkerUser;
   };
-}>();
+}
+
+const workerApp = new Hono<WorkerEnv>();
 export type WorkerApp = typeof workerApp;
+export type WorkerContext = Context<WorkerEnv>;
 let configuredAllowedOrigins = '';
 
 

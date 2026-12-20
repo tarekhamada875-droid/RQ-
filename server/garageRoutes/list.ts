@@ -43,7 +43,7 @@ app.get('/api/garages', requireWorkerAuth, withErrorHandler(async (c) => {
     }
   }
 
-  let pageScope = `garages:admin:${user.uid}`;
+  let pageScope = `garages:admin:${user!.uid}`;
   if (user?.role === 'delegate') {
     const delegateId = user.entityId || user.uid;
     pageScope = `garages:delegate:${delegateId}`;
