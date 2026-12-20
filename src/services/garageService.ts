@@ -1,7 +1,7 @@
 import { handleServiceError, OperationType } from '../utils/serviceErrors';
 import { apiFetch, ApiError } from '../api/apiClient';
 import type { Garage } from '../types';
-import { validateGarageCreation } from '../domain/garage/validation';
+import { validateGarageCreation, type GarageCreationInput } from '../domain/garage/validation';
 import { listenerTracker } from '../utils/listenerTracker';
 
 export interface GaragePackageSale {
@@ -121,7 +121,7 @@ export const garageService = {
     };
   },
 
-  createGarage: async (data: any, idempotencyKey?: string, validationOptions?: Parameters<typeof validateGarageCreation>[1]): Promise<{ success: boolean; id?: string; error?: string }> => {
+  createGarage: async (data: GarageCreationInput, idempotencyKey?: string, validationOptions?: Parameters<typeof validateGarageCreation>[1]): Promise<{ success: boolean; id?: string; error?: string }> => {
     const validation = validateGarageCreation(data, validationOptions);
     if (!validation.valid) {
       return { success: false, error: validation.errors.join(' — ') };
@@ -135,24 +135,25 @@ export const garageService = {
       });
 
       return { success: true, id: json.id };
-    } catch (err: any) {
-      if (err.message === 'PIN_ALREADY_TAKEN' || err.message === 'PIN_PREVIOUSLY_USED') {
+    } catch (err: unknown) {
+      const message = (err as { message?: string } | null | undefined)?.message;
+      if (message === 'PIN_ALREADY_TAKEN' || message === 'PIN_PREVIOUSLY_USED') {
         // Fallback or detailed error handled by server, we can match and format
         return { success: false, error: 'رمز الدخول مستخدم بالفعل' };
       }
-      if (err.message === 'GARAGE_NAME_TAKEN') {
+      if (message === 'GARAGE_NAME_TAKEN') {
         return { success: false, error: 'اسم الجراج مستخدم بالفعل في جراج آخر' };
       }
-      if (err.message === 'GARAGE_PHONE_TAKEN') {
+      if (message === 'GARAGE_PHONE_TAKEN') {
         return { success: false, error: 'رقم الهاتف مستخدم بالفعل في حساب آخر' };
       }
-      return { success: false, error: err.message || 'حدث خطأ أثناء إنشاء الجراج' };
+      return { success: false, error: message || 'حدث خطأ أثناء إنشاء الجراج' };
     }
   },
 
-  updateGarage: async (id: string, data: Partial<Garage>) => {
+  updateGarage: async (id: string, data: Partial<Garage> & { pin?: string; ownerPin?: string }) => {
     try {
-      const newPin = data.pin || (data as any).ownerPin;
+      const newPin = data.pin || data.ownerPin;
       if (newPin) {
         await apiFetch('/api/people/update-pin', {
           method: 'POST',
@@ -160,7 +161,7 @@ export const garageService = {
         });
       }
 
-      const payload: any = { ...data };
+      const payload: Partial<Garage> & { pin?: string; ownerPin?: string } = { ...data };
       delete payload.pin;
       delete payload.ownerPin;
 

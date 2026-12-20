@@ -14,7 +14,16 @@ export interface GarageCreationValidationOptions {
   skipPinRequirement?: boolean;
 }
 
-export const validateGarageCreation = (data: any, options: GarageCreationValidationOptions = {}): ValidationResult => {
+export interface GarageCreationInput {
+  name?: string;
+  pin?: string;
+  phone?: string;
+  isTrial?: boolean;
+  hourlyRate?: string | number | null;
+  overnightRate?: string | number | null;
+}
+
+export const validateGarageCreation = (data: GarageCreationInput, options: GarageCreationValidationOptions = {}): ValidationResult => {
   const errors: string[] = [];
   
   if (!data.name || data.name.trim().length < 2) {

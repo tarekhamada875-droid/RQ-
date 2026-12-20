@@ -1,29 +1,35 @@
-import { ComponentType, lazy } from 'react';
+import { ComponentType, LazyExoticComponent, lazy } from 'react';
 
-export function lazyWithRetry<T extends ComponentType<any>>(
+type LazyComponentOf<T> = T extends ComponentType<infer P> ? LazyExoticComponent<ComponentType<P>> : never;
+
+// Loads a lazy component, reloading once when a chunk fails to fetch.
+export function lazyWithRetry<T>(
   componentImport: () => Promise<{ default: T }>
-) {
-  return lazy(async () => {
+): LazyComponentOf<T> {
+  const loader = async (): Promise<{ default: ComponentType<object> }> => {
     const isRefreshed = sessionStorage.getItem('chunk_reload_retry') === 'true';
 
     try {
       const component = await componentImport();
       sessionStorage.removeItem('chunk_reload_retry');
-      return component;
-    } catch (error: any) {
+      return component as unknown as { default: ComponentType<object> };
+    } catch (error: unknown) {
+      const message = (error as { message?: string } | null | undefined)?.message ?? '';
       const isChunkError =
-        error?.message?.includes('dynamically imported module') ||
-        error?.message?.includes('Failed to fetch') ||
-        error?.message?.includes('Loading chunk') ||
-        error?.message?.includes('Importing a module script failed');
+        message.includes('dynamically imported module') ||
+        message.includes('Failed to fetch') ||
+        message.includes('Loading chunk') ||
+        message.includes('Importing a module script failed');
 
       if (isChunkError && !isRefreshed) {
         sessionStorage.setItem('chunk_reload_retry', 'true');
         window.location.reload();
         // Return a pending promise while the page reloads
-        return new Promise<{ default: T }>(() => {});
+        return new Promise<{ default: ComponentType<object> }>(() => {});
       }
       throw error;
     }
-  });
+  };
+
+  return lazy(loader) as unknown as LazyComponentOf<T>;
 }
