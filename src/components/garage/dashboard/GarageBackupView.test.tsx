@@ -259,6 +259,7 @@ describe('GarageBackupView', () => {
     });
     const sharedFile = (navigator.share as ReturnType<typeof vi.fn>).mock.calls[0]?.[0]?.files?.[0] as File;
     expect(sharedFile?.name).toBe('RQ-backup.json');
+    expect((navigator.share as ReturnType<typeof vi.fn>).mock.calls[0]?.[0]?.title).toBe('RQ-backup.json');
     expect(await screen.findByText('اتحفظت')).toBeInTheDocument();
     expect(screen.getByText('النسخة في واتساب')).toBeInTheDocument();
     const expectedFingerprint = backupFingerprint(await buildBackup(storage, garage.id));
@@ -266,6 +267,32 @@ describe('GarageBackupView', () => {
     const savedButton = screen.getByText('اتحفظت').closest('button') as HTMLButtonElement;
     expect(savedButton).toBeDisabled();
     expect(createObjectUrl).not.toHaveBeenCalled();
+  });
+
+  it('falls back to a text file when the phone refuses JSON files for sharing', async () => {
+    const storage = createMemoryNotebookStorage();
+    await storage.putGarageProfile(profile);
+    setNotebookForTests(storage);
+    Object.defineProperty(navigator, 'canShare', {
+      value: (data: { files?: File[] }) => data.files?.[0]?.type === 'text/plain',
+      configurable: true,
+    });
+    const share = vi.fn((_data?: { files?: File[]; title?: string }) => Promise.resolve());
+    Object.defineProperty(navigator, 'share', { value: share, configurable: true });
+
+    render(<GarageBackupView garage={garage} onClose={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: /ابعت واتساب/ }));
+
+    await waitFor(() => {
+      expect(share).toHaveBeenCalled();
+    });
+    const sharedFile = share.mock.calls[0]?.[0]?.files?.[0] as File;
+    expect(sharedFile.name).toBe('RQ-backup.json');
+    expect(sharedFile.type).toBe('text/plain');
+    const parsed = JSON.parse(await sharedFile.text());
+    expect(parsed.format).toBe(BACKUP_FORMAT);
+    expect(parsed.garageId).toBe(garage.id);
+    expect(await screen.findByText('النسخة في واتساب')).toBeInTheDocument();
   });
 
   it('does not treat closing the share sheet as a failure', async () => {

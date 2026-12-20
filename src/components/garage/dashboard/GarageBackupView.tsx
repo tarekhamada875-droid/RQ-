@@ -45,6 +45,19 @@ function downloadJson(fileName: string, json: string): void {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+interface SharePayload {
+  file: File;
+  backup: GarageBackupFile;
+}
+
+function prepareSharePayload(garageId: string): Promise<SharePayload> {
+  return getNotebook().then(async (notebook) => {
+    const backup = await buildBackup(notebook, garageId);
+    const file = new File([JSON.stringify(backup)], WHATSAPP_SHARE_NAME, { type: 'application/json' });
+    return { file, backup };
+  });
+}
+
 function formatBackupDate(timestamp: number): string {
   return new Date(timestamp).toLocaleDateString('ar-EG', {
     year: 'numeric',
@@ -81,6 +94,7 @@ export const GarageBackupView = memo(
     const [isSharing, setIsSharing] = useState(false);
     const [exportError, setExportError] = useState(false);
     const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const sharePayloadRef = useRef<Promise<SharePayload> | null>(null);
 
     useBodyScrollLock();
 
@@ -91,15 +105,19 @@ export const GarageBackupView = memo(
       const storedHash = window.localStorage.getItem(LAST_BACKUP_HASH_KEY);
       setStoredFingerprint(storedHash == null || storedHash === '' ? null : storedHash);
       let alive = true;
-      getNotebook()
-        .then(async (notebook) => {
-          const backup = await buildBackup(notebook, garage.id);
+      const payloadPromise = prepareSharePayload(garage.id);
+      payloadPromise
+        .then(({ backup }) => {
           if (alive) {
             setCounts({ cars: backup.cars.length, subscribers: backup.subscribers.length });
             setCurrentFingerprint(backupFingerprint(backup));
           }
         })
         .catch(() => {});
+      payloadPromise.catch(() => {
+        if (sharePayloadRef.current === payloadPromise) sharePayloadRef.current = null;
+      });
+      sharePayloadRef.current = payloadPromise;
       return () => {
         alive = false;
       };
@@ -168,22 +186,22 @@ export const GarageBackupView = memo(
       setIsSharing(true);
       setWhatsappFailed(false);
       try {
-        const notebook = await getNotebook();
-        const backup = await buildBackup(notebook, garage.id);
-        const json = JSON.stringify(backup);
-        const fileName = backupFileName(garage.name, backup.createdAt);
-        const file = new File([json], WHATSAPP_SHARE_NAME, { type: 'application/json' });
-        const canShare =
-          typeof navigator !== 'undefined' &&
-          typeof navigator.canShare === 'function' &&
-          navigator.canShare({ files: [file] }) &&
-          typeof navigator.share === 'function';
-        if (!canShare) {
+        const payloadPromise = sharePayloadRef.current ?? prepareSharePayload(garage.id);
+        sharePayloadRef.current = payloadPromise;
+        const { file, backup } = await payloadPromise;
+        const shareSupported =
+          typeof navigator.share === 'function' && typeof navigator.canShare === 'function';
+        let fileToShare = file;
+        if (shareSupported && !navigator.canShare({ files: [fileToShare] })) {
+          const textFile = new File([JSON.stringify(backup)], WHATSAPP_SHARE_NAME, { type: 'text/plain' });
+          if (navigator.canShare({ files: [textFile] })) fileToShare = textFile;
+        }
+        if (!shareSupported || !navigator.canShare({ files: [fileToShare] })) {
           setWhatsappFailed(true);
           return;
         }
         try {
-          await navigator.share({ files: [file], title: fileName });
+          await navigator.share({ files: [fileToShare], title: WHATSAPP_SHARE_NAME });
         } catch (error) {
           if ((error as { name?: string } | null)?.name === 'AbortError') {
             return;
@@ -197,7 +215,7 @@ export const GarageBackupView = memo(
       } finally {
         setIsSharing(false);
       }
-    }, [garage.id, garage.name, stampBackup]);
+    }, [garage.id, stampBackup]);
 
     const confirmRestore = useCallback(async () => {
       if (restoreState.phase !== 'preview') return;
