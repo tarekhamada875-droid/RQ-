@@ -11,7 +11,7 @@
  * snapshot) stays here — it threads through every cluster.
  */
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { Garage } from '../../types';
+import { Garage, Delegate, View } from '../../types';
 import { ensureDeviceSession, getDeviceSessionUser, type DeviceSessionUser } from '../../services/deviceSession';
 import {
   getCanonicalSessionId,
@@ -43,11 +43,11 @@ export function isPublicSessionView(view: string): boolean {
 
 interface UseGarageSessionProps {
   view: string;
-  setView: (view: any) => void;
+  setView: (view: View) => void;
   garage: Garage | null;
   setGarage: (g: Garage | null) => void;
-  delegate: any | null;
-  setDelegate: (d: any | null) => void;
+  delegate: Delegate | null;
+  setDelegate: (d: Delegate | null) => void;
   showToast: (msg: string, type?: 'success' | 'error' | 'info') => void;
 }
 
@@ -132,7 +132,7 @@ export function useGarageSession({
     }
 
     let isMounted = true;
-    let heartbeatTimer: any = null;
+    let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
     let visibilityHandler: (() => void) | null = null;
 
     const runCoordinator = async () => {
@@ -156,14 +156,14 @@ export function useGarageSession({
               uid: currentUser?.uid || null,
             });
           }
-        } catch (authErr: any) {
+        } catch (authErr: unknown) {
           if (!isMounted) return;
           console.error("Device session bootstrap failed:", authErr);
           debugRecorder.sessionEvent('coordinator_signin_error', {
-            code: authErr?.code || null,
-            msg: String(authErr?.message || '').slice(0, 200),
+            code: (authErr as { code?: string } | null | undefined)?.code || null,
+            msg: String((authErr as { message?: string } | null | undefined)?.message || '').slice(0, 200),
           });
-          const errMsg = authErr?.message || String(authErr);
+          const errMsg = (authErr as { message?: string } | null | undefined)?.message || String(authErr);
           if (errMsg.includes('permission') || errMsg.includes('Permission')) {
             showLogoutToastOnce('انتهت الجلسة لعدم النشاط، يرجى تسجيل الدخول مجدداً');
             handleLogout(true);
@@ -232,12 +232,12 @@ export function useGarageSession({
           setIsSessionReady(true);
           debugRecorder.sessionEvent('coordinator_claim_done');
         }
-      } catch (err: any) {
+      } catch (err: unknown) {
         if (!isMounted) return;
         console.warn('Session claim error in coordinator:', err);
-        const errMsg = err?.message || String(err);
+        const errMsg = (err as { message?: string } | null | undefined)?.message || String(err);
         debugRecorder.sessionEvent('coordinator_claim_error', {
-          code: err?.code || null,
+          code: (err as { code?: string } | null | undefined)?.code || null,
           msg: String(errMsg).slice(0, 200),
         });
         if (errMsg.includes('permission') || errMsg.includes('Permission')) {
@@ -300,7 +300,7 @@ export function useGarageSession({
           if (refreshResult === true) {
             lastHeartbeatTime = Date.now();
           }
-        } catch (hbErr: any) {
+        } catch (hbErr: unknown) {
           if (!isMounted) return;
           console.warn('Heartbeat refresh failed:', hbErr);
           // REMOVED (2026-11-23): the dead "هذا الحساب نشط حالياً على جهاز آخر"

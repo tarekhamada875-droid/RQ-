@@ -24,6 +24,8 @@ export type TimestampValue =
 
 export type EntityRole = 'admin' | 'delegate' | 'garage';
 
+export type View = 'login' | 'garage' | 'admin_login' | 'admin_dashboard' | 'admin_garage_details' | 'admin_delegate_details' | 'delegate_dashboard';
+
 
 export interface Garage {
   id: string;

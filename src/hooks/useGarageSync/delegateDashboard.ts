@@ -6,16 +6,17 @@
  * moves — same state lifecycle: this sub-hook mounts unconditionally).
  */
 import { useState, useRef, useCallback, useEffect } from 'react';
-import { Garage } from '../../types';
+import { Garage, Delegate } from '../../types';
+import type { DeviceSessionUser } from '../../services/deviceSession';
 import { delegateService } from '../../services';
 
 interface UseDelegateDashboardProps {
   isSessionReady: boolean;
   isAuthReady: boolean;
-  user: any;
+  user: DeviceSessionUser | null;
   view: string;
-  delegate: any | null;
-  setDelegate: (d: any | null) => void;
+  delegate: Delegate | null;
+  setDelegate: (d: Delegate | null) => void;
   setAllGarages: React.Dispatch<React.SetStateAction<Garage[]>>;
 }
 

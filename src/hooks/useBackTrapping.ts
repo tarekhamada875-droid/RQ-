@@ -1,13 +1,14 @@
+import type { Delegate, Garage, View } from '../types';
 import { useEffect, useRef } from 'react';
 import { useBackHandlerStack } from './backHandler';
 
 interface BackTrappingProps {
   view: string;
-  setView: (view: any) => void;
+  setView: (view: View) => void;
   showLogoutConfirm: boolean;
   setShowLogoutConfirm: (val: boolean) => void;
-  setSelectedGarageForDetails: (garage: any | null) => void;
-  setSelectedDelegateForDetails: (delegate: any | null) => void;
+  setSelectedGarageForDetails: (garage: Garage | null) => void;
+  setSelectedDelegateForDetails: (delegate: Delegate | null) => void;
 }
 
 /**

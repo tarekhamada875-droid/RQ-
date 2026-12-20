@@ -16,7 +16,8 @@
  * which are rebuilt every render).
  */
 import { useLayoutEffect, useMemo, useRef } from 'react';
-import { Garage } from '../../types';
+import { Garage, Delegate } from '../../types';
+import type { DeviceSessionUser } from '../../services/deviceSession';
 
 import { useAdminLists } from './adminLists';
 import { useDelegateDashboard } from './delegateDashboard';
@@ -25,12 +26,12 @@ import { useGarageFeed } from './garageFeed';
 interface UseGarageSyncProps {
   isSessionReady: boolean;
   isAuthReady: boolean;
-  user: any;
+  user: DeviceSessionUser | null;
   view: string;
   garage: Garage | null;
   setGarage: React.Dispatch<React.SetStateAction<Garage | null>>;
-  delegate: any | null;
-  setDelegate: (d: any | null) => void;
+  delegate: Delegate | null;
+  setDelegate: (d: Delegate | null) => void;
   selectedGarageForDetails: Garage | null;
   setSelectedGarageForDetails: (g: Garage | null) => void;
   showToast?: (message: string, type?: 'success' | 'error' | 'info') => void;

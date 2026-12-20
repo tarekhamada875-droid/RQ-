@@ -135,7 +135,7 @@ export function useVehicleOperations({
         throw failure;
       }
 
-      const serverData = (res as any).data;
+      const serverData = (res as { data?: { vehicle?: Vehicle } } | null | undefined)?.data;
 
       // Defense in depth (owner bug report 2026-12-14): a success with no
       // usable payload is an ambiguous response (e.g. a legacy stale
@@ -153,7 +153,7 @@ export function useVehicleOperations({
       // was written, defended and preserved — and read by nothing.
       soundManager.play('checkIn');
 
-      const confirmedVehicle = (serverData as any)?.vehicle;
+      const confirmedVehicle = serverData?.vehicle;
       if (confirmedVehicle?.plateNumberRaw || confirmedVehicle?.id) {
         markCheckedIn({
           id: confirmedVehicle.id ?? confirmedVehicle.plateNumberRaw,
@@ -187,12 +187,12 @@ export function useVehicleOperations({
       // the arrows play in the BACKGROUND while the user can already
       // type the next plate. They're decoration, not a blocker.
       return null; // success — RegistrationCard clears the plate
-    } catch (error: any) {
-      if (error?.message === 'Operation already in progress') {
+    } catch (error: unknown) {
+      if ((error as { message?: string } | null | undefined)?.message === 'Operation already in progress') {
         return null;
       }
 
-      let message = error?.message || '';
+      let message = (error as { message?: string } | null | undefined)?.message || '';
       if (message.startsWith('{') && message.endsWith('}')) {
         try {
           const detailed = JSON.parse(message);
@@ -219,9 +219,7 @@ export function useVehicleOperations({
         // instead of dead-ending on a toast with an empty keyboard (the two
         // 409s the owner saw in DevTools). No payload (deploy skew / legacy
         // Worker) → keep the old clear-the-plate behavior unchanged.
-        const conflictVehicle = (error as any)?.envelope?.vehicle as
-          | { id?: string; plateNumberRaw?: string; plateNumber?: string; type?: string; entryTime?: string; isSubscriber?: boolean }
-          | undefined;
+        const conflictVehicle = (error as { envelope?: { vehicle?: { id?: string; plateNumberRaw?: string; plateNumber?: string; type?: string; entryTime?: string; isSubscriber?: boolean } } } | null | undefined)?.envelope?.vehicle;
         if (conflictVehicle?.plateNumberRaw || conflictVehicle?.id) {
           markCheckedIn({
             id: conflictVehicle.id ?? conflictVehicle.plateNumberRaw ?? raw,
@@ -291,8 +289,8 @@ export function useVehicleOperations({
       overlay.setSelectedVehicle(null);
       soundManager.play('checkOut');
       markLeft(vehicleToOut.id);
-    } catch (error: any) {
-      if (error?.message === 'Operation already in progress') {
+    } catch (error: unknown) {
+      if ((error as { message?: string } | null | undefined)?.message === 'Operation already in progress') {
         return;
       }
 
@@ -300,7 +298,7 @@ export function useVehicleOperations({
       let alreadyOutside = false;
 
       try {
-        const message = error?.message || '';
+        const message = (error as { message?: string } | null | undefined)?.message || '';
         if (message.startsWith('{') && message.endsWith('}')) {
           const parsed = JSON.parse(message);
           const rawErr = parsed.error;
@@ -323,7 +321,7 @@ export function useVehicleOperations({
           if (errMsg.includes('تم تسجيل خروج هذه السيارة')) alreadyOutside = true;
         }
       } catch {
-        errMsg = error?.message || 'حدث خطأ أثناء الخروج';
+        errMsg = (error as { message?: string } | null | undefined)?.message || 'حدث خطأ أثناء الخروج';
       }
 
       showToast(errMsg, 'error');
@@ -405,7 +403,7 @@ export function useVehicleOperations({
       soundManager.play('checkOut');
       showToast('اللوحة اتمسحت بنجاح', 'success');
       if (isInside) markLeft(vehicleToDelete.id);
-    } catch (err: any) {
+    } catch (err: unknown) {
       // VEHICLE_DELETE_WINDOW_EXPIRED is gone forever (Delete Anytime,
       // owner rule 2026-12-05) - the Worker can no longer return it.
       showToast('فشل في حذف السيارة، جرب تانى', 'error');
