@@ -21,9 +21,6 @@ interface AdminGaragesTabViewProps {
 }
 
 const DAY_MS = 86_400_000;
-/** The signal bar is "days left out of a subscription year" — the number next
- *  to it is always the exact truth; the bar only gives the eye a place to go. */
-const BAR_SCALE_DAYS = 365;
 
 export const garageDaysLeft = (g: Garage): number | null => {
   if (g.packageEndsAt == null) return null;
@@ -32,19 +29,16 @@ export const garageDaysLeft = (g: Garage): number | null => {
   return Math.max(0, Math.ceil((end - Date.now()) / DAY_MS));
 };
 
-const daysTone = (days: number): 'ok' | 'warn' | 'low' =>
-  days <= 7 ? 'low' : days <= 30 ? 'warn' : 'ok';
+// Owner pick (2026-12-20): no progress bar — the days number itself carries
+// the status color across the 1–30 day package range.
+const daysTone = (days: number): 'critical' | 'warning' | 'soon' | 'ok' =>
+  days <= 7 ? 'critical' : days <= 15 ? 'warning' : days <= 30 ? 'soon' : 'ok';
 
-const TONE_TEXT: Record<'ok' | 'warn' | 'low', string> = {
+const TONE_TEXT: Record<'critical' | 'warning' | 'soon' | 'ok', string> = {
+  critical: 'text-red-600 dark:text-red-400',
+  warning: 'text-orange-600 dark:text-orange-400',
+  soon: 'text-amber-600 dark:text-amber-400',
   ok: 'text-emerald-600 dark:text-emerald-400',
-  warn: 'text-amber-600 dark:text-amber-400',
-  low: 'text-red-600 dark:text-red-400',
-};
-
-const TONE_FILL: Record<'ok' | 'warn' | 'low', string> = {
-  ok: 'bg-emerald-500 dark:bg-emerald-400',
-  warn: 'bg-amber-500 dark:bg-amber-400',
-  low: 'bg-red-500 dark:bg-red-400',
 };
 
 export const AdminGaragesTabView: React.FC<AdminGaragesTabViewProps> = ({
@@ -112,7 +106,6 @@ export const AdminGaragesTabView: React.FC<AdminGaragesTabViewProps> = ({
           displayedGarages.map((g) => {
             const days = garageDaysLeft(g);
             const tone = days != null ? daysTone(days) : null;
-            const pct = days != null ? Math.min(100, Math.max(2, Math.round((days / BAR_SCALE_DAYS) * 100))) : 0;
             return (
               <div
                 key={g.id}
@@ -137,18 +130,6 @@ export const AdminGaragesTabView: React.FC<AdminGaragesTabViewProps> = ({
                   )}
                   <ChevronLeft className="shrink-0 w-4 h-4 text-slate-300 dark:text-slate-600" />
                 </div>
-                {days != null && tone && (
-                  <div
-                    className="mt-2.5 h-1 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden"
-                    role="progressbar"
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    aria-valuenow={pct}
-                    aria-label={`أيام متبقية: ${days}`}
-                  >
-                    <div className={`h-full rounded-full ${TONE_FILL[tone]}`} style={{ width: `${pct}%` }} />
-                  </div>
-                )}
               </div>
             );
           })
