@@ -2,7 +2,7 @@ import { memo } from 'react';
 import { AlertTriangle, Wallet } from 'lucide-react';
 import { Garage } from '../../../types';
 import { safeDate } from '../../../utils/dates';
-import { formatNumberEn } from '../../../utils/money';
+import { formatNumberAr } from '../../../utils/money';
 import { useSystemConfig } from '../../../hooks/useSystemConfig';
 
 interface GarageSubscriptionCardProps {
@@ -75,7 +75,7 @@ export const GarageSubscriptionCard = memo(({ garage, notebookHasProfile, notebo
           aria-live="polite"
         >
           <span className="relative">
-            {formatNumberEn(daysRemaining)}
+            {formatNumberAr(daysRemaining)}
             <span className="absolute right-full top-1/2 mr-2 -translate-y-1/2 text-sm md:text-base font-bold font-sans text-slate-500 dark:text-slate-400 whitespace-nowrap">
               {'يوم'}
             </span>
@@ -93,7 +93,7 @@ export const GarageSubscriptionCard = memo(({ garage, notebookHasProfile, notebo
           </div>
         )}
         <span className="sr-only">
-          {isExpired ? 'انتهت الباقة' : `متبقي ${daysRemaining} يوم حتى نهاية الباقة`}
+          {isExpired ? 'انتهت الباقة' : `متبقي ${formatNumberAr(daysRemaining)} يوم حتى نهاية الباقة`}
           {showWallet ? ` — للتجديد أرسل المبلغ على المحفظة ${walletNumber}` : ''}
         </span>
       </div>
