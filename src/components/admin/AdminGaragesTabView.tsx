@@ -6,8 +6,6 @@ import { FastInput } from '../ui/FastInput';
 
 interface AdminGaragesTabViewProps {
   displayedGarages: Garage[];
-  /** Full approved list (not paginated) — the source for the summary figures. */
-  statsGarages?: Garage[];
   adminSearch: string;
   setAdminSearch: (s: string) => void;
   /** Phase 3 server search: fail-loud amber strip when the Worker search fails. */
@@ -51,7 +49,6 @@ const TONE_FILL: Record<'ok' | 'warn' | 'low', string> = {
 
 export const AdminGaragesTabView: React.FC<AdminGaragesTabViewProps> = ({
   displayedGarages,
-  statsGarages,
   adminSearch,
   setAdminSearch,
   serverSearchError,
@@ -64,38 +61,8 @@ export const AdminGaragesTabView: React.FC<AdminGaragesTabViewProps> = ({
   onLoadMore,
   onRefresh,
 }) => {
-  const statSource = statsGarages ?? displayedGarages;
-  const dayValues = statSource
-    .map(garageDaysLeft)
-    .filter((d): d is number => d != null);
-  const alertCount = dayValues.filter((d) => d <= 7).length;
-  const avgDays = dayValues.length
-    ? Math.round(dayValues.reduce((a, d) => a + d, 0) / dayValues.length)
-    : null;
-
   return (
     <div className="grid grid-cols-1 gap-5 arrive-group">
-      <div className="flex items-stretch px-1">
-        <div className="flex-1 text-center py-1">
-          <div className="text-3xl font-black tabular-nums leading-none">{statSource.length}</div>
-          <div className="text-[10px] font-bold text-slate-400 dark:text-slate-500 mt-1.5">جراج</div>
-        </div>
-        <div className="w-px bg-slate-200 dark:bg-slate-800" />
-        <div className="flex-1 text-center py-1">
-          <div className="text-3xl font-black tabular-nums leading-none">
-            {avgDays != null ? avgDays : '—'}
-          </div>
-          <div className="text-[10px] font-bold text-slate-400 dark:text-slate-500 mt-1.5">متوسط الأيام</div>
-        </div>
-        <div className="w-px bg-slate-200 dark:bg-slate-800" />
-        <div className="flex-1 text-center py-1">
-          <div className={`text-3xl font-black tabular-nums leading-none ${alertCount > 0 ? TONE_TEXT.low : ''}`}>
-            {alertCount}
-          </div>
-          <div className="text-[10px] font-bold text-slate-400 dark:text-slate-500 mt-1.5">تنبيه</div>
-        </div>
-      </div>
-
       <button
         onClick={onOpenAddGarage}
         className="w-full bg-slate-900 dark:bg-white text-white dark:text-slate-900 py-3.5 rounded-xl font-black text-base flex items-center justify-center gap-3 outline-none"
