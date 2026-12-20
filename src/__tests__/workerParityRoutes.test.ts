@@ -1,15 +1,13 @@
 import { describe, expect, it, beforeEach } from 'vitest';
-import { MockFirestore, installDefaultWorkerTestSessionHeaders } from '../../server/workerTestFirestore';
-import { installD1BackendEnv, type D1BackendTestState } from '../../server/workerTestD1';
+import { installD1BackendEnv, type D1BackendTestState, installWorkerTestSessionHeaders } from '../../server/workerTestD1';
 import { createTestD1 } from '../../server/db/testD1';
 import { insertDelegate } from '../../server/db/repos/delegates';
 import { insertGarage } from '../../server/db/repos/garages';
 
-const mockDb = new MockFirestore();
 const d1State: D1BackendTestState = { db: null };
 
 import { api } from '../../server/api';
-installDefaultWorkerTestSessionHeaders(api, mockDb, d1State);
+installWorkerTestSessionHeaders(api, d1State);
 installD1BackendEnv(api as any, d1State);
 
 const tokens = {
@@ -31,23 +29,7 @@ async function call(path: string, token: string, init: RequestInit = {}) {
 
 describe('Worker Route Parity Suite', () => {
   beforeEach(() => {
-    mockDb.clear();
     d1State.db = null;
-    mockDb.seed('garages/garage-a', {
-      id: 'garage-a',
-      name: 'Garage Alpha',
-      balance: 1000,
-      balanceExpiry: new Date(Date.now() + 86400000).toISOString(),
-      dailyCapacity: 50,
-      totalReferralRewardDays: 3,
-      carsInside: 5
-    });
-    mockDb.seed('garages/garage-b', {
-      id: 'garage-b',
-      name: 'Garage Beta',
-      balance: 500,
-      carsInside: 2
-    });
   });
 
   describe('0. Delegate dashboard replacement', () => {
@@ -84,13 +66,22 @@ describe('Worker Route Parity Suite', () => {
 
   describe('0.1. Retired trial decision workflow', () => {
     it('rejects the old route without writing a garage or activity log', async () => {
+      // Firebase erasure: the no-write contract is pinned against D1 rows.
+      const db = createTestD1();
+      const now = Date.now();
+      await insertGarage(db, { id: 'garage-a', name: 'Garage Alpha', status: 'active', createdAt: now, updatedAt: now });
+      d1State.db = db;
+      const garageBefore = await db.prepare('SELECT * FROM garages WHERE id = ?').bind('garage-a').first();
+
       const response = await call('/api/garages/trial-decision', tokens.garage, {
         method: 'POST', body: JSON.stringify({ garageId: 'garage-a', trialDecision: 'continued' })
       });
       // Removed routes now fall through to the standard not-found response.
       expect(response.status).toBe(404);
-      expect(mockDb.records.get('garages/garage-a')).not.toHaveProperty('trialDecision');
-      expect([...mockDb.records.keys()].some((path) => path.startsWith('activity_logs/'))).toBe(false);
+      const garageAfter = await db.prepare('SELECT * FROM garages WHERE id = ?').bind('garage-a').first();
+      expect(garageAfter).toEqual(garageBefore);
+      const logs = await db.prepare('SELECT COUNT(*) AS n FROM activity_logs').first() as any;
+      expect(Number(logs.n)).toBe(0);
     });
   });
 

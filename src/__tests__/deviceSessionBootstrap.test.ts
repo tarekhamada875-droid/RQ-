@@ -1,12 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { PinRateLimiterDurableObject, type PinRateLimiterNamespace } from '../../server/workerPinRateLimiter';
-import { MockFirestore } from '../../server/workerTestFirestore';
 import { installD1BackendEnv, type D1BackendTestState } from '../../server/workerTestD1';
 import { createTestD1 } from '../../server/db/testD1';
 import { saveEntityPinD1 } from '../../server/db/writePort/pinRepo';
 import { SESSION_TOKEN_TTL_MS } from '../../server/sessionTokens';
 
-const mockDb = new MockFirestore();
 const TOKEN_SECRET = 'device-bootstrap-test-secret-long-enough-32ch';
 
 import { api } from '../../server/api';
@@ -56,7 +54,6 @@ function requestWithToken(token: string, path: string, extraHeaders: Record<stri
 
 describe('Device session bootstrap (Phase 1 PR 2)', () => {
   beforeEach(async () => {
-    mockDb.clear();
     limiter.clear();
     d1State.db = null;
     // Batch 9: verify-pin is D1-only, so the admin pin is seeded in D1.
@@ -94,7 +91,11 @@ describe('Device session bootstrap (Phase 1 PR 2)', () => {
     expect(response.status).toBe(401);
     const body = await response.json();
     expect(body.error).toBe('SESSION_REVOKED');
-    expect(mockDb.records.get('admin_sessions/w_x/sessions/bootstrap-device-1')).toBeUndefined();
+    // No device session was created for the bootstrap credential.
+    const sessions = await d1State.db!.prepare('SELECT COUNT(*) AS n FROM sessions WHERE sessionId = ?').bind('bootstrap-device-1').first() as any;
+    expect(Number(sessions.n)).toBe(0);
+    const indexRows = await d1State.db!.prepare('SELECT COUNT(*) AS n FROM session_index').first() as any;
+    expect(Number(indexRows.n)).toBe(0);
   });
 
   it('rejects a missing sessionId', async () => {

@@ -1,15 +1,12 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { createHash } from 'node:crypto';
-import { MockFirestore, installDefaultWorkerTestSessionHeaders } from '../../server/workerTestFirestore';
-import { type D1BackendTestState } from '../../server/workerTestD1';
+import { type D1BackendTestState, installWorkerTestSessionHeaders } from '../../server/workerTestD1';
 import { createTestD1, type TestD1 } from '../../server/db/testD1';
 import { insertGarage, updateGarageFields } from '../../server/db/repos/garages';
 
-const mockDb = new MockFirestore();
-
 import { api } from '../../server/api';
 const d1State: D1BackendTestState = { db: null };
-installDefaultWorkerTestSessionHeaders(api as any, mockDb, d1State);
+installWorkerTestSessionHeaders(api as any, d1State);
 
 describe('CF8 — Cloudflare Worker Garage Management & Final Hardening Routes', () => {
   const operatorToken = 'test-operator-token-32-chars-long!!';
@@ -20,15 +17,6 @@ describe('CF8 — Cloudflare Worker Garage Management & Final Hardening Routes',
   const testGarageId = 'worker-test-garage-cf8';
 
   beforeEach(async () => {
-    mockDb.clear();
-    mockDb.seed(`garages/${testGarageId}`, {
-      name: 'Existing Hardening Garage',
-      hourlyRate: 10,
-      overnightRate: 50,
-      status: 'approved',
-      dailyCapacity: 40,
-      createdAt: new Date('2026-10-17T10:00:00.000Z')
-    });
     // Batch 11: the auth middleware is D1-only, so D1 is armed for every test;
     // the create/update routes then take their D1 doors.
     d1State.db = createTestD1();
@@ -150,7 +138,7 @@ describe('CF8 — Cloudflare Worker Garage Management & Final Hardening Routes',
   });
 
   it('prevents delegates from requesting a trial garage during creation', async () => {
-    const recordsBefore = new Map([...mockDb.records.entries()].map(([path, data]) => [path, structuredClone(data)]));
+    const garagesBefore = await d1State.db!.prepare('SELECT * FROM garages').all();
     const response = await api.fetch(new Request('http://localhost/api/garages/create', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer valid-delegate-token' },
@@ -159,16 +147,13 @@ describe('CF8 — Cloudflare Worker Garage Management & Final Hardening Routes',
 
     expect(response.status).toBe(403);
     expect(await response.json()).toMatchObject({ success: false, code: 'FORBIDDEN', error: 'FORBIDDEN: Trial activation requires Admin approval', statusCode: 403 });
-    const businessRecords = (records: Map<string, any>) => [...records.entries()].filter(([path]) =>
-      !path.startsWith('rate_limits/') && !path.startsWith('rate_limits_')
-    );
-    expect(businessRecords(mockDb.records)).toEqual(businessRecords(recordsBefore));
-    expect([...mockDb.records.keys()].some((path) => path.startsWith('credit_ledger/'))).toBe(false);
+    const garagesAfter = await d1State.db!.prepare('SELECT * FROM garages').all();
+    expect(garagesAfter.results).toEqual(garagesBefore.results);
   });
 
   it('rejects legacy garage creation fields before any write', async () => {
-    const recordsBefore = new Map([...mockDb.records.entries()].map(([path, data]) => [path, structuredClone(data)]));
-    const writesBefore = mockDb.documentWriteCount;
+    const garagesBefore = await d1State.db!.prepare('SELECT * FROM garages').all();
+    const pinsBefore = await d1State.db!.prepare('SELECT * FROM private_pins').all();
     const response = await api.fetch(new Request('http://localhost/api/garages/create', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer valid-admin-token' },
@@ -177,10 +162,10 @@ describe('CF8 — Cloudflare Worker Garage Management & Final Hardening Routes',
 
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ success: false, error: 'RETIRED_GARAGE_FIELD', field: 'billingModel' });
-    expect(mockDb.documentWriteCount).toBeGreaterThanOrEqual(writesBefore);
-    const businessRecords = (records: Map<string, any>) => [...records.entries()].filter(([path]) => !path.startsWith('rate_limits/'));
-    expect(businessRecords(mockDb.records)).toEqual(businessRecords(recordsBefore));
-    expect([...mockDb.records.keys()].some((path) => path.startsWith('garages/') && path !== `garages/${testGarageId}`)).toBe(false);
+    const garagesAfter = await d1State.db!.prepare('SELECT * FROM garages').all();
+    expect(garagesAfter.results).toEqual(garagesBefore.results);
+    const pinsAfter = await d1State.db!.prepare('SELECT * FROM private_pins').all();
+    expect(pinsAfter.results).toEqual(pinsBefore.results);
   });
 
   it('2. POST /api/garages/update updates garage configuration fields', async () => {
@@ -658,7 +643,6 @@ describe('financial rate limiter — no-var fail-open trap lock (C3 fix)', () =>
   const baseEnv = { BACKEND_OPERATOR_TOKEN: operatorToken };
 
   beforeEach(() => {
-    mockDb.clear();
     d1State.db = createTestD1();
   });
 

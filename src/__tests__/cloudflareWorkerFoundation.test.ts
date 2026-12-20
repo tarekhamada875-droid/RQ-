@@ -1,19 +1,16 @@
 import { beforeEach, describe, it, expect } from 'vitest';
-import { MockFirestore, installDefaultWorkerTestSessionHeaders } from '../../server/workerTestFirestore';
-import { installD1BackendEnv, type D1BackendTestState } from '../../server/workerTestD1';
+import { installD1BackendEnv, type D1BackendTestState, installWorkerTestSessionHeaders } from '../../server/workerTestD1';
 import { createTestD1 } from '../../server/db/testD1';
 import { upsertSystemConfigFields } from '../../server/db/repos/systemConfig';
 
-const mockDb = new MockFirestore();
 const d1State: D1BackendTestState = { db: null };
 
 import { api } from '../../server/api';
-installDefaultWorkerTestSessionHeaders(api, mockDb, d1State);
+installWorkerTestSessionHeaders(api, d1State);
 installD1BackendEnv(api as any, d1State);
 
 describe('CF3 — Cloudflare Worker HTTP Foundation', () => {
   beforeEach(() => {
-    mockDb.clear();
     // Batch 11: the auth middleware is D1-only — arm D1 so the default
     // session fixtures mirror into the sessions/session_index tables.
     d1State.db = createTestD1();
@@ -47,13 +44,11 @@ describe('CF3 — Cloudflare Worker HTTP Foundation', () => {
     expect(opId?.startsWith('op_')).toBe(true);
   });
 
-  it('3. Rejects anonymous system-config reads before touching Firestore', async () => {
-    mockDb.seed('system_config/global', { walletNumber: 'private-wallet', syntheticSensitiveField: 'private' });
-    mockDb.resetDocumentCounts();
+  it('3. Rejects anonymous system-config reads without leaking the stored config', async () => {
+    await upsertSystemConfigFields(d1State.db!, { paymentWalletNumber: 'private-wallet' });
 
     const res = await api.fetch(new Request('http://localhost/api/system-config'));
     expect(res.status).toBe(401);
-    expect(mockDb.documentReadCount).toBe(0);
 
     const body = await res.json() as any;
     expect(body.success).toBe(false);
@@ -98,13 +93,11 @@ describe('CF3 — Cloudflare Worker HTTP Foundation', () => {
 
   it('6. Does not allow the read-only backend operator token to access private system config', async () => {
     const operatorToken = 'test-operator-token-32-chars-long!!';
-    mockDb.resetDocumentCounts();
     const res = await api.fetch(new Request('http://localhost/api/system-config', {
       headers: { 'x-backend-operator-token': operatorToken }
     }), { BACKEND_OPERATOR_TOKEN: operatorToken });
 
     expect(res.status).toBe(403);
-    expect(mockDb.documentReadCount).toBe(0);
   });
 
   it('7. Enforces authentication on POST /api/admin/update-system-config', async () => {
