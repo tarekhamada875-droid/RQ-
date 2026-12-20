@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PIN animation lab</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#0b1220;color:#e2e8f0;font-family:Tahoma,Arial,sans-serif;min-height:100vh;display:flex;flex-direction:column;align-items:center;gap:14px;padding:18px}
+  h1{font-size:18px;color:#fbbf24}
+  .hint{font-size:13px;color:#94a3b8;text-align:center}
+  .tabs{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;direction:ltr}
+  .tabs button{padding:8px 12px;border:1px solid #334155;border-radius:10px;background:#1e293b;color:#94a3b8;font-size:13px;cursor:pointer;font-family:inherit}
+  .tabs button.on{background:#fbbf24;color:#0f172a;border-color:#fbbf24;font-weight:900}
+  .panel{display:none;flex-direction:column;align-items:center;gap:12px;min-height:220px;justify-content:center}
+  .panel.on{display:flex}
+  .status{font-size:13px;font-weight:900;color:#94a3b8;min-height:18px}
+  .status.ok{color:#34d399}.status.bad{color:#fb7185}
+  .slots{display:flex;gap:10px;direction:ltr}
+  .pad{display:grid;grid-template-columns:repeat(3,60px);gap:10px;direction:ltr}
+  .pad button{width:60px;height:52px;border:1px solid #334155;border-radius:14px;background:#1e293b;color:#f8fafc;font-size:22px;font-weight:900;cursor:pointer;font-family:inherit}
+  .pad button:active{background:#334155;transform:scale(.94)}
+  .pad button.fn{font-size:16px;color:#fbbf24}
+  #reset{padding:8px 20px;border:1px solid #334155;border-radius:12px;background:transparent;color:#94a3b8;cursor:pointer;font-family:inherit}
+  .hide{display:none!important}
+
+  /* 1. slot machine */
+  .reel-slot{width:54px;height:72px;border:2px solid #334155;border-radius:12px;background:#0f172a;overflow:hidden;position:relative;display:flex;align-items:center;justify-content:center}
+  .reel{position:absolute;left:0;right:0;top:0;display:flex;flex-direction:column;opacity:0;transition:transform .6s cubic-bezier(.2,.8,.2,1)}
+  .reel span{height:72px;display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:900;color:#f8fafc;flex:none}
+  .blank{font-size:26px;color:#475569;font-weight:900}
+
+  /* 2. split-flap */
+  .flap{width:54px;height:72px;border-radius:12px;background:#1e293b;border:2px solid #334155;display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:900;perspective:400px}
+  .flap span{display:inline-block}
+  .flap.flipping span{animation:flip .4s}
+  @keyframes flip{0%{transform:rotateX(0)}50%{transform:rotateX(90deg)}100%{transform:rotateX(0)}}
+
+  /* 3. odometer */
+  .odo-slots{position:relative}
+  .odo-slot{width:54px;height:72px;border:2px solid #334155;border-radius:12px;background:#0f172a;overflow:hidden;position:relative}
+  .odo-reel{position:absolute;top:0;bottom:0;display:flex;opacity:0;transition:transform .6s cubic-bezier(.2,.8,.2,1)}
+  .odo-reel span{min-width:54px;height:72px;display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:900;color:#f8fafc}
+  .stamp{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:44px;color:#34d399;pointer-events:none}
+
+  /* 4. pin-tumbler padlock */
+  .lock{position:relative;width:220px;height:150px}
+  .shackle{position:absolute;left:50%;top:-34px;width:70px;height:60px;margin-left:-35px;border:10px solid #94a3b8;border-bottom:none;border-radius:40px 40px 0 0;transition:transform .5s,border-color .3s}
+  .lock.open .shackle{transform:translateY(-26px) rotate(-18deg);border-color:#34d399}
+  .lock-body{position:absolute;inset:0;top:20px;background:#1e293b;border:2px solid #334155;border-radius:16px;display:flex;gap:14px;justify-content:center;align-items:flex-end;padding:14px;transition:border-color .3s}
+  .lock.open .lock-body{border-color:#34d399}
+  .pin{width:22px;height:90px;background:#0b1220;border-radius:6px;position:relative;overflow:hidden}
+  .pin i{position:absolute;left:0;right:0;bottom:0;height:14px;background:#94a3b8;border-radius:6px;transition:transform .5s cubic-bezier(.2,1.4,.4,1),background .3s}
+  .shear{position:absolute;left:8px;right:8px;top:64px;height:2px;background:#fbbf24;opacity:.6;pointer-events:none}
+  .lock.open .pin i{background:#34d399}
+  .lock.shake{animation:shake .4s}
+  @keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+
+  /* 5. magic snap */
+  .snap-slot{width:54px;height:72px;border:2px dashed #334155;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:900;color:#f8fafc;transition:border-color .3s,background .3s}
+  .snap-slot.filled{border-style:solid;border-color:#fbbf24;background:#1e293b;box-shadow:0 0 14px #fbbf2455}
+  .flyer{position:fixed;z-index:50;font-size:30px;font-weight:900;color:#fbbf24;pointer-events:none;transition:transform .45s cubic-bezier(.2,1.6,.4,1),opacity .45s}
+</style>
+</head>
+<body>
+<h1>PIN Animation Lab 🎡</h1>
+<p class="hint">Demo PIN: <b>1234</b> — choose a style tab, then tap digits below.</p>
+<div class="tabs" id="tabs">
+  <button data-t="slot" class="on">🎰 Slot</button>
+  <button data-t="flap">🃏 Flip</button>
+  <button data-t="odo">🚗 Odo</button>
+  <button data-t="lock">🔒 Lock</button>
+  <button data-t="snap">💨 Snap</button>
+</div>
+
+<div class="panel on" id="p-slot">
+  <div class="slots" id="slot-slots"></div>
+  <div class="status" id="slot-status">أدخل الرقم السري</div>
+</div>
+<div class="panel" id="p-flap">
+  <div class="slots" id="flap-slots"></div>
+  <div class="status" id="flap-status">أدخل الرقم السري</div>
+</div>
+<div class="panel" id="p-odo">
+  <div class="odo-slots">
+    <div class="slots" id="odo-slots"></div>
+    <div class="stamp hide" id="odo-stamp">✓</div>
+  </div>
+  <div class="status" id="odo-status">أدخل الرقم السري</div>
+</div>
+<div class="panel" id="p-lock">
+  <div class="lock" id="lock">
+    <div class="shackle"></div>
+    <div class="lock-body">
+      <div class="pin"><i></i></div><div class="pin"><i></i></div><div class="pin"><i></i></div><div class="pin"><i></i></div>
+    </div>
+    <div class="shear"></div>
+  </div>
+  <div class="status" id="lock-status">أدخل الرقم السري</div>
+</div>
+<div class="panel" id="p-snap">
+  <div class="slots" id="snap-slots"></div>
+  <div class="status" id="snap-status">أدخل الرقم السري</div>
+</div>
+
+<div class="pad" id="pad"></div>
+<button id="reset">إعادة التجربة</button>
+
+<script>
+var PIN='1234';
+var active='slot';
+var names=['slot','flap','odo','lock','snap'];
+var demos={};
+
+function setStatus(name,text,cls){
+  var el=document.getElementById(name+'-status');
+  el.textContent=text;
+  el.className='status'+(cls?' '+cls:'');
+}
+
+function makeDemo(name,hooks){
+  var d={
+    code:'',locked:false,
+    press:function(x){
+      if(d.locked||d.code.length>=4)return;
+      d.code+=x;
+      hooks.update(d.code);
+      if(d.code.length===4){
+        d.locked=true;
+        setTimeout(function(){
+          if(d.code===PIN){hooks.success();setStatus(name,'ACCESS GRANTED · تم فتح القفل','ok');}
+          else{
+            hooks.error();
+            setStatus(name,'خطأ — حاول تاني','bad');
+            setTimeout(function(){d.reset();},1000);
+          }
+        },600);
+      }
+    },
+    clear:function(){if(!d.locked){d.code='';hooks.update(d.code);}},
+    back:function(){if(!d.locked){d.code=d.code.slice(0,-1);hooks.update(d.code);}},
+    reset:function(){d.code='';d.locked=false;hooks.reset();setStatus(name,'أدخل الرقم السري','');}
+  };
+  demos[name]=d;
+}
+
+/* 1. slot machine — vertical reels */
+(function(){
+  var wrap=document.getElementById('slot-slots'),slots=[];
+  for(var i=0;i<4;i++){
+    var s=document.createElement('div');s.className='reel-slot';
+    var blank=document.createElement('span');blank.className='blank';blank.textContent='–';
+    var reel=document.createElement('div');reel.className='reel';
+    for(var r=0;r<3;r++)for(var n=0;n<10;n++){var sp=document.createElement('span');sp.textContent=n;reel.appendChild(sp);}
+    s.appendChild(blank);s.appendChild(reel);wrap.appendChild(s);
+    slots.push({blank:blank,reel:reel,digit:null});
+  }
+  function show(i,d){
+    var s=slots[i];
+    if(s.digit===d)return;
+    s.digit=d;
+    if(d===null){s.blank.classList.remove('hide');s.reel.style.opacity='0';return;}
+    s.blank.classList.add('hide');
+    s.reel.style.opacity='1';
+    s.reel.style.transform='translateY('+(-(20+d)*72)+'px)';
+  }
+  makeDemo('slot',{
+    update:function(code){for(var i=0;i<4;i++)show(i,i<code.length?+code[i]:null);},
+    success:function(){},error:function(){},
+    reset:function(){for(var i=0;i<4;i++)show(i,null);}
+  });
+})();
+
+/* 2. split-flap — flip clock */
+(function(){
+  var wrap=document.getElementById('flap-slots'),slots=[];
+  for(var i=0;i<4;i++){
+    var s=document.createElement('div');s.className='flap';
+    var sp=document.createElement('span');sp.textContent='–';s.appendChild(sp);
+    wrap.appendChild(s);slots.push({el:s,span:sp,digit:null});
+  }
+  function show(i,d){
+    var s=slots[i];
+    if(s.digit===d)return;
+    s.digit=d;
+    if(d===null){s.span.textContent='–';return;}
+    s.el.classList.remove('flipping');
+    void s.el.offsetWidth;
+    s.el.classList.add('flipping');
+    setTimeout(function(){s.span.textContent=d;},200);
+  }
+  makeDemo('flap',{
+    update:function(code){for(var i=0;i<4;i++)show(i,i<code.length?+code[i]:null);},
+    success:function(){},error:function(){},
+    reset:function(){for(var i=0;i<4;i++)show(i,null);}
+  });
+})();
+
+/* 3. odometer — horizontal wheels + verified stamp */
+(function(){
+  var wrap=document.getElementById('odo-slots'),slots=[];
+  for(var i=0;i<4;i++){
+    var s=document.createElement('div');s.className='odo-slot';
+    var reel=document.createElement('div');reel.className='odo-reel';
+    for(var n=0;n<10;n++){var sp=document.createElement('span');sp.textContent=n;reel.appendChild(sp);}
+    s.appendChild(reel);wrap.appendChild(s);
+    slots.push({reel:reel,digit:null});
+  }
+  function show(i,d){
+    var s=slots[i];
+    if(s.digit===d)return;
+    s.digit=d;
+    if(d===null){s.reel.style.opacity='0';return;}
+    s.reel.style.opacity='1';
+    s.reel.style.transform='translateX('+(-d*54)+'px)';
+  }
+  makeDemo('odo',{
+    update:function(code){for(var i=0;i<4;i++)show(i,i<code.length?+code[i]:null);},
+    success:function(){document.getElementById('odo-stamp').classList.remove('hide');},
+    error:function(){},
+    reset:function(){document.getElementById('odo-stamp').classList.add('hide');for(var i=0;i<4;i++)show(i,null);}
+  });
+})();
+
+/* 4. pin-tumbler padlock */
+(function(){
+  var lock=document.getElementById('lock');
+  var pins=lock.querySelectorAll('.pin i');
+  function show(code){
+    for(var i=0;i<4;i++){
+      var d=i<code.length?+code[i]:0;
+      pins[i].style.transform='translateY('+(-d*14)+'px)';
+      pins[i].style.background=d?'#fbbf24':'#94a3b8';
+    }
+  }
+  makeDemo('lock',{
+    update:show,
+    success:function(){lock.classList.add('open');},
+    error:function(){lock.classList.add('shake');setTimeout(function(){lock.classList.remove('shake');},450);},
+    reset:function(){lock.classList.remove('open');show('');}
+  });
+})();
+
+/* 5. magic snap — digit flies into its slot */
+(function(){
+  var wrap=document.getElementById('snap-slots'),slots=[];
+  for(var i=0;i<4;i++){
+    var s=document.createElement('div');s.className='snap-slot';s.textContent='–';
+    wrap.appendChild(s);slots.push(s);
+  }
+  function flyTo(slot,d){
+    var r=slot.getBoundingClientRect();
+    var f=document.createElement('div');
+    f.className='flyer';f.textContent=d;
+    var startX=r.left+r.width/2-15,startY=window.innerHeight-90;
+    f.style.left=startX+'px';f.style.top=startY+'px';
+    document.body.appendChild(f);
+    requestAnimationFrame(function(){
+      f.style.transform='translate(0px,'+(r.top+r.height/2-startY)+'px) scale(1.2)';
+      f.style.opacity='0';
+    });
+    setTimeout(function(){f.remove();slot.textContent=d;slot.classList.add('filled');},450);
+  }
+  function show(code){
+    for(var i=0;i<4;i++){
+      var d=i<code.length?code[i]:null;
+      if(d===null){slots[i].textContent='–';slots[i].classList.remove('filled');}
+      else if(slots[i].textContent!==d){flyTo(slots[i],d);}
+    }
+  }
+  makeDemo('snap',{
+    update:show,
+    success:function(){},error:function(){},
+    reset:function(){for(var i=0;i<4;i++){slots[i].textContent='–';slots[i].classList.remove('filled');}}
+  });
+})();
+
+/* tabs */
+var tabs=document.getElementById('tabs').children;
+for(var i=0;i<tabs.length;i++){
+  tabs[i].addEventListener('click',function(){
+    active=this.getAttribute('data-t');
+    for(var j=0;j<tabs.length;j++)tabs[j].classList.toggle('on',tabs[j]===this);
+    for(var j=0;j<names.length;j++)document.getElementById('p-'+names[j]).classList.toggle('on',names[j]===active);
+  });
+}
+
+/* shared keypad */
+var pad=document.getElementById('pad');
+['1','2','3','4','5','6','7','8','9','C','0','⌫'].forEach(function(k){
+  var b=document.createElement('button');
+  b.textContent=k;
+  if(k==='C'||k==='⌫')b.className='fn';
+  b.addEventListener('click',function(){
+    var d=demos[active];
+    if(k==='C')d.clear();
+    else if(k==='⌫')d.back();
+    else d.press(k);
+  });
+  pad.appendChild(b);
+});
+
+document.getElementById('reset').addEventListener('click',function(){
+  for(var n in demos)demos[n].reset();
+});
+
+for(var n in demos)demos[n].reset();
+</script>
+</body>
+</html>
