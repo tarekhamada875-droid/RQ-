@@ -31,17 +31,18 @@ describe('GarageDashboardHeaderAndDrawer icon actions', () => {
     expect(props.setIsMenuOpen).toHaveBeenCalledWith(false);
   });
 
-  it('hides the retired Packages action for garage owners', () => {
+  it('keeps the retired package-charge action hidden for garage owners', () => {
     const props = makeProps();
     render(<GarageDashboardHeaderAndDrawer {...props} isMenuOpen />);
 
-    expect(screen.queryByRole('button', { name: 'الباقات' })).not.toBeInTheDocument();
+    // Garage owners get a view-only packages page — never a charge action.
+    expect(screen.queryByRole('button', { name: /شحن/ })).not.toBeInTheDocument();
   });
 
-  it('shows the package charge-history action', () => {
+  it('shows the packages action', () => {
     const props = makeProps();
     render(<GarageDashboardHeaderAndDrawer {...props} isMenuOpen />);
 
-    expect(screen.getByRole('button', { name: 'تاريخ الباقات' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'الباقات' })).toBeInTheDocument();
   });
 });

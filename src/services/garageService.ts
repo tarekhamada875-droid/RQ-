@@ -13,6 +13,13 @@ export interface GaragePackageSale {
   createdAt: number;
 }
 
+export interface GaragePackageOption {
+  id: string;
+  name: string;
+  days: number;
+  priceEgp: number;
+}
+
 type GaragePageCursor = string;
 
 interface GaragePage {
@@ -33,6 +40,13 @@ export const garageService = {
     if (before) params.set('before', String(before));
     const response = await apiFetch<{ success: boolean; sales: GaragePackageSale[]; hasMore: boolean; nextCursor: string | null }>(`/api/garages/package-sales?${params.toString()}`);
     return { sales: response.sales ?? [], hasMore: response.hasMore ?? false, nextCursor: response.nextCursor ?? null };
+  },
+
+  // The package catalog — readable by any signed-in role, including garages
+  // (view-only for garage owners; charging stays admin/delegate only).
+  getPackages: async (): Promise<GaragePackageOption[]> => {
+    const response = await apiFetch<{ success: boolean; packages?: GaragePackageOption[] }>('/api/packages');
+    return response.packages ?? [];
   },
 
   getAdminGaragesPage: async (pageSize = 50, lastDocRef: GaragePageCursor | null = null): Promise<GaragePage> => {

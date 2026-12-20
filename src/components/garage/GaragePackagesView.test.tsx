@@ -1,0 +1,97 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { GaragePackagesView } from './GaragePackagesView';
+import { garageService } from '../../services/garageService';
+import { formatNumberAr } from '../../utils/money';
+import type { Garage } from '../../types';
+
+vi.mock('../../hooks/useBodyScrollLock', () => ({ useBodyScrollLock: () => {} }));
+
+vi.mock('../../services/garageService', () => ({
+  garageService: {
+    getPackages: vi.fn(),
+    getMyPackageSales: vi.fn(),
+  },
+}));
+
+const DAY_MS = 86_400_000;
+
+const garage = {
+  id: 'g-1',
+  name: 'جراج الاختبار',
+  packageId: 'p3',
+  packageName: 'باقة شهرية',
+  packageEndsAt: Date.now() + 25 * DAY_MS,
+} as unknown as Garage;
+
+const options = [
+  { id: 'p1', name: 'باقة يومية', days: 1, priceEgp: 20 },
+  { id: 'p2', name: 'باقة أسبوعية', days: 7, priceEgp: 100 },
+  { id: 'p3', name: 'باقة شهرية', days: 30, priceEgp: 450 },
+];
+
+const sales = [
+  { id: 's1', garageId: 'g-1', packageName: 'باقة شهرية', days: 30, priceEgp: 450, createdAt: Date.now() - 5 * DAY_MS },
+  { id: 's2', garageId: 'g-1', packageName: 'باقة أسبوعية', days: 7, priceEgp: 100, createdAt: Date.now() - 35 * DAY_MS },
+];
+
+const renderView = () =>
+  render(<GaragePackagesView garage={garage} onClose={vi.fn()} />);
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.mocked(garageService.getPackages).mockResolvedValue(options);
+  vi.mocked(garageService.getMyPackageSales).mockResolvedValue({
+    sales,
+    hasMore: false,
+    nextCursor: null,
+  });
+});
+
+describe('GaragePackagesView (view-only)', () => {
+  it('shows the current package with Arabic days and no charge actions', async () => {
+    renderView();
+
+    expect(await screen.findByText('باقة شهرية')).toBeInTheDocument();
+    expect(screen.getByText(formatNumberAr(25))).toBeInTheDocument();
+    expect(screen.getByText('يوم باقي')).toBeInTheDocument();
+    expect(screen.getByText(/وقت التجديد/)).toBeInTheDocument();
+    expect(screen.getByText(/الصفحة للعرض فقط/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /شحن|تأكيد|تجديد/ })).not.toBeInTheDocument();
+  });
+
+  it('shows the price catalog and marks the current package', async () => {
+    renderView();
+    fireEvent.click(screen.getByRole('tab', { name: 'الأسعار' }));
+
+    expect(await screen.findByText('باقة يومية')).toBeInTheDocument();
+    expect(screen.getByText('باقة أسبوعية')).toBeInTheDocument();
+    expect(screen.getByText('✓ باقتك')).toBeInTheDocument();
+    expect(screen.getByText(formatNumberAr(450))).toBeInTheDocument();
+  });
+
+  it('shows the purchase history receipt', async () => {
+    renderView();
+    fireEvent.click(screen.getByRole('tab', { name: 'السجل' }));
+
+    expect(await screen.findByText('مرات الشحن السابقة')).toBeInTheDocument();
+    expect(screen.getByText(/باقة شهرية ·/)).toBeInTheDocument();
+    expect(screen.getByText(/باقة أسبوعية ·/)).toBeInTheDocument();
+    expect(screen.getByText(`${formatNumberAr(450)} ج.م`)).toBeInTheDocument();
+    expect(screen.getByText(`${formatNumberAr(100)} ج.م`)).toBeInTheDocument();
+  });
+
+  it('keeps the current-package tab working when the catalog fails (offline)', async () => {
+    vi.mocked(garageService.getPackages).mockRejectedValue(new Error('offline'));
+    vi.mocked(garageService.getMyPackageSales).mockRejectedValue(new Error('offline'));
+    renderView();
+
+    expect(await screen.findByText('باقة شهرية')).toBeInTheDocument();
+    expect(screen.getByText(formatNumberAr(25))).toBeInTheDocument();
+  });
+});
