@@ -25,7 +25,6 @@ const LAST_BACKUP_KEY = 'rq-last-backup-at';
 const LAST_BACKUP_HASH_KEY = 'rq-last-backup-hash';
 const LAST_RESTORED_HASH_KEY = 'rq-last-restored-hash';
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
-const WHATSAPP_SHARE_NAME = 'RQ-backup.json';
 
 const ERROR_MESSAGES: Record<BackupParseError, string> = {
   'not-backup': 'هذا ليس ملف نسخة احتياطية من RQ',
@@ -43,19 +42,6 @@ function downloadJson(fileName: string, json: string): void {
   anchor.click();
   anchor.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-interface SharePayload {
-  file: File;
-  backup: GarageBackupFile;
-}
-
-function prepareSharePayload(garageId: string): Promise<SharePayload> {
-  return getNotebook().then(async (notebook) => {
-    const backup = await buildBackup(notebook, garageId);
-    const file = new File([JSON.stringify(backup)], WHATSAPP_SHARE_NAME, { type: 'application/json' });
-    return { file, backup };
-  });
 }
 
 function formatBackupDate(timestamp: number): string {
@@ -79,7 +65,7 @@ type RestoreState =
   | { phase: 'restoring' }
   | { phase: 'done'; cars: number; subscribers: number };
 
-type SavedState = { phase: 'fresh'; via: 'phone' | 'whatsapp' } | { phase: 'idle' };
+type SavedState = { phase: 'fresh' } | { phase: 'idle' };
 
 export const GarageBackupView = memo(
   ({ garage, onClose, pendingFile, onPendingFileConsumed }: GarageBackupViewProps) => {
@@ -87,15 +73,11 @@ export const GarageBackupView = memo(
     const [counts, setCounts] = useState<{ cars: number; subscribers: number } | null>(null);
     const [currentFingerprint, setCurrentFingerprint] = useState<string | null>(null);
     const [storedFingerprint, setStoredFingerprint] = useState<string | null>(null);
-    const [whatsappFailed, setWhatsappFailed] = useState(false);
-    const [shareDiagnostic, setShareDiagnostic] = useState<string | null>(null);
     const [savedState, setSavedState] = useState<SavedState>({ phase: 'idle' });
     const [restoreState, setRestoreState] = useState<RestoreState>({ phase: 'idle' });
     const [isSaving, setIsSaving] = useState(false);
-    const [isSharing, setIsSharing] = useState(false);
     const [exportError, setExportError] = useState(false);
     const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const sharePayloadRef = useRef<SharePayload | null>(null);
 
     useBodyScrollLock();
 
@@ -106,12 +88,12 @@ export const GarageBackupView = memo(
       const storedHash = window.localStorage.getItem(LAST_BACKUP_HASH_KEY);
       setStoredFingerprint(storedHash == null || storedHash === '' ? null : storedHash);
       let alive = true;
-      prepareSharePayload(garage.id)
-        .then((payload) => {
-          sharePayloadRef.current = payload;
+      getNotebook()
+        .then(async (notebook) => {
+          const backup = await buildBackup(notebook, garage.id);
           if (alive) {
-            setCounts({ cars: payload.backup.cars.length, subscribers: payload.backup.subscribers.length });
-            setCurrentFingerprint(backupFingerprint(payload.backup));
+            setCounts({ cars: backup.cars.length, subscribers: backup.subscribers.length });
+            setCurrentFingerprint(backupFingerprint(backup));
           }
         })
         .catch(() => {});
@@ -152,13 +134,13 @@ export const GarageBackupView = memo(
       }
     }, [pendingFile, handleFile, onPendingFileConsumed]);
 
-    const stampBackup = useCallback((backup: GarageBackupFile, via: 'phone' | 'whatsapp') => {
+    const stampBackup = useCallback((backup: GarageBackupFile) => {
       const now = Date.now();
       window.localStorage.setItem(LAST_BACKUP_KEY, String(now));
       window.localStorage.setItem(LAST_BACKUP_HASH_KEY, backupFingerprint(backup));
       setStoredFingerprint(backupFingerprint(backup));
       setLastBackupAt(now);
-      setSavedState({ phase: 'fresh', via });
+      setSavedState({ phase: 'fresh' });
       setCounts({ cars: backup.cars.length, subscribers: backup.subscribers.length });
     }, []);
 
@@ -171,90 +153,13 @@ export const GarageBackupView = memo(
         const json = JSON.stringify(backup);
         const fileName = backupFileName(garage.name, backup.createdAt);
         downloadJson(fileName, json);
-        stampBackup(backup, 'phone');
+        stampBackup(backup);
       } catch {
         setExportError(true);
       } finally {
         setIsSaving(false);
       }
     }, [garage.id, garage.name, stampBackup]);
-
-    const attemptShare = useCallback(
-      (payload: SharePayload): void => {
-        const { file, backup } = payload;
-        const json = JSON.stringify(backup);
-        const fileName = backupFileName(garage.name, backup.createdAt);
-        setIsSharing(true);
-        const onDone = () => {
-          stampBackup(backup, 'whatsapp');
-          setIsSharing(false);
-        };
-        const onFail = (error: unknown) => {
-          const err = error as { name?: string; message?: string } | null;
-          if (err?.name === 'AbortError') {
-            setIsSharing(false);
-            return;
-          }
-          setShareDiagnostic(`${err?.name ?? 'Error'}: ${err?.message ?? String(error)}`);
-          downloadJson(fileName, json);
-          stampBackup(backup, 'phone');
-          setWhatsappFailed(true);
-          setIsSharing(false);
-        };
-        if (typeof navigator.share !== 'function') {
-          onFail(new Error('share-unavailable'));
-          return;
-        }
-        let attempt: Promise<void>;
-        try {
-          attempt = navigator.share({ files: [file], title: WHATSAPP_SHARE_NAME });
-        } catch (error) {
-          onFail(error);
-          return;
-        }
-        attempt.then(onDone, (error: unknown) => {
-          if ((error as { name?: string } | null)?.name === 'AbortError') {
-            setIsSharing(false);
-            return;
-          }
-          let retry: Promise<void>;
-          try {
-            retry = navigator.share({
-              files: [new File([json], WHATSAPP_SHARE_NAME, { type: 'text/plain' })],
-              title: WHATSAPP_SHARE_NAME,
-            });
-          } catch (error2) {
-            onFail(error2);
-            return;
-          }
-          retry.then(onDone, onFail);
-        });
-      },
-      [garage.name, stampBackup],
-    );
-
-    const sendToWhatsapp = useCallback((): void => {
-      setWhatsappFailed(false);
-      setShareDiagnostic(null);
-      const payload = sharePayloadRef.current;
-      if (payload) {
-        attemptShare(payload);
-        return;
-      }
-      setIsSharing(true);
-      void prepareSharePayload(garage.id)
-        .then((fresh) => {
-          sharePayloadRef.current = fresh;
-          setIsSharing(false);
-          attemptShare(fresh);
-        })
-        .catch((error: unknown) => {
-          const err = error as { name?: string; message?: string } | null;
-          setShareDiagnostic(`${err?.name ?? 'Error'}: ${err?.message ?? String(error)}`);
-          setExportError(true);
-          setIsSharing(false);
-        });
-    }, [garage.id, attemptShare]);
 
     const confirmRestore = useCallback(async () => {
       if (restoreState.phase !== 'preview') return;
@@ -276,7 +181,7 @@ export const GarageBackupView = memo(
     const hashMatch =
       currentFingerprint != null && storedFingerprint != null && currentFingerprint === storedFingerprint;
     const saved = savedState.phase === 'fresh' || hashMatch;
-    const isBusy = restoreState.phase === 'reading' || restoreState.phase === 'restoring' || isSaving || isSharing;
+    const isBusy = restoreState.phase === 'reading' || restoreState.phase === 'restoring' || isSaving;
 
     const ringGlyph = saved ? '✓' : '↓';
     const headline =
@@ -288,9 +193,7 @@ export const GarageBackupView = memo(
             ? 'محفوظ'
             : 'دوس هنا تحفظ سياراتك';
     const asleepLine = savedState.phase === 'fresh'
-      ? savedState.via === 'whatsapp'
-        ? 'النسخة في واتساب'
-        : 'النسخة في ملفات الهاتف'
+      ? 'النسخة في ملفات الهاتف'
       : 'بياناتك زي النسخة الأخيرة — مفيش جديد';
     const urgentLine =
       lastBackupAt == null
@@ -301,11 +204,6 @@ export const GarageBackupView = memo(
     const awakeLine = urgentLine ?? (counts
       ? `${formatNumberAr(counts.cars)} سيارة · ${formatNumberAr(counts.subscribers)} مشتركين`
       : 'سياراتك ومشتركينك كلهم');
-    const whatsappLine = isSharing
-      ? 'بنحاول نفتح واتساب…'
-      : whatsappFailed
-        ? 'ما قدرناش نفتح واتساب — نزلت النسخة على هاتفك، افتح واتساب وابعت الملف من هناك'
-        : null;
 
     return (
       <div
@@ -414,7 +312,7 @@ export const GarageBackupView = memo(
               type="button"
               onClick={() => void saveToPhone()}
               disabled={isBusy || restoreState.phase === 'error' || saved}
-              className={`flex-[2] min-h-[220px] w-full rounded-3xl outline-none disabled:opacity-70 disabled:cursor-default flex flex-col items-center justify-center gap-4 px-6 py-6 ${
+              className={`min-h-[220px] w-full rounded-3xl outline-none disabled:opacity-70 disabled:cursor-default flex flex-col items-center justify-center gap-4 px-6 py-6 ${
                 saved
                   ? 'bg-emerald-500 dark:bg-emerald-600 text-white'
                   : 'bg-slate-900 dark:bg-slate-800 text-white dark:text-slate-100'
@@ -444,47 +342,15 @@ export const GarageBackupView = memo(
               </span>
             </button>
 
-            <div className="flex gap-3">
-              <button
-                type="button"
-                onClick={sendToWhatsapp}
-                disabled={isBusy || restoreState.phase === 'error' || saved}
-                className="flex-1 min-h-[100px] w-full rounded-2xl bg-[#25D366] text-white outline-none disabled:opacity-60 disabled:cursor-default flex flex-col items-center justify-center gap-1.5 px-4 py-4"
-              >
-                <span className="font-black text-lg leading-tight text-center">{'ابعت واتساب'}</span>
-                <span className="text-xs font-bold text-white/85 text-center">{'نفس النسخة يتبعت واتساب'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                disabled={isBusy}
-                className="flex-1 min-h-[100px] w-full rounded-2xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 outline-none disabled:opacity-60 flex flex-col items-center justify-center gap-1.5 px-4 py-4"
-              >
-                <span className="text-3xl font-black leading-none" aria-hidden="true">↑</span>
-                <span className="font-black text-base">{'ارجّع نسخة قديمة'}</span>
-              </button>
-            </div>
-            {whatsappLine && (
-              <div
-                role="status"
-                className={`rounded-xl border p-4 text-sm font-black text-center ${
-                  isSharing
-                    ? 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300'
-                    : 'border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400'
-                }`}
-              >
-                {whatsappLine}
-              </div>
-            )}
-            {shareDiagnostic && (
-              <div
-                data-testid="share-diagnostic"
-                className="text-center font-mono text-[10px] text-slate-400 dark:text-slate-500"
-                dir="ltr"
-              >
-                {shareDiagnostic}
-              </div>
-            )}
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={isBusy}
+              className="min-h-[100px] w-full rounded-2xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 outline-none disabled:opacity-60 flex flex-col items-center justify-center gap-1.5 px-4 py-4"
+            >
+              <span className="text-3xl font-black leading-none" aria-hidden="true">↑</span>
+              <span className="font-black text-base">{'ارجّع نسخة قديمة'}</span>
+            </button>
             <input
               ref={fileInputRef}
               type="file"

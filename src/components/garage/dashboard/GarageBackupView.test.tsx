@@ -51,8 +51,6 @@ describe('GarageBackupView', () => {
     vi.restoreAllMocks();
     createObjectUrl.mockClear();
     revokeObjectUrl.mockClear();
-    delete (navigator as unknown as { canShare?: unknown }).canShare;
-    delete (navigator as unknown as { share?: unknown }).share;
     window.localStorage.clear();
     setNotebookForTests(createMemoryNotebookStorage());
     Object.defineProperty(URL, 'createObjectURL', { value: createObjectUrl, writable: true });
@@ -64,7 +62,7 @@ describe('GarageBackupView', () => {
     expect(giantSaveButton()).toBeInTheDocument();
     const reminder = screen.getByText('عمر ما حفظت');
     expect(reminder.className).toContain('text-amber-300');
-    expect(screen.getByRole('button', { name: /ابعت واتساب/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /ابعت واتساب/ })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /ارجّع نسخة قديمة/ })).toBeInTheDocument();
   });
 
@@ -119,7 +117,7 @@ describe('GarageBackupView', () => {
     expect(screen.getByText('بياناتك زي النسخة الأخيرة — مفيش جديد')).toBeInTheDocument();
     const button = screen.getByText('محفوظ').closest('button') as HTMLButtonElement;
     expect(button).toBeDisabled();
-    expect(screen.getByRole('button', { name: /ابعت واتساب/ })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: /ابعت واتساب/ })).not.toBeInTheDocument();
   });
 
   it('wakes up when the data changed after the last backup', async () => {
@@ -215,120 +213,4 @@ describe('GarageBackupView', () => {
     );
   });
 
-  it('downloads the backup and explains when WhatsApp refuses the share', async () => {
-    const storage = createMemoryNotebookStorage();
-    await storage.putGarageProfile(profile);
-    setNotebookForTests(storage);
-    const share = vi.fn((_data?: { files?: File[] }) =>
-      Promise.reject(new DOMException('denied', 'NotAllowedError')),
-    );
-    Object.defineProperty(navigator, 'share', { value: share, configurable: true });
-
-    render(<GarageBackupView garage={garage} onClose={() => {}} />);
-    const whatsappButton = screen.getByRole('button', { name: /ابعت واتساب/ });
-    fireEvent.click(whatsappButton);
-
-    await waitFor(() => {
-      expect(share).toHaveBeenCalledTimes(2);
-    });
-    expect(await screen.findByText(/ما قدرناش نفتح واتساب/)).toBeInTheDocument();
-    await waitFor(() => {
-      expect(createObjectUrl).toHaveBeenCalled();
-    });
-    expect(window.localStorage.getItem('rq-last-backup-at')).not.toBeNull();
-    expect(window.localStorage.getItem('rq-last-backup-hash')).not.toBeNull();
-    expect(await screen.findByText('اتحفظت')).toBeInTheDocument();
-    expect(screen.getByText('النسخة في ملفات الهاتف')).toBeInTheDocument();
-    expect(screen.getByTestId('share-diagnostic')).toHaveTextContent('NotAllowedError');
-  });
-
-  it('puts the giant button to sleep when the WhatsApp send succeeds', async () => {
-    const storage = createMemoryNotebookStorage();
-    await storage.putGarageProfile(profile);
-    setNotebookForTests(storage);
-    Object.defineProperty(navigator, 'canShare', { value: () => true, configurable: true });
-    Object.defineProperty(navigator, 'share', { value: vi.fn(() => Promise.resolve()), configurable: true });
-
-    render(<GarageBackupView garage={garage} onClose={() => {}} />);
-    fireEvent.click(screen.getByRole('button', { name: /ابعت واتساب/ }));
-
-    await waitFor(() => {
-      expect(navigator.share).toHaveBeenCalled();
-    });
-    const sharedFile = (navigator.share as ReturnType<typeof vi.fn>).mock.calls[0]?.[0]?.files?.[0] as File;
-    expect(sharedFile?.name).toBe('RQ-backup.json');
-    expect((navigator.share as ReturnType<typeof vi.fn>).mock.calls[0]?.[0]?.title).toBe('RQ-backup.json');
-    expect(await screen.findByText('اتحفظت')).toBeInTheDocument();
-    expect(screen.getByText('النسخة في واتساب')).toBeInTheDocument();
-    const expectedFingerprint = backupFingerprint(await buildBackup(storage, garage.id));
-    expect(window.localStorage.getItem('rq-last-backup-hash')).toBe(expectedFingerprint);
-    const savedButton = screen.getByText('اتحفظت').closest('button') as HTMLButtonElement;
-    expect(savedButton).toBeDisabled();
-    expect(createObjectUrl).not.toHaveBeenCalled();
-  });
-
-  it('falls back to a text file when the phone refuses JSON files for sharing', async () => {
-    const storage = createMemoryNotebookStorage();
-    await storage.putGarageProfile(profile);
-    setNotebookForTests(storage);
-    const share = vi.fn((data?: { files?: File[] }) =>
-      data?.files?.[0]?.type === 'text/plain'
-        ? Promise.resolve()
-        : Promise.reject(new DOMException('no json', 'NotAllowedError')),
-    );
-    Object.defineProperty(navigator, 'share', { value: share, configurable: true });
-
-    render(<GarageBackupView garage={garage} onClose={() => {}} />);
-    fireEvent.click(screen.getByRole('button', { name: /ابعت واتساب/ }));
-
-    await waitFor(() => {
-      expect(share).toHaveBeenCalledTimes(2);
-    });
-    const sharedFile = share.mock.calls[1]?.[0]?.files?.[0] as File;
-    expect(sharedFile.name).toBe('RQ-backup.json');
-    expect(sharedFile.type).toBe('text/plain');
-    const parsed = JSON.parse(await sharedFile.text());
-    expect(parsed.format).toBe(BACKUP_FORMAT);
-    expect(parsed.garageId).toBe(garage.id);
-    expect(await screen.findByText('النسخة في واتساب')).toBeInTheDocument();
-  });
-
-  it('does not treat closing the share sheet as a failure', async () => {
-    const storage = createMemoryNotebookStorage();
-    await storage.putGarageProfile(profile);
-    setNotebookForTests(storage);
-    Object.defineProperty(navigator, 'canShare', { value: () => true, configurable: true });
-    Object.defineProperty(navigator, 'share', {
-      value: vi.fn(() => Promise.reject(new DOMException('cancelled', 'AbortError'))),
-      configurable: true,
-    });
-
-    render(<GarageBackupView garage={garage} onClose={() => {}} />);
-    fireEvent.click(screen.getByRole('button', { name: /ابعت واتساب/ }));
-
-    await waitFor(() => {
-      expect(navigator.share).toHaveBeenCalled();
-    });
-    expect(createObjectUrl).not.toHaveBeenCalled();
-    expect(screen.queryByText('اتحفظت')).toBeNull();
-    expect(screen.queryByText(/ما قدرناش نفتح واتساب/)).toBeNull();
-    expect(screen.queryByRole('alert')).toBeNull();
-  });
-
-  it('downloads the backup and explains when the phone cannot share files at all', async () => {
-    const storage = createMemoryNotebookStorage();
-    await storage.putGarageProfile(profile);
-    setNotebookForTests(storage);
-
-    render(<GarageBackupView garage={garage} onClose={() => {}} />);
-    fireEvent.click(screen.getByRole('button', { name: /ابعت واتساب/ }));
-
-    expect(await screen.findByText(/ما قدرناش نفتح واتساب/)).toBeInTheDocument();
-    await waitFor(() => {
-      expect(createObjectUrl).toHaveBeenCalled();
-    });
-    expect(window.localStorage.getItem('rq-last-backup-hash')).not.toBeNull();
-    expect(screen.getByTestId('share-diagnostic')).toHaveTextContent('share-unavailable');
-    expect(await screen.findByText('اتحفظت')).toBeInTheDocument();
-  });
 });
