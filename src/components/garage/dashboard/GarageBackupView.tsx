@@ -95,7 +95,7 @@ export const GarageBackupView = memo(
     const [isSharing, setIsSharing] = useState(false);
     const [exportError, setExportError] = useState(false);
     const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const sharePayloadRef = useRef<Promise<SharePayload> | null>(null);
+  const sharePayloadRef = useRef<SharePayload | null>(null);
 
     useBodyScrollLock();
 
@@ -106,19 +106,15 @@ export const GarageBackupView = memo(
       const storedHash = window.localStorage.getItem(LAST_BACKUP_HASH_KEY);
       setStoredFingerprint(storedHash == null || storedHash === '' ? null : storedHash);
       let alive = true;
-      const payloadPromise = prepareSharePayload(garage.id);
-      payloadPromise
-        .then(({ backup }) => {
+      prepareSharePayload(garage.id)
+        .then((payload) => {
+          sharePayloadRef.current = payload;
           if (alive) {
-            setCounts({ cars: backup.cars.length, subscribers: backup.subscribers.length });
-            setCurrentFingerprint(backupFingerprint(backup));
+            setCounts({ cars: payload.backup.cars.length, subscribers: payload.backup.subscribers.length });
+            setCurrentFingerprint(backupFingerprint(payload.backup));
           }
         })
         .catch(() => {});
-      payloadPromise.catch(() => {
-        if (sharePayloadRef.current === payloadPromise) sharePayloadRef.current = null;
-      });
-      sharePayloadRef.current = payloadPromise;
       return () => {
         alive = false;
       };
@@ -183,53 +179,82 @@ export const GarageBackupView = memo(
       }
     }, [garage.id, garage.name, stampBackup]);
 
-    const sendToWhatsapp = useCallback(async (): Promise<void> => {
-      setIsSharing(true);
-      setWhatsappFailed(false);
-      setShareDiagnostic(null);
-      try {
-        const payloadPromise = sharePayloadRef.current ?? prepareSharePayload(garage.id);
-        sharePayloadRef.current = payloadPromise;
-        const { file, backup } = await payloadPromise;
+    const attemptShare = useCallback(
+      (payload: SharePayload): void => {
+        const { file, backup } = payload;
         const json = JSON.stringify(backup);
         const fileName = backupFileName(garage.name, backup.createdAt);
-        if (typeof navigator.share !== 'function') {
-          setShareDiagnostic('share-unavailable');
+        setIsSharing(true);
+        const onDone = () => {
+          stampBackup(backup, 'whatsapp');
+          setIsSharing(false);
+        };
+        const onFail = (error: unknown) => {
+          const err = error as { name?: string; message?: string } | null;
+          if (err?.name === 'AbortError') {
+            setIsSharing(false);
+            return;
+          }
+          setShareDiagnostic(`${err?.name ?? 'Error'}: ${err?.message ?? String(error)}`);
           downloadJson(fileName, json);
           stampBackup(backup, 'phone');
           setWhatsappFailed(true);
+          setIsSharing(false);
+        };
+        if (typeof navigator.share !== 'function') {
+          onFail(new Error('share-unavailable'));
           return;
         }
-        const candidates = [
-          file,
-          new File([json], WHATSAPP_SHARE_NAME, { type: 'text/plain' }),
-        ];
-        let lastError: unknown = null;
-        for (const candidate of candidates) {
-          try {
-            await navigator.share({ files: [candidate], title: WHATSAPP_SHARE_NAME });
-            stampBackup(backup, 'whatsapp');
-            return;
-          } catch (error) {
-            if ((error as { name?: string } | null)?.name === 'AbortError') {
-              return;
-            }
-            lastError = error;
-          }
+        let attempt: Promise<void>;
+        try {
+          attempt = navigator.share({ files: [file], title: WHATSAPP_SHARE_NAME });
+        } catch (error) {
+          onFail(error);
+          return;
         }
-        const err = lastError as { name?: string; message?: string } | null;
-        setShareDiagnostic(`${err?.name ?? 'Error'}: ${err?.message ?? String(lastError)}`);
-        downloadJson(fileName, json);
-        stampBackup(backup, 'phone');
-        setWhatsappFailed(true);
-      } catch (error) {
-        const err = error as { name?: string; message?: string } | null;
-        setShareDiagnostic(`${err?.name ?? 'Error'}: ${err?.message ?? String(error)}`);
-        setExportError(true);
-      } finally {
-        setIsSharing(false);
+        attempt.then(onDone, (error: unknown) => {
+          if ((error as { name?: string } | null)?.name === 'AbortError') {
+            setIsSharing(false);
+            return;
+          }
+          let retry: Promise<void>;
+          try {
+            retry = navigator.share({
+              files: [new File([json], WHATSAPP_SHARE_NAME, { type: 'text/plain' })],
+              title: WHATSAPP_SHARE_NAME,
+            });
+          } catch (error2) {
+            onFail(error2);
+            return;
+          }
+          retry.then(onDone, onFail);
+        });
+      },
+      [garage.name, stampBackup],
+    );
+
+    const sendToWhatsapp = useCallback((): void => {
+      setWhatsappFailed(false);
+      setShareDiagnostic(null);
+      const payload = sharePayloadRef.current;
+      if (payload) {
+        attemptShare(payload);
+        return;
       }
-    }, [garage.id, garage.name, stampBackup]);
+      setIsSharing(true);
+      void prepareSharePayload(garage.id)
+        .then((fresh) => {
+          sharePayloadRef.current = fresh;
+          setIsSharing(false);
+          attemptShare(fresh);
+        })
+        .catch((error: unknown) => {
+          const err = error as { name?: string; message?: string } | null;
+          setShareDiagnostic(`${err?.name ?? 'Error'}: ${err?.message ?? String(error)}`);
+          setExportError(true);
+          setIsSharing(false);
+        });
+    }, [garage.id, attemptShare]);
 
     const confirmRestore = useCallback(async () => {
       if (restoreState.phase !== 'preview') return;
@@ -422,7 +447,7 @@ export const GarageBackupView = memo(
             <div className="flex gap-3">
               <button
                 type="button"
-                onClick={() => void sendToWhatsapp()}
+                onClick={sendToWhatsapp}
                 disabled={isBusy || restoreState.phase === 'error' || saved}
                 className="flex-1 min-h-[100px] w-full rounded-2xl bg-[#25D366] text-white outline-none disabled:opacity-60 disabled:cursor-default flex flex-col items-center justify-center gap-1.5 px-4 py-4"
               >
