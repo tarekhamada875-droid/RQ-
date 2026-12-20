@@ -115,6 +115,13 @@ export const AdminNavigationAndViews: React.FC<AdminNavigationAndViewsProps> = (
             >
               <Car className={`w-4 h-4 ${activeTab === 'garages' ? 'text-current' : 'text-amber-500'}`} />
               <span>{'الجراجات'}</span>
+              <span className={`px-2 py-0.5 rounded-full text-[10px] font-black shrink-0 ${
+                activeTab === 'garages'
+                  ? 'bg-amber-400 text-slate-900 dark:bg-slate-950 dark:text-amber-400'
+                  : 'bg-slate-300/70 text-slate-600 dark:bg-slate-700 dark:text-slate-300'
+              }`}>
+                {approvedGarages.length}
+              </span>
             </button>
 
             {/* Tab 2: Requests */}
@@ -259,7 +266,6 @@ export const AdminNavigationAndViews: React.FC<AdminNavigationAndViewsProps> = (
       ) : activeTab === 'garages' ? (
         <AdminGaragesTabView
           displayedGarages={displayedGarages}
-          statsGarages={approvedGarages}
           hasMore={adminGarageHasMore && !adminSearch}
           isLoading={adminListsLoading}
           hasError={adminListsError}

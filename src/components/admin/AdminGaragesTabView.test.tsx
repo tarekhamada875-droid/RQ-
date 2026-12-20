@@ -16,11 +16,10 @@ const garageBase = {
 
 const inDays = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
 
-const renderList = (garages: Garage[], statsGarages?: Garage[]) =>
+const renderList = (garages: Garage[]) =>
   render(
     <AdminGaragesTabView
       displayedGarages={garages}
-      statsGarages={statsGarages}
       adminSearch=""
       setAdminSearch={vi.fn()}
       onSelectGarage={vi.fn()}
@@ -44,14 +43,10 @@ describe('AdminGaragesTabView signal row', () => {
     expect(garageDaysLeft(garageBase)).toBeNull();
   });
 
-  it('counts alerts (7 days or less) from the full stats list, not the page', () => {
-    const stats = [
-      { ...garageBase, id: 'a', packageEndsAt: inDays(3) },
-      { ...garageBase, id: 'b', packageEndsAt: inDays(120) },
-      { ...garageBase, id: 'c' },
-    ];
-    renderList([{ ...garageBase, id: 'a', packageEndsAt: inDays(3) }], stats);
-    expect(screen.getByText('1')).toBeInTheDocument();
+  it('has no summary numbers row — the garages count lives in the tab bar badge', () => {
+    renderList([garageBase]);
+    expect(screen.queryByText('متوسط الأيام')).not.toBeInTheDocument();
+    expect(screen.queryByText('تنبيه')).not.toBeInTheDocument();
   });
 
   it('never reports negative days for an expired stamp', () => {
