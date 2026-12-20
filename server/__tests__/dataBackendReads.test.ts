@@ -6,16 +6,13 @@
  * ones the deleted fs legs used to produce.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
-import { MockFirestore, installDefaultWorkerTestSessionHeaders } from '../workerTestFirestore';
-import { installD1BackendEnv, type D1BackendTestState } from '../workerTestD1';
+import { installD1BackendEnv, type D1BackendTestState, installWorkerTestSessionHeaders } from '../workerTestD1';
 import { createTestD1 } from '../db/testD1';
 import { insertDelegate } from '../db/repos/delegates';
 
-const mockDb = new MockFirestore();
-
 import { api } from '../api';
 const d1State: D1BackendTestState = { db: null };
-installDefaultWorkerTestSessionHeaders(api as any, mockDb, d1State);
+installWorkerTestSessionHeaders(api as any, d1State);
 installD1BackendEnv(api as any, d1State);
 
 const workerEnv = { BACKEND_OPERATOR_TOKEN: 'test-operator-token-32-chars-long!!' };
@@ -61,7 +58,6 @@ async function seedD1Delegates(db: NonNullable<D1BackendTestState['db']>) {
 
 describe('Phase 3 PR 6 — admin read doors (D1-only)', () => {
   beforeEach(() => {
-    mockDb.clear();
     d1State.db = null;
   });
 

@@ -1,13 +1,10 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { MockFirestore, installDefaultWorkerTestSessionHeaders } from '../../server/workerTestFirestore';
-import { installD1BackendEnv, type D1BackendTestState } from '../../server/workerTestD1';
+import { installD1BackendEnv, type D1BackendTestState, installWorkerTestSessionHeaders } from '../../server/workerTestD1';
 import { createTestD1 } from '../../server/db/testD1';
-
-const mockDb = new MockFirestore();
 
 import { api } from '../../server/api';
 const d1State: D1BackendTestState = { db: null };
-installDefaultWorkerTestSessionHeaders(api as any, mockDb, d1State);
+installWorkerTestSessionHeaders(api as any, d1State);
 installD1BackendEnv(api as any, d1State);
 
 const adminHeaders = { Authorization: 'Bearer valid-admin-token' };
@@ -30,7 +27,6 @@ const adminHeaders = { Authorization: 'Bearer valid-admin-token' };
 
 describe('PIN retirement — "used once, never again"', () => {
   beforeEach(() => {
-    mockDb.clear();
     d1State.db = createTestD1();
   });
 

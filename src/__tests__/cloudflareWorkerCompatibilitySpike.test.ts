@@ -1,11 +1,6 @@
-import { beforeEach, describe, it, expect } from 'vitest';
-import { MockFirestore } from '../../server/workerTestFirestore';
-
-const mockDb = new MockFirestore();
+import { describe, it, expect } from 'vitest';
 
 import { api } from '../../server/api';
-
-beforeEach(() => mockDb.clear());
 
 describe('CF2 — Cloudflare Worker Runtime Compatibility Spike', () => {
   it('1. Verifies health and version endpoints under worker runtime', async () => {

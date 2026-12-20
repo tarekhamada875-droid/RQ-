@@ -1,15 +1,13 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { MockFirestore, installDefaultWorkerTestSessionHeaders } from '../../server/workerTestFirestore';
 import { __resetAllAuthCachesForTests } from '../../server/authCache';
-import { installD1BackendEnv, type D1BackendTestState } from '../../server/workerTestD1';
+import { installD1BackendEnv, type D1BackendTestState, installWorkerTestSessionHeaders } from '../../server/workerTestD1';
 import { createTestD1 } from '../../server/db/testD1';
 import { insertGarage } from '../../server/db/repos/garages';
 
-const mockDb = new MockFirestore();
 const d1State: D1BackendTestState = { db: null };
 
 import { api } from '../../server/api';
-installDefaultWorkerTestSessionHeaders(api, mockDb, d1State);
+installWorkerTestSessionHeaders(api, d1State);
 installD1BackendEnv(api as any, d1State);
 
 const operatorToken = 'test-operator-token-32-chars-long!!';
@@ -39,7 +37,6 @@ async function countRows(db: NonNullable<D1BackendTestState['db']>, sql: string,
 
 describe('CF6 — Cloudflare Worker Subscriber Lifecycle Routes', () => {
   beforeEach(() => {
-    mockDb.clear();
     d1State.db = null;
     // PR-F: reset auth caches between tests so each test sees a fresh
     // (uncached) auth flow.

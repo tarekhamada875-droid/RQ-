@@ -2,26 +2,23 @@
  * Phase 3 PR 7 — session lifecycle coverage for the Worker session routes.
  *
  * Firebase erasure PR 2 batch 9 (2026-12-08): the session routes are
- * D1-only, so the former Firestore (MockFirestore) parity legs were
+ * D1-only, so the former Firestore parity legs were
  * deleted and the D1 responses are pinned literals.
  *
  * The device record is the authentication record, and the entity row only
  * ever gates on existence.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
-import { MockFirestore, installDefaultWorkerTestSessionHeaders, WORKER_TEST_SESSION_TOKEN_SECRET } from '../workerTestFirestore';
-import { installD1BackendEnv, type D1BackendTestState } from '../workerTestD1';
+import { installD1BackendEnv, type D1BackendTestState, installWorkerTestSessionHeaders, WORKER_TEST_SESSION_TOKEN_SECRET } from '../workerTestD1';
 import { createTestD1 } from '../db/testD1';
 import { upsertSession } from '../db/repos/sessions';
 import { saveEntityPinD1 } from '../db/writePort/pinRepo';
 import { mintSessionToken } from '../sessionTokens';
 import { hashSessionId } from '../auth/sessionMarkers';
 
-const mockDb = new MockFirestore();
-
 import { api } from '../api';
 const d1State: D1BackendTestState = { db: null };
-installDefaultWorkerTestSessionHeaders(api as any, mockDb, d1State);
+installWorkerTestSessionHeaders(api as any, d1State);
 installD1BackendEnv(api as any, d1State);
 
 const ADMIN_PIN = '13579';
@@ -78,7 +75,6 @@ const summaryCore = (sessions: Array<any>) =>
 
 describe('Phase 3 PR 7 — session lifecycle (D1-only after batch 9)', () => {
   beforeEach(() => {
-    mockDb.clear();
     d1State.db = null;
   });
 

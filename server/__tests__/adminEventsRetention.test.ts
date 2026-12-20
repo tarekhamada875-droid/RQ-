@@ -7,15 +7,13 @@
  *   - both are admin-only (garage role gets 403)
  */
 import { describe, it, expect, beforeEach } from 'vitest';
-import { MockFirestore, installDefaultWorkerTestSessionHeaders } from '../workerTestFirestore';
-import { installD1BackendEnv, type D1BackendTestState } from '../workerTestD1';
+import { installD1BackendEnv, type D1BackendTestState, installWorkerTestSessionHeaders } from '../workerTestD1';
 import { createTestD1 } from '../db/testD1';
 import { insertDomainEventD1 } from '../db/repos/events';
 import { api } from '../api';
 
-const mockDb = new MockFirestore();
 const d1State: D1BackendTestState = { db: null };
-installDefaultWorkerTestSessionHeaders(api as any, mockDb, d1State);
+installWorkerTestSessionHeaders(api as any, d1State);
 installD1BackendEnv(api as any, d1State);
 
 const workerEnv = { BACKEND_OPERATOR_TOKEN: 'test-operator-token-32-chars-long!!' };
@@ -56,7 +54,6 @@ async function seedEvents(db: NonNullable<D1BackendTestState['db']>) {
 
 describe('admin events retention + export (money-note ledger, read-only)', () => {
   beforeEach(() => {
-    mockDb.clear();
     d1State.db = null;
   });
 
