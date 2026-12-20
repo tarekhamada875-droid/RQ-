@@ -1,4 +1,4 @@
-import { safeDate } from './dates';
+import { safeDate, type DateInput } from './dates';
 import { RATE_CHANGE_COOLDOWN_MS } from './limits';
 
 /**
@@ -8,7 +8,7 @@ import { RATE_CHANGE_COOLDOWN_MS } from './limits';
 /**
  * Business Rule: Garage rates (hourly / overnight) can only be modified once every 30 days.
  */
-export const canChangeGarageRates = (garage: any): { allowed: boolean; daysRemaining: number; nextAllowedDate: Date | null } => {
+export const canChangeGarageRates = (garage: { lastRateChangeDate?: DateInput } | null | undefined): { allowed: boolean; daysRemaining: number; nextAllowedDate: Date | null } => {
   if (!garage?.lastRateChangeDate) {
     return { allowed: true, daysRemaining: 0, nextAllowedDate: null };
   }

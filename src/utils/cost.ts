@@ -11,7 +11,11 @@ import { calculateVehicleCost, MAX_STAY_COST_EGP } from '../../shared/domain/veh
 
 export { MAX_STAY_COST_EGP };
 
-export const calculateCost = (vehicle: any, garage: any, referenceNow?: Date): number => {
+export const calculateCost = (
+  vehicle: Parameters<typeof calculateVehicleCost>[0],
+  garage: Parameters<typeof calculateVehicleCost>[1],
+  referenceNow?: Date
+): number => {
   if (!vehicle || !garage) return 0;
   return calculateVehicleCost(vehicle, garage, referenceNow ? referenceNow.getTime() : Date.now());
 };

@@ -11,6 +11,7 @@
  */
 
 import { VEHICLE_COST_GRACE_WINDOW_MS } from './limits';
+import type { DateInput, DateLike } from './dateInput';
 
 /**
  * Owner directive (2026-11-19): a single stay can never cost more than
@@ -23,7 +24,7 @@ import { VEHICLE_COST_GRACE_WINDOW_MS } from './limits';
 export const MAX_STAY_COST_EGP = 999;
 
 export function calculateVehicleCost(
-  vehicleData: { isSubscriber?: boolean; type?: string; entryTime: any },
+  vehicleData: { isSubscriber?: boolean; type?: string; entryTime: DateInput },
   garageData: { hourlyRate?: number; overnightRate?: number },
   now: number = Date.now()
 ): number {
@@ -34,9 +35,10 @@ export function calculateVehicleCost(
   // a huge diffMs. Mirrors the client's `if (vehicle.entryTime)` check.
   if (!vehicleData.entryTime) return 0;
 
-  const entryTime = vehicleData.entryTime?.toDate
-    ? vehicleData.entryTime.toDate()
-    : new Date(vehicleData.entryTime);
+  const rawEntry = vehicleData.entryTime as DateLike;
+  const entryTime = rawEntry?.toDate
+    ? rawEntry.toDate!()
+    : new Date(vehicleData.entryTime as string | number);
   if (!entryTime || isNaN(entryTime.getTime())) return 0;
 
   const diffMs = now - entryTime.getTime();
