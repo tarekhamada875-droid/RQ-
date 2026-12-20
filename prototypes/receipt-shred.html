@@ -3,112 +3,50 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Receipt shred demo — معاينة تأثير تمزيق الإيصال</title>
+<title>Receipt shred demo — vertical shred</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  body {
-    font-family: Tahoma, Arial, sans-serif;
-    background: #faf9f6;
-    min-height: 100vh;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    padding: 24px 16px;
-    gap: 20px;
-  }
+  body { font-family: Tahoma, Arial, sans-serif; background: #faf9f6; min-height: 100vh;
+         display: flex; flex-direction: column; align-items: center; padding: 24px 16px; gap: 20px; }
   h1 { font-size: 20px; color: #0f172a; text-align: center; }
   p.hint { font-size: 13px; color: #64748b; text-align: center; max-width: 340px; line-height: 1.7; }
 
-  /* ---------- receipt (matches the app's paper) ---------- */
   .stage { position: relative; width: 320px; }
-  .receipt {
-    position: relative;
-    width: 100%;
-    background: #faf9f6;
-    border: 2px solid #0f172a;
-    border-radius: 16px;
-    padding: 20px 16px 16px;
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-    justify-content: center;
-    overflow: hidden;
-  }
-  .entrystrip {
-    background: #0f172a;
-    color: #fff;
-    border-radius: 8px;
-    padding: 8px 12px;
-    font-size: 14px;
-    font-weight: 900;
-    text-align: center;
-  }
+  .receipt { position: relative; width: 100%; background: #faf9f6; border: 2px solid #0f172a;
+             border-radius: 16px; padding: 20px 16px 16px; display: flex; flex-direction: column;
+             gap: 16px; justify-content: center; overflow: hidden; }
+  .entrystrip { background: #0f172a; color: #fff; border-radius: 8px; padding: 8px 12px;
+                font-size: 14px; font-weight: 900; text-align: center; }
   .price-row { display: flex; align-items: baseline; justify-content: center; gap: 10px; direction: ltr; }
   .price { font-size: 96px; font-weight: 900; color: #0f172a; line-height: 1; font-family: 'Courier New', monospace; }
   .currency { font-size: 24px; font-weight: 900; color: #64748b; }
-  .duration-pill {
-    align-self: center;
-    background: #ca8a04;
-    color: #fff;
-    border-radius: 999px;
-    padding: 8px 16px;
-    font-size: 16px;
-    font-weight: 900;
-  }
+  .duration-pill { align-self: center; background: #ca8a04; color: #fff; border-radius: 999px;
+                   padding: 8px 16px; font-size: 16px; font-weight: 900; }
 
-  /* ---------- delete button (outside the paper, like the app) ---------- */
-  .delete-bar {
-    margin-top: 14px;
-    width: 100%;
-    display: flex;
-    justify-content: flex-end;
-  }
-  .delete-btn {
-    width: 56px;
-    height: 48px;
-    border: none;
-    border-radius: 12px;
-    background: #0f172a;
-    color: #fbbf24;
-    font-size: 24px;
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
+  .delete-bar { margin-top: 14px; width: 100%; display: flex; justify-content: flex-end; }
+  .delete-btn { width: 56px; height: 48px; border: none; border-radius: 12px; background: #0f172a;
+                color: #fbbf24; font-size: 24px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
   .delete-btn:active { transform: scale(0.94); }
 
-  /* ---------- shred effect ---------- */
+  /* Vertical shred: long thin strips, like a real paper shredder */
   .shred-layer { position: absolute; inset: 0; pointer-events: none; z-index: 10; }
-  .shred-strip {
-    position: absolute;
-    inset: 0;
-    animation: shred-fall 550ms cubic-bezier(0.55, 0, 0.85, 0.36) forwards;
-    will-change: transform, opacity;
-  }
+  .shred-strip { position: absolute; inset: 0;
+                 animation: shred-fall 700ms cubic-bezier(0.4, 0, 1, 1) forwards;
+                 will-change: transform, opacity; }
   @keyframes shred-fall {
     0%   { transform: translate(0, 0) rotate(0deg); opacity: 1; }
-    100% { transform: translate(var(--shred-x, 0px), 260px) rotate(var(--shred-rot, 6deg)); opacity: 0; }
+    100% { transform: translate(var(--shred-x, 0px), 340px) rotate(var(--shred-rot, 2deg)); opacity: 0; }
   }
 
-  .reset-btn {
-    padding: 10px 22px;
-    border: none;
-    border-radius: 12px;
-    background: #ca8a04;
-    color: #fff;
-    font-size: 15px;
-    font-weight: 900;
-    cursor: pointer;
-    font-family: inherit;
-  }
+  .reset-btn { padding: 10px 22px; border: none; border-radius: 12px; background: #ca8a04;
+               color: #fff; font-size: 15px; font-weight: 900; cursor: pointer; font-family: inherit; }
   .deleted-note { font-size: 15px; font-weight: 900; color: #94a3b8; }
   .hidden { display: none !important; }
 </style>
 </head>
 <body>
-  <h1>معاينة تأثير تمزيق الإيصال</h1>
-  <p class="hint">اضغط زر سلة المهملات أسفل الإيصال — الإيصال بيتمزق لشرائح وبيعُد. بعدين اضغط «إعادة» لتجرب تاني.</p>
+  <h1>معاينة التمزيق الطولي — قصاصات طويلة</h1>
+  <p class="hint">اضغط زر سلة المهملات — الإيصال بيتقص طولية لشرائح رفيعة طويلة وبيعُد زي المفرمة بالظبط. بعدين «إعادة التجربة» لتجرب تاني.</p>
 
   <div class="stage" id="stage">
     <div class="receipt" id="receipt">
@@ -129,18 +67,17 @@
   </div>
 
 <script>
-  var STRIPS = 10;
-  var STAGGER_MS = 40;
-  var FALL_MS = 550;
+  var STRIPS = 14;           // long vertical strips, like a real shredder
+  var STAGGER_MS = 25;
+  var FALL_MS = 700;
   var receipt = document.getElementById('receipt');
   var stage = document.getElementById('stage');
   var deleteBar = document.getElementById('deleteBar');
-  var deleteBtn = document.getElementById('deleteBtn');
   var resetBtn = document.getElementById('resetBtn');
   var deletedNote = document.getElementById('deletedNote');
   var shredding = false;
 
-  deleteBtn.addEventListener('click', function () {
+  document.getElementById('deleteBtn').addEventListener('click', function () {
     if (shredding) return;
     shredding = true;
     deleteBar.classList.add('hidden');
@@ -149,15 +86,16 @@
     layer.className = 'shred-layer';
 
     for (var i = 0; i < STRIPS; i++) {
-      var top = (i / STRIPS) * 100;
-      var bottom = 100 - ((i + 1) / STRIPS) * 100;
+      var left = (i / STRIPS) * 100;
+      var right = 100 - ((i + 1) / STRIPS) * 100;
       var strip = document.createElement('div');
       strip.className = 'shred-strip';
-      strip.style.clipPath = 'inset(' + top + '% 0 ' + bottom + '% 0)';
+      // vertical slice: show only this strip's column of the receipt
+      strip.style.clipPath = 'inset(0 ' + right + '% 0 ' + left + '%)';
       strip.style.animationDelay = (i * STAGGER_MS) + 'ms';
       var dir = i % 2 === 0 ? -1 : 1;
-      strip.style.setProperty('--shred-x', (dir * (6 + i * 2)) + 'px');
-      strip.style.setProperty('--shred-rot', (dir * (3 + i)) + 'deg');
+      strip.style.setProperty('--shred-x', (dir * (2 + i)) + 'px');
+      strip.style.setProperty('--shred-rot', (dir * (1 + i * 0.4)) + 'deg');
 
       var clone = receipt.cloneNode(true);
       clone.removeAttribute('id');
