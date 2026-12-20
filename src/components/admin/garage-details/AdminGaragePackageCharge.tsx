@@ -25,9 +25,11 @@ interface ActivateResult {
 
 /**
  * Admin walk-in sale, wallet layout (owner pick, design «ب», 2026-12-17):
- * the three shortest packages are one-tap quick buttons, the full catalog
- * folds behind "باقات تانية", and the garage's purchase history sits right
- * under the charging so the admin can see what was paid without leaving.
+ * the three shortest packages are one-tap quick buttons; any further catalog
+ * packages fold behind "باقات تانية" and list only those extras — never
+ * repeating the quick ones (owner redundancy fix, 2026-12-20). The garage's
+ * purchase history sits right under the charging so the admin can see what
+ * was paid without leaving.
  * Every tap sends a fresh idempotency key — a double-tap can never charge
  * twice.
  */
@@ -87,6 +89,7 @@ export const AdminGaragePackageCharge = memo(({ garage, onCharged }: AdminGarage
 
   const byDaysAsc = [...packages].sort((a, b) => a.days - b.days);
   const quickPackages = byDaysAsc.slice(0, 3);
+  const extraPackages = byDaysAsc.slice(3);
 
   return (
     <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-3 elev-panel">
@@ -132,18 +135,20 @@ export const AdminGaragePackageCharge = memo(({ garage, onCharged }: AdminGarage
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={() => setShowCatalog(!showCatalog)}
-            className="w-full text-[11px] font-black text-slate-500 dark:text-slate-400 cursor-pointer flex items-center justify-center gap-1"
-          >
-            <span>{'باقات تانية من الكتالوج'}</span>
-            <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showCatalog ? 'rotate-180' : ''}`} />
-          </button>
+          {extraPackages.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowCatalog(!showCatalog)}
+              className="w-full text-[11px] font-black text-slate-500 dark:text-slate-400 cursor-pointer flex items-center justify-center gap-1"
+            >
+              <span>{'باقات تانية من الكتالوج'}</span>
+              <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showCatalog ? 'rotate-180' : ''}`} />
+            </button>
+          )}
 
-          {showCatalog && (
+          {showCatalog && extraPackages.length > 0 && (
             <div className="space-y-2">
-              {packages.map((pkg) => (
+              {extraPackages.map((pkg) => (
                 <button
                   key={pkg.id}
                   type="button"
