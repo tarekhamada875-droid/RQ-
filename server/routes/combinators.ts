@@ -1,3 +1,4 @@
+import type { ErrorLike } from '../errors';
 /**
  * Shared route combinators — reduce boilerplate across route handlers.
  *
@@ -39,26 +40,26 @@ export function withErrorHandler<T>(
   return async (c: any) => {
     try {
       return await handler(c);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error(`[Worker ${label}] Error:`, err);
 
-      if (err?.message === 'RATE_CHANGE_COOLDOWN_ACTIVE') {
+      if ((err as ErrorLike | null | undefined)?.message === 'RATE_CHANGE_COOLDOWN_ACTIVE') {
         return c.json({
           success: false,
           error: 'RATE_CHANGE_COOLDOWN_ACTIVE',
-          daysRemaining: err.daysRemaining,
-          nextAllowedDate: err.nextAllowedDate,
+          daysRemaining: (err as ErrorLike).daysRemaining,
+          nextAllowedDate: (err as ErrorLike).nextAllowedDate,
         }, 409);
       }
 
       // A4 (2026-11-30): shared deletion-fence error → 409, matching the
       // mapDomainErrorToStatus mapping used by the non-combinator routes.
-      if (err?.message === 'GARAGE_DELETION_IN_PROGRESS') {
+      if ((err as ErrorLike | null | undefined)?.message === 'GARAGE_DELETION_IN_PROGRESS') {
         return c.json({ success: false, error: 'GARAGE_DELETION_IN_PROGRESS' }, 409);
       }
 
-      const status = err?.statusCode && Number.isFinite(err.statusCode) ? err.statusCode : 500;
-      return c.json({ success: false, error: err?.message || 'SERVER_ERROR' }, status);
+      const status = (err as ErrorLike | null | undefined)?.statusCode && Number.isFinite((err as ErrorLike).statusCode) ? (err as ErrorLike).statusCode : 500;
+      return c.json({ success: false, error: (err as ErrorLike | null | undefined)?.message || 'SERVER_ERROR' }, status);
     }
   };
 }

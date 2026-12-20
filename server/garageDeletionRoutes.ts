@@ -10,6 +10,7 @@ import {
   processGarageDeletionStepDoor
 } from './db/writePort/garageDeletionWrites';
 import { firstRow } from './db/repos/rows';
+import type { ErrorLike } from './errors';
 
 function deletionRateLimitScope(context: any, user: any): { actorKey: string } {
   const environment = String(context.env?.ENVIRONMENT || 'production').trim() || 'production';
@@ -70,7 +71,7 @@ export async function startGarageDeletionRoute(context: any) {
       processedRecords: claim.processedRecords,
       jobToken: claim.claimToken
     }, 202);
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('[Worker GarageDeletion] Start failed:', error);
     const { statusCode, code, message } = mapDomainErrorToStatus(error);
     return context.json({ success: false, code, error: message, statusCode }, statusCode as any);
@@ -83,7 +84,7 @@ export async function advanceGarageDeletionRoute(context: any) {
   let garageId = '';
   try {
     garageId = validateId(body?.garageId, 'garageId', true);
-  } catch (error: any) {
+  } catch (error: unknown) {
     const { statusCode, code, message } = mapDomainErrorToStatus(error);
     return context.json({ success: false, code, error: message, statusCode }, statusCode as any);
   }
@@ -102,12 +103,12 @@ export async function advanceGarageDeletionRoute(context: any) {
       displayName: user?.displayName
     });
     return context.json({ success: true, garageId, ...step });
-  } catch (error: any) {
-    if (error?.message === 'GARAGE_DELETION_IN_PROGRESS') {
+  } catch (error: unknown) {
+    if ((error as ErrorLike | null | undefined)?.message === 'GARAGE_DELETION_IN_PROGRESS') {
       return context.json({ success: false, code: 'GARAGE_DELETION_STILL_RUNNING', error: 'GARAGE_DELETION_STILL_RUNNING', statusCode: 409 }, 409);
     }
 
-    const message = typeof error?.message === 'string' ? error.message : '';
+    const message = typeof (error as ErrorLike | null | undefined)?.message === 'string' ? (error as ErrorLike).message : '';
     const errorCode = message === 'GARAGE_DELETION_TARGET_CHANGED'
       ? 'GARAGE_DELETION_TARGET_CHANGED'
       : 'GARAGE_DELETION_FAILED';
@@ -147,7 +148,7 @@ export async function readGarageDeletionStatusRoute(context: any) {
       errorCode: typeof row.errorCode === 'string' ? row.errorCode : null,
       retryable: status === 'failed' || status === 'stale'
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('[Worker GarageDeletion] Status read failed:', error);
     const { statusCode, code, message } = mapDomainErrorToStatus(error);
     return context.json({ success: false, code, error: message, statusCode }, statusCode as any);

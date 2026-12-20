@@ -13,6 +13,7 @@
 
 import { getCairoDayBounds } from '../projections';
 import { getCairoDateKey } from '../../shared/domain/cairoDate';
+import type { ErrorLike } from '../errors';
 
 export interface PackageDef {
   id: string;
@@ -133,8 +134,8 @@ export function parsePackageCatalogJson(json: unknown): PackageDef[] {
   if (typeof json !== 'string' || !json.trim()) return [];
   try {
     return parsePackageCatalog(JSON.parse(json));
-  } catch (error: any) {
-    if (error?.code) throw error;
+  } catch (error: unknown) {
+    if ((error as ErrorLike | null | undefined)?.code) throw error;
     return [];
   }
 }

@@ -6,6 +6,7 @@ import { parsePageRequest } from './pagination';
 import { withAdmin, withErrorHandler } from './routes/combinators';
 import { delegateGaragePageDoor, readDashboardDelegate, type DelegateDashboardSection } from './db/readPort/delegateReads';
 import { settleDelegateAccountDoor } from './db/writePort/settlementWrites';
+import type { ErrorLike } from './errors';
 
 export function registerFinancialRoutes(app: WorkerApp): void {
 // 9. Financial Transactions, Recharge Requests, Delegate Commissions & Reporting (CF7)
@@ -68,9 +69,9 @@ const handleDelegateDashboard = withErrorHandler(async (c: any) => {
         referredGarages: { hasMore: referredPage.hasMore, nextCursor: referredPage.nextCursor }
       }
     });
-  } catch (error: any) {
-    if (error?.message === 'INVALID_PAGE_SIZE' || error?.message === 'INVALID_PAGE_CURSOR') {
-      return c.json({ success: false, error: error.message }, 400);
+  } catch (error: unknown) {
+    if ((error as ErrorLike | null | undefined)?.message === 'INVALID_PAGE_SIZE' || (error as ErrorLike | null | undefined)?.message === 'INVALID_PAGE_CURSOR') {
+      return c.json({ success: false, error: (error as ErrorLike).message }, 400);
     }
     throw error;
   }
@@ -106,12 +107,12 @@ const handleSettleDelegateAccount = withAdmin(async (c: any) => {
     if (outcome.status === 'not-found') return c.json({ success: false, error: 'DELEGATE_NOT_FOUND' }, 500);
     if (outcome.status === 'no-unsettled-commission') return c.json({ success: false, error: 'NO_UNSETTLED_COMMISSION' }, 409);
     return c.json(outcome.resultData);
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('[Worker Delegate] Error settling account:', err);
-    if (err?.message === 'NO_UNSETTLED_COMMISSION') {
+    if ((err as ErrorLike | null | undefined)?.message === 'NO_UNSETTLED_COMMISSION') {
       return c.json({ success: false, error: 'NO_UNSETTLED_COMMISSION' }, 409);
     }
-    return c.json({ success: false, error: err?.message || 'SERVER_ERROR' }, 500);
+    return c.json({ success: false, error: (err as ErrorLike | null | undefined)?.message || 'SERVER_ERROR' }, 500);
   }
 });
 

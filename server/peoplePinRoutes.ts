@@ -11,6 +11,7 @@ import { getSessionTokenSecret } from './sessionTokens';
 import { checkWorkerPinRateLimit, resetWorkerPinRateLimit } from './workerPinRateLimiter';
 import { canUpdateEntityPin } from './domain/authorization';
 import type { WorkerApp } from './cloudflareWorker';
+import type { ErrorLike } from './errors';
 
 export function registerPeoplePinRoutes(app: WorkerApp): void {
   app.post('/api/people/update-pin', requireWorkerAuth, async (c) => {
@@ -36,8 +37,8 @@ export function registerPeoplePinRoutes(app: WorkerApp): void {
             c.req.header('cf-connecting-ip') || 'unknown',
             normNewPin
           );
-        } catch (limiterError: any) {
-          console.error('[Worker People] PIN rate limiter failed for update-pin:', limiterError?.message || limiterError);
+        } catch (limiterError: unknown) {
+          console.error('[Worker People] PIN rate limiter failed for update-pin:', (limiterError as ErrorLike | null | undefined)?.message || limiterError);
           return c.json({ success: false, error: 'RATE_LIMITER_UNAVAILABLE' }, 503);
         }
       }
@@ -73,7 +74,7 @@ export function registerPeoplePinRoutes(app: WorkerApp): void {
         await resetWorkerPinRateLimit(limiterNamespace, user?.uid || '', c.req.header('cf-connecting-ip') || 'unknown', normNewPin).catch(() => undefined);
       }
       return c.json({ success: true });
-    } catch (e: any) {
+    } catch (e: unknown) {
       console.error('[Worker People] Error in update-pin:', e);
       if (e instanceof ValidationError) {
         return c.json({ success: false, error: `INVALID_NEW_PIN: ${e.message}` }, e.statusCode as any);
@@ -82,10 +83,10 @@ export function registerPeoplePinRoutes(app: WorkerApp): void {
       // the machine code, never a raw 500. saveEntityPinD1 throws
       // 'PIN_PREVIOUSLY_USED' when the PIN is in retired_pins (defense-in-
       // depth behind the pre-check above).
-      if (e?.message === 'PIN_PREVIOUSLY_USED') {
+      if ((e as ErrorLike | null | undefined)?.message === 'PIN_PREVIOUSLY_USED') {
         return c.json({ success: false, error: 'PIN_PREVIOUSLY_USED' }, 409);
       }
-      return c.json({ success: false, error: e?.message || 'SERVER_ERROR' }, 500);
+      return c.json({ success: false, error: (e as ErrorLike | null | undefined)?.message || 'SERVER_ERROR' }, 500);
     }
   });
 }
