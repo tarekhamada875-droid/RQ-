@@ -1,3 +1,5 @@
+import type { ContentfulStatusCode } from 'hono/utils/http-status';
+import type { WorkerContext } from '../cloudflareWorker';
 import type { ErrorLike } from '../errors';
 /**
  * Shared route combinators — reduce boilerplate across route handlers.
@@ -34,10 +36,10 @@ import type { ErrorLike } from '../errors';
  *   - ADMIN_SDK_NOT_INITIALIZED → 500 (thrown by the Proxy, not by a guard)
  */
 export function withErrorHandler<T>(
-  handler: (c: any) => Promise<T>,
+  handler: (c: WorkerContext) => Promise<T>,
   label: string,
-): (c: any) => Promise<T> {
-  return async (c: any) => {
+): (c: WorkerContext) => Promise<T | Response> {
+  return async (c: WorkerContext) => {
     try {
       return await handler(c);
     } catch (err: unknown) {
@@ -58,7 +60,7 @@ export function withErrorHandler<T>(
         return c.json({ success: false, error: 'GARAGE_DELETION_IN_PROGRESS' }, 409);
       }
 
-      const status = (err as ErrorLike | null | undefined)?.statusCode && Number.isFinite((err as ErrorLike).statusCode) ? (err as ErrorLike).statusCode : 500;
+      const status = (err as ErrorLike | null | undefined)?.statusCode && Number.isFinite((err as ErrorLike).statusCode) ? ((err as ErrorLike).statusCode as ContentfulStatusCode) : 500;
       return c.json({ success: false, error: (err as ErrorLike | null | undefined)?.message || 'SERVER_ERROR' }, status);
     }
   };
@@ -87,11 +89,11 @@ export interface AdminGuardOptions {
 }
 
 export function withAdmin<T>(
-  handler: (c: any) => Promise<T>,
+  handler: (c: WorkerContext) => Promise<T>,
   options: AdminGuardOptions = {},
-): (c: any) => Promise<T> {
+): (c: WorkerContext) => Promise<T | Response> {
   const error = options.error ?? 'FORBIDDEN: Admin role required';
-  return async (c: any) => {
+  return async (c: WorkerContext) => {
     if (c.get('user')?.role !== 'admin') {
       return options.withCodeAndStatus
         ? c.json({ success: false, code: 'FORBIDDEN', error, statusCode: 403 }, 403)
