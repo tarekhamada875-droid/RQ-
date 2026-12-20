@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RQ — 4 تصميمات لصفحة الباقات (جراج)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: Tahoma, Arial, sans-serif; background: #e5e7eb; padding: 24px; }
+  h1 { text-align: center; color: #0f172a; margin-bottom: 24px; font-size: 22px; }
+  .row { display: flex; flex-wrap: wrap; gap: 24px; justify-content: center; }
+  .phone { width: 390px; background: #faf9f6; border: 3px solid #0f172a; border-radius: 28px; overflow: hidden; }
+  .notch { background: #0f172a; color: #fff; text-align: center; font-size: 12px; padding: 6px; font-weight: bold; }
+  .screen { padding: 16px; min-height: 640px; }
+  .label { background: #0f172a; color: #fbbf24; text-align: center; padding: 8px; font-weight: bold; font-size: 15px; }
+  .appbar { display: flex; align-items: center; gap: 10px; padding-bottom: 12px; border-bottom: 1px solid #e2e8f0; margin-bottom: 14px; }
+  .appbar h2 { font-size: 18px; color: #0f172a; }
+  .back { width: 34px; height: 34px; background: #e2e8f0; border-radius: 10px; display: flex; align-items: center; justify-content: center; color: #475569; font-weight: bold; }
+  .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 14px; }
+  .hero { background: #0f172a; color: #fff; border-radius: 20px; padding: 18px; }
+  .hero .status { display: inline-block; background: rgba(16,185,129,.15); color: #34d399; font-size: 11px; font-weight: bold; padding: 3px 10px; border-radius: 8px; }
+  .hero .gname { font-size: 20px; font-weight: bold; margin-top: 8px; }
+  .hero .pkgname { color: #cbd5e1; font-size: 13px; margin-top: 14px; }
+  .hero .days { font-size: 52px; font-weight: 900; color: #34d399; line-height: 1.1; }
+  .hero .days small { font-size: 16px; color: #cbd5e1; font-weight: bold; }
+  .hero .expiry { color: #94a3b8; font-size: 12px; margin-top: 6px; }
+  .hero.warn .days { color: #fbbf24; }
+  .section-title { font-size: 13px; font-weight: bold; color: #0f172a; margin: 16px 0 10px; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .pkg { background: #fff; border: 2px solid #e2e8f0; border-radius: 12px; padding: 10px 6px; text-align: center; }
+  .pkg .n { font-size: 12px; font-weight: bold; color: #0f172a; }
+  .pkg .p { font-size: 11px; color: #64748b; margin-top: 4px; font-weight: bold; }
+  .pkg .d { font-size: 10px; color: #94a3b8; margin-top: 2px; }
+  .pkg.sel { border-color: #0f172a; background: #f8fafc; }
+  .row-item { display: flex; align-items: center; justify-content: space-between; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px; margin-bottom: 8px; }
+  .row-item .n { font-size: 13px; font-weight: bold; color: #0f172a; }
+  .row-item .meta { font-size: 11px; color: #64748b; font-weight: bold; }
+  .chip { font-size: 11px; font-weight: bold; padding: 3px 10px; border-radius: 999px; }
+  .chip.green { background: #d1fae5; color: #047857; }
+  .chip.amber { background: #fef3c7; color: #b45309; }
+  .chip.red { background: #fee2e2; color: #b91c1c; }
+  .btn { width: 100%; background: #0f172a; color: #fff; border: none; border-radius: 12px; padding: 12px; font-size: 14px; font-weight: bold; margin-top: 10px; cursor: pointer; }
+  .tabs { display: flex; background: #f1f5f9; border-radius: 12px; padding: 4px; margin-bottom: 14px; }
+  .tabs span { flex: 1; text-align: center; padding: 8px; font-size: 12px; font-weight: bold; color: #64748b; border-radius: 9px; }
+  .tabs span.active { background: #0f172a; color: #fbbf24; }
+  .bigcircle { width: 120px; height: 120px; border-radius: 50%; border: 10px solid #fbbf24; display: flex; flex-direction: column; align-items: center; justify-content: center; margin: 18px auto; }
+  .bigcircle .num { font-size: 40px; font-weight: 900; color: #0f172a; line-height: 1; }
+  .bigcircle .txt { font-size: 12px; color: #64748b; font-weight: bold; margin-top: 4px; }
+  .hscroll { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; }
+  .hscroll .pkg { min-width: 110px; }
+  .history-item { display: flex; justify-content: space-between; font-size: 11px; color: #64748b; padding: 8px 0; border-bottom: 1px dashed #e2e8f0; font-weight: bold; }
+  .note { text-align: center; color: #64748b; font-size: 12px; margin-top: 26px; }
+</style>
+</head>
+<body>
+<h1>RQ — 4 تصميمات مقترحة لصفحة «الباقات» في قائمة الجراج الجانبية</h1>
+
+<div class="row">
+
+  <!-- ============ DESIGN 1: Hero + quick grid (same language as admin) ============ -->
+  <div>
+    <div class="label">التصميم ١ — بطاقة كبيرة + باقات سريعة</div>
+    <div class="phone" style="margin-top:10px">
+      <div class="notch">RQ · الباقات</div>
+      <div class="screen">
+        <div class="appbar"><div class="back">›</div><h2>الباقات</h2></div>
+        <div class="hero warn">
+          <span class="status">نشط</span>
+          <div class="gname">باقة شهرية</div>
+          <div class="pkgname">الوقت المتبقي في الباقة</div>
+          <div class="days">25 <small>يوم</small></div>
+          <div class="expiry">حتى ١٤ يناير ٢٠٢٧</div>
+        </div>
+        <div class="section-title">شحن سريع</div>
+        <div class="grid3">
+          <div class="pkg"><div class="n">باقة يومية</div><div class="d">١ يوم</div><div class="p">٢٠ ج.م</div></div>
+          <div class="pkg"><div class="n">باقة أسبوعية</div><div class="d">٧ أيام</div><div class="p">١٠٠ ج.م</div></div>
+          <div class="pkg sel"><div class="n">باقة شهرية</div><div class="d">٣٠ يوم</div><div class="p">٤٥٠ ج.م</div></div>
+        </div>
+        <button class="btn">تأكيد شحن «باقة شهرية» — ٤٥٠ ج.م</button>
+        <div class="note">نفس لغة شاشة الأدمن — مألوفة وسريعة</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ DESIGN 2: Compact list ============ -->
+  <div>
+    <div class="label">التصميم ٢ — قائمة مضغوطة</div>
+    <div class="phone" style="margin-top:10px">
+      <div class="notch">RQ · الباقات</div>
+      <div class="screen">
+        <div class="appbar"><div class="back">›</div><h2>الباقات</h2></div>
+        <div class="card" style="display:flex;align-items:center;justify-content:space-between">
+          <div>
+            <div style="font-size:14px;font-weight:bold;color:#0f172a">باقة شهرية</div>
+            <div style="font-size:11px;color:#64748b;margin-top:4px">تنتهي ١٤ يناير ٢٠٢٧</div>
+          </div>
+          <span class="chip amber">٢٥ يوم</span>
+        </div>
+        <div class="section-title">الباقات المتاحة</div>
+        <div class="row-item"><div><div class="n">باقة يومية</div><div class="meta">١ يوم</div></div><div class="meta">٢٠ ج.م</div></div>
+        <div class="row-item"><div><div class="n">باقة أسبوعية</div><div class="meta">٧ أيام</div></div><div class="meta">١٠٠ ج.م</div></div>
+        <div class="row-item"><div><div class="n">باقة شهرية</div><div class="meta">٣٠ يوم</div></div><div class="meta">٤٥٠ ج.م</div></div>
+        <button class="btn">تجديد الباقة الحالية</button>
+        <div class="note">أقل العناصر بصرية — الأسرع في القراءة</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ DESIGN 3: Tabs ============ -->
+  <div>
+    <div class="label">التصميم ٣ — تبويبات</div>
+    <div class="phone" style="margin-top:10px">
+      <div class="notch">RQ · الباقات</div>
+      <div class="screen">
+        <div class="appbar"><div class="back">›</div><h2>الباقات</h2></div>
+        <div class="tabs"><span class="active">باقتي الحالية</span><span>كل الباقات</span></div>
+        <div class="bigcircle"><div class="num">25</div><div class="txt">يوم متبقٍ</div></div>
+        <div class="card" style="text-align:center">
+          <div style="font-size:15px;font-weight:bold;color:#0f172a">باقة شهرية · نشط</div>
+          <div style="font-size:12px;color:#64748b;margin-top:6px">تنتهي ١٤ يناير ٢٠٢٧</div>
+        </div>
+        <button class="btn">تجديد الباقة</button>
+        <div class="note">أفضل وضوح — كل حاجة في تبويبها</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ DESIGN 4: Wallet + horizontal packages + history ============ -->
+  <div>
+    <div class="label">التصميم ٤ — محفظة + شريط أفقي + سجل</div>
+    <div class="phone" style="margin-top:10px">
+      <div class="notch">RQ · الباقات</div>
+      <div class="screen">
+        <div class="appbar"><div class="back">›</div><h2>الباقات</h2></div>
+        <div class="hero">
+          <div class="pkgname">محفظة الباقة</div>
+          <div class="gname">باقة شهرية</div>
+          <div class="days" style="margin-top:10px">25 <small>يوم متبقٍ</small></div>
+          <div class="expiry">تنتهي ١٤ يناير ٢٠٢٧ · نشط</div>
+        </div>
+        <div class="section-title">باقات تانية</div>
+        <div class="hscroll">
+          <div class="pkg"><div class="n">يومية</div><div class="d">١ يوم</div><div class="p">٢٠ ج.م</div></div>
+          <div class="pkg"><div class="n">أسبوعية</div><div class="d">٧ أيام</div><div class="p">١٠٠ ج.م</div></div>
+          <div class="pkg"><div class="n">شهرية</div><div class="d">٣٠ يوم</div><div class="p">٤٥٠ ج.م</div></div>
+        </div>
+        <div class="section-title">سجل الشراء</div>
+        <div class="history-item"><span>باقة شهرية</span><span>١٥ ديسمبر ٢٠٢٦ — ٤٥٠ ج.م</span></div>
+        <div class="history-item"><span>باقة أسبوعية</span><span>٢٠ نوفمبر ٢٠٢٦ — ١٠٠ ج.م</span></div>
+        <div class="note">الأغنى بالمعلومات — الباقة + المتاحة + السجل في صفحة واحدة</div>
+      </div>
+    </div>
+  </div>
+
+</div>
+<p class="note">نموذج تجريبي — افتحه في المتصفح على الموبايل أو الكمبيوتر. التصميم النهائي هيتم ببرمجه React جوه التطبيق.</p>
+</body>
+</html>
