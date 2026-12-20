@@ -11,7 +11,7 @@ import type { WorkerApp } from '../cloudflareWorker';
 import { withErrorHandler } from '../routes/combinators';
 import { requireWorkerAuth } from '../sessionInfrastructure';
 import { canManageGarageScopedData as decideGarageScope } from '../domain/authorization';
-import { parseFirestorePageRequest } from '../firestorePagination';
+import { parsePageRequest } from '../pagination';
 import { validateId } from '../validation';
 import { subscriberByPlateDoor, subscribersDeltaDoor, subscribersPageDoor } from '../db/readPort/garageSubscriberReads';
 
@@ -21,7 +21,7 @@ app.get('/api/garages/:id/subscribers', requireWorkerAuth, withErrorHandler(asyn
   const user = c.get('user');
   if (!decideGarageScope(user, garageId)) return c.json({ success: false, error: 'FORBIDDEN: Garage scope required' }, 403);
 
-  const pageRequest = parseFirestorePageRequest(c.req.query('limit'), c.req.query('cursor'), 'garage-subscribers');
+  const pageRequest = parsePageRequest(c.req.query('limit'), c.req.query('cursor'), 'garage-subscribers');
 
   // Firebase erasure PR 2 batch 5 (2026-12-08): the Firestore fallback
   // branch was deleted. D1 is the only backend.
@@ -63,7 +63,7 @@ app.get('/api/garages/:id/subscribers/delta', requireWorkerAuth, withErrorHandle
   if (!Number.isSafeInteger(sinceMs) || sinceMs < 0) return c.json({ success: false, error: 'INVALID_SINCE' }, 400);
 
   if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
-  const pageRequest = parseFirestorePageRequest(c.req.query('limit'), c.req.query('cursor'), 'garage-subscribers-delta');
+  const pageRequest = parsePageRequest(c.req.query('limit'), c.req.query('cursor'), 'garage-subscribers-delta');
   const cursor = pageRequest.cursor
     ? {
         changedAt: pageRequest.cursor.orderValue instanceof Date

@@ -12,7 +12,7 @@ import { getAdminSummary, sumGarageTotalAdminRevenue, updateAdminSummary } from 
 import { eventsRetentionSummary, listEventsPageAscending, type EventsRetentionSummary } from '../repos/events';
 import { sanitizeDelegateDoc } from '../../workerReadHelpers';
 import { addMoneyRounded } from '../../money';
-import { encodeFirestorePageCursor } from '../../firestorePagination';
+import { encodePageCursor } from '../../pagination';
 
 export interface DelegatesListPayload {
   delegates: Array<Record<string, unknown>>;
@@ -87,7 +87,7 @@ export async function eventsExportDoor(
   let nextCursor: string | null = null;
   if (page.hasMore && page.docs.length > 0) {
     const last = page.docs[page.docs.length - 1];
-    nextCursor = encodeFirestorePageCursor(scope, last.createdAt, last.id);
+    nextCursor = encodePageCursor(scope, last.createdAt, last.id);
   }
   return { rows: page.docs as unknown as Array<Record<string, unknown>>, hasMore: page.hasMore, nextCursor };
 }

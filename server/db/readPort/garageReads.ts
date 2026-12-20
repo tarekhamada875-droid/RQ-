@@ -11,7 +11,7 @@ import { getMaintainedSummaryDoc } from '../repos/maintainedSummary';
 import { isUsableMaintainedSummary, readMaintainedCount } from '../../workerMaintenance';
 import { safeDateMillis } from '../../workerReadHelpers';
 import { normalizeArabicNameKey } from '../../garageIdentity';
-import { encodeFirestorePageCursor } from '../../firestorePagination';
+import { encodePageCursor } from '../../pagination';
 
 export type DoorResult =
   | { ok: true; payload: Row }
@@ -78,7 +78,7 @@ export async function garageListPageDoor(
   let nextCursor: string | null = null;
   if (page.hasMore && garages.length > 0) {
     const last = garages[garages.length - 1];
-    nextCursor = encodeFirestorePageCursor(scope, last.id, String(last.id));
+    nextCursor = encodePageCursor(scope, last.id, String(last.id));
   }
   return { garages, hasMore: page.hasMore, nextCursor };
 }

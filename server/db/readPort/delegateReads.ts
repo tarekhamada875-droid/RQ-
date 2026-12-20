@@ -9,7 +9,7 @@
 import type { D1Db, Row } from '../repos/rows';
 import { getDelegate } from '../repos/delegates';
 import { listGaragesByDelegateFieldPage } from '../repos/garages';
-import { encodeFirestorePageCursor, type FirestorePageRequest } from '../../firestorePagination';
+import { encodePageCursor, type PageRequest } from '../../pagination';
 import { safeDateMillis, sanitizeDelegateDoc } from '../../workerReadHelpers';
 
 export type DelegateDashboardSection = 'createdGarages' | 'referredGarages';
@@ -32,7 +32,7 @@ export async function delegateGaragePageDoor(
   db: D1Db,
   delegateId: string,
   section: DelegateDashboardSection,
-  pageRequest: FirestorePageRequest
+  pageRequest: PageRequest
 ): Promise<DelegateGaragePage> {
   const field = section === 'createdGarages' ? 'createdByDelegateId' : 'referrerId';
   const rawCursor = pageRequest.cursor
@@ -43,7 +43,7 @@ export async function delegateGaragePageDoor(
   let nextCursor: string | null = null;
   if (page.hasMore && page.docs.length > 0) {
     const last = page.docs[page.docs.length - 1];
-    nextCursor = encodeFirestorePageCursor(pageRequest.scope, last.createdAt, last.id);
+    nextCursor = encodePageCursor(pageRequest.scope, last.createdAt, last.id);
   }
   return { garages, hasMore: page.hasMore, nextCursor };
 }

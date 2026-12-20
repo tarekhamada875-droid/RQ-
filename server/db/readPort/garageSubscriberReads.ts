@@ -10,7 +10,7 @@ import {
   listSubscribersPage
 } from '../repos/subscribers';
 import { subscriberDeletedIdsSince } from '../repos/events';
-import { encodeFirestorePageCursor } from '../../firestorePagination';
+import { encodePageCursor } from '../../pagination';
 
 export interface SubscribersPayload {
   garageId: string;
@@ -31,7 +31,7 @@ export async function subscribersPageDoor(
   let nextCursor: string | null = null;
   if (page.hasMore && page.docs.length > 0) {
     const last = page.docs[page.docs.length - 1];
-    nextCursor = encodeFirestorePageCursor(scope, last.createdAt, last.id);
+    nextCursor = encodePageCursor(scope, last.createdAt, last.id);
   }
   return { garageId, subscribers: page.docs, nextCursor, hasMore: page.hasMore };
 }
@@ -80,7 +80,7 @@ export async function subscribersDeltaDoor(
   if (page.hasMore && page.docs.length > 0) {
     const last = page.docs[page.docs.length - 1];
     const lastChangedAt = Number(last.updatedAt ?? last.createdAt ?? 0);
-    nextCursor = encodeFirestorePageCursor(scope, lastChangedAt, String(last.id));
+    nextCursor = encodePageCursor(scope, lastChangedAt, String(last.id));
   }
 
   let deletedIds: string[] = [];

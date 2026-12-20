@@ -2,7 +2,7 @@ import type { WorkerApp } from './cloudflareWorker';
 import { requireWorkerAuth } from './sessionInfrastructure';
 import { validateIdempotencyKey } from './validation';
 import { createRequestFingerprint } from './idempotencyKeys';
-import { parseFirestorePageRequest } from './firestorePagination';
+import { parsePageRequest } from './pagination';
 import { withAdmin, withErrorHandler } from './routes/combinators';
 import { delegateGaragePageDoor, readDashboardDelegate, type DelegateDashboardSection } from './db/readPort/delegateReads';
 import { settleDelegateAccountDoor } from './db/writePort/settlementWrites';
@@ -33,7 +33,7 @@ const handleDelegateDashboard = withErrorHandler(async (c: any) => {
   const section = c.req.query('section');
   const allowedSections = ['createdGarages', 'referredGarages'];
   const readPage = async (name: DelegateDashboardSection, cursorValue?: string) => {
-    const pageRequest = parseFirestorePageRequest(c.req.query('limit'), cursorValue, `delegate-dashboard:${delegateId}:${name}`);
+    const pageRequest = parsePageRequest(c.req.query('limit'), cursorValue, `delegate-dashboard:${delegateId}:${name}`);
     return delegateGaragePageDoor(d1, delegateId, name, pageRequest);
   };
   try {

@@ -1,5 +1,5 @@
-export const DEFAULT_FIRESTORE_PAGE_SIZE = 50;
-export const MAX_FIRESTORE_PAGE_SIZE = 100;
+export const DEFAULT_PAGE_SIZE = 50;
+export const MAX_PAGE_SIZE = 100;
 const CURSOR_TTL_MS = 30 * 60 * 1000;
 const MAX_CURSOR_LENGTH = 4096;
 
@@ -10,14 +10,14 @@ type CursorScalar =
   | { kind: 'boolean'; value: boolean }
   | { kind: 'null' };
 
-export interface FirestorePageCursor {
+export interface PageCursor {
   orderValue: unknown;
   documentId: string;
 }
 
-export interface FirestorePageRequest {
+export interface PageRequest {
   pageSize: number;
-  cursor: FirestorePageCursor | null;
+  cursor: PageCursor | null;
   scope: string;
 }
 
@@ -26,11 +26,6 @@ function toCursorScalar(value: unknown): CursorScalar {
   if (value instanceof Date) {
     if (Number.isNaN(value.getTime())) throw new Error('INVALID_PAGE_CURSOR');
     return { kind: 'timestamp', value: value.toISOString() };
-  }
-  if (typeof value === 'object' && value && 'toDate' in value && typeof (value as { toDate?: unknown }).toDate === 'function') {
-    const date = (value as { toDate: () => Date }).toDate();
-    if (!(date instanceof Date) || Number.isNaN(date.getTime())) throw new Error('INVALID_PAGE_CURSOR');
-    return { kind: 'timestamp', value: date.toISOString() };
   }
   if (typeof value === 'string') return { kind: 'string', value };
   if (typeof value === 'number' && Number.isFinite(value)) return { kind: 'number', value };
@@ -78,21 +73,21 @@ function decodeBase64Url(value: string): string {
   return new TextDecoder().decode(bytes);
 }
 
-export function parseFirestorePageRequest(
+export function parsePageRequest(
   pageSizeValue: string | undefined,
   cursorValue: string | undefined,
   scope: string,
   now = Date.now()
-): FirestorePageRequest {
-  let pageSize = DEFAULT_FIRESTORE_PAGE_SIZE;
+): PageRequest {
+  let pageSize = DEFAULT_PAGE_SIZE;
   if (pageSizeValue !== undefined) {
     if (!/^\d+$/.test(pageSizeValue)) throw new Error('INVALID_PAGE_SIZE');
     const parsed = Number(pageSizeValue);
     if (!Number.isSafeInteger(parsed) || parsed < 1) throw new Error('INVALID_PAGE_SIZE');
-    pageSize = Math.min(parsed, MAX_FIRESTORE_PAGE_SIZE);
+    pageSize = Math.min(parsed, MAX_PAGE_SIZE);
   }
 
-  let cursor: FirestorePageCursor | null = null;
+  let cursor: PageCursor | null = null;
   if (cursorValue !== undefined && cursorValue !== '') {
     if (cursorValue.length > MAX_CURSOR_LENGTH) throw new Error('INVALID_PAGE_CURSOR');
     try {
@@ -110,7 +105,7 @@ export function parseFirestorePageRequest(
   return { pageSize, cursor, scope };
 }
 
-export function encodeFirestorePageCursor(
+export function encodePageCursor(
   scope: string,
   orderValue: unknown,
   documentId: string,

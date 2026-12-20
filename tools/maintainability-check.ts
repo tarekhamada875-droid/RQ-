@@ -28,15 +28,6 @@ if (!existsSync(deployConfig)) {
   if (!deployContent.includes('main = "dist/worker.js"')) fail('wrangler.deploy.toml must deploy the built bundle: main = "dist/worker.js".');
   if (!deployContent.includes('crons = [')) fail('wrangler.deploy.toml must declare the maintenance cron (crons = [...]).');
   if (!deployContent.includes('PIN_RATE_LIMITER')) fail('wrangler.deploy.toml must keep the PIN_RATE_LIMITER Durable Object binding.');
-  // Placement regression guard (2026-11-28, updated from mode = "smart"): the
-  // [placement] region hint co-locates the Worker with Firestore (europe-west3),
-  // cutting ~145ms per check-in/out. The region hint is deterministic from the
-  // first request; smart mode needed consistent multi-location traffic and could
-  // silently stay at the edge on our low volume. A silent removal would silently
-  // regress latency with no error elsewhere — pin it here.
-  if (!/\[placement\]/.test(deployContent) || !/region\s*=\s*"gcp:europe-west3"/.test(deployContent)) {
-    fail('wrangler.deploy.toml must declare [placement] region = "gcp:europe-west3" to co-locate the Worker with Firestore.');
-  }
 }
 
 // Rhythm-audit fix (2026-11-21): the shared [vars] are duplicated by hand
