@@ -63,7 +63,7 @@ describe('GarageBackupView', () => {
     const reminder = screen.getByText('عمر ما حفظت');
     expect(reminder.className).toContain('text-amber-300');
     expect(screen.queryByRole('button', { name: /ابعت واتساب/ })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /ارجّع نسخة قديمة/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /ارفع نسخة مختلفة/ })).toBeInTheDocument();
   });
 
   it('shows the stale reminder in amber when the last backup is older than a week', () => {
@@ -128,7 +128,8 @@ describe('GarageBackupView', () => {
     window.localStorage.setItem('rq-last-backup-at', String(Date.now() - 2 * 60 * 60 * 1000));
 
     render(<GarageBackupView garage={garage} onClose={() => {}} />);
-    expect(await screen.findByText(/سيارة · .*مشتركين/)).toBeInTheDocument();
+    expect(await screen.findByText('سيارة')).toBeInTheDocument();
+    expect(screen.getByText('مشتركين')).toBeInTheDocument();
     expect(giantSaveButton()).toBeEnabled();
   });
 
