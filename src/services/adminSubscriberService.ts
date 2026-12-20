@@ -4,6 +4,16 @@ import { generateIdempotencyKey } from '../types/apiContracts';
 import type { Subscriber } from '../types';
 import type { SubscriberPageCursor, SubscriberPageInfo, SubscriberPage } from './adminServiceTypes';
 
+export interface SubscriberInput {
+  plateNumber: string;
+  plateNumberRaw: string;
+  ownerName: string;
+  phone: string;
+  garageId: string;
+  startDate?: string;
+  endDate?: string;
+}
+
 export const adminSubscriberService = {
   /**
    * First subscriber page via the Worker (BFF), fetched on demand when a
@@ -30,7 +40,7 @@ export const adminSubscriberService = {
   },
 
 
-  addSubscriber: async (garageId: string, subscriberData: any) => {
+  addSubscriber: async (garageId: string, subscriberData: SubscriberInput) => {
     try {
       const res = await apiFetch('/api/subscribers/add', {
         method: 'POST',
@@ -58,7 +68,7 @@ export const adminSubscriberService = {
   },
 
 
-  updateSubscriber: async (garageId: string, subscriberId: string, subscriberData: any) => {
+  updateSubscriber: async (garageId: string, subscriberId: string, subscriberData: SubscriberInput) => {
     try {
       await apiFetch('/api/subscribers/update', {
         method: 'POST',

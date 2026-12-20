@@ -40,7 +40,7 @@ export const adminBillingService = {
   },
 
   // Admin puts days on a garage directly (walk-in sale).
-  adminActivatePackage: async (garageId: string, packageId: string, idempotencyKey: string): Promise<any> => {
+  adminActivatePackage: async (garageId: string, packageId: string, idempotencyKey: string): Promise<unknown> => {
     return apiCall('/api/admin/activate-package', {
       method: 'POST',
       body: { garageId, packageId, idempotencyKey }
@@ -77,7 +77,7 @@ export const adminBillingService = {
     };
   },
 
-  approvePackageRequest: async (requestId: string, idempotencyKey: string): Promise<any> => {
+  approvePackageRequest: async (requestId: string, idempotencyKey: string): Promise<unknown> => {
     return apiCall(`/api/admin/package-requests/${encodeURIComponent(requestId)}/approve`, {
       method: 'POST',
       body: {},
