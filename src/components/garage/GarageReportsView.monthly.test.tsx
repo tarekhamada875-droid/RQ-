@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 
 import { GarageReportsView } from './GarageReportsView';
 import { createMemoryNotebookStorage } from '../../offline/memoryStorage';
@@ -42,16 +42,23 @@ describe('GarageReportsView monthly revenue card', () => {
       <GarageReportsView garage={makeGarage()} onClose={vi.fn()} />
     );
 
-    // Enter the monthly report from the chooser.
-    fireEvent.click(screen.getByText('تقرير شهري'));
+    // One page, both reports: the daily and monthly sections render
+    // together — no chooser cards, no separate subpages to tap into.
+    expect(screen.getByText('تقرير اليوم')).toBeTruthy();
+    expect(screen.getByText('تقرير شهري')).toBeTruthy();
 
     // The label and the big Arabic-Indic number stay.
     await waitFor(() => expect(screen.getByText('٤٣٩٧٥')).toBeTruthy());
     expect(screen.getByText('إجمالي الإيرادات — آخر ٣٠ يوم')).toBeTruthy();
-    expect(screen.getByText('ج.م')).toBeTruthy();
+    // Both reports on the one page show their currency label.
+    expect(screen.getAllByText('ج.م')).toHaveLength(2);
 
     expect(screen.queryByText(/بيانات من/)).toBeNull();
 
-    expect(container.querySelector('.lucide-trending-up')).toBeNull();
+    // The monthly total itself carries no icon (the daily revenue tile has
+    // its own TrendingUp icon — that one is expected).
+    const monthlySection = container.querySelector('section[aria-label="تقرير شهري"]') as HTMLElement;
+    expect(monthlySection).toBeTruthy();
+    expect(monthlySection.querySelector('.lucide-trending-up')).toBeNull();
   });
 });
