@@ -1,6 +1,7 @@
 /**
- * Test double for Cloudflare D1 — the successor of server/workerTestFirestore.ts
- * (Phase 2 PR 4 of the Firebase-to-Cloudflare migration).
+ * Test double for Cloudflare D1 — the only database double in the test suite
+ * (Phase 2 PR 4 of the Firebase-to-Cloudflare migration; the legacy
+ * Firestore double was removed after all tests moved to D1).
  *
  * Backed by better-sqlite3 over an in-memory database, it implements the
  * slice of the real D1Database API the repos use:
@@ -13,7 +14,7 @@
  *
  * CONTRACT
  *   - Created FRESH per test (never shared across tests) and migrations are
- *     applied by the helper — the same discipline workerTestFirestore.ts had.
+ *     applied by the helper.
  *   - batch() is ATOMIC: any failing statement rolls back the whole batch.
  *     This mirrors real D1 (verified in the Phase 2 D1 spike) and is the
  *     replacement for Firestore transactions — there is no interactive
