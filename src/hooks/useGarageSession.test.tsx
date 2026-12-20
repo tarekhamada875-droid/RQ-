@@ -107,6 +107,51 @@ describe('useGarageSession Firestore listener lifecycle', () => {
     hook.unmount();
   });
 
+  it.each([
+    { role: 'garage', view: 'garage', garage: { id: 'garage-1' }, delegate: null },
+    { role: 'delegate', view: 'delegate_dashboard', garage: null, delegate: { id: 'delegate-1' } },
+    { role: 'admin', view: 'admin_dashboard', garage: null, delegate: null },
+  ])('never logs out $role while offline when the session claim fails', async ({ view, garage, delegate }) => {
+    vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false);
+    const props = { ...createProps(), view, garage: garage as any, delegate: delegate as any };
+    sessionMocks.claimEntitySession.mockRejectedValue(new Error('SESSION_SERVER_UNAVAILABLE'));
+
+    const hook = renderHook(() => useGarageSession(props));
+
+    await waitFor(() => expect(hook.result.current.isSessionReady).toBe(true));
+    expect(props.setView).not.toHaveBeenCalledWith('login');
+    expect(props.setGarage).not.toHaveBeenCalledWith(null);
+    expect(props.setDelegate).not.toHaveBeenCalledWith(null);
+    expect(sessionMocks.releaseEntitySession).not.toHaveBeenCalled();
+    expect(props.showToast).not.toHaveBeenCalledWith(
+      'تعذر تهيئة الجلسة. يرجى تسجيل الدخول مرة أخرى',
+      'error'
+    );
+
+    hook.unmount();
+  });
+
+  it('retries the deferred offline claim when the connection returns', async () => {
+    const onLineSpy = vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false);
+    const props = createProps();
+    sessionMocks.claimEntitySession.mockRejectedValueOnce(new Error('SESSION_SERVER_UNAVAILABLE'));
+
+    const hook = renderHook(() => useGarageSession(props));
+
+    await waitFor(() => expect(hook.result.current.isSessionReady).toBe(true));
+    expect(sessionMocks.claimEntitySession).toHaveBeenCalledTimes(1);
+
+    onLineSpy.mockReturnValue(true);
+    act(() => {
+      window.dispatchEvent(new Event('online'));
+    });
+
+    await waitFor(() => expect(sessionMocks.claimEntitySession).toHaveBeenCalledTimes(2));
+    expect(props.setView).not.toHaveBeenCalledWith('login');
+
+    hook.unmount();
+  });
+
   it('Audit F-4: attaches no Firestore listeners — session state is server-heartbeat only', async () => {
     const hook = renderHook(() => useGarageSession(createProps()));
     await waitFor(() => expect(hook.result.current.isSessionReady).toBe(true));

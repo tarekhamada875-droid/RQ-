@@ -240,21 +240,21 @@ export function useGarageSession({
           code: (err as { code?: string } | null | undefined)?.code || null,
           msg: String(errMsg).slice(0, 200),
         });
-        if (errMsg.includes('permission') || errMsg.includes('Permission')) {
-          showLogoutToastOnce('انتهت الجلسة لعدم النشاط، يرجى تسجيل الدخول مجدداً');
-          handleLogout(true);
-          return;
-        }
-        if (
-          typeof navigator !== 'undefined' && !navigator.onLine &&
-          scopeRole === 'garage'
-        ) {
+        if (typeof navigator !== 'undefined' && !navigator.onLine) {
+          // Offline by design: a connectivity failure is never a reason to log
+          // out. Open the gate on the local session for every role and retry
+          // the claim when the connection returns (online listener below).
           debugRecorder.sessionEvent('coordinator_claim_offline_deferred', {
             role: activeRole,
             entityId: activeEntityId,
           });
           pendingOfflineClaimRef.current = true;
           if (isMounted) setIsSessionReady(true);
+          return;
+        }
+        if (errMsg.includes('permission') || errMsg.includes('Permission')) {
+          showLogoutToastOnce('انتهت الجلسة لعدم النشاط، يرجى تسجيل الدخول مجدداً');
+          handleLogout(true);
           return;
         }
         {
