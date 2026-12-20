@@ -1,3 +1,19 @@
+type GarageCreateBody = {
+  name?: string;
+  phone?: string;
+  hourlyRate?: string | number;
+  overnightRate?: string | number;
+  pin?: string;
+  isTrial?: boolean | string;
+  createdByDelegateId?: string;
+  createdByDelegateName?: string;
+  referrerId?: string;
+  referrerName?: string;
+  referredByGarageId?: string;
+  referredByGarageName?: string;
+  idempotencyKey?: string;
+};
+
 /**
  * Handler 1: Create Garage (POST /api/garages/create).
  *
@@ -40,7 +56,7 @@ app.post('/api/garages/create', requireWorkerAuth, enforceWorkerFinancialRateLim
     const retiredCreationFields = ['billingModel', 'dailyCapacity'];
     const retiredCreationField = retiredCreationFields.find((field) => body && typeof body === 'object' && body[field] !== undefined);
     if (retiredCreationField) return c.json({ success: false, error: 'RETIRED_GARAGE_FIELD', field: retiredCreationField }, 400);
-    const sanitized = sanitizePayload(body, ['name', 'phone', 'hourlyRate', 'overnightRate', 'pin', 'isTrial', 'createdByDelegateId', 'createdByDelegateName', 'referrerId', 'referrerName', 'referredByGarageId', 'referredByGarageName', 'idempotencyKey'], false);
+    const sanitized = sanitizePayload<GarageCreateBody>(body, ['name', 'phone', 'hourlyRate', 'overnightRate', 'pin', 'isTrial', 'createdByDelegateId', 'createdByDelegateName', 'referrerId', 'referrerName', 'referredByGarageId', 'referredByGarageName', 'idempotencyKey'], false);
     const { phone: rawPhone, hourlyRate: rawHourlyRate, overnightRate: rawOvernightRate, createdByDelegateId, createdByDelegateName, referrerId, referrerName, referredByGarageId, referredByGarageName } = sanitized;
     const requestedTrial = sanitized.isTrial === true
       || sanitized.isTrial === 'true'
@@ -134,7 +150,7 @@ app.post('/api/garages/create', requireWorkerAuth, enforceWorkerFinancialRateLim
     });
     switch (outcome.status) {
       case 'duplicate':
-        return c.json((outcome.cachedResult as any) || { success: true });
+        return c.json((outcome.cachedResult as Record<string, unknown> | null) || { success: true });
       case 'reuse-error':
         throw new Error('IDEMPOTENCY_KEY_REUSE');
       case 'quota-exceeded':
@@ -157,7 +173,7 @@ app.post('/api/garages/create', requireWorkerAuth, enforceWorkerFinancialRateLim
   } catch (err: unknown) {
     console.error('[Worker Garage] Error creating garage:', err);
     const { statusCode, message } = mapDomainErrorToStatus(err);
-    return c.json({ success: false, error: message }, statusCode as any);
+    return c.json({ success: false, error: message }, statusCode);
   }
 });
 }

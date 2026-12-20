@@ -5,6 +5,7 @@ import { adminService, authService } from '../../services';
 import { apiFetch } from '../../api/apiClient';
 import { classifyApiFailure, getApiFailureReference } from '../../utils/apiFailure';
 import { FastInput } from '../ui/FastInput';
+import type { ErrorLike } from '../../utils/errors';
 
 interface AdminPinSettingsViewProps {
   onCancel: () => void;
@@ -97,12 +98,12 @@ export const AdminPinSettingsView: React.FC<AdminPinSettingsViewProps> = ({
         setAdminPinSuccess('');
         onCancel();
       }, 1200);
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Failed to update admin PIN:', error);
-      const knownPinError = ['الرمز مستخدم بالفعل', 'رمز الدخول الحالي مطلوب', 'رمز الدخول الحالي غير صحيح'].includes(error?.message);
+      const knownPinError = ['الرمز مستخدم بالفعل', 'رمز الدخول الحالي مطلوب', 'رمز الدخول الحالي غير صحيح'].includes((error as ErrorLike | null | undefined)?.message!);
       const failure = classifyApiFailure(error);
       const reference = getApiFailureReference(error);
-      if (knownPinError) setAdminPinError(error.message);
+      if (knownPinError) setAdminPinError((error as ErrorLike).message!);
       else if (failure === 'network') setAdminPinError('تعذر الاتصال بالخادم. تحقق من اتصالك بالإنترنت.');
       else if (failure === 'timeout') setAdminPinError('انتهت مهلة تغيير رمز الدخول. تحقق من التغيير قبل إعادة المحاولة.');
       else if (failure === 'server') {

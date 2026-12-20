@@ -2,6 +2,7 @@ import { createContext, useContext, type ReactNode } from 'react';
 import type { Garage, Delegate } from '../types';
 import type { GarageDeletionProgress } from '../services/garageDeletionService';
 import type { useGarageInput } from './garageInput';
+import type { View } from '../types';
 
 /**
  * Navigation/UI shared state — view, selection, dialogs, toast, keyboard, online.
@@ -19,7 +20,7 @@ import type { useGarageInput } from './garageInput';
 export interface NavigationUiContextValue {
   isLandscapeMobile: boolean;
   view: string;
-  setView: (view: any) => void;
+  setView: (view: View) => void;
   loginPhone: string;
   setLoginPhone: (phone: string) => void;
   selectedGarageForDetails: Garage | null;

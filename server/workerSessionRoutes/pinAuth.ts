@@ -113,7 +113,7 @@ export function registerPinAuthRoutes(workerApp: WorkerApp): void {
       const pinLookupMs = Date.now() - pinLookupStartedAt;
 
       const matchResolutionStartedAt = Date.now();
-      const matches: Array<{ role: 'admin' | 'delegate' | 'garage'; id: string; account?: any }> = [];
+      const matches: Array<{ role: 'admin' | 'delegate' | 'garage'; id: string; account?: Record<string, unknown> }> = [];
       const adminMatched = fastMatch ? adminFastMatch : verifyPinMatch(normalizedPin, adminPinStored).matches;
       if (adminMatched) {
         matches.push({ role: 'admin', id: 'admin' });
@@ -122,7 +122,7 @@ export function registerPinAuthRoutes(workerApp: WorkerApp): void {
       for (let index = 0; index < collectionsToCheck.length; index += 1) {
         const collection = collectionsToCheck[index];
         for (const docSnap of activeCollectionResults[index] || []) {
-          const account = { ...(docSnap as any).data };
+          const account = { ...docSnap.data };
           delete account.pin;
           delete account.ownerPin;
           delete account.adminPin;
@@ -141,7 +141,7 @@ export function registerPinAuthRoutes(workerApp: WorkerApp): void {
       const entityDocId = match.role === 'admin' ? 'admin' : match.id;
 
       const sessionClaimStartedAt = Date.now();
-      const displayName = match.account?.name || (match.role === 'admin' ? 'مدير النظام' : (match.role === 'garage' ? 'مدير الجراج' : match.role));
+      const displayName = (match.account?.name as string | undefined) || (match.role === 'admin' ? 'مدير النظام' : (match.role === 'garage' ? 'مدير الجراج' : match.role));
       const now = new Date();
       let sessionToken: string | undefined;
       let sessionTokenExpiresAt: number | undefined;
@@ -217,8 +217,8 @@ export function registerPinAuthRoutes(workerApp: WorkerApp): void {
       let fastHashUpgradeDeferred = false;
       if (!fastMatch && fastHash && precomputedHash) {
         const upgradePromise = setPinFastHashByLookupHashD1(d1, precomputedHash, fastHash)
-          .catch((upgradeError: any) => {
-            console.error('[Worker Auth] pin fast-hash upgrade failed:', upgradeError?.message || 'unknown');
+          .catch((upgradeError: unknown) => {
+            console.error('[Worker Auth] pin fast-hash upgrade failed:', (upgradeError as ErrorLike | null | undefined)?.message || 'unknown');
           });
         if (typeof executionContext?.waitUntil === 'function') {
           try {

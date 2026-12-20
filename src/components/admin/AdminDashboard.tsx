@@ -8,6 +8,7 @@ import { AdminProvider } from '../../hooks/adminContext';
 import { DelayedFallback, ModalSuspenseBackdrop } from '../layout/LoadingFallbacks';
 import { useSession } from '../../hooks/sessionContext';
 import { Garage, Delegate } from '../../types';
+import type { View } from '../../types';
 import { isLightColor } from '../../utils/colors';
 import { useSystemConfig } from '../../hooks/useSystemConfig';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
@@ -34,7 +35,7 @@ interface AdminDashboardProps {
   allGarages: Garage[];
   isLoading: boolean;
   createNewGarage: (e: React.FormEvent<HTMLFormElement>) => Promise<boolean>;
-  setView: (view: any) => void;
+  setView: (view: View) => void;
   setSelectedGarageForDetails: (garage: Garage | null) => void;
   setSelectedDelegateForDetails: (delegate: Delegate | null) => void;
   delegates: Delegate[];

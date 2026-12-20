@@ -13,6 +13,7 @@ import { requireWorkerAuth } from '../sessionInfrastructure';
 import { validateId } from '../validation';
 import { normalizePhone } from '../pinCrypto';
 import { updateGarageDoor } from '../db/writePort/garageUpdateWrites';
+import type { ErrorLike } from '../errors';
 
 export function registerGarageUpdate(app: WorkerApp): void {
 // Handler 2: Update Garage (POST /api/garages/update)
@@ -53,7 +54,7 @@ app.post('/api/garages/update', requireWorkerAuth, withErrorHandler(withAdmin(as
 
     // Firebase erasure PR 2 batch 4 (2026-12-08): the Firestore fallback
     // branch was deleted. D1 is the only backend.
-    const d1 = (c.env as any).DB;
+    const d1 = c.env.DB;
     if (!d1) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
 
     const isRateChangeRequest =
@@ -75,19 +76,19 @@ app.post('/api/garages/update', requireWorkerAuth, withErrorHandler(withAdmin(as
         throw new Error('GARAGE_DELETION_IN_PROGRESS');
       case 'cooldown-active': {
         const err = new Error('RATE_CHANGE_COOLDOWN_ACTIVE');
-        (err as any).statusCode = 409;
-        (err as any).daysRemaining = outcome.daysRemaining;
-        (err as any).nextAllowedDate = outcome.nextAllowedDate;
+        (err as Error & ErrorLike).statusCode = 409;
+        (err as Error & ErrorLike).daysRemaining = outcome.daysRemaining;
+        (err as Error & ErrorLike).nextAllowedDate = outcome.nextAllowedDate;
         throw err;
       }
       case 'name-taken': {
         const err = new Error('GARAGE_NAME_TAKEN');
-        (err as any).statusCode = 400;
+        (err as Error & ErrorLike).statusCode = 400;
         throw err;
       }
       case 'phone-taken': {
         const err = new Error('GARAGE_PHONE_TAKEN');
-        (err as any).statusCode = 400;
+        (err as Error & ErrorLike).statusCode = 400;
         throw err;
       }
       case 'updated':

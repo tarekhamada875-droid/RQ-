@@ -20,7 +20,9 @@ import { normalizeDigits } from '../utils/plates';
 import { apiFetch } from '../api/apiClient';
 import { apiCall } from '../api/apiCall';
 import { EntityRole } from '../types';
+import type { Garage, Delegate } from '../types';
 import { setRoleSessionToken } from './deviceSession';
+import type { ErrorLike } from '../utils/errors';
 
 export type { EntityRole };
 export { SESSION_TIMEOUT_MS } from '../domain/auth/sessionPolicy';
@@ -36,11 +38,11 @@ async function validateOrRefreshSessionOnServer(uid: string, sessionId: string, 
       body: { uid, sessionId, role, entityId }
     });
     return !!data?.valid;
-  } catch (e: any) {
-    if (e?.code === 'RATE_LIMIT_EXCEEDED' || e?.status === 429) {
-      console.warn('[AuthService] Session validation throttled by rate limiter:', e?.message || e);
+  } catch (e: unknown) {
+    if ((e as ErrorLike | null | undefined)?.code === 'RATE_LIMIT_EXCEEDED' || (e as ErrorLike | null | undefined)?.status === 429) {
+      console.warn('[AuthService] Session validation throttled by rate limiter:', (e as ErrorLike | null | undefined)?.message || e);
     } else {
-      console.warn('[AuthService] Error validating session on server:', e?.message || e);
+      console.warn('[AuthService] Error validating session on server:', (e as ErrorLike | null | undefined)?.message || e);
     }
     throw e;
   }
@@ -67,9 +69,9 @@ async function claimAdminSessionOnServer(uid: string, sessionId: string, pin?: s
       body: { uid, sessionId, pin }
     });
     return { success: !!data?.success, error: data?.error };
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[AuthService] Error claiming admin session on server:', e);
-    return { success: false, error: e.message };
+    return { success: false, error: (e as ErrorLike).message };
   }
 }
 
@@ -124,7 +126,7 @@ export const claimEntitySession = async ({ role, entityId, sessionId, uid, pin }
         notifyWorkerSessionReady();
         return;
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.warn('Server admin session claim failed:', err);
     }
   }
@@ -210,7 +212,7 @@ export const authService = {
     success: boolean;
     role?: 'admin' | 'delegate' | 'garage';
     accountId?: string;
-    account?: any;
+    account?: Garage | Delegate;
     sessionClaimed?: boolean;
     sessionToken?: string;
     sessionTokenExpiresAt?: number;
@@ -218,7 +220,7 @@ export const authService = {
   }> => {
     try {
       // The Bearer device token travels via apiClient's Authorization header.
-      const data = await apiFetch<{ success: boolean; role?: 'admin' | 'delegate' | 'garage'; accountId?: string; account?: any; sessionClaimed?: boolean; sessionToken?: string; sessionTokenExpiresAt?: number; error?: string }>('/api/auth/verify-pin', {
+      const data = await apiFetch<{ success: boolean; role?: 'admin' | 'delegate' | 'garage'; accountId?: string; account?: Garage | Delegate; sessionClaimed?: boolean; sessionToken?: string; sessionTokenExpiresAt?: number; error?: string }>('/api/auth/verify-pin', {
         method: 'POST',
         body: { ...credentials }
       });
@@ -233,9 +235,9 @@ export const authService = {
         }
         return data;
       }
-    } catch (e: any) {
+    } catch (e: unknown) {
       console.error('[AuthService] Error verifying PIN:', e);
-      return { success: false, error: e.message || 'فشل التحقق من الخادم' };
+      return { success: false, error: (e as ErrorLike).message || 'فشل التحقق من الخادم' };
     }
 
     return { success: false, error: 'تعذر الاتصال بخادم التحقق' };

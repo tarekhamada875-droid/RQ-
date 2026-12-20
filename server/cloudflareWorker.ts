@@ -13,6 +13,8 @@ import { registerAdminEventsRoutes } from './adminEventsRoutes';
 
 import { PinRateLimiterNamespace } from './workerPinRateLimiter';
 import type { D1TestDatabase } from './db/testD1';
+import type { D1Db } from './db/repos/rows';
+import type { ErrorLike } from './errors';
 
 // Extracted modules (split from this file in the round-18 refactor).
 import { requireWorkerAuth, SESSION_IDLE_EXPIRY_MS } from './sessionInfrastructure';
@@ -84,7 +86,7 @@ function isAllowedWorkerOrigin(origin: string | undefined): boolean {
  * request through. A rate limiter should never block legitimate traffic due
  * to its own infrastructure failure — the old 503 behavior was the bug.
  */
-export async function enforceWorkerFinancialRateLimit(c: any, next: () => Promise<void>) {
+export async function enforceWorkerFinancialRateLimit(c: WorkerContext, next: () => Promise<void>) {
   const user = c.get('user');
   const environment = String(c.env?.ENVIRONMENT || 'production').trim() || 'production';
   const actorKey = user?.uid || c.req.header('cf-connecting-ip') || c.req.header('x-forwarded-for') || 'unknown';
@@ -175,7 +177,7 @@ workerApp.use('*', async (c, next) => {
 workerApp.onError((err, c) => {
   const correlationId = c.get('correlationId') || `corr_${Date.now()}`;
   console.error(`[Worker Error] [${correlationId}]:`, err);
-  const status = (err as any).statusCode || (err as any).status || 500;
+  const status = (err as unknown as ErrorLike | null | undefined)?.statusCode || (err as unknown as ErrorLike | null | undefined)?.status || 500;
   c.res.headers.set('X-Correlation-ID', correlationId);
   return c.json({
     success: false,
@@ -309,7 +311,7 @@ export { workerApp };
 // bound the cron is a no-op. The old Firestore path
 // (runGrowthCleanupOncePerDay) is dead code — growthCleanup.ts and its
 // Firestore calls will be deleted in PR 2 of the Firebase erasure.
-export async function scheduled(_event: unknown, env: { CLEANUP_DELETE_BUDGET_PER_RUN?: string; DB?: unknown }, ctx: { waitUntil: (p: Promise<unknown>) => void }, now: Date = new Date()) {
+export async function scheduled(_event: unknown, env: { CLEANUP_DELETE_BUDGET_PER_RUN?: string; DB?: D1Db }, ctx: { waitUntil: (p: Promise<unknown>) => void }, now: Date = new Date()) {
   if (!isGrowthCleanupWindow(now)) return;
 
   const d1 = env.DB;
@@ -319,8 +321,8 @@ export async function scheduled(_event: unknown, env: { CLEANUP_DELETE_BUDGET_PE
   // retention delete runs. Both statements are idempotent.
   try {
     ctx.waitUntil(Promise.all([
-      sweepExpiredSessionsD1(d1 as any, SESSION_IDLE_EXPIRY_MS),
-      runNightlyTtlCleanupD1(d1 as any)
+      sweepExpiredSessionsD1(d1, SESSION_IDLE_EXPIRY_MS),
+      runNightlyTtlCleanupD1(d1)
     ]).catch(() => undefined));
   } catch {
     // Cleanup is best-effort; never surface cron failures.

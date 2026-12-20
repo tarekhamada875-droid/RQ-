@@ -1,3 +1,4 @@
+import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { normalizeDigits } from './pinCrypto';
 
 export interface ValidationOptions {
@@ -10,10 +11,10 @@ export interface ValidationOptions {
 }
 
 export class ValidationError extends Error {
-  public statusCode: number;
+  public statusCode: ContentfulStatusCode;
   public code: string;
 
-  constructor(message: string, code = 'INVALID_INPUT', statusCode = 400) {
+  constructor(message: string, code = 'INVALID_INPUT', statusCode: ContentfulStatusCode = 400) {
     super(message);
     this.name = 'ValidationError';
     this.code = code;
@@ -258,8 +259,8 @@ export function validatePlate(val: unknown, fieldName = 'Plate Number'): { plate
  * Sanitizes request payload by checking and keeping allowed keys only.
  * Throws an error if disallowed unknown keys are injected and rejectUnknown = true.
  */
-export function sanitizePayload<T extends Record<string, any>>(
-  body: any,
+export function sanitizePayload<T extends Record<string, unknown>>(
+  body: unknown,
   allowedKeys: string[],
   rejectUnknown = true
 ): Partial<T> {
@@ -267,7 +268,8 @@ export function sanitizePayload<T extends Record<string, any>>(
     throw new ValidationError('Request body must be a JSON object', 'INVALID_BODY', 400);
   }
 
-  const bodyKeys = Object.keys(body);
+  const record = body as Record<string, unknown>;
+  const bodyKeys = Object.keys(record);
 
   if (rejectUnknown) {
     const unknownKeys = bodyKeys.filter(k => !allowedKeys.includes(k));
@@ -280,14 +282,14 @@ export function sanitizePayload<T extends Record<string, any>>(
     }
   }
 
-  const sanitized: Record<string, any> = {};
+  const sanitized: Partial<T> = {};
   for (const key of allowedKeys) {
-    if (body[key] !== undefined) {
-      sanitized[key] = body[key];
+    if (record[key] !== undefined) {
+      (sanitized as Record<string, unknown>)[key] = record[key];
     }
   }
 
-  return sanitized as Partial<T>;
+  return sanitized;
 }
 
 /**

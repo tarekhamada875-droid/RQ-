@@ -1,6 +1,7 @@
 import { handleServiceError, OperationType } from '../utils/serviceErrors';
 import { apiFetch } from '../api/apiClient';
 import type { Delegate, Garage } from '../types';
+import type { ErrorLike } from '../utils/errors';
 
 interface DelegateDashboardData {
   delegate: Delegate;
@@ -97,8 +98,8 @@ export const delegateService = {
         body: data
       });
       return { id: res.id };
-    } catch (error: any) {
-      if (error.message === 'PIN_ALREADY_TAKEN' || error.message === 'PIN_PREVIOUSLY_USED') {
+    } catch (error: unknown) {
+      if ((error as ErrorLike).message === 'PIN_ALREADY_TAKEN' || (error as ErrorLike).message === 'PIN_PREVIOUSLY_USED') {
         throw new Error('الرمز مستخدم بالفعل', { cause: error });
       }
       throw error;
@@ -143,8 +144,8 @@ export const delegateService = {
           body: { id, ...otherFields, ...(data.pin ? { pin: data.pin } : {}) }
         });
       }
-    } catch (error: any) {
-      if (error.message === 'PIN_ALREADY_TAKEN' || error.message === 'PIN_PREVIOUSLY_USED') {
+    } catch (error: unknown) {
+      if ((error as ErrorLike).message === 'PIN_ALREADY_TAKEN' || (error as ErrorLike).message === 'PIN_PREVIOUSLY_USED') {
         throw new Error('الرمز مستخدم بالفعل', { cause: error });
       }
       handleServiceError(error, OperationType.UPDATE, `delegates/${id}`);
@@ -159,7 +160,7 @@ export const delegateService = {
         method: 'POST',
         body: { id, idempotencyKey }
       });
-    } catch (error: any) {
+    } catch (error: unknown) {
       handleServiceError(error, OperationType.UPDATE, `delegates/${id}`);
       throw error;
     }

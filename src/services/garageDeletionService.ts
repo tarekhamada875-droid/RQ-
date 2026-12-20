@@ -1,5 +1,6 @@
 import { apiFetch } from '../api/apiClient';
 import { handleServiceError, OperationType } from '../utils/serviceErrors';
+import type { ErrorLike } from '../utils/errors';
 
 export type GarageDeletionProgress = {
   phase: 'preparing' | 'deleting' | 'finalizing' | 'complete' | 'failed';
@@ -76,8 +77,8 @@ export const garageDeletionService = {
         errorCode: typeof response.errorCode === 'string' ? response.errorCode : null,
         retryable: response.retryable === true
       };
-    } catch (error: any) {
-      if (error?.code === 'DELETION_JOB_NOT_FOUND' || error?.message === 'DELETION_JOB_NOT_FOUND') {
+    } catch (error: unknown) {
+      if ((error as ErrorLike | null | undefined)?.code === 'DELETION_JOB_NOT_FOUND' || (error as ErrorLike | null | undefined)?.message === 'DELETION_JOB_NOT_FOUND') {
         return { status: 'not_started', processedRecords: 0, errorCode: null, retryable: false };
       }
       throw error;
@@ -176,7 +177,7 @@ export function garageDeletionFailureMessage(
 ): string {
   const code = attempt.errorCode;
   const status = attempt.status?.status;
-  const retryAfter = Number((attempt.error as any)?.envelope?.retryAfterSeconds);
+  const retryAfter = Number((attempt.error as ErrorLike | null | undefined)?.envelope?.retryAfterSeconds);
 
   if (code === 'RATE_LIMIT_EXCEEDED') {
     return `تم إرسال طلبات حذف كثيرة. انتظر ${retryAfter > 0 ? `${retryAfter} ثانية` : 'دقيقة'} قبل المحاولة مجدداً.`;

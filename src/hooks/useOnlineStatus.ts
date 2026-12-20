@@ -5,7 +5,7 @@ export function useOnlineStatus() {
   const [showOfflineScreen, setShowOfflineScreen] = useState(false);
 
   useEffect(() => {
-    let timeoutId: any;
+    let timeoutId: ReturnType<typeof setTimeout>;
 
     const checkRealConnection = async () => {
       if (typeof navigator !== 'undefined' && !navigator.onLine) {

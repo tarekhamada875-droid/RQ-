@@ -92,7 +92,7 @@ app.post('/api/admin/update-system-config', requireWorkerAuth, withAdmin(async (
   } catch (e: unknown) {
     console.error('[Worker Admin] Error in update-system-config:', e);
     const { statusCode, code, message } = mapDomainErrorToStatus(e);
-    return c.json({ success: false, code, error: message, statusCode }, statusCode as any);
+    return c.json({ success: false, code, error: message, statusCode }, statusCode);
   }
 }));
 

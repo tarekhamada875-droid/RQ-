@@ -7,6 +7,7 @@ import { useState, memo, useRef, useEffect } from 'react';
 import { useBackHandler } from '../../hooks/backHandler';
 import { ChevronRight, Trash2, MoreVertical, UserPlus, Settings } from 'lucide-react';
 import { Garage } from '../../types';
+import type { View } from '../../types';
 import { useAdminGarageDetailsActions } from '../../hooks/useAdminGarageDetailsActions';
 import { useToast } from '../../hooks/toast';
 import { AdminGarageHeroCard } from './garage-details/AdminGarageHeroCard';
@@ -20,7 +21,7 @@ interface AdminGarageDetailsViewProps {
   selectedGarageForDetails: Garage;
   /** The whole garage list — fuels the nomination picker (referral reward). */
   allGarages?: Garage[];
-  setView: (view: any) => void;
+  setView: (view: View) => void;
   setSelectedGarageForDetails: (garage: Garage | null) => void;
   setShowDeleteConfirm: (show: boolean) => void;
   isLoading: boolean;

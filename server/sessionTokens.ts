@@ -72,7 +72,7 @@ function fromBase64Url(value: string): Uint8Array | null {
   }
 }
 
-export function getSessionTokenSecret(env: any): string | null {
+export function getSessionTokenSecret(env: { SESSION_TOKEN_SECRET?: string } | null | undefined): string | null {
   const secret = String(env?.SESSION_TOKEN_SECRET || process.env.SESSION_TOKEN_SECRET || '');
   return secret.length >= MIN_SECRET_LENGTH ? secret : null;
 }
@@ -141,7 +141,7 @@ export async function verifySessionToken(
   if (!payloadBytes || !signatureBytes) return null;
   const expectedSignature = await hmac(encodedPayload, secret);
   if (!constantTimeEquals(signatureBytes, expectedSignature)) return null;
-  let claims: any;
+  let claims: SessionTokenClaims | null;
   try {
     claims = JSON.parse(new TextDecoder().decode(payloadBytes));
   } catch {

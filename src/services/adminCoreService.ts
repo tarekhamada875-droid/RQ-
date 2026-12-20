@@ -1,4 +1,5 @@
 import { apiFetch } from '../api/apiClient';
+import type { ErrorLike } from '../utils/errors';
 
 export const adminCoreService = {
   updateAdminPin: async (newPin: string, currentPin?: string): Promise<void> => {
@@ -7,15 +8,15 @@ export const adminCoreService = {
         method: 'POST',
         body: { newPin, currentPin }
       });
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('[AdminService] updateAdminPin error:', error);
-      if (error.message === 'PIN_ALREADY_TAKEN' || error.message === 'PIN_PREVIOUSLY_USED') {
+      if ((error as ErrorLike).message === 'PIN_ALREADY_TAKEN' || (error as ErrorLike).message === 'PIN_PREVIOUSLY_USED') {
         throw new Error('الرمز مستخدم بالفعل', { cause: error });
       }
-      if (error.message === 'CURRENT_PIN_REQUIRED') {
+      if ((error as ErrorLike).message === 'CURRENT_PIN_REQUIRED') {
         throw new Error('رمز الدخول الحالي مطلوب', { cause: error });
       }
-      if (error.message === 'CURRENT_PIN_INCORRECT') {
+      if ((error as ErrorLike).message === 'CURRENT_PIN_INCORRECT') {
         throw new Error('رمز الدخول الحالي غير صحيح', { cause: error });
       }
       throw error;
