@@ -7,16 +7,14 @@
 // redundant. The cached fields (`adminColor` and `paymentWalletNumber`)
 // remain; tests exercise `adminColor` as the representative cached field.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { MockFirestore, installDefaultWorkerTestSessionHeaders } from '../../server/workerTestFirestore';
-import { installD1BackendEnv, type D1BackendTestState } from '../../server/workerTestD1';
+import { installD1BackendEnv, type D1BackendTestState, installWorkerTestSessionHeaders } from '../../server/workerTestD1';
 import { createTestD1 } from '../../server/db/testD1';
 import { upsertSystemConfigFields } from '../../server/db/repos/systemConfig';
 
-const mockDb = new MockFirestore();
 const d1State: D1BackendTestState = { db: null };
 
 import { api } from '../../server/api';
-installDefaultWorkerTestSessionHeaders(api, mockDb, d1State);
+installWorkerTestSessionHeaders(api, d1State);
 installD1BackendEnv(api as any, d1State);
 import { PinRateLimiterDurableObject, type PinRateLimiterNamespace } from '../../server/workerPinRateLimiter';
 import { getSystemConfigCacheVersion } from '../../server/systemConfigCache';
@@ -72,7 +70,6 @@ const getConfig = async (env?: any) =>
 
 describe('System-config edge cache (owner plan: 30-day TTL + version board)', () => {
   beforeEach(() => {
-    mockDb.clear();
     // Batch 11: the auth middleware resolves sessions from D1, so arm D1 and
     // seed the system_config row there for every scenario.
     d1State.db = createTestD1();

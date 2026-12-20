@@ -16,19 +16,17 @@
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { PinRateLimiterDurableObject, type PinRateLimiterNamespace } from '../../server/workerPinRateLimiter';
-import { MockFirestore, installDefaultWorkerTestSessionHeaders, WORKER_TEST_SESSION_TOKEN_SECRET } from '../../server/workerTestFirestore';
-import { installD1BackendEnv, type D1BackendTestState } from '../../server/workerTestD1';
+import { installD1BackendEnv, type D1BackendTestState, installWorkerTestSessionHeaders, WORKER_TEST_SESSION_TOKEN_SECRET } from '../../server/workerTestD1';
 import { createTestD1 } from '../../server/db/testD1';
 import { insertGarage } from '../../server/db/repos/garages';
 import { saveEntityPinD1 } from '../../server/db/writePort/pinRepo';
 import { computePinFastHash, verifyPinFastHashMatch } from '../../server/pinCrypto';
 import { getSessionTokenSecret } from '../../server/sessionTokens';
 
-const mockDb = new MockFirestore();
 const d1State: D1BackendTestState = { db: null };
 
 import { api } from '../../server/api';
-installDefaultWorkerTestSessionHeaders(api, mockDb, d1State);
+installWorkerTestSessionHeaders(api, d1State);
 installD1BackendEnv(api as any, d1State);
 
 // Minimal in-memory rate-limiter binding (verify-pin fails closed without
@@ -88,7 +86,7 @@ describe('computePinFastHash / verifyPinFastHashMatch', () => {
     // When getSessionTokenSecret returns null the route skips the fast path
     // entirely and behaves exactly like the pre-B1 scrypt flow — rotation or
     // an unset secret degrades to slow logins, never a lockout. (The route
-    // harness cannot exercise this live: installDefaultWorkerTestSessionHeaders
+    // harness cannot exercise this live: installWorkerTestSessionHeaders
     // injects a secret into every recognized request.)
     expect(getSessionTokenSecret({})).toBeNull();
     expect(getSessionTokenSecret({ SESSION_TOKEN_SECRET: 'too-short' })).toBeNull();

@@ -1,14 +1,12 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { MockFirestore, installDefaultWorkerTestSessionHeaders } from '../../server/workerTestFirestore';
-import { installD1BackendEnv, type D1BackendTestState } from '../../server/workerTestD1';
+import { installD1BackendEnv, type D1BackendTestState, installWorkerTestSessionHeaders } from '../../server/workerTestD1';
 import { createTestD1 } from '../../server/db/testD1';
 import { insertGarage } from '../../server/db/repos/garages';
 
-const mockDb = new MockFirestore();
 const d1State: D1BackendTestState = { db: null };
 
 import { api } from '../../server/api';
-installDefaultWorkerTestSessionHeaders(api, mockDb, d1State);
+installWorkerTestSessionHeaders(api, d1State);
 installD1BackendEnv(api, d1State);
 
 describe('BFF garage subscriber reads — Worker-served subscribers and credit-grant logs', () => {
@@ -18,7 +16,6 @@ describe('BFF garage subscriber reads — Worker-served subscribers and credit-g
 
   beforeEach(async () => {
     d1State.db = createTestD1();
-    mockDb.clear();
     await insertGarage(d1State.db!, {
       id: garageId, name: 'Worker Test Garage', hourlyRate: 10, createdAt: Date.now(), updatedAt: Date.now()
     });

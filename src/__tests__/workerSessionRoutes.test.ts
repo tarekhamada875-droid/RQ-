@@ -1,19 +1,17 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { hashSessionId } from '../../server/auth/sessionMarkers';
 import { PinRateLimiterDurableObject, type PinRateLimiterNamespace } from '../../server/workerPinRateLimiter';
-import { MockFirestore, installDefaultWorkerTestSessionHeaders, WORKER_TEST_SESSION_TOKEN_SECRET } from '../../server/workerTestFirestore';
-import { installD1BackendEnv, type D1BackendTestState } from '../../server/workerTestD1';
+import { installD1BackendEnv, type D1BackendTestState, installWorkerTestSessionHeaders, WORKER_TEST_SESSION_TOKEN_SECRET } from '../../server/workerTestD1';
 import { createTestD1 } from '../../server/db/testD1';
 import { upsertSession, upsertSessionIndex } from '../../server/db/repos/sessions';
 import { insertGarage } from '../../server/db/repos/garages';
 import { saveEntityPinD1 } from '../../server/db/writePort/pinRepo';
 import { mintSessionToken } from '../../server/sessionTokens';
 
-const mockDb = new MockFirestore();
 const d1State: D1BackendTestState = { db: null };
 
 import { api } from '../../server/api';
-installDefaultWorkerTestSessionHeaders(api, mockDb, d1State);
+installWorkerTestSessionHeaders(api, d1State);
 installD1BackendEnv(api as any, d1State);
 
 const authHeaders = (sessionId = 'session-a') => ({
@@ -100,7 +98,6 @@ async function countRows(db: NonNullable<D1BackendTestState['db']>, sql: string,
 
 describe('Worker session lifecycle routes', () => {
   beforeEach(() => {
-    mockDb.clear();
     d1State.db = null;
   });
 

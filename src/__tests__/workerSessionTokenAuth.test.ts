@@ -1,19 +1,17 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { PinRateLimiterDurableObject, type PinRateLimiterNamespace } from '../../server/workerPinRateLimiter';
-import { MockFirestore, installDefaultWorkerTestSessionHeaders } from '../../server/workerTestFirestore';
-import { installD1BackendEnv, type D1BackendTestState } from '../../server/workerTestD1';
+import { installD1BackendEnv, type D1BackendTestState, installWorkerTestSessionHeaders } from '../../server/workerTestD1';
 import { createTestD1 } from '../../server/db/testD1';
 import { saveEntityPinD1 } from '../../server/db/writePort/pinRepo';
 import { hashSessionId } from '../../server/auth/sessionMarkers';
 import { SESSION_TOKEN_TTL_MS, mintSessionToken } from '../../server/sessionTokens';
 
-const mockDb = new MockFirestore();
 const TOKEN_SECRET = 'integration-test-secret-long-enough-32ch';
 
 import { api } from '../../server/api';
 
 const d1State: D1BackendTestState = { db: null };
-installDefaultWorkerTestSessionHeaders(api as any, mockDb, d1State);
+installWorkerTestSessionHeaders(api as any, d1State);
 installD1BackendEnv(api as any, d1State);
 
 class MemoryStorage {
@@ -70,7 +68,6 @@ function requestWithToken(token: string, path = '/api/system-config', extraHeade
 
 describe('Worker-issued session tokens (Phase 1 PR 1)', () => {
   beforeEach(async () => {
-    mockDb.clear();
     limiter.clear();
     d1State.db = null;
     delete process.env.SESSION_TOKEN_SECRET;

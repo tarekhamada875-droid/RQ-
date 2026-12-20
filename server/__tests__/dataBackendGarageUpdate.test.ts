@@ -6,17 +6,14 @@
  * are preserved as literal assertions.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
-import { MockFirestore, installDefaultWorkerTestSessionHeaders } from '../workerTestFirestore';
-import { installD1BackendEnv, type D1BackendTestState } from '../workerTestD1';
+import { installD1BackendEnv, type D1BackendTestState, installWorkerTestSessionHeaders } from '../workerTestD1';
 import { createTestD1 } from '../db/testD1';
 import { normalizeArabicNameKey } from '../garageIdentity';
-
-const mockDb = new MockFirestore();
 
 import { api } from '../api';
 const d1State: D1BackendTestState = { db: null };
 const authState: D1BackendTestState = { db: null };
-installDefaultWorkerTestSessionHeaders(api as any, mockDb, {
+installWorkerTestSessionHeaders(api as any, {
   get db() { return d1State.db ?? authState.db; }
 });
 installD1BackendEnv(api as any, d1State);
@@ -58,7 +55,6 @@ async function seedD1Garage(db: NonNullable<D1BackendTestState['db']>, overrides
 
 describe('Phase 3 completion — garage update (D1-only)', () => {
   beforeEach(() => {
-    mockDb.clear();
     d1State.db = null;
     authState.db = createTestD1();
   });
