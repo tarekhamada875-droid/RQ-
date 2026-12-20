@@ -958,6 +958,28 @@ describe('RegistrationCard fly-to-plate slots (owner spec 2026-12-02)', () => {
       expect(fill.style.transform).toBe('scaleX(0)');
     });
 
+    it('delete: dragging shreds the paper progressively and releasing early unshreds it', async () => {
+      const { props } = await renderInsideReceipt();
+      typePlateSa5();
+      await screen.findByRole('button', { name: RECEIPT_PAPER });
+      mockSlideWidths();
+      const knob = screen.getByRole('button', { name: DELETE_KNOB });
+      const deleteSpy = props.onDeleteVehicle as ReturnType<typeof vi.fn>;
+
+      fireEvent.pointerDown(knob, { clientX: 250 });
+      fireEvent.pointerMove(knob, { clientX: 150 }); // ~47% drag
+      // The intact paper is swapped for shred strips while dragging.
+      expect(document.querySelector('.receipt-shred-layer')).not.toBeNull();
+      expect(document.querySelector('.receipt-paper-hidden')).not.toBeNull();
+
+      fireEvent.pointerUp(knob, { clientX: 150 });
+      // Releasing early unshreds: the strips leave and the intact paper returns.
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      expect(deleteSpy).not.toHaveBeenCalled();
+      expect(document.querySelector('.receipt-shred-layer')).toBeNull();
+      expect(document.querySelector('.receipt-paper-hidden')).toBeNull();
+    });
+
     it('mutual exclusion: arming the paper folds the slide away; grabbing the knob cancels the arm', async () => {
       const { props } = await renderInsideReceipt();
       typePlateSa5();

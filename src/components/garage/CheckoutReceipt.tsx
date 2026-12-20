@@ -38,8 +38,13 @@ const DEFAULT_TAP_COOL_DOWN_MS = 700;
 const ARM_REVERT_MS = 4000;
 const DELETE_COMPLETE_AT = 0.97;
 const DELETE_SNAP_DENY_AT = 0.3;
-// The payoff beat: knob glides out and the fill floods before onDelete fires.
-const DELETE_SETTLE_MS = 380;
+// Drag-to-shred (owner demo): while the delete knob is dragged, the paper is
+// swapped for vertical clipped strips whose transform/opacity are pure
+// functions of dragProgress — dragging back unshreds exactly. Releasing past
+// the end plays the final fall beat before onDelete fires.
+const SHRED_STRIPS = 14;
+const SHRED_SETTLE_MS = 250;
+const PAPER_BASE_CLASS = 'receipt-paper touch-manipulation relative flex-1 min-w-0 rounded-2xl border-2 border-slate-900 bg-[#faf9f6] px-4 pt-5 pb-4 flex flex-col gap-4 justify-center overflow-hidden';
 
 const buzzDelete = () => {
   try {
@@ -49,12 +54,67 @@ const buzzDelete = () => {
   }
 };
 
+interface PaperContentProps {
+  vehicle: Vehicle;
+  computedCost: number;
+  duration: string;
+  parts: ReturnType<typeof formatEntryTimeParts>;
+}
+
+// The paper's visual content, shared by the interactive paper and by the
+// clipped strips rendered while drag-shredding.
+const PaperContent = memo(function PaperContent({ vehicle, computedCost, duration, parts }: PaperContentProps) {
+  return (
+    <>
+      {/* Entry strip — owner design 5 (2026-12-19): the entry day/time is
+          the most visible line on the receipt — dark ink bar, big white
+          bold text, full width. */}
+      <div className="receipt-entrystrip" aria-hidden="true">
+        <span className="receipt-entrystrip-label">{'من '}</span>
+        <span>{parts.isToday ? 'اليوم' : parts.sub}</span>
+        <span className="receipt-entrystrip-dot">{' · '}</span>
+        <span>{parts.main}</span>
+      </div>
+
+      {/* THE price — huge, centered, currency to its left, sun-readable.
+          It never scales — the paper only changes color when armed. */}
+      {vehicle.isSubscriber ? (
+        <div className="flex flex-col items-center leading-none">
+          <span className="text-4xl font-black text-amber-600">
+            {'مشترك شهري'}
+          </span>
+        </div>
+      ) : (
+        <div className="flex flex-col items-center leading-none">
+          <div className="flex items-baseline justify-center gap-2.5">
+            <p className="receipt-price text-[clamp(104px,32vw,140px)] font-black text-slate-900 font-mono tabular-nums leading-none text-center tracking-[-2px]">
+              {formatArabicDigits(computedCost)}
+            </p>
+            <span className="text-[28px] font-black text-slate-500">
+              {'ج.م'}
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Duration pill stands alone, centered — owner meta pick ٤ (2026-12-05). */}
+      <div className="flex justify-center">
+        <span className="inline-flex items-center rounded-full px-4 py-2 text-[17px] font-black tabular-nums shadow-sm bg-amber-600 text-white">
+          {duration}
+        </span>
+      </div>
+    </>
+  );
+});
+
 /**
  * CheckoutReceipt — the in-place checkout ticket.
  *
  * Owner-approved redesign: the paper itself is the tap target (checkout),
  * and deletion is a gesture — a red slide under the paper with a single
- * trash-icon knob. The two actions are mutually exclusive: arming the paper
+ * trash-icon knob. Dragging the knob shreds the paper into vertical strips
+ * progressively; dragging back unshreds it, and releasing early snaps it
+ * back whole. The two actions are mutually exclusive: arming the paper
  * folds the slide away; grabbing the knob cancels the arm. Inside the
  * 0-price grace window there is NO paper at all — the slide stands alone
  * as the exit (owner decision 2026-12-17).
@@ -86,6 +146,10 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
   const [dragProgress, setDragProgress] = useState(0);
   const [knobX, setKnobX] = useState(0);
   const [deleting, setDeleting] = useState(false);
+
+  // While the delete knob is dragged (or the delete is settling), the paper
+  // is shown as shred strips instead of the intact paper.
+  const shredding = dragProgress > 0 || deleting;
 
   const armTimerRef = useRef<NodeJS.Timeout | null>(null);
   const deleteTimerRef = useRef<NodeJS.Timeout | null>(null);
@@ -158,10 +222,9 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
 
   const settleDelete = () => {
     setDeleting(true);
-    setKnobX(-(trackRef.current?.clientWidth ?? 320));
     setDragProgress(1);
     buzzDelete();
-    deleteTimerRef.current = setTimeout(() => onDelete(vehicle), DELETE_SETTLE_MS);
+    deleteTimerRef.current = setTimeout(() => onDelete(vehicle), SHRED_SETTLE_MS);
   };
 
   const onKnobUp = () => {
@@ -263,47 +326,41 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
           onClick={handlePaperTap}
           onContextMenu={(e) => e.preventDefault()}
           ref={paperRef}
-          className={`receipt-paper touch-manipulation relative flex-1 min-w-0 rounded-2xl border-2 border-slate-900 bg-[#faf9f6] px-4 pt-5 pb-4 flex flex-col gap-4 justify-center overflow-hidden${armed ? ' receipt-paper-armed' : ''}${cooling ? ' receipt-guard' : ''}`}
+          className={`${PAPER_BASE_CLASS}${armed ? ' receipt-paper-armed' : ''}${cooling ? ' receipt-guard' : ''}${shredding ? ' receipt-paper-hidden' : ''}`}
         >
-
-          {/* Entry strip — owner design 5 (2026-12-19): the entry day/time is
-              the most visible line on the receipt — dark ink bar, big white
-              bold text, full width. Replaces the old tiny gray header. */}
-          <div className="receipt-entrystrip" aria-hidden="true">
-            <span className="receipt-entrystrip-label">{'من '}</span>
-            <span>{parts.isToday ? 'اليوم' : parts.sub}</span>
-            <span className="receipt-entrystrip-dot">{' · '}</span>
-            <span>{parts.main}</span>
-          </div>
-
-          {/* THE price — huge, centered, currency to its left, sun-readable.
-              It never scales — the paper only changes color when armed. */}
-          {vehicle.isSubscriber ? (
-            <div className="flex flex-col items-center leading-none">
-              <span className="text-4xl font-black text-amber-600">
-                {'مشترك شهري'}
-              </span>
-            </div>
-          ) : (
-            <div className="flex flex-col items-center leading-none">
-              <div className="flex items-baseline justify-center gap-2.5">
-                <p className="receipt-price text-[clamp(104px,32vw,140px)] font-black text-slate-900 font-mono tabular-nums leading-none text-center tracking-[-2px]">
-                  {formatArabicDigits(computedCost)}
-                </p>
-                <span className="text-[28px] font-black text-slate-500">
-                  {'ج.م'}
-                </span>
-              </div>
-            </div>
-          )}
-
-          {/* Duration pill stands alone, centered — owner meta pick ٤ (2026-12-05). */}
-          <div className="flex justify-center">
-            <span className="inline-flex items-center rounded-full px-4 py-2 text-[17px] font-black tabular-nums shadow-sm bg-amber-600 text-white">
-              {duration}
-            </span>
-          </div>
+          <PaperContent vehicle={vehicle} computedCost={computedCost} duration={duration} parts={parts} />
         </div>
+
+        {/* Drag-to-shred: vertical clipped strips of the paper fall
+            progressively with the drag; dragging back unshreds them exactly
+            (transform/opacity are pure functions of the drag progress). */}
+        {shredding && (
+          <div className="receipt-shred-layer" aria-hidden="true">
+            {Array.from({ length: SHRED_STRIPS }, (_, index) => {
+              const start = (index / SHRED_STRIPS) * 0.8;
+              const local = Math.max(0, Math.min(1, (dragProgress - start) / 0.2));
+              const dir = index % 2 === 0 ? -1 : 1;
+              const left = (index / SHRED_STRIPS) * 100;
+              const right = 100 - ((index + 1) / SHRED_STRIPS) * 100;
+              return (
+                <div
+                  key={index}
+                  className="receipt-shred-strip"
+                  style={{
+                    clipPath: `inset(0 ${right}% 0 ${left}%)`,
+                    transform: `translate(${dir * (2 + index) * local}px, ${local * 340}px) rotate(${dir * (1 + index * 0.4) * local}deg)`,
+                    opacity: 1 - local,
+                    transition: dragging ? 'none' : 'transform 250ms ease, opacity 250ms ease',
+                  }}
+                >
+                  <div className={`${PAPER_BASE_CLASS}${armed ? ' receipt-paper-armed' : ''}${cooling ? ' receipt-guard' : ''}`}>
+                    <PaperContent vehicle={vehicle} computedCost={computedCost} duration={duration} parts={parts} />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
 
         {/* The confirm is the confirmation (nothing flies — owner decision
             2026-12-16). Screen readers still get the spoken fact. */}
@@ -311,8 +368,9 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
       </div>
 
       {/* Delete slide — icon-only (owner rule: users are not readers). The
-          bar fills solid dark red while dragging; lifting past 60% finishes
-          it; lifting earlier snaps back. Folds away while the paper is armed. */}
+          bar fills solid dark red while dragging; lifting past 97% finishes
+          the delete; lifting earlier snaps back and unshreds the paper.
+          Folds away while the paper is armed. */}
       <div
         ref={trackRef}
         className={`receipt-dtrack touch-none select-none${armed ? ' receipt-dtrack-gone' : ''}${!canDelete ? ' opacity-50 pointer-events-none' : ''}`}
