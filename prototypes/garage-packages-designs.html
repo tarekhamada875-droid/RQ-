@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>RQ — 4 تصميمات تفاعلية لصفحة الباقات (جراج)</title>
+<title>RQ — 4 تصميمات (عرض فقط) لصفحة الباقات (جراج)</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { font-family: Tahoma, Arial, sans-serif; background: #e5e7eb; padding: 24px; }
@@ -11,7 +11,7 @@
   .row { display: flex; flex-wrap: wrap; gap: 24px; justify-content: center; }
   .phone { width: 390px; background: #faf9f6; border: 3px solid #0f172a; border-radius: 28px; overflow: hidden; }
   .notch { background: #0f172a; color: #fff; text-align: center; font-size: 12px; padding: 6px; font-weight: bold; }
-  .screen { padding: 16px; min-height: 640px; position: relative; }
+  .screen { padding: 16px; min-height: 640px; }
   .label { background: #0f172a; color: #fbbf24; text-align: center; padding: 8px; font-weight: bold; font-size: 15px; }
   .appbar { display: flex; align-items: center; gap: 10px; padding-bottom: 12px; border-bottom: 1px solid #e2e8f0; margin-bottom: 14px; }
   .appbar h2 { font-size: 18px; color: #0f172a; }
@@ -27,19 +27,15 @@
   .hero.warn .days { color: #fbbf24; }
   .section-title { font-size: 13px; font-weight: bold; color: #0f172a; margin: 16px 0 10px; }
   .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-  .pkg { background: #fff; border: 2px solid #e2e8f0; border-radius: 12px; padding: 10px 6px; text-align: center; cursor: pointer; }
+  .pkg { background: #fff; border: 2px solid #e2e8f0; border-radius: 12px; padding: 10px 6px; text-align: center; }
   .pkg .n { font-size: 12px; font-weight: bold; color: #0f172a; }
   .pkg .p { font-size: 11px; color: #64748b; margin-top: 4px; font-weight: bold; }
   .pkg .d { font-size: 10px; color: #94a3b8; margin-top: 2px; }
-  .pkg.sel { border-color: #0f172a; background: #f8fafc; }
-  .row-item { display: flex; align-items: center; justify-content: space-between; background: #fff; border: 2px solid #e2e8f0; border-radius: 12px; padding: 12px; margin-bottom: 8px; cursor: pointer; }
+  .row-item { display: flex; align-items: center; justify-content: space-between; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px; margin-bottom: 8px; }
   .row-item .n { font-size: 13px; font-weight: bold; color: #0f172a; }
   .row-item .meta { font-size: 11px; color: #64748b; font-weight: bold; }
-  .row-item.sel { border-color: #0f172a; background: #f8fafc; }
   .chip { font-size: 11px; font-weight: bold; padding: 3px 10px; border-radius: 999px; }
   .chip.amber { background: #fef3c7; color: #b45309; }
-  .btn { width: 100%; background: #0f172a; color: #fff; border: none; border-radius: 12px; padding: 12px; font-size: 14px; font-weight: bold; margin-top: 10px; cursor: pointer; }
-  .btn.hidden { display: none; }
   .tabs { display: flex; background: #f1f5f9; border-radius: 12px; padding: 4px; margin-bottom: 14px; }
   .tabs span { flex: 1; text-align: center; padding: 8px; font-size: 12px; font-weight: bold; color: #64748b; border-radius: 9px; cursor: pointer; }
   .tabs span.active { background: #0f172a; color: #fbbf24; }
@@ -50,19 +46,18 @@
   .hscroll .pkg { min-width: 110px; }
   .history-item { display: flex; justify-content: space-between; font-size: 11px; color: #64748b; padding: 8px 0; border-bottom: 1px dashed #e2e8f0; font-weight: bold; }
   .note { text-align: center; color: #64748b; font-size: 12px; margin-top: 26px; }
-  .toast { position: absolute; bottom: 14px; right: 14px; left: 14px; background: #059669; color: #fff; text-align: center; font-size: 13px; font-weight: bold; padding: 10px; border-radius: 12px; display: none; }
-  .toast.show { display: block; }
+  .viewonly { display: inline-block; background: #e2e8f0; color: #475569; font-size: 11px; font-weight: bold; padding: 4px 12px; border-radius: 999px; margin-top: 10px; }
   .hidden-panel { display: none; }
 </style>
 </head>
 <body>
-<h1>RQ — 4 تصميمات تفاعلية لصفحة «الباقات» في قائمة الجراج الجانبية<br><small>دوس على الباقات والتبويبات وجرّب!</small></h1>
+<h1>RQ — 4 تصميمات لصفحة «الباقات» في قائمة الجراج الجانبية<br><small>صفحة عرض فقط — الشحن بيتم من الأدمن أو المندوب</small></h1>
 
 <div class="row">
 
-  <!-- ============ DESIGN 1: Hero + quick grid ============ -->
+  <!-- ============ DESIGN 1: Hero + packages grid (view only) ============ -->
   <div>
-    <div class="label">التصميم ١ — بطاقة كبيرة + باقات سريعة</div>
+    <div class="label">التصميم ١ — بطاقة كبيرة + باقات</div>
     <div class="phone" style="margin-top:10px">
       <div class="notch">RQ · الباقات</div>
       <div class="screen">
@@ -74,20 +69,19 @@
           <div class="days">25 <small>يوم</small></div>
           <div class="expiry">حتى ١٤ يناير ٢٠٢٧</div>
         </div>
-        <div class="section-title">شحن سريع</div>
-        <div class="grid3" id="d1-grid">
-          <div class="pkg" data-name="باقة يومية" data-price="٢٠"><div class="n">باقة يومية</div><div class="d">١ يوم</div><div class="p">٢٠ ج.م</div></div>
-          <div class="pkg" data-name="باقة أسبوعية" data-price="١٠٠"><div class="n">باقة أسبوعية</div><div class="d">٧ أيام</div><div class="p">١٠٠ ج.م</div></div>
-          <div class="pkg sel" data-name="باقة شهرية" data-price="٤٥٠"><div class="n">باقة شهرية</div><div class="d">٣٠ يوم</div><div class="p">٤٥٠ ج.م</div></div>
+        <div class="section-title">كل الباقات</div>
+        <div class="grid3">
+          <div class="pkg"><div class="n">باقة يومية</div><div class="d">١ يوم</div><div class="p">٢٠ ج.م</div></div>
+          <div class="pkg"><div class="n">باقة أسبوعية</div><div class="d">٧ أيام</div><div class="p">١٠٠ ج.م</div></div>
+          <div class="pkg"><div class="n">باقة شهرية</div><div class="d">٣٠ يوم</div><div class="p">٤٥٠ ج.م</div></div>
         </div>
-        <button class="btn" id="d1-confirm">تأكيد شحن «باقة شهرية» — ٤٥٠ ج.م</button>
-        <div class="toast" id="d1-toast">تم تفعيل الباقة (تجريبي) ✅</div>
-        <div class="note">نفس لغة شاشة الأدمن — دوس على أي باقة</div>
+        <div style="text-align:center"><span class="viewonly">عرض فقط</span></div>
+        <div class="note">نفس لغة شاشة الأدمن — للاطلاع فقط</div>
       </div>
     </div>
   </div>
 
-  <!-- ============ DESIGN 2: Compact list ============ -->
+  <!-- ============ DESIGN 2: Compact list (view only) ============ -->
   <div>
     <div class="label">التصميم ٢ — قائمة مضغوطة</div>
     <div class="phone" style="margin-top:10px">
@@ -102,19 +96,16 @@
           <span class="chip amber">٢٥ يوم</span>
         </div>
         <div class="section-title">الباقات المتاحة</div>
-        <div id="d2-list">
-          <div class="row-item" data-name="باقة يومية"><div><div class="n">باقة يومية</div><div class="meta">١ يوم</div></div><div class="meta">٢٠ ج.م</div></div>
-          <div class="row-item" data-name="باقة أسبوعية"><div><div class="n">باقة أسبوعية</div><div class="meta">٧ أيام</div></div><div class="meta">١٠٠ ج.م</div></div>
-          <div class="row-item sel" data-name="باقة شهرية"><div><div class="n">باقة شهرية</div><div class="meta">٣٠ يوم</div></div><div class="meta">٤٥٠ ج.م</div></div>
-        </div>
-        <button class="btn" id="d2-confirm">تجديد «باقة شهرية»</button>
-        <div class="toast" id="d2-toast">تم التجديد (تجريبي) ✅</div>
-        <div class="note">أقل العناصر بصرية — دوس على أي صف</div>
+        <div class="row-item"><div><div class="n">باقة يومية</div><div class="meta">١ يوم</div></div><div class="meta">٢٠ ج.م</div></div>
+        <div class="row-item"><div><div class="n">باقة أسبوعية</div><div class="meta">٧ أيام</div></div><div class="meta">١٠٠ ج.م</div></div>
+        <div class="row-item"><div><div class="n">باقة شهرية</div><div class="meta">٣٠ يوم</div></div><div class="meta">٤٥٠ ج.م</div></div>
+        <div style="text-align:center"><span class="viewonly">عرض فقط</span></div>
+        <div class="note">أقل العناصر بصرية — للاطلاع فقط</div>
       </div>
     </div>
   </div>
 
-  <!-- ============ DESIGN 3: Tabs ============ -->
+  <!-- ============ DESIGN 3: Tabs (view only, tabs still switch) ============ -->
   <div>
     <div class="label">التصميم ٣ — تبويبات</div>
     <div class="phone" style="margin-top:10px">
@@ -131,25 +122,24 @@
             <div style="font-size:15px;font-weight:bold;color:#0f172a">باقة شهرية · نشط</div>
             <div style="font-size:12px;color:#64748b;margin-top:6px">تنتهي ١٤ يناير ٢٠٢٧</div>
           </div>
-          <button class="btn" id="d3-renew">تجديد الباقة</button>
+          <div style="text-align:center;margin-top:12px"><span class="viewonly">عرض فقط</span></div>
         </div>
         <div id="d3-panel-all" class="hidden-panel">
           <div class="grid3">
-            <div class="pkg" data-name="باقة يومية"><div class="n">باقة يومية</div><div class="d">١ يوم</div><div class="p">٢٠ ج.م</div></div>
-            <div class="pkg" data-name="باقة أسبوعية"><div class="n">باقة أسبوعية</div><div class="d">٧ أيام</div><div class="p">١٠٠ ج.م</div></div>
-            <div class="pkg" data-name="باقة شهرية"><div class="n">باقة شهرية</div><div class="d">٣٠ يوم</div><div class="p">٤٥٠ ج.م</div></div>
+            <div class="pkg"><div class="n">باقة يومية</div><div class="d">١ يوم</div><div class="p">٢٠ ج.م</div></div>
+            <div class="pkg"><div class="n">باقة أسبوعية</div><div class="d">٧ أيام</div><div class="p">١٠٠ ج.م</div></div>
+            <div class="pkg"><div class="n">باقة شهرية</div><div class="d">٣٠ يوم</div><div class="p">٤٥٠ ج.م</div></div>
           </div>
-          <button class="btn" id="d3-charge">شحن الباقة المختارة</button>
+          <div style="text-align:center;margin-top:12px"><span class="viewonly">عرض فقط</span></div>
         </div>
-        <div class="toast" id="d3-toast">تم (تجريبي) ✅</div>
-        <div class="note">دوس على التبويبات عشان تتنقل</div>
+        <div class="note">دوس على التبويبات عشان تتنقل بين العرضين</div>
       </div>
     </div>
   </div>
 
-  <!-- ============ DESIGN 4: Wallet + horizontal packages + history ============ -->
+  <!-- ============ DESIGN 4: Wallet + horizontal packages + history (view only) ============ -->
   <div>
-    <div class="label">التصميم ٤ — محفظة + شريط أفقي + سجل</div>
+    <div class="label">التصميم ٤ — محفظة + باقات + سجل</div>
     <div class="phone" style="margin-top:10px">
       <div class="notch">RQ · الباقات</div>
       <div class="screen">
@@ -161,54 +151,25 @@
           <div class="expiry">تنتهي ١٤ يناير ٢٠٢٧ · نشط</div>
         </div>
         <div class="section-title">باقات تانية</div>
-        <div class="hscroll" id="d4-chips">
-          <div class="pkg" data-name="باقة يومية"><div class="n">يومية</div><div class="d">١ يوم</div><div class="p">٢٠ ج.م</div></div>
-          <div class="pkg" data-name="باقة أسبوعية"><div class="n">أسبوعية</div><div class="d">٧ أيام</div><div class="p">١٠٠ ج.م</div></div>
-          <div class="pkg" data-name="باقة شهرية"><div class="n">شهرية</div><div class="d">٣٠ يوم</div><div class="p">٤٥٠ ج.م</div></div>
+        <div class="hscroll">
+          <div class="pkg"><div class="n">يومية</div><div class="d">١ يوم</div><div class="p">٢٠ ج.م</div></div>
+          <div class="pkg"><div class="n">أسبوعية</div><div class="d">٧ أيام</div><div class="p">١٠٠ ج.م</div></div>
+          <div class="pkg"><div class="n">شهرية</div><div class="d">٣٠ يوم</div><div class="p">٤٥٠ ج.م</div></div>
         </div>
         <div class="section-title">سجل الشراء</div>
         <div class="history-item"><span>باقة شهرية</span><span>١٥ ديسمبر ٢٠٢٦ — ٤٥٠ ج.م</span></div>
         <div class="history-item"><span>باقة أسبوعية</span><span>٢٠ نوفمبر ٢٠٢٦ — ١٠٠ ج.م</span></div>
-        <div class="toast" id="d4-toast">تم الاختيار (تجريبي) ✅</div>
+        <div style="text-align:center"><span class="viewonly">عرض فقط</span></div>
         <div class="note">الباقة + المتاحة + السجل في صفحة واحدة</div>
       </div>
     </div>
   </div>
 
 </div>
-<p class="note">نموذج تجريبي تفاعلي — افتحه في المتصفح على الموبايل أو الكمبيوتر. الاختيار النهائي هيتم ببرمجه React جوه التطبيق.</p>
+<p class="note">نموذج تجريبي — صفحة عرض فقط للجراج. الشحن والتجديد بيتم من لوحة الأدمن أو المندوب.</p>
 
 <script>
-  function toast(id) {
-    var el = document.getElementById(id);
-    el.classList.add('show');
-    setTimeout(function () { el.classList.remove('show'); }, 2000);
-  }
-  function selectable(containerId, onSelect) {
-    var container = document.getElementById(containerId);
-    container.addEventListener('click', function (e) {
-      var item = e.target.closest('.pkg, .row-item');
-      if (!item) return;
-      container.querySelectorAll('.pkg, .row-item').forEach(function (el) { el.classList.remove('sel'); });
-      item.classList.add('sel');
-      if (onSelect) onSelect(item);
-    });
-  }
-
-  // Design 1
-  selectable('d1-grid', function (item) {
-    document.getElementById('d1-confirm').textContent =
-      'تأكيد شحن «' + item.dataset.name + '» — ' + item.dataset.price + ' ج.م';
-  });
-  document.getElementById('d1-confirm').addEventListener('click', function () { toast('d1-toast'); });
-
-  // Design 2
-  selectable('d2-list', function (item) {
-    document.getElementById('d2-confirm').textContent = 'تجديد «' + item.dataset.name + '»';
-  });
-  document.getElementById('d2-confirm').addEventListener('click', function () { toast('d2-toast'); });
-
-  // Design 3
+  // Design 3 only: tabs switch between the two views (viewing, no charging).
   var d3Current = document.getElementById('d3-tab-current');
   var d3All = document.getElementById('d3-tab-all');
   var d3PanelCurrent = document.getElementById('d3-panel-current');
@@ -220,15 +181,6 @@
   d3All.addEventListener('click', function () {
     d3All.classList.add('active'); d3Current.classList.remove('active');
     d3PanelAll.classList.remove('hidden-panel'); d3PanelCurrent.classList.add('hidden-panel');
-  });
-  selectable('d3-panel-all');
-  document.getElementById('d3-renew').addEventListener('click', function () { toast('d3-toast'); });
-  document.getElementById('d3-charge').addEventListener('click', function () { toast('d3-toast'); });
-
-  // Design 4
-  selectable('d4-chips', function (item) {
-    document.getElementById('d4-toast').textContent = 'اخترت «' + item.dataset.name + '» (تجريبي) ✅';
-    toast('d4-toast');
   });
 </script>
 </body>
