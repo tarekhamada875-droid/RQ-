@@ -301,10 +301,6 @@ showToast('تعذر تسجيل الدخول. يرجى المحاولة مرة أ
         ? previousAttempt.idempotencyKey
         : (globalThis.crypto?.randomUUID?.() || `garage-create-${Date.now()}-${Math.random().toString(36).slice(2)}`);
       garageCreationAttemptRef.current = { fingerprint: requestFingerprint, idempotencyKey };
-      // Audit fix (2026-11-21): the delegate path strips data.pin (the Worker
-      // generates one server-side and rejects client pins), so creation
-      // validation must skip the 5-digit PIN rule — otherwise every delegate
-      // garage creation failed client-side before reaching the server.
       const result = await garageService.createGarage(data, idempotencyKey, isDelegateCreation ? { skipPinRequirement: true } : undefined);
 
       if (result.success) {

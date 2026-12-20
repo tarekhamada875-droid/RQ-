@@ -13,9 +13,6 @@ import { useSubscriberForm } from './subscribers/useSubscriberForm';
 import { FastInput } from '../ui/FastInput';
 import { Arrive } from '../ui/Arrive';
 
-// Audit F-7 (Phase 3, 2026-11-26): the local parseDateKey copy was deleted —
-// the shared export from utils/dates.ts is now the single definition. Same
-// behavior (safeDate fallback on invalid input), one home.
 
 export type SubscriberStatus = {
   label: string;

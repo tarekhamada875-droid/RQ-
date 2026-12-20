@@ -27,11 +27,6 @@ vi.mock('../../utils/ThemeContext', () => ({
   useTheme: () => ({ theme: 'light' }),
 }));
 
-// PERF (owner plan 2026-12-01): render-count probe around the REAL keyboard.
-// The probe is memo-wrapped so it bails out under exactly the same condition
-// the real memoized LicensePlateKeyboard bails out (identical props) — i.e. it
-// observes whether RegistrationCard keeps the keyboard's props referentially
-// stable across background re-renders (garage snapshots, echo churn).
 const keyboardSpy = vi.hoisted(() => ({ renders: 0 }));
 vi.mock('./LicensePlateKeyboard', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./LicensePlateKeyboard')>();
@@ -747,9 +742,6 @@ describe('RegistrationCard fly-to-plate slots (owner spec 2026-12-02)', () => {
     expect(plateDisplay.className).toContain('border-amber-600');
   });
 
-  // AUDIT (owner request 2026-12-02): unmounting the card mid-flight (garage
-  // switch, logout) must cancel every tracked Web Animation — no onfinish
-  // closure may run against detached DOM or dead state after teardown.
   describe('unmount teardown (audit 2026-12-02)', () => {
     const fakeAnims: Array<{ cancel: ReturnType<typeof vi.fn> }> = [];
 
@@ -842,9 +834,6 @@ describe('RegistrationCard fly-to-plate slots (owner spec 2026-12-02)', () => {
       );
     });
 
-    // Owner decision (2026-12-16, after live testing): NOTHING flies on
-    // checkout — the receipt and the delete bar stay completely still, no
-    // body clone of any kind, and the confirm fires on the tap beat.
     it('checkout confirm fires on the tap beat and nothing flies (no body clone)', async () => {
       (HTMLElement.prototype as any).animate = function () {
         return { finished: { catch: () => {} }, cancel: vi.fn(), onfinish: null };

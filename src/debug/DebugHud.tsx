@@ -15,11 +15,6 @@ import { getNetworkProbeSnapshot, startNetworkProbe, type ProbeSnapshot } from '
 type HudPhase = 'idle' | 'exporting' | 'done';
 
 export function DebugHud({ enabled = false }: { enabled?: boolean }) {
-  // Audit fix (2026-11-21): the HUD (and its debug-file export, which embeds
-  // sessionId / UA / URL) previously rendered for EVERY user. It now mounts
-  // only when the app is opened with ?debug=1 in the URL (see main.tsx).
-  // `enabled` is fixed at boot from the URL; hooks below run unconditionally
-  // (rules of hooks) and the early return sits after them.
   const [count, setCount] = useState(debugRecorder.count);
   const [net, setNet] = useState<ProbeSnapshot | null>(null);
   const [open, setOpen] = useState(false);

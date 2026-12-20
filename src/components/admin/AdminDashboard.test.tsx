@@ -21,10 +21,6 @@ vi.mock('../../services/garageDeletionService', () => ({
   garageDeletionFailureMessage: garageDeletionFailureMessageMock
 }));
 
-// Phase 1 (owner audit #1 + #2): AdminDashboard now polls the server-
-// authoritative pending queues on mount. These are unit tests of dashboard
-// behavior, not of the queue fetch — pin a resolved empty snapshot so the
-// jsdom environment never issues a real (always-failing) network call.
 vi.mock('../../services/adminBillingService', () => ({
   adminBillingService: {
     getPendingQueues: vi.fn().mockResolvedValue({
@@ -153,10 +149,6 @@ const renderDashboardForGarageCreation = async (
 };
 
 const fillAddGarageDraft = () => {
-  // PERF (audit 2026-11-08): FastInput uses a native 'input' event listener,
-  // not React's onChange. fireEvent.change fires a React synthetic 'change'
-  // event which FastInput doesn't see. We must set the DOM value directly,
-  // dispatch a native 'input' event, then blur to trigger onCommit.
   const fill = (placeholder: string, value: string) => {
     const input = screen.getByPlaceholderText(placeholder) as HTMLInputElement;
     input.value = value;

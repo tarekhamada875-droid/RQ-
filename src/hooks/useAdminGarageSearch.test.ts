@@ -1,12 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 
-// Phase 3 (owner connected-audit plan): the server-search hook must debounce
-// the header field, return null results below the 2-char minimum (local filter
-// fallback), expose the server result set above it, and fail LOUD on errors
-// (searchError + results stay null → amber retry strip, never a silent
-// pretend-the-local-filter-is-complete answer). A retry token re-runs the
-// last query.
 
 vi.mock('../services', () => ({
   garageService: {

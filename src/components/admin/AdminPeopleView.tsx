@@ -64,9 +64,6 @@ export const AdminPeopleView = memo(({
   const [delegateForm, setDelegateForm] = useState({ name: '', phone: '', pin: '' });
   const [delegatePinError, setDelegatePinError] = useState('');
   const { isLoading: isSubmittingDelegate, run: runCreateDelegate } = useAsyncAction();
-  // PERF (audit 2026-11-08): FastInput imperative handle so the "generate
-  // safe PIN" button can imperatively set the PIN field's DOM value
-  // without going through a controlled-value round-trip.
   const pinInputRef = useRef<FastInputHandle>(null);
 
   const handleCreateDelegate = async (e: React.FormEvent) => {

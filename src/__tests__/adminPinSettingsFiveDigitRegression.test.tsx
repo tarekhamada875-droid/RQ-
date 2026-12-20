@@ -11,11 +11,6 @@ const { apiFetch, isPinTaken, updateAdminPin } = vi.hoisted(() => ({
 vi.mock('../api/apiClient', () => ({ apiFetch }));
 vi.mock('../services', () => { const _svc = { isPinTaken, updateAdminPin }; return { garageService: _svc, garageDeletionService: _svc, delegateService: _svc, adminService: _svc, authService: _svc }; });
 
-// PERF (audit 2026-11-08): FastInput uses a native 'input' event listener,
-// not React's onChange. fireEvent.change fires a React synthetic 'change'
-// event which FastInput doesn't see. To fill a FastInput in tests, we must
-// set the DOM value directly and dispatch a native 'input' event, then
-// blur to trigger onCommit.
 const fillFastInput = (input: HTMLElement, value: string) => {
   const el = input as HTMLInputElement;
   el.value = value;

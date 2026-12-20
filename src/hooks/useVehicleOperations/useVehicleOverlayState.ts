@@ -14,8 +14,6 @@ import { Vehicle } from '../../types';
 export function useVehicleOverlayState() {
   const [selectedVehicle, setSelectedVehicle] = useState<Vehicle | null>(null);
 
-  // Audit D6 (Phase 7, 2026-11-06): close all overlays before opening a
-  // new one — "two modals open" becomes impossible.
   const closeAllOverlays = () => {
     setShowSubscriberWarning(false);
   };

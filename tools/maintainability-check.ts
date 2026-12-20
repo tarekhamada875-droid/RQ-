@@ -15,11 +15,6 @@ if (!existsSync(wranglerConfig) || statSync(wranglerConfig).size === 0) {
   if (!content.includes('"nodejs_compat"')) fail('wrangler.toml must enable nodejs_compat.');
 }
 
-// Audit fix (2026-11-21): deploys use wrangler.deploy.toml (dist/worker.js +
-// cron + observability), while the checks above pin the
-// DEV config (wrangler.toml). A silent edit that drops the cron or
-// observability from the DEPLOY config would remove the nightly cleanups /
-// observability with no error anywhere. Pin the deploy-critical lines here.
 const deployConfig = resolve(root, 'wrangler.deploy.toml');
 if (!existsSync(deployConfig)) {
   fail('wrangler.deploy.toml must exist — it is the config production deploys use.');

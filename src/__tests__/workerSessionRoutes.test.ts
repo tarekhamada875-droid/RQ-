@@ -389,9 +389,6 @@ describe('Worker session lifecycle routes', () => {
   });
 
   it('paginates through >450 sessions without OOM (audit N12)', async () => {
-    // Audit N12 (Phase 4, 2026-11-06): the sweep must handle more sessions
-    // than one page size without OOM or an infinite loop. Seed 500 garage
-    // sessions (more than one 450-doc page) and verify all are invalidated.
     const db = await armD1();
     await seedAdminEntity(db);
     await seedD1Session(db, { uid: 'admin-uid', sessionId: 'session-a', role: 'admin', entityId: 'auth_pin' });

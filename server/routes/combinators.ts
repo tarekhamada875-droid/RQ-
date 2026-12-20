@@ -42,7 +42,6 @@ export function withErrorHandler<T>(
     } catch (err: any) {
       console.error(`[Worker ${label}] Error:`, err);
 
-      // Phase 0/N3: structured 409 for rate-change cooldown
       if (err?.message === 'RATE_CHANGE_COOLDOWN_ACTIVE') {
         return c.json({
           success: false,

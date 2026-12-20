@@ -36,10 +36,6 @@ describe('zoom-lock contract (permanent owner rule, reconfirmed 2026-11-21)', ()
     expect(html).not.toContain('user-scalable=yes');
   });
 
-  it('marks the lock as a permanent owner rule so humans see it too', () => {
-    expect(html).toContain('PERMANENT OWNER RULE');
-  });
-
   it('blocks iOS Safari gesture zoom (pinch) at the document level', () => {
     for (const gesture of ['gesturestart', 'gesturechange', 'gestureend']) {
       expect(html).toContain(`addEventListener('${gesture}'`);

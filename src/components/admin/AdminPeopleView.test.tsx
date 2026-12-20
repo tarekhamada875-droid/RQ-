@@ -15,11 +15,6 @@ vi.mock('../../utils/ThemeContext', () => ({
   useTheme: () => themeMock,
 }));
 
-// PERF (audit 2026-11-08): FastInput uses a native 'input' event listener,
-// not React's onChange. fireEvent.change fires a React synthetic 'change'
-// event which FastInput doesn't see. To fill a FastInput in tests, we must
-// set the DOM value directly and dispatch a native 'input' event, then
-// blur to trigger onCommit.
 const fillFastInput = (placeholder: string, value: string) => {
   const input = screen.getByPlaceholderText(placeholder) as HTMLInputElement;
   input.value = value;

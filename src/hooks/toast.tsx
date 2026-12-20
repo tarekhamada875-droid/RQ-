@@ -56,9 +56,6 @@ const FLASH_STYLES: Record<ToastType, { backdrop: string; circle: string; icon: 
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toast, setToast] = useState<ToastState | null>(null);
-  // Audit D8 (Phase 7, 2026-11-06): keep a ref to the active timeout
-  // so a second toast within its lifetime doesn't get killed early by
-  // the first toast's timer.
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const exitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -79,10 +76,6 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       clearTimeout(exitTimerRef.current);
       exitTimerRef.current = null;
     }
-    // Audit finding 8 (owner-approved 2026-12-13): every error toast is
-    // audible, not just the vehicle-operations failures. Success stays
-    // silent (check-in/out already play their own sounds) and info stays
-    // silent by design — one consistent rule: red = sound.
     if (type === 'error') soundManager.play('error');
     setToast({ message, type, leaving: false });
     timerRef.current = setTimeout(() => {

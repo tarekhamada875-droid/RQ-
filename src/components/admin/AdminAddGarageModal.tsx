@@ -60,9 +60,6 @@ export const AdminAddGarageModal: React.FC<AdminAddGarageModalProps> = ({
   });
   const [localPin, setLocalPin] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  // PERF (audit 2026-11-08): FastInput imperative handle so the "generate
-  // safe PIN" button and form-reset can imperatively set the PIN field's
-  // DOM value without going through a controlled-value round-trip.
   const garagePinInputRef = useRef<FastInputHandle>(null);
 
   useEffect(() => {

@@ -70,17 +70,6 @@ export function hashPinWithUniqueSalt(cleanPinStr: string, saltHex?: string): st
   return `$scrypt$N=${N},r=${r},p=${p}$${actualSaltHex}$${derived}`;
 }
 
-// PERF (owner debug audit 2026-11-17, finding F3): both lookup-hash functions
-// run scryptSync (N=16384), which costs ~100ms+ of CPU inside a Workers
-// isolate. The availability check and the PIN login flow each recomputed the
-// SAME hash up to 6-7 times per request (once per queried collection plus the
-// retirement check), burning ~1.1s of pure CPU on
-// /api/auth/check-pin-availability (measured serverMs=1145). scrypt is
-// deterministic for a fixed (pin, salt) pair, so lookup hashes are memoized
-// in a bounded per-isolate map. Only LOOKUP hashes are cached — the values
-// already stored as Firestore doc ids in pin_reservations/ — never password
-// verification hashes, which use a unique random salt per PIN. Cache keys are
-// fast SHA-256 digests of (salt|pin), so raw PINs never linger in memory.
 const lookupHashCache = new Map<string, string>();
 const LOOKUP_HASH_CACHE_MAX = 2000;
 

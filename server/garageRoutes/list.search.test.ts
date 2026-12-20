@@ -1,14 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-// Phase 3 (owner connected-audit plan): server-side admin search wiring test.
-// GET /api/garages?q= switches into search mode for admins — ONE single-field
-// prefix lookup (phone for digits-only input, nameKey otherwise), pending
-// garages excluded, newest first. Delegates and short queries fall through to
-// the normal paginated page.
-//
-// Firebase erasure PR 2 batch 4 (2026-12-08): the Firestore collection
-// queries were deleted — search now runs through garageSearchDoor against
-// real D1 rows, so the harness seeds TestD1 instead of mocking collections.
 
 vi.mock('../sessionInfrastructure', () => ({
   requireWorkerAuth: vi.fn((_c: any, next: () => any) => next()),

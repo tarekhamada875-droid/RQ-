@@ -223,13 +223,6 @@ describe('debugRecorder summary and hygiene', () => {
   });
 });
 
-// AUDIT EXTENSION (2026-11-19): auth + session helpers cover the Firebase
-// Auth + session-coordinator pipeline that lives outside apiFetch. A hung
-// login previously produced a debug file with 0 API calls + 0 errors + 0
-// auth/session events — no signal at all. These tests pin the contract:
-// events land in the right category, msSinceBoot is stamped so the gap
-// between *_begin and the next event is the actual hang duration, and
-// getSummary surfaces them so a clipboard-share shows the hang too.
 describe('debugRecorder auth + session helpers (audit extension)', () => {
   beforeEach(() => {
     debugRecorder.clear();

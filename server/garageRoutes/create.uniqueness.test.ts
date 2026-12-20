@@ -1,15 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-// Phase 1.3 wiring test (owner connected-audit fix plan, 2026-12-05):
-// POST /api/garages/create must reject duplicate garage identities with
-// distinct error codes, resolved through the REAL mapDomainErrorToStatus so
-// the client contract (error === code) is pinned. Uniqueness is checked
-// INSIDE the create door (race-safe), and the stored garage row carries
-// the normalized `nameKey` the guard queries against.
-//
-// Firebase erasure PR 2 batch 4 (2026-12-08): the Firestore transaction was
-// deleted — uniqueness now runs against real D1 rows through createGarageDoor,
-// so the harness seeds TestD1 instead of mocking collections.
 
 vi.mock('../sessionInfrastructure', () => ({
   requireWorkerAuth: vi.fn((_c: any, next: () => any) => next()),

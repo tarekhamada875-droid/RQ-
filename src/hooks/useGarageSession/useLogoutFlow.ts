@@ -76,11 +76,6 @@ export function useLogoutFlow({
         // login starts a fresh attempt budget, so at session teardown every
         // logout_attempts:* key on this device is dead weight.
         const isLogoutAttemptKey = key.startsWith('logout_attempts:');
-        // Audit fix (2026-11-21): subscriber drafts (plate / owner name /
-        // phone) are customer PII written by the subscriber form. They were
-        // NOT covered by the app_* purge, so after logout the next garage
-        // logging into this device saw the PREVIOUS garage's customers
-        // pre-filled in the subscriber form.
         const isSubscriberDraftKey = key === 'sub_plate' || key === 'sub_name' || key === 'sub_phone';
         if (isAppKey || isLogoutAttemptKey || isSubscriberDraftKey) {
           try { localStorage.removeItem(key); } catch { /* Continue clearing other keys. */ }
@@ -117,17 +112,6 @@ export function useLogoutFlow({
       console.warn('تعذر إكمال تحرير الجلسة قبل انتهاء المهلة.', error);
     } finally {
       if (releaseTimeout) clearTimeout(releaseTimeout);
-      // PERF (2026-11-20, owner login-latency investigation), updated for the
-      // device-session migration (Phase 1 PR 2, 2026-12-06): no credential
-      // reset happens on logout. The stored Worker-issued session token is
-      // kept: after release-session it can only reach /api/auth/verify-pin
-      // (its device doc is inactive, so data routes 401 exactly as the old
-      // anonymous Firebase token did), and the next login upgrades it in
-      // place — no re-bootstrap round trip, no orphaned identities.
-      //
-      // SECURITY: this does not weaken security. The pre-login token resolves
-      // no device doc and carries no role; the Worker's PIN verification and
-      // session claim still gate access to actual data.
       logoutInProgressRef.current = false;
       setIsLoggingOut(false);
     }
@@ -149,14 +133,6 @@ export function useLogoutFlow({
     }
   }, [showToast]);
 
-  // Audit F-4 (Phase 3b, 2026-11-26): for garage-owner sessions, the session
-  // guard no longer attaches its own onSnapshot to garages/{id} — the data-feed
-  // listener in useGarageSync is the single listener and also handles account
-  // deletion/disabling detection. This callback is invoked by the feed when it
-  // receives a fresh (non-cached) snapshot where the garage doc no longer
-  // exists. It performs the exact same toast + force-logout the guard used to
-  // do, just routed through the feed's single onSnapshot instead of a
-  // redundant second one.
   const handleAccountRevoked = useCallback(() => {
     showToast('عذراً، تم حذف أو تعطيل هذا الحساب من قبل مدير النظام.', 'error');
     void handleLogout(true);

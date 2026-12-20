@@ -1,16 +1,5 @@
 import { describe, expect, it } from 'vitest';
 
-// Audit regression (2026-11-21): idempotency_records and deactivated
-// session_index documents were written forever — the database grows without
-// bound. The once-a-day cleanup self-gates to a Cairo window (04:00–04:04)
-// so the daily cron ticks inside it are the only ones that do work.
-//
-// Firebase erasure PR 2 batch 10 (2026-12-08): the Firestore drain helpers
-// (runGrowthCleanupOncePerDay + families) were deleted — D1's nightly TTL
-// sweep (runNightlyTtlCleanupD1) replaced them. What survives here is the
-// DST-safe window gate cloudflareWorker.ts uses to decide whether a cron
-// tick is "the" daily tick; the tests pin its Cairo wall-clock semantics
-// across both DST phases.
 
 import { isGrowthCleanupWindow } from './growthCleanup';
 

@@ -12,8 +12,6 @@ interface ApiClientOptions {
   headers?: Record<string, string>;
   signal?: AbortSignal;
   timeoutMs?: number;
-  // PERF (owner debug audit 2026-11-17, finding F7): opt-in stale-while-
-  // revalidate TTL for shareable GETs. See the SWR cache block below.
   cacheTtlMs?: number;
 }
 
@@ -85,34 +83,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 // The /api/auth/device-session bootstrap call itself is excluded from
 // attaching a token (it must never recurse into bootstrapping).
 
-// PERF (owner debug audit 2026-11-17, finding F2): the first admin screen load
-// fired the SAME GETs twice at the same instant (garages list + delegates list,
-// started 3-4ms apart from two components mounting together) — two full round
-// trips and two copies of the same ~9KB answer. Identical in-flight GETs are
-// now shared ("single-flight"): a second caller with the same key receives the
-// same response instead of paying a second round trip. This is NOT a cache:
-// once the request settles the entry is dropped and the next call hits the
-// network exactly as before, so freshness semantics are unchanged. The key
-// includes the signed-in uid (different users never share a response — see
-// apiClient.test.ts "different users") plus custom headers/timeout so call
-// variants stay separate.
-// PERF (owner debug audit 2026-11-17, finding F7): every time the tab came
-// back (or the admin shell re-initialized), the app re-validated the session
-// and re-downloaded the same bootstrap reads (/api/system-config, admin
-// garages page, admin delegates page) — 6 full cycles in one 18-minute
-// session, ~1-1.5s of waiting each time, because config listeners refetch on
-// every rq-session-ready event. An opt-in stale-while-revalidate cache fixes
-// the wait:
-//   - opt-in per call via `cacheTtlMs` — all other endpoints behave as before
-//   - within the TTL the cached value answers IMMEDIATELY and a background
-//     revalidation refreshes the copy for the next caller (throttled so
-//     simultaneous mounts can't stampede the endpoint)
-//   - beyond the TTL the call falls through to a normal blocking fetch
-//   - every non-auth mutation (POST/PUT/PATCH/DELETE) bumps a generation
-//     counter AND clears the cache: in-flight GETs started before the
-//     mutation are split off (new single-flight key) so neither the cache nor
-//     a joining caller can ever serve pre-mutation data
-//   - memory-only, keyed per signed-in uid; never persisted
 const swrCache = new Map<string, { value: unknown; storedAt: number; revalidatedAt: number }>();
 let swrCacheGeneration = 0;
 const SWR_REVALIDATE_MIN_GAP_MS = 5000;

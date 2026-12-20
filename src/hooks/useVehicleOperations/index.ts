@@ -33,23 +33,12 @@ export function useVehicleOperations({
   showToast,
   closeKeyboard,
 }: UseVehicleOperationsProps) {
-  // AUDIT F-1 (2026-11-26): the hook no longer subscribes to the 60-second
-  // server-time tick. Entry timestamps read getNow() at confirm time.
-  // Previously `now` sat in confirmCheckOut's dependency array, so every tick
-  // produced a new callback → a new memoized operations object → new context
-  // values → a full re-render of the active dashboard (~1,440 wasted renders
-  // per device per day while idle). The ticking clock remains only where it
-  // is actually displayed: the checkout receipt's elapsed time.
   const getNow = useServerTimeGetNow();
   // The plate draft was moved to RegistrationCard local state. The draft no
   // longer lives in this hook (a context bucket), so every keystroke only
   // re-renders RegistrationCard, not the whole app.
   const overlay = useVehicleOverlayState();
   const { isTransactionLocked, acquireTransactionLock, releaseTransactionLock } = useTransactionLock(overlay.isLoading);
-  // PERF (owner plan 2026-12-01): Worker-confirmed echo of inside vehicles,
-  // so RegistrationCard can show the red checkout button on the keystroke
-  // itself (zero debounce / zero network wait) with zero extra Firestore
-  // reads. See useKnownInsideVehicles.ts for the full rationale.
   const { knownInside, markCheckedIn, markLeft } = useKnownInsideVehicles();
 
   const deletingVehicleRef = useRef<string | null>(null);
@@ -164,12 +153,6 @@ export function useVehicleOperations({
       // was written, defended and preserved — and read by nothing.
       soundManager.play('checkIn');
 
-      // PERF (owner plan 2026-12-01): record the Worker-confirmed vehicle in
-      // the instant-lookup echo. The response payload is authoritative
-      // (server entryTime / type / isSubscriber); the local fallback only
-      // covers a Worker response that omits the vehicle object. This makes
-      // the NEXT typing of this plate flip to the red checkout button on
-      // the keystroke itself, with no read and no wait.
       const confirmedVehicle = (serverData as any)?.vehicle;
       if (confirmedVehicle?.plateNumberRaw || confirmedVehicle?.id) {
         markCheckedIn({
@@ -307,9 +290,6 @@ export function useVehicleOperations({
       // the notebook is the only truth for counts and revenue (see check-in).
       overlay.setSelectedVehicle(null);
       soundManager.play('checkOut');
-      // PERF (owner plan 2026-12-01): the car left — drop it from the
-      // instant-lookup echo so retyping the plate does not flash the red
-      // checkout button for a car that is already outside.
       markLeft(vehicleToOut.id);
     } catch (error: any) {
       if (error?.message === 'Operation already in progress') {
@@ -424,8 +404,6 @@ export function useVehicleOperations({
       overlay.setSelectedVehicle(null);
       soundManager.play('checkOut');
       showToast('اللوحة اتمسحت بنجاح', 'success');
-      // PERF (owner plan 2026-12-01): a deleted inside car is gone — drop
-      // it from the instant-lookup echo too.
       if (isInside) markLeft(vehicleToDelete.id);
     } catch (err: any) {
       // VEHICLE_DELETE_WINDOW_EXPIRED is gone forever (Delete Anytime,

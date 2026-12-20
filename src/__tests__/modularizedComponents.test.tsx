@@ -113,13 +113,6 @@ const renderWithTheme = (ui: React.ReactElement) => {
   return render(<ThemeProvider><ToastProvider>{ui}</ToastProvider></ThemeProvider>);
 };
 
-// PERF (audit 2026-11-08): FastInput uses a native 'input' event listener,
-// not React's onChange. fireEvent.change fires a React synthetic 'change'
-// event which FastInput doesn't see. To fill a FastInput in tests, we must
-// set the DOM value directly and dispatch a native 'input' event, then
-// blur to trigger onCommit.
-//
-// (Kept as a note for the next person who needs to fill a FastInput here.)
 
 describe('Modularized Admin Components Integrity', () => {
   it('renders current non-wallet financial settings', () => {

@@ -49,9 +49,6 @@ interface GarageReportFallbackStats {
   const [monthlyError, setMonthlyError] = useState(false);
   const [monthlyDaysWithData, setMonthlyDaysWithData] = useState(0);
 
-  // Phase 5 sweep: the server car system is gone — the garage-private
-  // notebook history IS the truth. Reports always answer from the phone,
-  // with zero network.
   const useNotebookReports = true as const;
 
   useEffect(() => {

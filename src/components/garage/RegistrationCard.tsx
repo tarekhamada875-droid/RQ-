@@ -38,8 +38,6 @@ interface RegistrationCardProps {
  *  remains the authoritative verification for every valid typed plate. */
 const PLATE_LOOKUP_DEBOUNCE_MS = 250;
 
-// Owner decision 2026-12-13: animations never follow the device's
-// reduced-motion setting. The only gate left is Web Animations API support.
 
 export const RegistrationCard = memo(({
   isInputFocused,
@@ -80,11 +78,6 @@ export const RegistrationCard = memo(({
   const numHalfRef = useRef<HTMLDivElement | null>(null);
   const letHalfRef = useRef<HTMLDivElement | null>(null);
   const ghostRefs = useRef<(HTMLDivElement | null)[]>([]);
-  // AUDIT (owner request 2026-12-02): every Web Animation created by the fly
-  // physics is tracked here so a mid-flight unmount (garage switch, logout)
-  // cancels them deterministically. Without the teardown below, finished
-  // animations keep ticking on detached ghosts for ~300ms and their onfinish
-  // closures touch state after the component is gone.
   const activeAnimsRef = useRef<Set<Animation>>(new Set());
   // .finished guard: cancel() on unmount rejects the animation's finished
   // promise with the expected AbortError — silenced here, not per-call-site.
@@ -107,22 +100,8 @@ export const RegistrationCard = memo(({
   const [insideVehicleForPlate, setInsideVehicleForPlate] = useState<Vehicle | null>(null);
   const lookupGenerationRef = useRef(0);
 
-  // Owner decision (2026-12-16, after live testing): NO checkout animations
-  // and NO empty hand-off space — the plate display stays visible while the
-  // receipt is open (you keep seeing the car you are checking out), and on
-  // the confirm/delete beat the receipt, the delete bar, and the draft all
-  // reset in the same frame. Calculator semantics: tap → done → next.
   const plateCardRef = useRef<HTMLDivElement | null>(null);
 
-  // PERF (owner plan 2026-12-01, instant zero-delay checkout lookup):
-  // O(1) Map keyed by the normalized plate raw (the vehicle doc ID). Built
-  // with useMemo and rebuilt only when the echo list itself changes (a
-  // Worker-confirmed check-in / check-out / delete) — NOT on keystrokes.
-  // The keystroke handler does a synchronous Map.get() so the red checkout
-  // button appears on the same beat as the keystroke, with no debounce and
-  // no network wait. The debounced server verification below still runs
-  // afterwards for every valid plate (same 1 read as before), so a stale
-  // echo is corrected by the server response.
   const knownInsideMap = useMemo(() => {
     const map = new Map<string, Vehicle>();
     for (const v of knownInsideVehicles ?? []) {
@@ -326,10 +305,6 @@ export const RegistrationCard = memo(({
     };
   }, [isInputFocused, setIsInputFocused, inputRef, newPlateNumber]);
 
-  // AUDIT (owner request 2026-12-02): deterministic teardown. Unmounting while
-  // a ghost is mid-flight cancels every tracked animation immediately — no
-  // onfinish closure ever runs against detached DOM or dead state. Claims are
-  // dropped with it, so nothing can un-hide a slot after the card is gone.
   useEffect(() => {
     const anims = activeAnimsRef.current;
     sweepAllPlateFlights();
@@ -343,10 +318,6 @@ export const RegistrationCard = memo(({
     };
   }, []);
 
-  // PERF (owner plan 2026-12-01): one canonical draft-update path. Besides
-  // updating the draft it synchronously checks the instant-lookup echo Map
-  // — the red checkout button state is decided IN the keystroke handler,
-  // same beat as the key press, with zero debounce and zero reads.
   const applyPlateChange = useCallback((next: string) => {
     // Use getCleanPlate (display-safe, preserves Alef variants like أ)
     // NOT getRawPlate (which normalizes أ → ا for server-side matching).
@@ -363,8 +334,6 @@ export const RegistrationCard = memo(({
     );
   }, [knownInsideMap]);
 
-  // PERF (audit 2026-11-08): memoized so LicensePlateKeyboard's memo
-  // doesn't bail out on every render (which would re-render all 19 keys).
   const shakeHalf = useCallback((type: 'n' | 'l') => {
     const half = type === 'n' ? numHalfRef.current : letHalfRef.current;
     if (!half || !supportsFlight()) return;

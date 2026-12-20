@@ -99,7 +99,7 @@ describe('Worker PIN rate limiter', () => {
       d1State.db = null;
     });
 
-    // Batch 9: the PIN routes are D1-only, so every integration test arms
+    // the PIN routes are D1-only, so every integration test arms
     // D1 and seeds the admin pin there. The in-memory limiter stays.
     async function armD1() {
       const db = createTestD1();
@@ -147,11 +147,6 @@ describe('Worker PIN rate limiter', () => {
     });
 
     it('enforces the IP bucket before PIN lookup (audit N2: 5/min/IP)', async () => {
-      // Audit N2 (Phase 1, 2026-11-06): the IP bucket was tightened from
-      // 30 to 5 attempts/min. This test was previously called "enforces
-      // the account bucket before PIN lookup" and expected 10 successes
-      // before denial. Now the IP bucket (5) is the binding constraint,
-      // not the account bucket (10).
       await armD1();
       for (let attempt = 1; attempt <= 5; attempt += 1) {
         const response = await verifyPin('87654321', `failed-${attempt}`);
@@ -165,15 +160,6 @@ describe('Worker PIN rate limiter', () => {
     });
 
     it('enforces the per-target-PIN bucket regardless of IP/account (audit N2)', async () => {
-      // Audit N2 (Phase 1, 2026-11-06): the per-target-PIN bucket caps the
-      // rate at which any specific PIN value can be probed. Even with a
-      // fresh anonymous uid (so the account bucket is reset) AND a fresh
-      // IP (so the IP bucket is reset), the 16th attempt at the SAME PIN
-      // is denied.
-      //
-      // To isolate the target-PIN bucket, each attempt uses a distinct
-      // garage-token (so a distinct uid → fresh account bucket) and a
-      // distinct IP (so a fresh IP bucket).
       await armD1();
       const freshPin = '99999';
       for (let attempt = 1; attempt <= 15; attempt += 1) {
@@ -234,7 +220,7 @@ describe('Worker PIN rate limiter', () => {
         expect(requestedPaths).not.toContain('garages/worker-uid');
         expect(requestedPaths).not.toContain('delegate_sessions/worker-uid');
         expect(requestedPaths).not.toContain('garage_sessions/worker-uid');
-        // Batch 9: the login claim writes the D1 device row + index entry,
+        // the login claim writes the D1 device row + index entry,
         // and never touches the (retired, #937) root session docs.
         expect(requestedPaths).not.toContain('admin_sessions/worker-uid');
         expect(Number((await db.prepare("SELECT isActive FROM sessions WHERE uid = 'worker-uid' AND sessionId = 'anonymous-login-session'").first() as any)?.isActive)).toBe(1);
@@ -352,8 +338,6 @@ describe('Worker PIN rate limiter', () => {
     });
 
     it('rate-limits repeated PIN availability checks before lookup (audit N2: 5/min/IP)', async () => {
-      // Audit N2 (Phase 1, 2026-11-06): IP bucket tightened from 30 to 5.
-      // Previously 10 calls succeeded before denial; now 5 succeed.
       await armD1();
       const responses: Response[] = [];
       for (let index = 0; index < 5; index += 1) {

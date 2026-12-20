@@ -1,41 +1,8 @@
 # Enable native squash auto-merge on every non-draft PR targeting main.
-#
-# Rebuild (2026-12-04): the previous github-script + GraphQL version of this
-# workflow NEVER ran — every trigger in repo history failed at startup before
-# any step could execute, so green PRs always waited for a manual dashboard
-# merge. This version is the minimal, widely-used pattern: the gh CLI's
-# --auto flag performs the same native auto-merge enablement, and GitHub
-# itself merges the PR the moment branch protection/ruleset requirements
-# (Production Gate check) are satisfied.
-#
-# Note: pull_request_target runs the version of this file on the BASE branch,
-# so a change to this workflow is only exercised by the PR AFTER the one
-# that modifies it.
-#
-# Fix (2026-12-05): enablePullRequestAutoMerge requires the token to hold
-# contents: write as well — with contents: read only, GitHub rejects the
-# mutation with "Resource not accessible by integration".
-#
-# Fix (2026-12-10, owner request "make it solid forever"): the previous
-# "update BEHIND branches" step pushed a merge of main into the head branch
-# with the repo's GITHUB_TOKEN. GitHub never auto-runs workflows triggered
-# by a GITHUB_TOKEN push — the re-run Production Gate sat in
-# "action_required" until a human approved it, and because Production Gate
-# is the required check, the PR blocked forever on a check that would never
-# report (the #1056 stall). Bots must NEVER push to pull request branches.
-# A BEHIND PR is now updated through GitHub's update-branch endpoint
-# (2026-12-16, after Production Gate #3320 refused to deploy the #1134 merge):
-# GitHub itself performs the merge — the same operation the "Update branch"
-# button does — so the refreshed checks run normally and auto-merge completes
-# on green. A GITHUB_TOKEN git push is still forbidden (see above); the
-# endpoint is not a push, and CI runs for it. This guarantees every merge
-# commit is identical to a tree the PR Production Gate actually tested, so
-# deploy-after-merge's artifact-reuse check never refuses the deploy.
-# If the automatic update ever fails, the deduped comment below names the
-# one-click manual fix. Correctness of the merge is still enforced AFTER
-# merge: Production Gate on main verifies the actual merge commit and only
-# that verified artifact deploys (deploy-after-merge.yml), with
-# worker-rollback.yml as the escape hatch.
+# BEHIND branches are updated through GitHub's update-branch endpoint — never
+# a bot git-push, which would leave the required Production Gate check
+# pending forever. If the automatic update fails, a comment on the PR names
+# the one-click manual fix.
 
 name: Enable auto-merge for main PRs
 
@@ -61,10 +28,8 @@ jobs:
         run: |
           gh pr merge "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --auto --squash
 
-      # A bot git-push here would re-create the action_required stall (see the
-      # header). BEHIND is handled by GitHub's own update-branch endpoint
-      # instead: it performs the merge server-side, CI runs normally, and
-      # auto-merge completes once the refreshed checks are green.
+      # BEHIND is handled by GitHub's own update-branch endpoint: it merges
+      # server-side, CI runs normally, and auto-merge completes on green.
       - name: Update BEHIND branches through the merge API
         env:
           GH_TOKEN: ${{ github.token }}
@@ -87,5 +52,4 @@ jobs:
             '📊 هذه اللوحة أبطأ من main وتعذّر تحديثها تلقائيًا — اضغط زر **Update branch** على الـ PR.' \
             '' \
             'This branch is behind main and the automatic update failed. Press the **Update branch** button on the PR so the merge is tested against the latest main before it lands.')
-          gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body "$BODY"
           gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body "$BODY"

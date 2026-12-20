@@ -13,14 +13,6 @@ import { runOnlineMoment } from '../../../offline/onlineMoments';
 // unmount.
 const DRAFT_PERSIST_DEBOUNCE_MS = 400;
 
-// Audit F-7 (Phase 3, 2026-11-26): the local parseDateKey/formatDateKey copies
-// were deleted. The shared exports from utils/dates.ts are now the single
-// definitions. IMPORTANT behavior fix: this local copy previously fell back to
-// `new Date(dateKey)` (raw constructor → Invalid Date on bad strings) instead
-// of `safeDate(dateKey)` (→ now). That drift meant a bad subscriber expiry
-// value could produce a different expiry status on this edit screen vs. the
-// list/renew screens. The shared parser unifies the fallback to safeDate, so
-// all three screens now agree.
 
 type Duration = '1w' | '2w' | '1m' | 'custom';
 

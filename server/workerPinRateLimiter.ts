@@ -1,10 +1,5 @@
 export const WORKER_PIN_RATE_LIMIT_WINDOW_MS = 60_000;
 export const WORKER_PIN_ACCOUNT_MAX_ATTEMPTS = 10;
-// Audit N2 (Phase 1, 2026-11-06): tightened from 30 to 5 attempts/min per IP.
-// The previous 30/min limit meant a 30-IP botnet could try 900 PINs/min,
-// covering the 100k 5-digit PIN space in ~2 hours. At 5/min/IP, a 30-IP
-// botnet covers it in ~11 hours — and the per-target limit below makes
-// botnet size irrelevant for targeting a specific PIN.
 export const WORKER_PIN_IP_MAX_ATTEMPTS = 5;
 // NEW (audit N2): per-target-PIN rate limit. Even if an attacker has many
 // IPs, they can only try a SPECIFIC PIN value this many times per minute
@@ -239,9 +234,6 @@ export async function resetWorkerPinRateLimit(
     callLimiter(namespace, accountBucket, { action: 'reset' }),
     callLimiter(namespace, ipBucket, { action: 'reset' }),
   ];
-  // Audit N2: also reset the target-PIN bucket on successful auth, so a
-  // legit user who finally gets the right PIN doesn't leave a half-full
-  // bucket that throttles them next time they typo it.
   if (normalizedPin) {
     const targetBucket = await hashPinRateLimitBucket('target_pin', normalizedPin);
     buckets.push(callLimiter(namespace, targetBucket, { action: 'reset' }));

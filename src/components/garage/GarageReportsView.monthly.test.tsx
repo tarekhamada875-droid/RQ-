@@ -50,10 +50,8 @@ describe('GarageReportsView monthly revenue card', () => {
     expect(screen.getByText('إجمالي الإيرادات — آخر ٣٠ يوم')).toBeTruthy();
     expect(screen.getByText('ج.م')).toBeTruthy();
 
-    // Owner decision: the redundant "بيانات من … يوم خلال آخر ٣٠ يوم" note is gone.
     expect(screen.queryByText(/بيانات من/)).toBeNull();
 
-    // Owner decision: the decorative TrendingUp icon is gone from the monthly card.
     expect(container.querySelector('.lucide-trending-up')).toBeNull();
   });
 });

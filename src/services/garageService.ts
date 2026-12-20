@@ -39,11 +39,6 @@ export const garageService = {
     try {
       const params = new URLSearchParams({ limit: String(pageSize) });
       if (lastDocRef) params.set('cursor', lastDocRef);
-      // PERF (owner debug audit 2026-11-17, finding F7): the reset (first-page)
-      // fetch is the one repeated on every admin re-entry; a 60s SWR cache
-      // serves it instantly while a background revalidation refreshes it.
-      // Load-more pages always hit the network. Mutations clear the cache via
-      // apiClient, so post-edit refreshes stay fresh.
       const page = await apiFetch<WorkerGaragePage>(`/api/garages?${params.toString()}`, lastDocRef ? {} : { cacheTtlMs: 60_000 });
       return { garages: page.garages, lastDoc: page.nextCursor, hasMore: page.hasMore };
     } catch (error) {
@@ -53,9 +48,6 @@ export const garageService = {
     }
   },
 
-  // Phase 3 (owner connected-audit plan): server-side admin search. The
-  // Worker runs nameKey + phone prefix range queries so results cover ALL
-  // garages, not just the pages the client happens to have loaded.
   searchAdminGarages: async (query: string): Promise<Garage[]> => {
     const params = new URLSearchParams({ limit: '50', q: query.trim() });
     const page = await apiFetch<WorkerGaragePage>(`/api/garages?${params.toString()}`);
@@ -148,10 +140,6 @@ export const garageService = {
         // Fallback or detailed error handled by server, we can match and format
         return { success: false, error: 'رمز الدخول مستخدم بالفعل' };
       }
-      // Phase 1.3 (owner connected-audit): the Worker is now authoritative for
-      // garage name/phone uniqueness (server/garageIdentity.ts). Map its
-      // distinct codes to Arabic user-facing messages instead of leaking
-      // raw error codes into the admin/delegate toast.
       if (err.message === 'GARAGE_NAME_TAKEN') {
         return { success: false, error: 'اسم الجراج مستخدم بالفعل في جراج آخر' };
       }
@@ -188,12 +176,6 @@ export const garageService = {
     }
   },
 
-  // Phase 2 (owner connected-audit plan): admin maintenance healer - recount
-  // inside vehicles from the actual vehicle records and heal both counter
-  // copies (garage doc + maintained summary) server-side. Returns the
-  // authoritative post-recalc count.
-  // BFF read (Phase 5): the Worker's garage detail route is the single read
-  // path; a 404 maps to null exactly like the removed direct getDoc.
   getGarageById: async (id: string): Promise<Garage | null> => {
     try {
       const data = await apiFetch<{ success: boolean; garage: Garage }>(`/api/garages/${encodeURIComponent(id)}`);

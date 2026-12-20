@@ -2,15 +2,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestD1, type TestD1 } from '../server/db/testD1';
 import { insertGarage } from '../server/db/repos/garages';
 
-// Phase 1 regression (owner connected-audit findings #1 + #2, 2026-12-05):
-// the admin's pending-garage queue used to be DERIVED from the paginated UI
-// list (first 50 garages by __name__), so pending garages outside the loaded
-// pages silently vanished from the Requests queue and the tab badge — and
-// fetch errors were swallowed into a false "all clear" on the money queue.
-// GET /api/admin/pending-queues
-// queries both tables DIRECTLY by status and reports explicit hasMore
-// flags, so the queue is complete regardless of what the UI list loaded.
-// Firebase erasure PR 2 batch 8: D1 is the only backend.
 
 vi.mock('../server/sessionInfrastructure', () => ({
   requireWorkerAuth: vi.fn((_c, next) => next()),

@@ -36,10 +36,6 @@ const DEFAULT_TAP_COOL_DOWN_MS = 700;
 // reverts silently. No rings, no tape, no shake — the plate is the only
 // actor in the garage (owner rule).
 const ARM_REVERT_MS = 4000;
-// Owner decision (2026-12-19, after live testing): the delete follows the
-// finger 1:1 and completes ONLY when the finger itself reaches the end of
-// the track — no auto-race, no flinging, no delete on an early lift.
-// Lifting earlier rubber-bands back.
 const DELETE_COMPLETE_AT = 0.97;
 const DELETE_SNAP_DENY_AT = 0.3;
 // The payoff beat: knob glides out and the fill floods before onDelete fires.
@@ -83,10 +79,6 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
   // slide. Subscribers are excluded (their price panel is not a 0 price).
   const isFreeGraceExit = !vehicle.isSubscriber && diffMs < VEHICLE_COST_GRACE_WINDOW_MS;
 
-  // Owner decision (2026-12-16, after live testing): NOTHING flies on
-  // checkout — no stamp, no paper, no plate. The confirm fires on the same
-  // beat as the second tap, the receipt closes, done. `confirmed` is a
-  // one-shot tap guard so a reflex third tap cannot re-arm the paper.
   const [confirmed, setConfirmed] = useState(false);
   const [cooling, setCooling] = useState(coolDownMs > 0);
   const [armed, setArmed] = useState(false);
@@ -199,10 +191,6 @@ export const CheckoutReceipt = memo(function CheckoutReceipt({
       : `${formatArabicDigits(minutes)} \u062f`;
   const parts = formatEntryTimeParts(vehicle.entryTime || now, now);
 
-  // Owner decision (2026-12-17): inside the 0-price grace window there is
-  // NO receipt at all — no price to settle means no paper. The delete bar
-  // stands alone as the exit (erase as if the entry never existed). A
-  // cross-device entry (cannot be deleted here) gets the spoken fact only.
   if (isFreeGraceExit) {
     return (
       <div className="self-contained mt-2 w-full select-none relative">

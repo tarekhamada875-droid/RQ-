@@ -43,9 +43,6 @@ const createProps = () => ({
   showToast: vi.fn(),
 });
 
-// Audit F-4 (Phase 3b, 2026-11-26) as closed by Phase 6 (#933): the session
-// coordinator attaches no Firestore listeners at all — session freshness is
-// the server heartbeat, and account-deletion detection is server-side too.
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -135,8 +132,6 @@ describe('useGarageSession Firestore listener lifecycle', () => {
 
     await waitFor(() => expect(props.setView).toHaveBeenCalledWith('login'));
     expect(props.showToast).toHaveBeenCalledWith('تم تسجيل خروجك من جهاز آخر', 'error');
-    // Phase 1 PR 2 (2026-12-06): logout keeps the device session token — it
-    // stays inert (Worker-role gate) and is reused by the next login.
     expect(sessionMocks.clearDeviceSession).not.toHaveBeenCalled();
 
     hook.unmount();
@@ -190,7 +185,6 @@ describe('useGarageSession Firestore listener lifecycle', () => {
     });
 
     await waitFor(() => expect(hook.result.current.isLoggingOut).toBe(false));
-    // Phase 1 PR 2 (2026-12-06): the device session token is kept on logout.
     expect(sessionMocks.clearDeviceSession).not.toHaveBeenCalled();
     hook.unmount();
   });
@@ -272,7 +266,6 @@ describe('useGarageSession Firestore listener lifecycle', () => {
     expect(props.setGarage).toHaveBeenCalledWith(null);
     expect(props.setDelegate).toHaveBeenCalledWith(null);
     expect(props.setView).toHaveBeenCalledWith('login');
-    // Phase 1 PR 2 (2026-12-06): logout never wipes the device session store.
     expect(sessionMocks.clearDeviceSession).not.toHaveBeenCalled();
     expect(hook.result.current.isLoggingOut).toBe(false);
 

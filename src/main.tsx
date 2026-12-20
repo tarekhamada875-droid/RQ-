@@ -17,24 +17,8 @@ import './index.css';
 // calls are captured. Purely observational; no behavioral impact.
 debugRecorder.init();
 
-// PERF (DevTools runtime audit 2026-11-11): app-shell boundary.
-//
-// The static `import App` pulled the ENTIRE app module graph — every service
-// and every hook — into the entry's static import closure. The browser
-// downloaded and evaluated ~1MB of JS before the first pixel could paint (the
-// audit measured the render delay at 147-154ms on desktop, and script
-// evaluation scales 4-8x worse on the low-end phones garages actually use).
-//
-// `React.lazy` moves that whole graph behind a dynamic import: the shell
-// paints a self-contained splash immediately, then the app chunks stream in
-// the background.
 const LazyApp = lazy(() => import('./App.tsx'));
 
-// Audit F-17 (Phase 4a, 2026-11-26): the boot splash now uses the shared
-// FullScreenStatus component. The inline copy was byte-identical to App.tsx's
-// logout and gate screens — one component replaces all three. The
-// `vite:preloadError` listener now calls the shared `reloadIfStaleChunk`
-// utility (was a duplicate of ErrorBoundary's 15s throttle logic).
 function BootSplash() {
   return <FullScreenStatus label="جاري تحميل البيانات..." />;
 }

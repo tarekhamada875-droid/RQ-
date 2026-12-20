@@ -121,8 +121,6 @@ export const delegateService = {
     try {
       const params = new URLSearchParams({ limit: String(pageSize) });
       if (lastDocRef) params.set('cursor', lastDocRef);
-      // PERF (owner debug audit 2026-11-17, finding F7): 60s SWR cache on the
-      // reset fetch only (see garageService.getAdminGaragesPage).
       const page = await apiFetch<{ delegates: Delegate[]; hasMore: boolean; nextCursor: string | null }>(
         `/api/admin/delegates?${params.toString()}`,
         lastDocRef ? {} : { cacheTtlMs: 60_000 }

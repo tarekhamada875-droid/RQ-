@@ -20,12 +20,6 @@
  * most recent LS_FLUSH_KEEP entries, throttled.
  */
 
-// AUDIT EXTENSION (2026-11-19, owner login-hang investigation): the recorder
-// was blind to the Firebase Auth + session-coordinator pipeline. A hung login
-// produced a debug file with 0 API calls and 0 errors — no signal at all.
-// `auth` and `session` categories expose onAuthStateChanged, signInAnonymously,
-// getIdToken, and the runCoordinator phase progression so the next hung-login
-// file shows exactly which promise is not resolving.
 export type DebugCategory = 'api' | 'error' | 'listener' | 'nav' | 'env' | 'note' | 'auth' | 'session';
 
 export interface DebugEntry {
@@ -62,12 +56,6 @@ const LS_KEY = 'rq_debug_recorder_v1';
 const LS_FLUSH_KEEP = 400;
 const LS_FLUSH_INTERVAL_MS = 30_000;
 const MAX_VALUE_STR = 64;
-// BUMP (2026-11-20, owner debug audit follow-up): was 30, which truncated
-// the admin /api/garages list response exactly at the field where carsInside
-// appeared, making the debug file LIE about what was in the response. The
-// owner's Nov 20 debug file showed a garage missing carsInside — the actual
-// API response had it (verify-pin returned 67), the sanitizer just hid it.
-// 60 covers all current entity shapes with room for future fields.
 const MAX_OBJECT_KEYS = 60;
 const MAX_DEPTH = 4;
 const MAX_SAMPLE_ITEMS = 3;
@@ -126,15 +114,6 @@ class DebugRecorder {
   private startedAt = new Date().toISOString();
   private initialized = false;
   private lastFlushAt = 0;
-  // AUDIT F-2 (2026-11-26): recording is OFF in production. The recorder was
-  // built for owner-level debugging, but it initialized on every boot and
-  // recorded every API call on every device around the clock — JSON.parse +
-  // a recursive sanitize pass per call, and a localStorage mirror every 30s —
-  // for a tool only the owner opens. Now init() derives `enabled` from the
-  // same ?debug=1 flag that gates the DebugHud viewer: no flag, no recording,
-  // no parse, no flush timer. When enabled, behavior is identical to before.
-  // Default is true so direct record()/apiBegin() calls (unit tests, pre-init
-  // error capture) behave as before until init() decides.
   private enabled = true;
 
   init(opts?: { enabled?: boolean }): void {
@@ -178,22 +157,10 @@ class DebugRecorder {
 
     window.addEventListener('pagehide', () => this.flush(true));
 
-    // AUDIT FIX (2026-11-17): restore BEFORE recording boot. The previous
-    // order (boot first) flushed the fresh boot entry to localStorage inside
-    // record(), then restore() immediately read it back — duplicating the
-    // boot entry and rewinding seq on every cold load (observed in the
-    // owner's exported debug file, rq-debug-2026-11-17-06-12-53.json).
     this.restoreFromLocalStorage();
     this.record('env', { ev: 'boot', ...this.collectEnvMeta() });
   }
 
-  // PERF (2026-11-20, DevTools AI diagnostics): cache env metadata that
-  // never changes during a session. Intl.DateTimeFormat().resolvedOptions()
-  // costs ~22ms on first call (timezone resolution + locale lookup). Window
-  // dimension reads (innerWidth/innerHeight/devicePixelRatio) force layout
-  // recalculation when interleaved with DOM writes. Caching both eliminates
-  // 22ms of main-thread blocking + avoids layout thrashing on every boot
-  // and every debug file export.
   private cachedEnvMeta: Record<string, unknown> | null = null;
 
   private collectEnvMeta(): Record<string, unknown> {
@@ -367,9 +334,6 @@ class DebugRecorder {
     const errors = this.entries.filter((e) => e.cat === 'error');
     const failed = apiEntries.filter((e) => e.ok === false || (typeof e.status === 'number' && e.status >= 400));
     const pending = apiEntries.filter((e) => e.pending);
-    // AUDIT EXTENSION (2026-11-19): surface auth + session-coordinator state.
-    // A hang here looks like "auth: 1 begin, 0 success" or "session:
-    // coordinator_start, coordinator_signin_attempt, NO coordinator_signin_done".
     const authEntries = this.entries.filter((e) => e.cat === 'auth');
     const sessionEntries = this.entries.filter((e) => e.cat === 'session');
     const authPhase = authEntries.length
