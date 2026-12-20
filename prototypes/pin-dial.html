@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PIN safe-dial demo</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #0b1220; color: #e2e8f0; font-family: Tahoma, Arial, sans-serif;
+         min-height: 100vh; display: flex; flex-direction: column; align-items: center;
+         justify-content: center; gap: 16px; padding: 20px; }
+  h1 { font-size: 18px; color: #fbbf24; }
+  p.hint { font-size: 13px; color: #94a3b8; text-align: center; max-width: 320px; line-height: 1.7; }
+
+  .dial-wrap { position: relative; width: 280px; height: 280px; }
+  .dial { position: absolute; inset: 0; border-radius: 50%;
+          background: radial-gradient(circle at 50% 35%, #1e293b, #0f172a 75%);
+          border: 2px solid #334155; }
+  .ticks { position: absolute; inset: 0; }
+  .tick { position: absolute; left: 50%; top: 50%; width: 2px; height: 7px;
+          margin: -3px 0 0 -1px; background: #475569; }
+  .tick.major { height: 12px; background: #64748b; }
+  .digit { position: absolute; left: 0; top: 0; width: 40px; height: 40px; margin: -20px 0 0 -20px;
+           display: flex; align-items: center; justify-content: center;
+           font-size: 24px; font-weight: 900; color: #94a3b8; will-change: transform; }
+  .digit.active { color: #fbbf24; }
+
+  .pointer { position: absolute; top: -10px; left: 50%; transform: translateX(-50%);
+             width: 0; height: 0; border-left: 11px solid transparent;
+             border-right: 11px solid transparent; border-top: 18px solid #fbbf24; z-index: 3; }
+  .center { position: absolute; left: 50%; top: 50%; width: 110px; height: 110px;
+            margin: -55px 0 0 -55px; border-radius: 50%; background: #0f172a;
+            border: 2px solid #334155; display: flex; align-items: center; justify-content: center;
+            font-size: 52px; font-weight: 900; color: #f8fafc; z-index: 2; }
+
+  .ring { position: absolute; inset: -14px; width: 308px; height: 308px; transform: rotate(-90deg); }
+  .ring circle { fill: none; stroke: #fbbf24; stroke-width: 5; stroke-linecap: round;
+                 transition: stroke-dashoffset 400ms, stroke 300ms; }
+
+  .dial-wrap.error .ring circle { stroke: #fb7185; }
+  .dial-wrap.error .pointer { border-top-color: #fb7185; }
+  .dial-wrap.error .center { color: #fb7185; border-color: #fb7185; }
+  .dial-wrap.error { animation: shake 400ms; }
+  .dial-wrap.success .ring circle { stroke: #34d399; filter: drop-shadow(0 0 12px #34d399); }
+  .dial-wrap.success .center { color: #34d399; border-color: #34d399; font-size: 64px; }
+  .dial-wrap.success .pointer { border-top-color: #34d399; }
+  @keyframes shake { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-8px); }
+                     75% { transform: translateX(8px); } }
+
+  .dots { display: flex; gap: 10px; direction: ltr; }
+  .dots i { width: 12px; height: 12px; border-radius: 50%; background: #334155; }
+  .dots i.on { background: #fbbf24; }
+  .status { font-size: 14px; font-weight: 900; color: #94a3b8; min-height: 20px; }
+  .status.ok { color: #34d399; }
+  .status.bad { color: #fb7185; }
+
+  .keypad { display: grid; grid-template-columns: repeat(3, 64px); gap: 12px; direction: ltr; }
+  .keypad button { width: 64px; height: 56px; border: 1px solid #334155; border-radius: 16px;
+                   background: #1e293b; color: #f8fafc; font-size: 24px; font-weight: 900;
+                   cursor: pointer; font-family: inherit; }
+  .keypad button:active { background: #334155; transform: scale(0.94); }
+  .keypad button.fn { font-size: 18px; color: #fbbf24; }
+  #reset { padding: 8px 20px; border: 1px solid #334155; border-radius: 12px; background: transparent;
+           color: #94a3b8; font-size: 14px; cursor: pointer; font-family: inherit; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+  <h1>قفل الخزنة — ادخل الرقم السري</h1>
+  <p class="hint">Demo PIN: <b>1234</b> — اضغط الأرقام على لوحة المفاتيح وشوف القفل بيدور لكل رقم.</p>
+
+  <div class="dial-wrap" id="wrap">
+    <svg class="ring" viewBox="0 0 308 308">
+      <circle id="ring" cx="154" cy="154" r="146"/>
+    </svg>
+    <div class="dial" id="dial">
+      <div class="ticks" id="ticks"></div>
+    </div>
+    <div class="pointer" id="pointer"></div>
+    <div class="center" id="center">–</div>
+  </div>
+
+  <div class="dots" id="dots"><i></i><i></i><i></i><i></i></div>
+  <div class="status" id="status">أدخل الرقم السري</div>
+
+  <div class="keypad" id="keypad"></div>
+  <button id="reset" class="hidden">إعادة التجربة</button>
+
+<script>
+  var PIN = '1234';
+  var R = 104, CX = 140, CY = 140;
+  var dial = document.getElementById('dial');
+  var ticks = document.getElementById('ticks');
+  var center = document.getElementById('center');
+  var wrap = document.getElementById('wrap');
+  var ring = document.getElementById('ring');
+  var status = document.getElementById('status');
+  var dots = document.getElementById('dots').children;
+  var C = 2 * Math.PI * 146;
+  ring.style.strokeDasharray = C;
+  ring.style.strokeDashoffset = C;
+
+  // ticks + digits
+  for (var t = 0; t < 60; t++) {
+    var tick = document.createElement('i');
+    tick.className = 'tick' + (t % 5 === 0 ? ' major' : '');
+    tick.style.transform = 'rotate(' + (t * 6) + 'deg) translateY(-132px)';
+    ticks.appendChild(tick);
+  }
+  var digitEls = [];
+  for (var d = 0; d < 10; d++) {
+    var el = document.createElement('span');
+    el.className = 'digit';
+    el.textContent = d;
+    dial.appendChild(el);
+    digitEls.push(el);
+  }
+
+  var code = '', rotation = 0, unlocked = false, animating = false;
+
+  function layoutDigits() {
+    for (var i = 0; i < 10; i++) {
+      var a = (i * 36 + rotation) * Math.PI / 180;
+      var x = CX + R * Math.sin(a), y = CY - R * Math.cos(a);
+      digitEls[i].style.transform = 'translate(' + x + 'px,' + y + 'px)';
+      digitEls[i].classList.toggle('active', code.length > 0 && +code[code.length - 1] === i);
+    }
+    ticks.style.transform = 'rotate(' + rotation + 'deg)';
+  }
+
+  function turnTo(sel) {
+    var target = -sel * 36;
+    var delta = ((target - rotation) % 360 + 360) % 360 + 360; // extra full spin
+    var from = rotation, to = rotation + delta, t0 = null;
+    animating = true;
+    function step(ts) {
+      if (t0 === null) t0 = ts;
+      var k = Math.min(1, (ts - t0) / 700);
+      var e = 1 - Math.pow(1 - k, 3); // easeOutCubic
+      rotation = from + (to - from) * e;
+      layoutDigits();
+      if (k < 1) requestAnimationFrame(step);
+      else animating = false;
+    }
+    requestAnimationFrame(step);
+  }
+
+  function updateDots() {
+    for (var i = 0; i < 4; i++) dots[i].classList.toggle('on', i < code.length);
+    ring.style.strokeDashoffset = C * (1 - code.length / 4);
+  }
+
+  function setStatus(text, cls) {
+    status.textContent = text;
+    status.className = 'status' + (cls ? ' ' + cls : '');
+  }
+
+  function press(d) {
+    if (unlocked || animating || code.length >= 4) return;
+    code += d;
+    center.textContent = d;
+    turnTo(+d);
+    updateDots();
+    if (code.length === 4) setTimeout(check, 750);
+  }
+
+  function check() {
+    if (code === PIN) {
+      unlocked = true;
+      wrap.classList.add('success');
+      center.textContent = '✓';
+      setStatus('ACCESS GRANTED · تم فتح القفل', 'ok');
+      document.getElementById('reset').classList.remove('hidden');
+    } else {
+      wrap.classList.add('error');
+      setStatus('خطأ — حاول تاني', 'bad');
+      setTimeout(reset, 1000);
+    }
+  }
+
+  function reset() {
+    code = '';
+    unlocked = false;
+    wrap.classList.remove('error', 'success');
+    center.textContent = '–';
+    setStatus('أدخل الرقم السري', '');
+    updateDots();
+    document.getElementById('reset').classList.add('hidden');
+  }
+
+  // keypad
+  var keys = ['1','2','3','4','5','6','7','8','9','C','0','⌫'];
+  var pad = document.getElementById('keypad');
+  keys.forEach(function (k) {
+    var b = document.createElement('button');
+    b.textContent = k;
+    if (k === 'C' || k === '⌫') b.className = 'fn';
+    b.addEventListener('click', function () {
+      if (unlocked) return;
+      if (k === 'C') { reset(); return; }
+      if (k === '⌫') {
+        code = code.slice(0, -1);
+        center.textContent = code.length ? code[code.length - 1] : '–';
+        updateDots();
+        return;
+      }
+      press(k);
+    });
+    pad.appendChild(b);
+  });
+
+  document.getElementById('reset').addEventListener('click', reset);
+  layoutDigits();
+</script>
+</body>
+</html>
