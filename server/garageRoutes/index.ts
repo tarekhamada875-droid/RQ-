@@ -16,17 +16,22 @@ import { registerGarageUpdate } from './update';
 import { registerGarageDeletionRoutes } from './deletion';
 import { registerGarageList } from './list';
 import { registerGarageSubscriberReads } from './subscriberReads';
-import { registerGarageDetail } from './detail';
 import { registerDelegateRoutes } from '../delegateRoutes';
 
 // 10. Garage Management & System Hardening (CF8)
+//
+// registerGarageDetail is deliberately NOT registered here: Hono matches
+// routes in registration order, and the parameterized GET /api/garages/:id
+// would shadow every static GET /api/garages/<name> route registered later
+// (package-sales was unreachable this way — it matched :id with
+// id="package-sales"). cloudflareWorker.ts registers the detail route LAST,
+// after all static garage routes.
 export function registerGarageRoutes(app: WorkerApp): void {
   registerGarageCreate(app);
   registerGarageUpdate(app);
   registerGarageDeletionRoutes(app);
   registerGarageList(app);
   registerGarageSubscriberReads(app);
-  registerGarageDetail(app);
 
   // Delegate and credit-grant routes are split into focused modules.
   registerDelegateRoutes(app);

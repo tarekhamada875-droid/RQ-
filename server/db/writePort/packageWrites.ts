@@ -592,9 +592,10 @@ export async function listGaragePackageSalesD1(
   cursor: { createdAt: number; id: string } | null = null
 ): Promise<{ sales: PackageSaleEntry[]; hasMore: boolean; nextCursor: string | null }> {
   const cc = compositeCursorClause(null, cursor);
-  // compositeCursorClause returns " WHERE (...)" — swap the leading WHERE for
-  // AND so the parenthesized composite guard stays scoped to this garage.
-  const wherePrefix = cc.where ? cc.where.replace('WHERE', 'AND') : '';
+  // The composite guard is an OR-group; it must stay wrapped in parentheses
+  // after AND so it cannot escape the garage scope (AND binds tighter than
+  // OR — an unwrapped OR would leak other garages' sales into page 2+).
+  const wherePrefix = cc.where ? ` AND (${cc.where.replace(/^\s*WHERE\s*/, '')})` : '';
   const result = await db.prepare(
     `SELECT id, garageId, delegateId, packageId, packageName, days, priceEgp, createdAt
      FROM package_sales WHERE garageId = ?${wherePrefix}
@@ -623,9 +624,9 @@ export async function listDelegatePackageSalesD1(
   cursor: { createdAt: number; id: string } | null = null
 ): Promise<{ sales: Array<PackageSaleEntry & { garageName: string }>; hasMore: boolean; nextCursor: string | null }> {
   const cc = compositeCursorClause('s', cursor);
-  // See listGaragePackageSalesD1: keep the composite guard scoped to this
-  // delegate by swapping the leading WHERE for AND (parens preserved).
-  const wherePrefix = cc.where ? cc.where.replace('WHERE', 'AND') : '';
+  // See listGaragePackageSalesD1: the OR-group stays parenthesized so it
+  // cannot escape the delegate scope on later pages.
+  const wherePrefix = cc.where ? ` AND (${cc.where.replace(/^\s*WHERE\s*/, '')})` : '';
   const result = await db.prepare(
     `SELECT s.*, g.name AS garageName FROM package_sales s
      LEFT JOIN garages g ON g.id = s.garageId

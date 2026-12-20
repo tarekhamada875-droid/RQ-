@@ -6,6 +6,7 @@ import { registerReadRoutes } from './readRoutes';
 import { registerSubscriberRoutes } from './subscriberRoutes';
 import { registerFinancialRoutes } from './financialRoutes';
 import { registerGarageRoutes } from './garageRoutes';
+import { registerGarageDetail } from './garageRoutes/detail';
 import { registerPackageRoutes } from './packageRoutes';
 import { registerPeoplePinRoutes } from './peoplePinRoutes';
 import { registerAdminPendingQueues } from './adminPendingQueues';
@@ -288,6 +289,12 @@ workerApp.post('/api/activity-logs/add', requireWorkerAuth, async (c) => {
 
 // 11. Subscription-package routes (the whole billing surface after credits)
 registerPackageRoutes(workerApp);
+
+// Garage detail is registered LAST on purpose: Hono matches in registration
+// order, so the parameterized GET /api/garages/:id must come after every
+// static GET /api/garages/<name> route (e.g. package-sales), or it shadows
+// them and the static route becomes unreachable.
+registerGarageDetail(workerApp);
 // 11b. People PIN change (POST /api/people/update-pin)
 registerPeoplePinRoutes(workerApp);
 
