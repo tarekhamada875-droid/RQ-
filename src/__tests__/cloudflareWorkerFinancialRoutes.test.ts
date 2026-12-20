@@ -121,6 +121,9 @@ describe('CF7 — Cloudflare Worker Financial, Recharge & Reporting Routes', () 
   });
 
   it('rejects retired subscriber-pricing and legacy configuration patches atomically', async () => {
+    // Arm D1 so admin auth resolves from the session tables, not from the
+    // auth cache left behind by earlier tests in this file.
+    d1State.db = createTestD1();
     const retiredSubscriberFee = await api.fetch(new Request('http://localhost/api/admin/update-system-config', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer valid-admin-token' },
