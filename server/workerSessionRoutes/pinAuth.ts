@@ -25,6 +25,7 @@ import {
   checkWorkerPinRateLimit,
   resetWorkerPinRateLimit,
 } from '../sessionInfrastructure';
+import type { ErrorLike } from '../errors';
 
 export function registerPinAuthRoutes(workerApp: WorkerApp): void {
   workerApp.post('/api/auth/verify-pin', async (c) => {
@@ -60,8 +61,8 @@ export function registerPinAuthRoutes(workerApp: WorkerApp): void {
       let pinLimit: Awaited<ReturnType<typeof checkWorkerPinRateLimit>>;
       try {
         pinLimit = await checkWorkerPinRateLimit(c.env?.PIN_RATE_LIMITER, effectiveUid, clientIp, normalizedPin);
-      } catch (error: any) {
-        console.error('[Worker Auth] PIN rate limiter unavailable:', error?.message || 'unknown');
+      } catch (error: unknown) {
+        console.error('[Worker Auth] PIN rate limiter unavailable:', (error as ErrorLike | null | undefined)?.message || 'unknown');
         return c.json({ success: false, error: 'RATE_LIMITER_UNAVAILABLE' }, 503);
       }
       const rateLimitMs = Date.now() - rateLimitStartedAt;
@@ -155,8 +156,8 @@ export function registerPinAuthRoutes(workerApp: WorkerApp): void {
             sessionToken = minted;
             sessionTokenExpiresAt = Date.now() + SESSION_TOKEN_TTL_MS;
           }
-        } catch (tokenError: any) {
-          console.error('[Worker Auth] session token mint failed:', tokenError?.message || 'unknown');
+        } catch (tokenError: unknown) {
+          console.error('[Worker Auth] session token mint failed:', (tokenError as ErrorLike | null | undefined)?.message || 'unknown');
         }
       }
       // Firebase erasure PR 2 batch 9 (2026-12-08): D1-only session claim.
@@ -254,9 +255,9 @@ export function registerPinAuthRoutes(workerApp: WorkerApp): void {
         sessionClaimed: true,
         ...(sessionToken ? { sessionToken, sessionTokenExpiresAt } : {})
       });
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('[Worker Auth] Unexpected error in verify-pin:', error);
-      return c.json({ success: false, error: 'حدث خطأ في الاتصال بالخادم', message: error?.message || 'unknown' }, 500);
+      return c.json({ success: false, error: 'حدث خطأ في الاتصال بالخادم', message: (error as ErrorLike | null | undefined)?.message || 'unknown' }, 500);
     }
   });
 }

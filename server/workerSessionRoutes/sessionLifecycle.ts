@@ -72,7 +72,7 @@ export function registerSessionLifecycleRoutes(workerApp: WorkerApp): void {
       }
       await touchWorkerSessionD1(d1, role, effectiveUid, sessionId, Date.now());
       return c.json({ success: true, valid: true });
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('[Worker Auth] Error validating session:', error);
       return c.json({ success: false, valid: false, error: 'SERVER_ERROR' }, 500);
     }
@@ -105,7 +105,7 @@ export function registerSessionLifecycleRoutes(workerApp: WorkerApp): void {
 
       await revokeWorkerSessionD1(d1, role, targetUid, sessionId, Date.now());
       return c.json({ success: true });
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('[Worker Auth] Error releasing session:', error);
       return c.json({ success: false, error: 'SERVER_ERROR' }, 500);
     }
@@ -127,7 +127,7 @@ export function registerSessionLifecycleRoutes(workerApp: WorkerApp): void {
       if (!d1) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
       await revokeWorkerSessionD1(d1, 'admin', targetUid, sessionId, Date.now());
       return c.json({ success: true });
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('[Worker Auth] Error releasing admin session:', error);
       return c.json({ success: false, error: 'SERVER_ERROR' }, 500);
     }
@@ -145,7 +145,7 @@ export function registerSessionLifecycleRoutes(workerApp: WorkerApp): void {
       if (!d1) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
       const invalidatedSessions = await invalidateAllSessionsD1(d1, Date.now());
       return c.json({ success: true, invalidatedSessions });
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('[Worker Auth] Error invalidating all sessions:', error);
       return c.json({ success: false, error: 'SERVER_ERROR' }, 500);
     }

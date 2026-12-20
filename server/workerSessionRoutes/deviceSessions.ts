@@ -42,7 +42,7 @@ export function registerDeviceSessionRoutes(workerApp: WorkerApp): void {
       const sessions = devices.map((entry: any) => toSessionSummary(entry.sessionId, d1RecordToSummaryData(entry), currentSessionId));
       if (sessions.length === 0) sessions.push(toSessionSummary(sessionId, callerData, currentSessionId));
       return c.json({ success: true, sessions });
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('[Worker Auth] Error listing sessions:', error);
       return c.json({ success: false, error: 'SESSION_LIST_FAILED' }, 500);
     }
@@ -67,7 +67,7 @@ export function registerDeviceSessionRoutes(workerApp: WorkerApp): void {
       const targetId = target.sessionId;
       await deactivateDeviceSessionD1(d1, user.role, user.uid, targetId, Date.now());
       return c.json({ success: true, revokedSession: sessionKey, wasCurrent: targetId === callerSessionId });
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('[Worker Auth] Error revoking session:', error);
       return c.json({ success: false, error: 'SESSION_REVOKE_FAILED' }, 500);
     }

@@ -26,6 +26,7 @@ import { checkWorkerPinRateLimit, resetWorkerPinRateLimit } from './workerPinRat
 import { getCachedRole, setCachedRole, getCachedSession, setCachedSession } from './authCache';
 import { resolveWorkerSessionUserD1, WORKER_SESSION_DEFINITIONS } from './db/writePort/sessionWrites';
 import type { D1Db } from './db/repos/rows';
+import type { ErrorLike } from './errors';
 
 export interface WorkerAuthMiddleware {
   (c: any, next: () => Promise<void>, options?: { skipRoleResolution?: boolean }): Promise<any | void>;
@@ -167,8 +168,8 @@ export const requireWorkerAuth: WorkerAuthMiddleware = async function requireWor
       entityId
     });
     return next();
-  } catch (err: any) {
-    return c.json({ success: false, error: 'INVALID_TOKEN', message: err?.message || 'Token verification failed' }, 401);
+  } catch (err: unknown) {
+    return c.json({ success: false, error: 'INVALID_TOKEN', message: (err as ErrorLike | null | undefined)?.message || 'Token verification failed' }, 401);
   }
 };
 

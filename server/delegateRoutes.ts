@@ -17,6 +17,7 @@ import { getSessionTokenSecret } from './sessionTokens';
 /** Retired delegate body fields — rejected before any write. Shared by create and update. */
 const RETIRED_DELEGATE_FIELDS = ['commissionRate', 'commissions', 'balance', 'totalEarned'] as const;
 import { withAdmin, withErrorHandler } from './routes/combinators';
+import type { ErrorLike } from './errors';
 
 export function registerDelegateRoutes(app: WorkerApp): void {
 
@@ -66,13 +67,13 @@ app.post('/api/delegates/create', requireWorkerAuth, withAdmin(async (c) => {
     if (outcome.status === 'duplicate') return c.json((outcome.cachedResult as any) || { success: true });
     if (outcome.status === 'reuse-error') return c.json({ success: false, error: 'IDEMPOTENCY_KEY_REUSE' }, 500);
     return c.json({ success: true, id: outcome.id });
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Worker Delegate] Error in create:', e);
-    if (e?.message === 'PIN_ALREADY_TAKEN') return c.json({ success: false, error: 'PIN_ALREADY_TAKEN' }, 409);
+    if ((e as ErrorLike | null | undefined)?.message === 'PIN_ALREADY_TAKEN') return c.json({ success: false, error: 'PIN_ALREADY_TAKEN' }, 409);
     if (e instanceof ValidationError) {
       return c.json({ success: false, error: `INVALID_PIN: ${e.message}` }, e.statusCode as any);
     }
-    return c.json({ success: false, error: e?.message || 'SERVER_ERROR' }, 500);
+    return c.json({ success: false, error: (e as ErrorLike | null | undefined)?.message || 'SERVER_ERROR' }, 500);
   }
 }));
 
@@ -123,12 +124,12 @@ app.post('/api/delegates/update', requireWorkerAuth, async (c) => {
     if (outcome.status === 'not-found') return c.json({ success: false, error: 'DELEGATE_NOT_FOUND' }, 404);
     if (outcome.status === 'pin-previously-used') return c.json({ success: false, error: 'PIN_PREVIOUSLY_USED' }, 409);
     return c.json({ success: true });
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Worker Delegate] Error in update:', e);
-    if (e?.message === 'PIN_ALREADY_TAKEN') return c.json({ success: false, error: 'PIN_ALREADY_TAKEN' }, 409);
-    if (e?.message === 'DELEGATE_NOT_FOUND') return c.json({ success: false, error: 'DELEGATE_NOT_FOUND' }, 404);
+    if ((e as ErrorLike | null | undefined)?.message === 'PIN_ALREADY_TAKEN') return c.json({ success: false, error: 'PIN_ALREADY_TAKEN' }, 409);
+    if ((e as ErrorLike | null | undefined)?.message === 'DELEGATE_NOT_FOUND') return c.json({ success: false, error: 'DELEGATE_NOT_FOUND' }, 404);
     if (e instanceof ValidationError) return c.json({ success: false, error: e.code }, e.statusCode as any);
-    return c.json({ success: false, error: e?.message || 'SERVER_ERROR' }, 500);
+    return c.json({ success: false, error: (e as ErrorLike | null | undefined)?.message || 'SERVER_ERROR' }, 500);
   }
 });
 

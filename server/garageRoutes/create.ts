@@ -154,7 +154,7 @@ app.post('/api/garages/create', requireWorkerAuth, enforceWorkerFinancialRateLim
       case 'created':
         return c.json(outcome.resultData);
     }
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('[Worker Garage] Error creating garage:', err);
     const { statusCode, message } = mapDomainErrorToStatus(err);
     return c.json({ success: false, error: message }, statusCode as any);

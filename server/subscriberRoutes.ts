@@ -48,7 +48,7 @@ app.post('/api/subscribers/add', requireWorkerAuth, async (c) => {
     if (outcome.status === 'duplicate') return c.json({ success: true, id: (outcome.cachedResult as any)?.id || subscriberId });
     if (outcome.status === 'reuse-error') return c.json({ success: false, error: 'IDEMPOTENCY_KEY_REUSE' }, 500);
     return c.json({ success: true, id: outcome.id });
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Worker Subscribers] Error in add:', e);
     const { statusCode, message } = mapDomainErrorToStatus(e);
     return c.json({ success: false, error: message }, statusCode as any);
@@ -89,7 +89,7 @@ app.post('/api/subscribers/renew', requireWorkerAuth, async (c) => {
     if (outcome.status === 'reuse-error') return c.json({ success: false, error: 'IDEMPOTENCY_KEY_REUSE' }, 500);
     if (outcome.status === 'no-op') return c.json({ success: true });
     return c.json(outcome.resultData);
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Worker Subscribers] Error in renew:', e);
     const { statusCode, message } = mapDomainErrorToStatus(e);
     return c.json({ success: false, error: message }, statusCode as any);
@@ -127,7 +127,7 @@ app.post('/api/subscribers/update', requireWorkerAuth, async (c) => {
       requestFingerprint
     });
     return c.json({ success: true });
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Worker Subscribers] Error in update:', e);
     const { statusCode, message } = mapDomainErrorToStatus(e);
     return c.json({ success: false, error: message }, statusCode as any);
@@ -163,7 +163,7 @@ app.post('/api/subscribers/delete', requireWorkerAuth, async (c) => {
       requestFingerprint
     });
     return c.json({ success: true });
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('[Worker Subscribers] Error in delete:', e);
     const { statusCode, message } = mapDomainErrorToStatus(e);
     return c.json({ success: false, error: message }, statusCode as any);

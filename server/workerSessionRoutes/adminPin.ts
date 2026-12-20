@@ -20,6 +20,7 @@ import {
   resetWorkerPinRateLimit,
 } from '../sessionInfrastructure';
 import { getSession } from '../db/repos/sessions';
+import type { ErrorLike } from '../errors';
 
 export function registerAdminPinRoutes(workerApp: WorkerApp): void {
   workerApp.post('/api/auth/verify-admin-pin', async (c) => {
@@ -38,8 +39,8 @@ export function registerAdminPinRoutes(workerApp: WorkerApp): void {
       const check = verifyPinMatch(normalizedPin, await getAdminPinD1(d1));
       if (check.matches) await resetWorkerPinRateLimit(c.env?.PIN_RATE_LIMITER, c.get('user')?.uid || '', clientIp, normalizedPin);
       return c.json({ valid: check.matches });
-    } catch (error: any) {
-      console.error('[Worker Auth] Error verifying admin PIN:', error?.message || 'unknown');
+    } catch (error: unknown) {
+      console.error('[Worker Auth] Error verifying admin PIN:', (error as ErrorLike | null | undefined)?.message || 'unknown');
       return c.json({ valid: false, error: 'SERVER_ERROR' }, 500);
     }
   });
@@ -60,8 +61,8 @@ export function registerAdminPinRoutes(workerApp: WorkerApp): void {
       const excludeId = typeof body.excludeId === 'string' ? body.excludeId : undefined;
       const result = await checkPinAvailabilityAcrossAllD1(d1, normalizedPin, excludeId);
       return c.json({ taken: Boolean(result.taken) });
-    } catch (error: any) {
-      console.error('[Worker Auth] Error checking PIN availability:', error?.message || 'unknown');
+    } catch (error: unknown) {
+      console.error('[Worker Auth] Error checking PIN availability:', (error as ErrorLike | null | undefined)?.message || 'unknown');
       return c.json({ taken: false, error: 'SERVER_ERROR' }, 500);
     }
   });
@@ -91,14 +92,14 @@ export function registerAdminPinRoutes(workerApp: WorkerApp): void {
       await saveEntityPinD1(d1, 'admin_settings', 'auth_pin', normalizedNewPin, getSessionTokenSecret(c.env));
       await clearAdminSettingsPinD1(d1);
       return c.json({ success: true });
-    } catch (error: any) {
-      console.error('[Worker Admin] Error updating PIN:', error?.message || 'unknown');
+    } catch (error: unknown) {
+      console.error('[Worker Admin] Error updating PIN:', (error as ErrorLike | null | undefined)?.message || 'unknown');
       // PR M10: unified PIN-conflict contract — saveEntityPinD1 throws
       // 'PIN_PREVIOUSLY_USED' when the new admin PIN is in retired_pins.
-      if (error?.message === 'PIN_PREVIOUSLY_USED') {
+      if ((error as ErrorLike | null | undefined)?.message === 'PIN_PREVIOUSLY_USED') {
         return c.json({ success: false, error: 'PIN_PREVIOUSLY_USED' }, 409);
       }
-      return c.json({ success: false, error: error?.message || 'SERVER_ERROR' }, 400);
+      return c.json({ success: false, error: (error as ErrorLike | null | undefined)?.message || 'SERVER_ERROR' }, 400);
     }
     })(c);
   });
@@ -132,8 +133,8 @@ export function registerAdminPinRoutes(workerApp: WorkerApp): void {
         createdAt: now.getTime()
       });
       return c.json({ success: true, sessionClaimed: true });
-    } catch (error: any) {
-      console.error('[Worker Auth] Error claiming admin session:', error?.message || 'unknown');
+    } catch (error: unknown) {
+      console.error('[Worker Auth] Error claiming admin session:', (error as ErrorLike | null | undefined)?.message || 'unknown');
       return c.json({ success: false, error: 'SERVER_ERROR' }, 500);
     }
   });

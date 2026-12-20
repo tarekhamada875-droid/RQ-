@@ -13,6 +13,7 @@ import { parsePageRequest } from '../pagination';
 import { normalizeArabicNameKey } from '../garageIdentity';
 import { normalizeDigits } from '../pinCrypto';
 import { garageListPageDoor, garageSearchDoor } from '../db/readPort/garageReads';
+import type { ErrorLike } from '../errors';
 
 const SEARCH_MIN_CHARS = 2;
 
@@ -51,8 +52,8 @@ app.get('/api/garages', requireWorkerAuth, withErrorHandler(async (c) => {
   let pageRequest;
   try {
     pageRequest = parsePageRequest(c.req.query('limit'), c.req.query('cursor'), pageScope);
-  } catch (error: any) {
-    return c.json({ success: false, error: error?.message === 'INVALID_PAGE_SIZE' ? 'INVALID_PAGE_SIZE' : 'INVALID_PAGE_CURSOR' }, 400);
+  } catch (error: unknown) {
+    return c.json({ success: false, error: (error as ErrorLike | null | undefined)?.message === 'INVALID_PAGE_SIZE' ? 'INVALID_PAGE_SIZE' : 'INVALID_PAGE_CURSOR' }, 400);
   }
 
   const delegateId = user?.role === 'delegate' ? (user.entityId || user.uid) : null;

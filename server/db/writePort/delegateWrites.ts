@@ -14,6 +14,7 @@ import { insertDelegate } from '../repos/delegates';
 import { claimIdempotencyRecord, saveIdempotencyResult } from '../repos/idempotency';
 import { saveEntityPinD1, deleteEntityPinD1 } from './pinRepo';
 import { MAINTAINED_SUMMARY_VERSION } from '../../workerMaintenance';
+import type { ErrorLike } from '../../errors';
 
 export interface CreateDelegateArgs {
   name: string;
@@ -129,8 +130,8 @@ export async function updateDelegateDoor(
   if (args.pin) {
     try {
       await saveEntityPinD1(db, 'delegates', args.id, args.pin, args.pinFastSecret);
-    } catch (e: any) {
-      if (e?.message === 'PIN_PREVIOUSLY_USED') return { status: 'pin-previously-used' };
+    } catch (e: unknown) {
+      if ((e as ErrorLike | null | undefined)?.message === 'PIN_PREVIOUSLY_USED') return { status: 'pin-previously-used' };
       throw e;
     }
   }

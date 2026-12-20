@@ -43,7 +43,7 @@ export function registerDeviceBootstrapRoutes(workerApp: WorkerApp): void {
       if (!token) return c.json({ success: false, error: 'TOKEN_MINT_FAILED' }, 500);
 
       return c.json({ success: true, uid, sessionId, token, expiresAt: Date.now() + SESSION_TOKEN_TTL_MS });
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('[Worker Auth] Unexpected error in device-session bootstrap:', error);
       return c.json({ success: false, error: 'DEVICE_SESSION_FAILED' }, 500);
     }

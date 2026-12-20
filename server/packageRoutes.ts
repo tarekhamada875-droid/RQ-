@@ -27,6 +27,7 @@ import {
   totalPackageRevenueD1
 } from './db/writePort/packageWrites';
 import { bumpSystemConfigCacheVersion } from './systemConfigCache';
+import type { ErrorLike } from './errors';
 
 const PACKAGE_ERROR_STATUS: Record<string, number> = {
   GARAGE_NOT_FOUND: 404,
@@ -72,8 +73,8 @@ export function registerPackageRoutes(app: WorkerApp): void {
     let packages;
     try {
       packages = parsePackageCatalog(body?.packages);
-    } catch (error: any) {
-      return c.json(packageErrorResponse(error?.code || 'INVALID_PACKAGES'), 400);
+    } catch (error: unknown) {
+      return c.json(packageErrorResponse((error as ErrorLike | null | undefined)?.code || 'INVALID_PACKAGES'), 400);
     }
     await savePackageCatalogD1(c.env.DB, packages);
     // The catalog rides the system-config edge cache — bump the version board
