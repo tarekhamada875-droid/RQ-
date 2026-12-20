@@ -61,7 +61,7 @@ function extractMs(timestamp: unknown): number | null {
   if (timestamp instanceof Date) return timestamp.getTime();
   if (typeof timestamp === 'number') return timestamp;
   if (typeof timestamp === 'object') {
-    const t = timestamp as any;
+    const t = timestamp as { toDate?: () => Date; toMillis?: () => number };
     if (typeof t.toDate === 'function') {
       const d = t.toDate();
       return d instanceof Date ? d.getTime() : null;

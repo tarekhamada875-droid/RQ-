@@ -11,7 +11,7 @@ import {
 
 interface AdminHeaderProps {
   activeTab: string;
-  setActiveTab: (tab: any) => void;
+  setActiveTab: (tab: AdminTab) => void;
   showMenu: boolean;
   setShowMenu: (show: boolean) => void;
   onOpenAppearanceSettings: () => void;

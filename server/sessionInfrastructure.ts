@@ -27,9 +27,10 @@ import { getCachedRole, setCachedRole, getCachedSession, setCachedSession } from
 import { resolveWorkerSessionUserD1, WORKER_SESSION_DEFINITIONS } from './db/writePort/sessionWrites';
 import type { D1Db } from './db/repos/rows';
 import type { ErrorLike } from './errors';
+import type { WorkerContext } from './cloudflareWorker';
 
 export interface WorkerAuthMiddleware {
-  (c: any, next: () => Promise<void>, options?: { skipRoleResolution?: boolean }): Promise<any | void>;
+  (c: WorkerContext, next: () => Promise<void>, options?: { skipRoleResolution?: boolean }): Promise<Response | void>;
 }
 
 /**
@@ -61,7 +62,7 @@ async function resolveWorkerSessionUser(
 
 // Helper: Worker Authentication Middleware
 export const requireWorkerAuth: WorkerAuthMiddleware = async function requireWorkerAuth(
-  c: any,
+  c: WorkerContext,
   next: () => Promise<void>,
   options: { skipRoleResolution?: boolean } = {}
 ) {
@@ -107,11 +108,12 @@ export const requireWorkerAuth: WorkerAuthMiddleware = async function requireWor
 
   try {
     const decoded = sessionClaims;
-    const decodedUid = (decoded as any).uid || (decoded as any).user_id || (decoded as any).sub || '';
-    let role = (decoded as any).role || 'worker';
-    let garageId = (decoded as any).garageId || null;
-    const entityId = (decoded as any).entityId || decodedUid;
-    const iat = typeof (decoded as any).iat === 'number' ? (decoded as any).iat : 0;
+    const claims = decoded as SessionTokenClaims & { user_id?: string; sub?: string; entityId?: string };
+    const decodedUid = claims.uid || claims.user_id || claims.sub || '';
+    let role: string = claims.role || 'worker';
+    let garageId = claims.garageId || null;
+    const entityId = claims.entityId || decodedUid;
+    const iat = typeof claims.iat === 'number' ? claims.iat : 0;
 
     // Firebase erasure PR 2 batch 11 (2026-12-08): role resolution now uses
     // D1 instead of Firestore. Only runs for 'worker' role tokens (pre-login

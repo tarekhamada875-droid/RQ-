@@ -2,13 +2,14 @@ import crypto from 'crypto';
 
 export const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 
-function stableValue(value: any): any {
+function stableValue(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(stableValue);
   if (value && typeof value === 'object') {
-    return Object.keys(value).sort().reduce((out, key) => {
-      out[key] = stableValue(value[key]);
+    const record = value as Record<string, unknown>;
+    return Object.keys(record).sort().reduce((out, key) => {
+      out[key] = stableValue(record[key]);
       return out;
-    }, {} as Record<string, any>);
+    }, {} as Record<string, unknown>);
   }
   return value;
 }

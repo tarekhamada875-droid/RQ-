@@ -19,6 +19,7 @@
  */
 import { getApiUrl } from '../api/apiUrl';
 import { debugRecorder } from '../debug/debugRecorder';
+import type { ErrorLike } from '../utils/errors';
 
 export interface DeviceSessionUser {
   uid: string;
@@ -130,7 +131,7 @@ async function bootstrap(startMs: number): Promise<DeviceSessionUser> {
       body: JSON.stringify({ sessionId: getCanonicalSessionId() }),
       signal: AbortSignal.timeout(BOOTSTRAP_TIMEOUT_MS),
     });
-    const data = await response.json().catch(() => null as any);
+    const data = await response.json().catch(() => null) as { success?: boolean; uid?: string; token?: string; error?: string; expiresAt?: number } | null;
     if (!response.ok || !data?.success || typeof data?.uid !== 'string' || typeof data?.token !== 'string') {
       throw new Error(data?.error || `DEVICE_SESSION_HTTP_${response.status}`);
     }
@@ -144,11 +145,11 @@ async function bootstrap(startMs: number): Promise<DeviceSessionUser> {
       ms: Date.now() - startMs,
     });
     return { uid: data.uid };
-  } catch (err: any) {
+  } catch (err: unknown) {
     debugRecorder.authEvent('device_session_error', {
       ms: Date.now() - startMs,
-      code: err?.name === 'TimeoutError' ? 'DEVICE_SESSION_TIMEOUT' : null,
-      msg: String(err?.message || '').slice(0, 200),
+      code: (err as ErrorLike | null | undefined)?.name === 'TimeoutError' ? 'DEVICE_SESSION_TIMEOUT' : null,
+      msg: String((err as ErrorLike | null | undefined)?.message || '').slice(0, 200),
     });
     throw err;
   }

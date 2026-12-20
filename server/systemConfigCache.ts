@@ -18,6 +18,7 @@
 import type { PinRateLimiterNamespace } from './workerPinRateLimiter';
 import { SYSTEM_CONFIG_VERSION_BUCKET } from './workerPinRateLimiter';
 import { getSystemConfigRow } from './db/repos/systemConfig';
+import type { D1Db } from './db/repos/rows';
 
 const ACTIVE_SYSTEM_CONFIG_FIELDS = ['adminColor', 'paymentWalletNumber'] as const;
 
@@ -68,10 +69,11 @@ export async function bumpSystemConfigCacheVersion(ns: PinRateLimiterNamespace):
  */
 async function buildConfigBody(env?: {
   DB?: unknown;
-}): Promise<{ success: true; config: Record<string, any> }> {
+  [key: string]: unknown;
+}): Promise<{ success: true; config: Record<string, unknown> }> {
   // Firebase erasure PR 2 batch 10 (2026-12-08): D1 is the only backend.
   if (env?.DB) {
-    const row = await getSystemConfigRow(env.DB as any, 'global');
+    const row = await getSystemConfigRow(env.DB as D1Db, 'global');
     const activeConfig: Record<string, any> = {};
     if (row) {
       for (const field of ACTIVE_SYSTEM_CONFIG_FIELDS) {
@@ -91,7 +93,7 @@ function jsonHeaders(extra: Record<string, string> = {}): Headers {
 }
 
 export async function loadSystemConfigFresh(c: { env?: Record<string, unknown>; json: (body: unknown) => Response }): Promise<Response> {
-  const body = await buildConfigBody(c.env as any);
+  const body = await buildConfigBody(c.env);
   return c.json(body);
 }
 
@@ -117,7 +119,7 @@ export async function loadSystemConfigCached(
       const text = await cached.text();
       return new Response(text, { status: 200, headers: jsonHeaders({ 'x-rq-config-cache': 'hit' }) });
     }
-    const body = await buildConfigBody(c.env as any);
+    const body = await buildConfigBody(c.env);
     const entry = new Response(JSON.stringify(body), {
       status: 200,
       headers: { 'content-type': 'application/json', 'cache-control': `public, max-age=${SYSTEM_CONFIG_CACHE_TTL_SECONDS}` }

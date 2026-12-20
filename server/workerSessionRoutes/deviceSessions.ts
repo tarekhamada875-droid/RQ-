@@ -39,7 +39,7 @@ export function registerDeviceSessionRoutes(workerApp: WorkerApp): void {
       const callerData = d1RecordToSummaryData(callerRow);
       const devices = await listDeviceSessionsD1(d1, user.role, user.uid);
       const currentSessionId = sessionId;
-      const sessions = devices.map((entry: any) => toSessionSummary(entry.sessionId, d1RecordToSummaryData(entry), currentSessionId));
+      const sessions = devices.map((entry) => toSessionSummary(entry.sessionId, d1RecordToSummaryData(entry), currentSessionId));
       if (sessions.length === 0) sessions.push(toSessionSummary(sessionId, callerData, currentSessionId));
       return c.json({ success: true, sessions });
     } catch (error: unknown) {
@@ -62,7 +62,7 @@ export function registerDeviceSessionRoutes(workerApp: WorkerApp): void {
       const callerRow = await getSession(d1, user.role, user.uid, callerSessionId);
       if (!callerRow || callerRow.isActive !== true || callerRow.sessionId !== callerSessionId) return c.json({ success: false, error: 'SESSION_INVALID' }, 401);
       const devices = await listDeviceSessionsD1(d1, user.role, user.uid);
-      const target = devices.find((entry: any) => hashSessionId(entry.sessionId) === sessionKey);
+      const target = devices.find((entry) => hashSessionId(entry.sessionId) === sessionKey);
       if (!target) return c.json({ success: false, error: 'SESSION_NOT_FOUND' }, 404);
       const targetId = target.sessionId;
       await deactivateDeviceSessionD1(d1, user.role, user.uid, targetId, Date.now());

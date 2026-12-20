@@ -7,6 +7,7 @@ import { useState, memo } from 'react';
 import { useBackHandler } from '../../hooks/backHandler';
 import { ChevronRight, Users, Coins, Loader2, Trash2 } from 'lucide-react';
 import { Delegate } from '../../types';
+import type { View } from '../../types';
 import { delegateService } from '../../services';
 import { useAsyncAction } from '../../hooks/useAsyncAction';
 import { useToast } from '../../hooks/toast';
@@ -16,9 +17,9 @@ import { ConfirmDialog } from '../ui/ConfirmDialog';
 
 interface AdminDelegateDetailsViewProps {
   delegate: Delegate;
-  setView: (view: any) => void;
+  setView: (view: View) => void;
   setSelectedDelegate: (delegate: Delegate | null) => void;
-  removeDelegate: (id: string) => Promise<any>;
+  removeDelegate: (id: string) => Promise<void>;
 }
 
 export const AdminDelegateDetailsView = memo(({

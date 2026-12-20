@@ -1,14 +1,16 @@
 import { ValidationError } from '../validation';
+import type { ContentfulStatusCode } from 'hono/utils/http-status';
+import type { ErrorLike } from '../errors';
 
 /**
  * Domain Error Status Code Resolver
  */
-export function mapDomainErrorToStatus(err: any): { statusCode: number; code: string; message: string } {
+export function mapDomainErrorToStatus(err: unknown): { statusCode: ContentfulStatusCode; code: string; message: string } {
   if (err instanceof ValidationError) {
     return { statusCode: err.statusCode, code: err.code, message: err.message };
   }
 
-  const errMsg = String(err?.message || err || '');
+  const errMsg = String((err as ErrorLike | null | undefined)?.message || err || '');
 
   if (errMsg.includes('GARAGE_NOT_PREPAID')) {
     return { statusCode: 409, code: 'GARAGE_NOT_PREPAID', message: errMsg };

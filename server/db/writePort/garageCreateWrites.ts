@@ -79,7 +79,7 @@ export async function createGarageDoor(db: D1Db, args: CreateGarageDoorArgs): Pr
     const quotaRow = await db.prepare(
       'SELECT COUNT(*) AS n FROM garages WHERE createdByDelegateId = ? AND createdAt >= ? AND createdAt < ?'
     ).bind(args.delegateEntityId, args.cairoDayStartMs, args.cairoNextDayStartMs).first();
-    if (Number((quotaRow as any)?.n ?? 0) >= 3) return { status: 'quota-exceeded' };
+    if (Number((quotaRow as { n?: number } | null | undefined)?.n ?? 0) >= 3) return { status: 'quota-exceeded' };
   }
 
   const pinCheck = await checkPinAvailabilityAcrossAllD1(db, args.pin);

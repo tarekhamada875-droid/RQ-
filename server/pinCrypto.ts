@@ -20,7 +20,7 @@ export function normalizeDigits(str: string): string {
     .replace(/[٩۹]/g, '9');
 }
 
-export function cleanPin(raw: any): string {
+export function cleanPin(raw: unknown): string {
   return normalizeDigits(String(raw || '')).replace(/\D/g, '');
 }
 
@@ -39,7 +39,7 @@ export function cleanPin(raw: any): string {
  * Now both client (`src/utils/plates.ts:normalizePhone`) and server use
  * the same rule: keep `+` and digits, strip everything else.
  */
-export function normalizePhone(raw: any): string {
+export function normalizePhone(raw: unknown): string {
   return normalizeDigits(String(raw || '').trim()).replace(/[^\d+]/g, '');
 }
 
@@ -139,7 +139,7 @@ export function computePinFastHash(cleanPinStr: string, secret: string): string 
     .digest('hex');
 }
 
-export function verifyPinFastHashMatch(inputCleanPin: string, storedFastHash: any, secret: string): boolean {
+export function verifyPinFastHashMatch(inputCleanPin: string, storedFastHash: unknown, secret: string): boolean {
   if (!inputCleanPin || !secret || storedFastHash === undefined || storedFastHash === null) return false;
   const strVal = String(storedFastHash);
   // Only 64-hex-char values are fingerprints; anything else is legacy data.
@@ -180,7 +180,7 @@ export function verifyScryptHash(inputCleanPin: string, scryptStr: string): bool
   return false;
 }
 
-export function verifySingleFieldValue(inputCleanPin: string, storedVal: any): { matches: boolean } {
+export function verifySingleFieldValue(inputCleanPin: string, storedVal: unknown): { matches: boolean } {
   if (!inputCleanPin || storedVal === undefined || storedVal === null) return { matches: false };
   const strVal = String(storedVal).trim();
   if (!strVal) return { matches: false };
@@ -192,11 +192,11 @@ export function verifySingleFieldValue(inputCleanPin: string, storedVal: any): {
   return { matches: false };
 }
 
-export function verifyPinMatch(inputCleanPin: string, storedPin: any): { matches: boolean } {
+export function verifyPinMatch(inputCleanPin: string, storedPin: unknown): { matches: boolean } {
   return verifySingleFieldValue(inputCleanPin, storedPin);
 }
 
-export function verifyDocMatch(inputCleanPin: string, docData: any): { matches: boolean } {
+export function verifyDocMatch(inputCleanPin: string, docData: { pin?: unknown; ownerPin?: unknown; adminPin?: unknown; pinLookupHash?: unknown } | null | undefined): { matches: boolean } {
   if (!docData) return { matches: false };
   const candidateFields = [docData.pin, docData.ownerPin, docData.adminPin, docData.pinLookupHash];
   for (const fieldVal of candidateFields) {

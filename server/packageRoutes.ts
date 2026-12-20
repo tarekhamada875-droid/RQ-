@@ -58,6 +58,13 @@ function packageErrorResponse(error: string) {
   return { success: false, error, message: error };
 }
 
+type ActivatePackageBody = {
+  garageId?: string;
+  packageId?: string;
+  delegateId?: string;
+  idempotencyKey?: string;
+};
+
 export function registerPackageRoutes(app: WorkerApp): void {
   // The catalog — every signed-in role may READ it (the garage's package card
   // and the delegate's request picker both render from this one list).
@@ -89,7 +96,7 @@ export function registerPackageRoutes(app: WorkerApp): void {
   app.post('/api/admin/activate-package', requireWorkerAuth, withAdmin(async (c) => {
     if (!c.env.DB) return c.json(packageErrorResponse('D1_NOT_CONFIGURED'), 500);
     const body = await c.req.json().catch(() => ({}));
-    const sanitized = sanitizePayload(body, ['garageId', 'packageId', 'delegateId', 'idempotencyKey'], false);
+    const sanitized = sanitizePayload<ActivatePackageBody>(body, ['garageId', 'packageId', 'delegateId', 'idempotencyKey'], false);
     let garageId: string;
     let packageId: string;
     try {

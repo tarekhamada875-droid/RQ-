@@ -10,7 +10,7 @@
 
 export const MAINTAINED_SUMMARY_VERSION = 1;
 
-export function isUsableMaintainedSummary(value: any, requiredFields: string[] = []): boolean {
+export function isUsableMaintainedSummary(value: Record<string, unknown> | null | undefined, requiredFields: string[] = []): boolean {
   return Boolean(value && value.schemaVersion === MAINTAINED_SUMMARY_VERSION && value.stale !== true && requiredFields.every((field) => Number.isFinite(Number(value[field]))));
 }
 
@@ -25,7 +25,7 @@ export function isUsableMaintainedSummary(value: any, requiredFields: string[] =
  * corrections legitimately touch them via addMoneyRounded and they have
  * their own write path.
  */
-export function readMaintainedCount(value: any, field: string): number {
+export function readMaintainedCount(value: Record<string, unknown> | null | undefined, field: string): number {
   const n = Number(value?.[field]);
   return Number.isFinite(n) && n > 0 ? n : 0;
 }

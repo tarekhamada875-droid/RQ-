@@ -11,8 +11,9 @@ import {
 } from './db/writePort/garageDeletionWrites';
 import { firstRow } from './db/repos/rows';
 import type { ErrorLike } from './errors';
+import type { WorkerContext, WorkerUser } from './cloudflareWorker';
 
-function deletionRateLimitScope(context: any, user: any): { actorKey: string } {
+function deletionRateLimitScope(context: WorkerContext, user: WorkerUser | undefined): { actorKey: string } {
   const environment = String(context.env?.ENVIRONMENT || 'production').trim() || 'production';
   const actor = user?.uid || context.req.header('cf-connecting-ip') || context.req.header('x-forwarded-for') || 'unknown';
   return {
@@ -20,7 +21,7 @@ function deletionRateLimitScope(context: any, user: any): { actorKey: string } {
   };
 }
 
-export async function startGarageDeletionRoute(context: any) {
+export async function startGarageDeletionRoute(context: WorkerContext) {
   try {
     const user = context.get('user');
     const body = await context.req.json().catch(() => ({}));
@@ -74,11 +75,11 @@ export async function startGarageDeletionRoute(context: any) {
   } catch (error: unknown) {
     console.error('[Worker GarageDeletion] Start failed:', error);
     const { statusCode, code, message } = mapDomainErrorToStatus(error);
-    return context.json({ success: false, code, error: message, statusCode }, statusCode as any);
+    return context.json({ success: false, code, error: message, statusCode }, statusCode);
   }
 }
 
-export async function advanceGarageDeletionRoute(context: any) {
+export async function advanceGarageDeletionRoute(context: WorkerContext) {
   const user = context.get('user');
   const body = await context.req.json().catch(() => ({}));
   let garageId = '';
@@ -86,7 +87,7 @@ export async function advanceGarageDeletionRoute(context: any) {
     garageId = validateId(body?.garageId, 'garageId', true);
   } catch (error: unknown) {
     const { statusCode, code, message } = mapDomainErrorToStatus(error);
-    return context.json({ success: false, code, error: message, statusCode }, statusCode as any);
+    return context.json({ success: false, code, error: message, statusCode }, statusCode);
   }
   const jobToken = typeof body?.jobToken === 'string' ? body.jobToken : '';
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(jobToken)) {
@@ -120,11 +121,11 @@ export async function advanceGarageDeletionRoute(context: any) {
       });
     }
     const statusCode = errorCode === 'GARAGE_DELETION_TARGET_CHANGED' ? 409 : 500;
-    return context.json({ success: false, code: errorCode, error: errorCode, statusCode }, statusCode as any);
+    return context.json({ success: false, code: errorCode, error: errorCode, statusCode }, statusCode);
   }
 }
 
-export async function readGarageDeletionStatusRoute(context: any) {
+export async function readGarageDeletionStatusRoute(context: WorkerContext) {
   try {
     const garageId = validateId(context.req.query('garageId'), 'garageId', true);
     // Firebase erasure PR 2 batch 8 (2026-12-08): the Firestore fallback
@@ -151,6 +152,6 @@ export async function readGarageDeletionStatusRoute(context: any) {
   } catch (error: unknown) {
     console.error('[Worker GarageDeletion] Status read failed:', error);
     const { statusCode, code, message } = mapDomainErrorToStatus(error);
-    return context.json({ success: false, code, error: message, statusCode }, statusCode as any);
+    return context.json({ success: false, code, error: message, statusCode }, statusCode);
   }
 }

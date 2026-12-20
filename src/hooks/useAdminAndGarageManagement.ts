@@ -179,7 +179,7 @@ showToast('تعذر تسجيل الدخول. يرجى المحاولة مرة أ
       }
 
       if (role === 'garage' && account) {
-        if (account.status === 'pending' || account.status === 'rejected') {
+        if ((account as Garage | undefined)?.status === 'pending' || (account as Garage | undefined)?.status === 'rejected') {
           showToast('عذراً، هذا الحساب قيد المراجعة والإنشاء من قبل الإدارة', 'error');
           await releaseEntitySession({ role: 'garage', entityId, sessionId, uid }).catch(() => {});
           return;
@@ -188,7 +188,7 @@ showToast('تعذر تسجيل الدخول. يرجى المحاولة مرة أ
 
       const cleanAccount = account ? { ...account } : null;
       if (cleanAccount && cleanAccount.pin) {
-        delete cleanAccount.pin;
+        delete (cleanAccount as { pin?: string }).pin;
       }
 
       setLoginPhone('');
@@ -196,10 +196,10 @@ showToast('تعذر تسجيل الدخول. يرجى المحاولة مرة أ
       if (role === 'admin') {
         setView('admin_dashboard');
       } else if (role === 'delegate') {
-        setDelegate(cleanAccount);
+        setDelegate(cleanAccount as Delegate | null);
         setView('delegate_dashboard');
       } else if (role === 'garage') {
-        setGarage(cleanAccount);
+        setGarage(cleanAccount as Garage | null);
         setView('garage');
       }
 

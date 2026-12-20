@@ -77,7 +77,7 @@ export function registerPeoplePinRoutes(app: WorkerApp): void {
     } catch (e: unknown) {
       console.error('[Worker People] Error in update-pin:', e);
       if (e instanceof ValidationError) {
-        return c.json({ success: false, error: `INVALID_NEW_PIN: ${e.message}` }, e.statusCode as any);
+        return c.json({ success: false, error: `INVALID_NEW_PIN: ${e.message}` }, e.statusCode);
       }
       // PR M10: unified PIN-conflict contract — both events return 409 with
       // the machine code, never a raw 500. saveEntityPinD1 throws

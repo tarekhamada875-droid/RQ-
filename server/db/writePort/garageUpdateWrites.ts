@@ -36,8 +36,8 @@ export interface UpdateGarageDoorArgs {
 
 function parseStoredTimestampMs(value: unknown): number | null {
   if (!value) return null;
-  if (typeof value === 'object' && value && typeof (value as any).toMillis === 'function') {
-    return (value as any).toMillis();
+  if (typeof value === 'object' && value && typeof (value as { toMillis?: () => number }).toMillis === 'function') {
+    return (value as { toMillis: () => number }).toMillis();
   }
   if (value instanceof Date) return value.getTime();
   if (typeof value === 'string' || typeof value === 'number') {
@@ -56,7 +56,7 @@ export async function updateGarageDoor(db: D1Db, args: UpdateGarageDoorArgs): Pr
   const updates: Record<string, any> = { ...args.updates };
 
   if (args.isRateChangeRequest) {
-    const lastChangeMs = parseStoredTimestampMs((garage as any).lastRateChangeDate);
+    const lastChangeMs = parseStoredTimestampMs((garage as { lastRateChangeDate?: unknown }).lastRateChangeDate);
     if (lastChangeMs !== null && (now.getTime() - lastChangeMs) < RATE_CHANGE_COOLDOWN_MS) {
       const daysRemaining = Math.ceil((RATE_CHANGE_COOLDOWN_MS - (now.getTime() - lastChangeMs)) / (24 * 60 * 60 * 1000));
       return {

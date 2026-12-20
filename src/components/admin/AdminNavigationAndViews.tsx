@@ -2,7 +2,7 @@ import React, { Suspense } from 'react';
 import { Garage, Delegate } from '../../types';
 import type { DelegatePackageRequest } from '../../services/delegateService';
 import { useAdmin } from '../../hooks/adminContext';
-import { parentTabOf } from './adminTabs';
+import { parentTabOf , type AdminTab } from './adminTabs';
 import { DelayedFallback } from '../layout/LoadingFallbacks';
 import {
   Car,
@@ -44,7 +44,7 @@ const TabLoadingFallback = () => (
 
 interface AdminNavigationAndViewsProps {
   activeTab: string;
-  setActiveTab: (tab: any) => void;
+  setActiveTab: (tab: AdminTab) => void;
   delegates: Delegate[];
   /** Server-authoritative pending garages (Worker /api/admin/pending-queues) —
       NOT derived from the paginated UI list (Phase 1 fix, owner audit #1). */

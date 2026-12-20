@@ -16,7 +16,7 @@ import type { ErrorLike } from '../errors';
  *   try {
  *     // ... handler logic ...
  *     return c.json({ success: true });
- *   } catch (err: any) {
+ *   } catch (err: unknown) {
  *     console.error('[Worker X] Error:', err);
  *     const status = err?.statusCode || 500;
  *     return c.json({ success: false, error: err?.message || 'SERVER_ERROR' }, status);
