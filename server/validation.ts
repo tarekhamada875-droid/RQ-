@@ -28,7 +28,7 @@ export const NEW_PIN_LENGTH = 5;
  * does not use this helper so isolated legacy credentials remain usable while
  * they are migrated after successful verification.
  */
-export function validateNewPin(val: any, fieldName = 'PIN'): string {
+export function validateNewPin(val: unknown, fieldName = 'PIN'): string {
   if (val === undefined || val === null) {
     throw new ValidationError(`${fieldName} is required`, 'INVALID_PIN', 400);
   }
@@ -54,7 +54,7 @@ export function isNewPinFormat(val: string): boolean {
 /**
  * Validates and sanitizes a string ID (e.g. garageId, packageId, vehicleId, reqId)
  */
-export function validateId(val: any, fieldName = 'ID', required = true): string {
+export function validateId(val: unknown, fieldName = 'ID', required = true): string {
   if (val === undefined || val === null || val === '') {
     if (required) {
       throw new ValidationError(`${fieldName} is required`, `${fieldName.toUpperCase()}_REQUIRED`, 400);
@@ -93,7 +93,7 @@ export function validateId(val: any, fieldName = 'ID', required = true): string 
  * Validates numeric values (amounts, counts, prices, durations)
  */
 export function validateNumber(
-  val: any,
+  val: unknown,
   fieldName = 'Amount',
   options: ValidationOptions = {}
 ): number {
@@ -137,7 +137,7 @@ export function validateNumber(
  * Validates text strings (names, notes, descriptions)
  */
 export function validateString(
-  val: any,
+  val: unknown,
   fieldName = 'String',
   options: ValidationOptions = {}
 ): string {
@@ -179,7 +179,7 @@ export function validateString(
  * Validates subscriber date keys and guarantees a non-negative date range.
  * Date-only values are interpreted as calendar dates, not server-local times.
  */
-export function validateDateRange(startDate: any, endDate: any, fieldPrefix = 'subscriber'): { startDate: string; endDate: string } {
+export function validateDateRange(startDate: unknown, endDate: unknown, fieldPrefix = 'subscriber'): { startDate: string; endDate: string } {
   const start = validateString(startDate, `${fieldPrefix} start date`, { required: true, allowEmptyString: false, pattern: /^\d{4}-\d{2}-\d{2}$/ });
   const end = validateString(endDate, `${fieldPrefix} end date`, { required: true, allowEmptyString: false, pattern: /^\d{4}-\d{2}-\d{2}$/ });
 
@@ -240,7 +240,7 @@ export function normalizePlateRaw(val: string): string {
 /**
  * Validates vehicle plate input
  */
-export function validatePlate(val: any, fieldName = 'Plate Number'): { plateNumber: string; plateRaw: string } {
+export function validatePlate(val: unknown, fieldName = 'Plate Number'): { plateNumber: string; plateRaw: string } {
   const str = validateString(val, fieldName, { required: true, min: 1, max: 64 });
   // Strip non-printable characters or script tags
   const cleanStr = str.replace(/[<>'"]/g, '').trim();
@@ -293,7 +293,7 @@ export function sanitizePayload<T extends Record<string, any>>(
 /**
  * Validates optional Idempotency Key
  */
-export function validateIdempotencyKey(key: any): string | null {
+export function validateIdempotencyKey(key: unknown): string | null {
   if (!key) return null;
   if (typeof key !== 'string') {
     throw new ValidationError('Idempotency key must be a string', 'INVALID_IDEMPOTENCY_KEY', 400);
@@ -316,7 +316,7 @@ export function validateIdempotencyKey(key: any): string | null {
  * server rejects predictable or malformed values to prevent session fixation.
  * Accepts any alphanumeric + hyphen/underscore string between 8 and 128 chars.
  */
-export function isValidSessionId(sid: any): boolean {
+export function isValidSessionId(sid: unknown): boolean {
   if (typeof sid !== 'string') return false;
   const trimmed = sid.trim();
   if (trimmed.length < 8 || trimmed.length > 128) return false;
