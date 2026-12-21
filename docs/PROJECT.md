@@ -46,7 +46,7 @@ Monthly subscribers are a garage subcollection (`subscribers` table): plate (imm
 
 - **The Worker is authoritative for** identity, role, garage scope, authentication, packages/money, subscriber records, system config, and delegate settlements. The browser renders server decisions and performs **zero direct database reads or writes** (BFF complete, PRs #926–#935).
 - **The notebook is authoritative for** the garage's on-device visit history, today's counts, and revenue.
-- Money mutations use D1 write doors (guarded sequential statements with INSERT-ON-CONFLICT idempotency), idempotency keys + request fingerprints, and atomic conditional claims for reviewable state. Retired fields (`credits`, `balance`, `billingModel`, …) are rejected by name on garage create/update.
+- Money mutations use D1 write doors (guarded sequential statements with INSERT-ON-CONFLICT idempotency), idempotency keys + request fingerprints, and atomic conditional claims for reviewable state. Package activation commits its idempotency claim/result and related writes in one atomic D1 batch so a failed write cannot leave a partial sale or retry result. Retired fields (`credits`, `balance`, `billingModel`, …) are rejected by name on garage create/update.
 
 ## Data retention
 

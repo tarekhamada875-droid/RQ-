@@ -163,6 +163,10 @@ describe('idempotency repo — the concurrency guard', () => {
     await db.prepare('UPDATE idempotency_records SET resultJson = ? WHERE id = ?').bind('not-json', id).run();
     const malformed = await idempotency.claimIdempotencyRecord(db, args, NOW + 2000);
     expect(malformed).toEqual({ status: 'reuse-error' });
+
+    await db.prepare('UPDATE idempotency_records SET expiresAt = NULL WHERE id = ?').bind(id).run();
+    const missingExpiry = await idempotency.claimIdempotencyRecord(db, args, NOW + 3000);
+    expect(missingExpiry).toEqual({ status: 'reuse-error' });
   });
 
   it('rejects key reuse with a different fingerprint (IDEMPOTENCY_KEY_REUSE)', async () => {

@@ -9,10 +9,10 @@
  * only earning is the per-garage spending bonus, paid into the SAME unsettled
  * accumulator the existing settlement flow already pays out.
  */
-import { firstRow, type D1Db, type Row } from '../repos/rows';
-import { claimIdempotencyRecord, deleteStaleIdempotencyClaim, saveIdempotencyResult } from '../repos/idempotency';
-import { insertActivityLog } from '../repos/activityLogs';
-import { insertDomainEventD1 } from '../repos/events';
+import { firstRow, type D1Db, type D1PreparedStatement, type Row } from '../repos/rows';
+import { atomicClaimStatement, idempotencyRecordId, peekIdempotencyClaim } from '../repos/idempotency';
+import { insertActivityLogStmt } from '../repos/activityLogs';
+import { insertDomainEventD1Stmt } from '../repos/events';
 import { packageExpiryFrom, packageDaysRemaining, parsePackageCatalogJson, REFERRAL_REWARD_DAYS_PER, DELEGATE_BONUS_STEP_EGP, DELEGATE_BONUS_EGP, type PackageDef } from '../../domain/packages';
 
 export type PackageSaleEntry = {
@@ -123,46 +123,53 @@ export type ActivatePackageOutcome =
  * Eligible = floor(progress / step); the delta over the counter is granted
  * now, so a failed grant is simply retried on the next sale.
  */
-async function grantReferralRewards(
+async function buildReferralRewardStatements(
   db: D1Db,
-  garage: {
-    id: string;
-    referredByGarageId?: unknown;
-    referredAt?: unknown;
-    referralRewardDaysGranted?: unknown;
-    createdByDelegateId?: unknown;
-    delegateBonusCount?: unknown;
-  },
-  attemptNow: number
-): Promise<void> {
+  garage: Row,
+  pkg: PackageDef,
+  attemptNow: number,
+  saleId: string,
+  newEndsAt: number
+): Promise<D1PreparedStatement[]> {
+  const statements: D1PreparedStatement[] = [];
+  const garageId = String(garage.id);
   const referredAt = Number(garage.referredAt ?? 0);
   const referrerGarageId = typeof garage.referredByGarageId === 'string' && garage.referredByGarageId ? garage.referredByGarageId : null;
   if (referrerGarageId && referredAt > 0) {
     const sumRow = await firstRow(
       db, 'SELECT COALESCE(SUM(days), 0) AS total FROM package_sales WHERE garageId = ? AND createdAt >= ?',
-      garage.id, referredAt
+      garageId, referredAt
     );
-    const purchasedDays = Number(sumRow?.total ?? 0);
+    const purchasedDays = Number(sumRow?.total ?? 0) + (attemptNow >= referredAt ? pkg.days : 0);
     const eligible = Math.floor(purchasedDays / REFERRAL_REWARD_DAYS_PER);
     const due = eligible - Number(garage.referralRewardDaysGranted ?? 0);
     if (due > 0) {
-      const referrer = await firstRow(db, 'SELECT id, packageEndsAt FROM garages WHERE id = ?', referrerGarageId);
+      const referrer = referrerGarageId === garageId
+        ? { id: garageId, packageEndsAt: newEndsAt }
+        : await firstRow(db, 'SELECT id, packageEndsAt FROM garages WHERE id = ?', referrerGarageId);
       if (referrer) {
         const referrerEndsAt = Number(referrer.packageEndsAt ?? 0);
         const baseForStacking = referrerEndsAt > attemptNow ? referrerEndsAt : attemptNow;
-        await db.prepare('UPDATE garages SET packageEndsAt = ?, updatedAt = ? WHERE id = ?')
-          .bind(packageExpiryFrom(baseForStacking, due), attemptNow, referrerGarageId).run();
-        await insertActivityLog(db, {
-          id: `log_reward_${garage.id}_${attemptNow}_ref`,
-          garageId: garage.id,
+        const rewardEndsAt = packageExpiryFrom(baseForStacking, due);
+        const rewardGuard = {
+          sql: 'EXISTS (SELECT 1 FROM package_sales WHERE id = ?) AND EXISTS (SELECT 1 FROM garages WHERE id = ?)',
+          params: [saleId, referrerGarageId]
+        };
+        statements.push(db.prepare(
+          'UPDATE garages SET packageEndsAt = ?, updatedAt = ? WHERE id = ? AND EXISTS (SELECT 1 FROM package_sales WHERE id = ?)'
+        ).bind(rewardEndsAt, attemptNow, referrerGarageId, saleId));
+        statements.push(insertActivityLogStmt(db, {
+          id: `log_reward_${garageId}_${attemptNow}_ref`,
+          garageId,
           actionType: 'referral_reward_granted',
           actorUid: 'server',
           actorRole: 'admin',
           timestamp: attemptNow,
           payload: { referrerGarageId, days: due, purchasedDays }
-        });
-        await db.prepare('UPDATE garages SET referralRewardDaysGranted = ? WHERE id = ?')
-          .bind(eligible, garage.id).run();
+        }, rewardGuard));
+        statements.push(db.prepare(
+          'UPDATE garages SET referralRewardDaysGranted = ? WHERE id = ? AND EXISTS (SELECT 1 FROM package_sales WHERE id = ?) AND EXISTS (SELECT 1 FROM garages WHERE id = ?)'
+        ).bind(eligible, garageId, saleId, referrerGarageId));
       }
     }
   }
@@ -171,31 +178,32 @@ async function grantReferralRewards(
   if (createdByDelegateId) {
     const sumRow = await firstRow(
       db, 'SELECT COALESCE(SUM(priceEgp), 0) AS total FROM package_sales WHERE garageId = ?',
-      garage.id
+      garageId
     );
-    const spentEgp = Number(sumRow?.total ?? 0);
+    const spentEgp = Number(sumRow?.total ?? 0) + pkg.priceEgp;
     const dueCount = Math.floor(spentEgp / DELEGATE_BONUS_STEP_EGP);
     const bonusDue = dueCount - Number(garage.delegateBonusCount ?? 0);
     if (bonusDue > 0) {
       const amount = bonusDue * DELEGATE_BONUS_EGP;
-      const payout = await db.prepare(
-        'UPDATE delegates SET totalRechargedAmount = COALESCE(totalRechargedAmount, 0) + ?, updatedAt = ? WHERE id = ?'
-      ).bind(amount, attemptNow, createdByDelegateId).run();
-      if ((payout.meta.changes ?? 0) > 0) {
-        await insertActivityLog(db, {
-          id: `log_reward_${garage.id}_${attemptNow}_bon`,
-          garageId: garage.id,
-          actionType: 'delegate_bonus_granted',
-          actorUid: 'server',
-          actorRole: 'admin',
-          timestamp: attemptNow,
-          payload: { delegateId: createdByDelegateId, amount, spentEgp }
-        });
-        await db.prepare('UPDATE garages SET delegateBonusCount = ? WHERE id = ?')
-          .bind(dueCount, garage.id).run();
-      }
+      const logId = `log_reward_${garageId}_${attemptNow}_bon`;
+      statements.push(db.prepare(
+        'UPDATE delegates SET totalRechargedAmount = COALESCE(totalRechargedAmount, 0) + ?, updatedAt = ? WHERE id = ? AND EXISTS (SELECT 1 FROM package_sales WHERE id = ?)'
+      ).bind(amount, attemptNow, createdByDelegateId, saleId));
+      statements.push(insertActivityLogStmt(db, {
+        id: logId,
+        garageId,
+        actionType: 'delegate_bonus_granted',
+        actorUid: 'server',
+        actorRole: 'admin',
+        timestamp: attemptNow,
+        payload: { delegateId: createdByDelegateId, amount, spentEgp }
+      }, { sql: 'changes() = 1', params: [] }));
+      statements.push(db.prepare(
+        'UPDATE garages SET delegateBonusCount = ? WHERE id = ? AND EXISTS (SELECT 1 FROM package_sales WHERE id = ?) AND EXISTS (SELECT 1 FROM activity_logs WHERE id = ?)'
+      ).bind(dueCount, garageId, saleId, logId));
     }
   }
+  return statements;
 }
 
 /**
@@ -221,26 +229,22 @@ const ACTIVATE_CAS_MAX_ATTEMPTS = 4;
 const ACTIVATE_CAS_BUSY_ERROR = 'PACKAGE_ACTIVATE_BUSY';
 
 export async function activatePackageDoor(db: D1Db, args: ActivateArgs): Promise<ActivatePackageOutcome> {
+  const endpoint = '/api/admin/activate-package';
   const now = Date.now();
-  let claimId: string | null = null;
-  if (args.idempotencyKey) {
-    const claim = await claimIdempotencyRecord(db, {
-      idempotencyKey: args.idempotencyKey,
-      endpoint: '/api/admin/activate-package',
-      actorUid: args.actorUid,
-      requestFingerprint: args.requestFingerprint ?? null
-    }, now);
-    if (claim.status === 'duplicate') return { status: 'duplicate', cachedResult: claim.cachedResult };
-    if (claim.status === 'reuse-error') return { status: 'reuse-error' };
-    claimId = claim.id;
+  const claimArgs = args.idempotencyKey ? {
+    idempotencyKey: args.idempotencyKey,
+    endpoint,
+    actorUid: args.actorUid,
+    requestFingerprint: args.requestFingerprint ?? null
+  } : null;
+  const claimId = claimArgs ? idempotencyRecordId(claimArgs.idempotencyKey, endpoint, args.actorUid ?? undefined) : null;
+  if (claimArgs) {
+    const existing = await peekIdempotencyClaim(db, claimArgs, now);
+    if (existing?.status === 'duplicate') return existing;
+    if (existing?.status === 'reuse-error') return existing;
   }
 
-  // F6: resolve the delegate ONCE, before any write. A non-existent
-  // delegate id collapses to null — the sale is recorded unattributed.
   const delegate = await resolveDelegate(db, args.delegateId);
-
-  // F4: optimistic CAS retry loop. We re-read packageEndsAt each attempt;
-  // the UPDATE only lands if the base hasn't moved. On 0 changes we loop.
   let lastError: string | null = null;
   for (let attempt = 0; attempt < ACTIVATE_CAS_MAX_ATTEMPTS; attempt++) {
     const attemptNow = Date.now();
@@ -266,33 +270,40 @@ export async function activatePackageDoor(db: D1Db, args: ActivateArgs): Promise
     const daysRemaining = packageDaysRemaining(newEndsAt, attemptNow);
     const delegateId = delegate?.id ?? null;
     const delegateName = delegate?.name ?? '';
-
-    // CAS: only update if packageEndsAt is still what we read (or still
-    // null/missing). A concurrent activation that already wrote a new
-    // expiry yields 0 changes → we loop, re-read the moved base, recompute.
-    // Param order matches the SQL: SET(4) then WHERE id(1) then CAS(0 or 1).
-    const casClause = observedEndsAt === null
-      ? 'packageEndsAt IS NULL'
-      : 'packageEndsAt = ?';
-    const casParams: (number | string)[] = [newEndsAt, pkg.id, pkg.name, attemptNow, args.garageId];
-    if (observedEndsAt !== null) casParams.push(observedEndsAt);
-    const updateResult = await db.prepare(
-      `UPDATE garages SET packageEndsAt = ?, packageId = ?, packageName = ?, updatedAt = ? WHERE id = ? AND ${casClause}`
-    ).bind(...casParams).run();
-    const changes = updateResult.meta.changes ?? 0;
-    if (changes === 0) {
-      // Lost the race — another writer moved packageEndsAt. Retry.
-      lastError = ACTIVATE_CAS_BUSY_ERROR;
-      continue;
+    const saleId = crypto.randomUUID().replace(/-/g, '').slice(0, 20);
+    const resultData: Row = {
+      success: true,
+      saleId,
+      packageEndsAt: newEndsAt,
+      daysRemaining,
+      packageName: pkg.name,
+      priceEgp: pkg.priceEgp
+    };
+    const resultJson = JSON.stringify(resultData);
+    const statements: D1PreparedStatement[] = [];
+    if (claimId) {
+      const claim = atomicClaimStatement(claimId, endpoint, args.actorUid ?? null, args.requestFingerprint ?? null, resultJson, attemptNow);
+      statements.push(db.prepare(claim.sql).bind(...claim.params));
     }
 
-    const saleId = crypto.randomUUID().replace(/-/g, '').slice(0, 20);
-    await db.prepare(
-      `INSERT INTO package_sales (id, garageId, delegateId, packageId, packageName, days, priceEgp, createdAt)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-    ).bind(saleId, args.garageId, delegateId, pkg.id, pkg.name, pkg.days, pkg.priceEgp, attemptNow).run();
+    const casClause = observedEndsAt === null ? 'packageEndsAt IS NULL' : 'packageEndsAt = ?';
+    const casParams: unknown[] = [newEndsAt, pkg.id, pkg.name, attemptNow, args.garageId];
+    if (observedEndsAt !== null) casParams.push(observedEndsAt);
+    const claimGuard = claimId
+      ? 'AND EXISTS (SELECT 1 FROM idempotency_records WHERE id = ? AND resultJson = ?)'
+      : '';
+    if (claimId) casParams.push(claimId, resultJson);
+    statements.push(db.prepare(
+      `UPDATE garages SET packageEndsAt = ?, packageId = ?, packageName = ?, updatedAt = ? WHERE id = ? AND ${casClause} ${claimGuard}`
+    ).bind(...casParams));
 
-    await insertActivityLog(db, {
+    const saleStatementIndex = statements.length;
+    statements.push(db.prepare(
+      `INSERT INTO package_sales (id, garageId, delegateId, packageId, packageName, days, priceEgp, createdAt)
+       SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE changes() = 1`
+    ).bind(saleId, args.garageId, delegateId, pkg.id, pkg.name, pkg.days, pkg.priceEgp, attemptNow));
+    const saleGuard = { sql: 'EXISTS (SELECT 1 FROM package_sales WHERE id = ?)', params: [saleId] };
+    statements.push(insertActivityLogStmt(db, {
       id: `log_${saleId}`,
       garageId: args.garageId,
       actionType: 'package_sold',
@@ -308,11 +319,11 @@ export async function activatePackageDoor(db: D1Db, args: ActivateArgs): Promise
         delegateId,
         delegateName
       }
-    });
-
-    await grantReferralRewards(db, { id: String(garageRow.id), ...garageRow }, attemptNow);
-
-    await insertDomainEventD1(db, {
+    }, saleGuard));
+    statements.push(...await buildReferralRewardStatements(
+      db, { id: String(garageRow.id), ...garageRow }, pkg, attemptNow, saleId, newEndsAt
+    ));
+    const { statement: eventStatement } = insertDomainEventD1Stmt(db, {
       garageId: args.garageId,
       aggregateType: 'garage',
       aggregateId: args.garageId,
@@ -329,30 +340,35 @@ export async function activatePackageDoor(db: D1Db, args: ActivateArgs): Promise
         packageEndsAt: newEndsAt,
         delegateId
       }
-    });
+    }, saleGuard);
+    statements.push(eventStatement);
+    if (claimId) {
+      statements.push(db.prepare(
+        'DELETE FROM idempotency_records WHERE id = ? AND resultJson = ? AND NOT EXISTS (SELECT 1 FROM package_sales WHERE id = ?)'
+      ).bind(claimId, resultJson, saleId));
+    }
 
-    const resultData: Row = {
-      success: true,
-      saleId,
-      packageEndsAt: newEndsAt,
-      daysRemaining,
-      packageName: pkg.name,
-      priceEgp: pkg.priceEgp
-    };
-    if (claimId) await saveIdempotencyResult(db, claimId, resultData);
-    return { status: 'ok', resultData };
+    let results;
+    try {
+      results = await db.batch(statements);
+    } catch (error) {
+      if (claimArgs) {
+        const existing = await peekIdempotencyClaim(db, claimArgs, attemptNow);
+        if (existing?.status === 'duplicate') return existing;
+        if (existing?.status === 'reuse-error') return existing;
+      }
+      throw error;
+    }
+    if (Number(results[saleStatementIndex]?.meta.changes ?? 0) > 0) return { status: 'ok', resultData };
+    if (claimArgs) {
+      const existing = await peekIdempotencyClaim(db, claimArgs, attemptNow);
+      if (existing?.status === 'duplicate') return existing;
+      if (existing?.status === 'reuse-error') return existing;
+    }
+    lastError = ACTIVATE_CAS_BUSY_ERROR;
   }
 
-  // Exhausted retries or hit a hard not-found. If we claimed an idempotency
-  // record but produced no result, drop the stale claim so a retry with the
-  // same key doesn't see a "duplicate" with no cached result.
-  if (claimId) await deleteStaleIdempotencyClaim(db, claimId);
-  if (lastError === ACTIVATE_CAS_BUSY_ERROR) {
-    // Extremely unlikely (4 retries on a sub-second window), but surface it
-    // so the client can retry with a fresh idempotency key rather than
-    // silently losing the sale.
-    return { status: 'not-found', error: 'PACKAGE_ACTIVATE_BUSY' };
-  }
+  if (lastError === ACTIVATE_CAS_BUSY_ERROR) return { status: 'not-found', error: 'PACKAGE_ACTIVATE_BUSY' };
   return { status: 'not-found', error: (lastError ?? 'PACKAGE_NOT_FOUND') as string };
 }
 
@@ -459,8 +475,7 @@ export async function approvePackageRequestDoor(
   // F7: activation failed after we claimed the request. Revert to pending so
   // the request isn't stranded as "approved with no sale". The idempotency
   // claim inside activatePackageDoor is already cleaned up by the door
-  // itself (deleteStaleIdempotencyClaim on non-ok), so a retry with the same
-  // key will re-claim cleanly.
+  // itself on non-ok outcomes, so a retry with the same key will re-claim cleanly.
   if (outcome.status !== 'ok') {
     await db.prepare(
       "UPDATE package_requests SET status = 'pending', reviewedAt = NULL, reviewedBy = NULL WHERE id = ? AND status = 'approved'"

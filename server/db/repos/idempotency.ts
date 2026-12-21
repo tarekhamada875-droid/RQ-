@@ -3,7 +3,7 @@
  * (Phase 2 PR 5).
  *
  * This is the concurrency guard that replaces Firestore transactions:
- * every money-path write batch starts with claimIdempotencyRecord. The
+ * every money-path write batch starts with an idempotency claim. The
  * claim is a single INSERT whose PRIMARY KEY conflict is the guard — a
  * concurrent duplicate either inserts first (we see the row) or loses the
  * race (0 changed rows). Fingerprint mismatch means the client reused a
@@ -56,26 +56,16 @@ export function claimStatement(
   };
 }
 
-export async function claimIdempotencyRecord(
-  db: D1Db,
-  args: {
-    idempotencyKey: string;
-    endpoint: string;
-    actorUid?: string | null;
-    requestFingerprint?: string | null;
-  },
-  now = Date.now()
-): Promise<IdempotencyClaim> {
-  const id = idempotencyRecordId(args.idempotencyKey, args.endpoint, args.actorUid ?? undefined);
-  const claim = claimStatement(id, args.endpoint, args.actorUid ?? null, args.requestFingerprint ?? null, now);
-  const changes = await runStmt(db, claim.sql, ...claim.params);
-  if (changes > 0) return { status: 'claimed', id };
+type IdempotencyClaimArgs = {
+  idempotencyKey: string;
+  endpoint: string;
+  actorUid?: string | null;
+  requestFingerprint?: string | null;
+};
 
-  const row = await firstRow(db, 'SELECT * FROM idempotency_records WHERE id = ?', id);
-  if (!row) return { status: 'claimed', id };
-
-  const expiresAt = Number(row.expiresAt);
-  if (Number.isFinite(expiresAt) && expiresAt <= now) return { status: 'claimed', id };
+function classifyIdempotencyRow(row: Row, args: IdempotencyClaimArgs, now: number, id: string): IdempotencyClaim {
+  const expiresAt = row.expiresAt === null || row.expiresAt === undefined ? null : Number(row.expiresAt);
+  if (expiresAt !== null && Number.isFinite(expiresAt) && expiresAt <= now) return { status: 'claimed', id };
 
   const fingerprint = row.requestFingerprint === null || row.requestFingerprint === undefined ? null : String(row.requestFingerprint);
   if (args.requestFingerprint && fingerprint && fingerprint !== args.requestFingerprint) {
@@ -91,6 +81,56 @@ export async function claimIdempotencyRecord(
   } catch {
     return { status: 'reuse-error' };
   }
+}
+
+export async function claimIdempotencyRecord(
+  db: D1Db,
+  args: IdempotencyClaimArgs,
+  now = Date.now()
+): Promise<IdempotencyClaim> {
+  const id = idempotencyRecordId(args.idempotencyKey, args.endpoint, args.actorUid ?? undefined);
+  const claim = claimStatement(id, args.endpoint, args.actorUid ?? null, args.requestFingerprint ?? null, now);
+  const changes = await runStmt(db, claim.sql, ...claim.params);
+  if (changes > 0) return { status: 'claimed', id };
+
+  const row = await firstRow(db, 'SELECT * FROM idempotency_records WHERE id = ?', id);
+  if (!row) return { status: 'claimed', id };
+  return classifyIdempotencyRow(row, args, now, id);
+}
+
+export async function peekIdempotencyClaim(
+  db: D1Db,
+  args: IdempotencyClaimArgs,
+  now = Date.now()
+): Promise<IdempotencyClaim | null> {
+  const id = idempotencyRecordId(args.idempotencyKey, args.endpoint, args.actorUid ?? undefined);
+  const row = await firstRow(db, 'SELECT * FROM idempotency_records WHERE id = ?', id);
+  if (!row) return null;
+  const claim = classifyIdempotencyRow(row, args, now, id);
+  return claim.status === 'claimed' ? null : claim;
+}
+
+export function atomicClaimStatement(
+  id: string,
+  endpoint: string,
+  actorUid: string | null,
+  requestFingerprint: string | null,
+  resultJson: string,
+  now = Date.now()
+) {
+  return {
+    sql: `INSERT INTO idempotency_records (id, resultJson, endpoint, actorUid, requestFingerprint, createdAt, expiresAt)
+          VALUES (?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT (id) DO UPDATE SET
+            resultJson = excluded.resultJson,
+            endpoint = excluded.endpoint,
+            actorUid = excluded.actorUid,
+            requestFingerprint = excluded.requestFingerprint,
+            createdAt = excluded.createdAt,
+            expiresAt = excluded.expiresAt
+          WHERE idempotency_records.expiresAt <= ?`,
+    params: [id, resultJson, endpoint, actorUid, requestFingerprint, now, now + IDEMPOTENCY_TTL_MS, now]
+  };
 }
 
 /** Store the operation result on the claimed record (same id space). */
