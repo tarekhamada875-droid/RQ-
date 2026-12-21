@@ -580,3 +580,28 @@ jobs:
           --package=wrangler@4.147.0
           --package=tsx@4.23.13
           --call 'wrangler deploy --config wrangler.deploy.toml --env="" --no-bundle --var WORKER_COMMIT_SHA:$SMOKE_EXPECTED_COMMIT_SHA && env -u CLOUDFLARE_API_TOKEN -u CLOUDFLARE_ACCOUNT_ID tsx tools/release-smoke.ts'
+
+  repair-payment-wallet-column:
+    name: Repair missing wallet column (one-time)
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'vibe/repair-wallet-column-64c1a7'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Add paymentWalletNumber if missing
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          count="$(npx --yes --package=wrangler@4.147.0 wrangler d1 execute rq --remote --config wrangler.deploy.toml --command "SELECT COUNT(*) AS count FROM pragma_table_info('system_config') WHERE name = 'paymentWalletNumber';" --json | jq -r '.[0].results[0].count')"
+          if [[ "$count" == "0" ]]; then
+            npx --yes --package=wrangler@4.147.0 wrangler d1 execute rq --remote --config wrangler.deploy.toml --command "ALTER TABLE system_config ADD COLUMN paymentWalletNumber TEXT;" --json --yes
+          else
+            echo "paymentWalletNumber already exists; no change needed"
+          fi
