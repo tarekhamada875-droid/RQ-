@@ -10,12 +10,21 @@ import { garageService } from '../../services/garageService';
 import { formatNumberAr } from '../../utils/money';
 import type { Garage } from '../../types';
 
+const mockConfig = vi.hoisted(() => ({
+  current: null as null | { paymentWalletNumber?: string; supportPhone?: string },
+}));
+
 vi.mock('../../hooks/useBodyScrollLock', () => ({ useBodyScrollLock: () => {} }));
+
+vi.mock('../../hooks/useSystemConfig', () => ({
+  useSystemConfig: () => mockConfig.current,
+}));
 
 vi.mock('../../services/garageService', () => ({
   garageService: {
     getPackages: vi.fn(),
     getMyPackageSales: vi.fn(),
+    getReferrer: vi.fn(),
   },
 }));
 
@@ -45,12 +54,14 @@ const renderView = () =>
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockConfig.current = null;
   vi.mocked(garageService.getPackages).mockResolvedValue(options);
   vi.mocked(garageService.getMyPackageSales).mockResolvedValue({
     sales,
     hasMore: false,
     nextCursor: null,
   });
+  vi.mocked(garageService.getReferrer).mockResolvedValue(null);
 });
 
 describe('GaragePackagesView (view-only)', () => {
@@ -93,5 +104,27 @@ describe('GaragePackagesView (view-only)', () => {
 
     expect(await screen.findByText('باقة شهرية')).toBeInTheDocument();
     expect(screen.getByText(formatNumberAr(25))).toBeInTheDocument();
+  });
+
+  it('shows the wallet number and the delegate phone in the renewal steps', async () => {
+    mockConfig.current = { paymentWalletNumber: '01009876543', supportPhone: '01055556666' };
+    vi.mocked(garageService.getReferrer).mockResolvedValue({ name: 'المندوب أحمد', phone: '01011112222' });
+    renderView();
+    fireEvent.click(screen.getByRole('tab', { name: 'الأسعار' }));
+
+    expect(await screen.findByText('إزاي تجدد باقتك؟')).toBeInTheDocument();
+    expect(screen.getByText('01009876543')).toBeInTheDocument();
+    expect(screen.getByText('01011112222')).toBeInTheDocument();
+    expect(screen.getByText(/المندوب أحمد/)).toBeInTheDocument();
+  });
+
+  it('falls back to the admin phone when the garage has no delegate', async () => {
+    mockConfig.current = { paymentWalletNumber: '01009876543', supportPhone: '01055556666' };
+    renderView();
+    fireEvent.click(screen.getByRole('tab', { name: 'الأسعار' }));
+
+    expect(await screen.findByText('إزاي تجدد باقتك؟')).toBeInTheDocument();
+    expect(screen.getByText('01055556666')).toBeInTheDocument();
+    expect(screen.getByText(/كلم الأدمن على/)).toBeInTheDocument();
   });
 });

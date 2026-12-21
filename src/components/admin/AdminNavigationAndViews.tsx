@@ -27,6 +27,7 @@ const AdminPinSettingsView = React.lazy(() => import('./AdminPinSettingsView').t
 const AdminActiveSessionsView = React.lazy(() => import('./AdminActiveSessionsView').then(m => ({ default: m.AdminActiveSessionsView })));
 const AdminPackagesView = React.lazy(() => import('./AdminPackagesView').then(m => ({ default: m.AdminPackagesView })));
 const AdminIncomeView = React.lazy(() => import('./AdminIncomeView').then(m => ({ default: m.AdminIncomeView })));
+const AdminSystemSettingsCard = React.lazy(() => import('./AdminSystemSettingsCard').then(m => ({ default: m.AdminSystemSettingsCard })));
 
 // UX-C: loading fallback shown while a lazy tab chunk is fetching. Static
 // ghost rows matching the tab card layout (no pulse — UI-LIGHT-SPEED). The
@@ -262,6 +263,7 @@ export const AdminNavigationAndViews: React.FC<AdminNavigationAndViewsProps> = (
               </div>
             </div>
           </div>
+          <AdminSystemSettingsCard />
         </div>
       ) : activeTab === 'garages' ? (
         <AdminGaragesTabView
