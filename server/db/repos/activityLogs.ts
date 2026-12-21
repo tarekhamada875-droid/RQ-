@@ -4,7 +4,7 @@
  * delete a straight index scan (the migration plan's replacement for the
  * Firestore expireAt scan logic).
  */
-import { decodeEpochMs, decodeJson, decodeString, firstRow, runStmt, type D1Db, type Row } from './rows';
+import { decodeEpochMs, decodeJson, decodeString, firstRow, runStmt, type D1Db, type D1PreparedStatement, type Row } from './rows';
 import { ACTIVITY_LOG_DOC_SPEC, rowToDoc } from '../docShape';
 
 export interface ActivityLogRecord {
@@ -33,7 +33,7 @@ function toActivityLogRecord(row: Row): ActivityLogRecord {
   };
 }
 
-export async function insertActivityLog(db: D1Db, log: {
+export interface ActivityLogInput {
   id: string;
   garageId?: string | null;
   actionType?: string | null;
@@ -43,11 +43,10 @@ export async function insertActivityLog(db: D1Db, log: {
   expireAt?: number | null;
   payload?: Row | null;
   createdAt?: number | null;
-}): Promise<void> {
-  await db.prepare(
-    `INSERT INTO activity_logs (id, garageId, actionType, actorUid, actorRole, timestamp, expireAt, payloadJson, createdAt)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).bind(
+}
+
+export function insertActivityLogStmt(db: D1Db, log: ActivityLogInput, guard?: { sql: string; params: unknown[] }): D1PreparedStatement {
+  const values = [
     log.id,
     log.garageId ?? null,
     log.actionType ?? null,
@@ -57,7 +56,21 @@ export async function insertActivityLog(db: D1Db, log: {
     log.expireAt ?? null,
     log.payload ? JSON.stringify(log.payload) : null,
     log.createdAt ?? Date.now()
-  ).run();
+  ];
+  if (guard) {
+    return db.prepare(
+      `INSERT INTO activity_logs (id, garageId, actionType, actorUid, actorRole, timestamp, expireAt, payloadJson, createdAt)
+       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${guard.sql}`
+    ).bind(...values, ...guard.params);
+  }
+  return db.prepare(
+    `INSERT INTO activity_logs (id, garageId, actionType, actorUid, actorRole, timestamp, expireAt, payloadJson, createdAt)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).bind(...values);
+}
+
+export async function insertActivityLog(db: D1Db, log: ActivityLogInput): Promise<void> {
+  await insertActivityLogStmt(db, log).run();
 }
 
 export async function listActivityByGarage(db: D1Db, garageId: string, limit = 50): Promise<ActivityLogRecord[]> {

@@ -7,13 +7,17 @@
  * the envelope — same eventId shape, same validation, same redaction — so
  * event-derived engines read identical rows after import (migration PR 9).
  */
-import { runStmt, firstRow, type D1Db, type Row } from './rows';
+import { firstRow, type D1Db, type D1PreparedStatement, type Row } from './rows';
 import { validateEventParams, redactSensitive, type CreateEventParams, type DomainEvent, type EventPayload } from '../../events';
 import { getTraceContext } from '../../operationTrace';
 
 const EVENT_SCHEMA_VERSION = 1;
 
-export async function insertDomainEventD1(db: D1Db, params: CreateEventParams): Promise<DomainEvent> {
+export function insertDomainEventD1Stmt(
+  db: D1Db,
+  params: CreateEventParams,
+  guard?: { sql: string; params: unknown[] }
+): { statement: D1PreparedStatement; event: DomainEvent } {
   validateEventParams(params);
   const timestamp = new Date();
   const eventId = `evt_${Date.now()}_${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`;
@@ -35,12 +39,7 @@ export async function insertDomainEventD1(db: D1Db, params: CreateEventParams): 
     payload: redactSensitive(params.payload) as Row
   };
   const parentPath = params.eventCollectionPath || `garages/${params.garageId}/events`;
-  await runStmt(
-    db,
-    `INSERT INTO events (id, parentPath, eventId, schemaVersion, garageId, aggregateType, aggregateId,
-       eventType, occurredAt, recordedAt, actorUid, actorRole, idempotencyKey, correlationId, operationId,
-       payloadJson, createdAt)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  const values = [
     `${parentPath}/${eventId}`,
     parentPath,
     event.eventId,
@@ -58,7 +57,26 @@ export async function insertDomainEventD1(db: D1Db, params: CreateEventParams): 
     event.operationId ?? null,
     JSON.stringify(event.payload),
     timestamp.getTime()
-  );
+  ];
+  const statement = guard
+    ? db.prepare(
+        `INSERT INTO events (id, parentPath, eventId, schemaVersion, garageId, aggregateType, aggregateId,
+           eventType, occurredAt, recordedAt, actorUid, actorRole, idempotencyKey, correlationId, operationId,
+           payloadJson, createdAt)
+         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${guard.sql}`
+      ).bind(...values, ...guard.params)
+    : db.prepare(
+        `INSERT INTO events (id, parentPath, eventId, schemaVersion, garageId, aggregateType, aggregateId,
+           eventType, occurredAt, recordedAt, actorUid, actorRole, idempotencyKey, correlationId, operationId,
+           payloadJson, createdAt)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).bind(...values);
+  return { statement, event };
+}
+
+export async function insertDomainEventD1(db: D1Db, params: CreateEventParams): Promise<DomainEvent> {
+  const { statement, event } = insertDomainEventD1Stmt(db, params);
+  await statement.run();
   return event;
 }
 
