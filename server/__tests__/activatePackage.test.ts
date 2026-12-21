@@ -3,6 +3,7 @@ import { createTestD1, type TestD1 } from '../db/testD1';
 import { insertGarage } from '../db/repos/garages';
 import { savePackageCatalogD1, activatePackageDoor } from '../db/writePort/packageWrites';
 import { firstRow } from '../db/repos/rows';
+import { claimIdempotencyRecord } from '../db/repos/idempotency';
 
 // Admin walk-in sale: charging a package onto a garage must stack days on
 // top of what remains, record the sale, and never double-charge on a
@@ -71,6 +72,26 @@ describe('activatePackageDoor', () => {
     expect(sales.results?.[0]?.packageId).toBe('pkg_30');
     expect(Number(sales.results?.[0]?.days)).toBe(30);
     expect(Number(sales.results?.[0]?.priceEgp)).toBe(450);
+  });
+
+  it('fails closed when an idempotency claim has no saved result', async () => {
+    const idempotencyKey = 'incomplete-key';
+    await claimIdempotencyRecord(db, {
+      idempotencyKey,
+      endpoint: '/api/admin/activate-package',
+      actorUid: ACTOR.actorUid
+    });
+
+    const outcome = await activatePackageDoor(db, {
+      ...ACTOR,
+      garageId: 'g1',
+      packageId: 'pkg_30',
+      idempotencyKey
+    });
+
+    expect(outcome).toEqual({ status: 'reuse-error' });
+    const sales = await db.prepare('SELECT COUNT(*) AS n FROM package_sales WHERE garageId = ?').bind('g1').all();
+    expect(Number(sales.results?.[0]?.n)).toBe(0);
   });
 
   it('refuses unknown garages and unknown packages', async () => {

@@ -146,6 +146,25 @@ describe('idempotency repo — the concurrency guard', () => {
     expect(second).toEqual({ status: 'duplicate', cachedResult: { ok: true, vehicleId: 'A1' } });
   });
 
+  it('fails closed when a claim has no usable saved result', async () => {
+    const args = {
+      idempotencyKey: 'incomplete-key',
+      endpoint,
+      actorUid: 'user-1',
+      requestFingerprint: 'fp-1'
+    };
+    const first = await idempotency.claimIdempotencyRecord(db, args, NOW);
+    expect(first.status).toBe('claimed');
+
+    const incomplete = await idempotency.claimIdempotencyRecord(db, args, NOW + 1000);
+    expect(incomplete).toEqual({ status: 'reuse-error' });
+
+    const id = idempotency.idempotencyRecordId(args.idempotencyKey, endpoint, args.actorUid);
+    await db.prepare('UPDATE idempotency_records SET resultJson = ? WHERE id = ?').bind('not-json', id).run();
+    const malformed = await idempotency.claimIdempotencyRecord(db, args, NOW + 2000);
+    expect(malformed).toEqual({ status: 'reuse-error' });
+  });
+
   it('rejects key reuse with a different fingerprint (IDEMPOTENCY_KEY_REUSE)', async () => {
     await idempotency.claimIdempotencyRecord(db, {
       idempotencyKey: 'key-1', endpoint, actorUid: 'user-1', requestFingerprint: 'fp-1'
@@ -335,7 +354,8 @@ describe('the check-in write batch — full transaction discipline', () => {
       ).bind(NOW),
       db.prepare(
         `UPDATE garages SET carsInside = MAX(0, carsInside + 1), todayCount = todayCount + 1, lastTransactionDate = '2026-12-07' WHERE id = 'g1'`
-      ).bind()
+      ).bind(),
+      idempotency.saveIdempotencyResultStmt(db, claimId, { success: true })
     ]);
     expect(results.every((r) => r.success)).toBe(true);
 
