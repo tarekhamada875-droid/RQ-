@@ -232,6 +232,8 @@ export const GaragePackagesView = memo(({ garage, onClose }: GaragePackagesViewP
                   {options.map((option) => {
                     const isCurrent = option.id === garage.packageId;
                     const isSelected = option.id === selectedOption?.id;
+                    const showDaysSeparately =
+                      !option.name.includes(formatNumberAr(option.days)) && !option.name.includes(String(option.days));
                     return (
                       <button
                         type="button"
@@ -253,8 +255,9 @@ export const GaragePackagesView = memo(({ garage, onClose }: GaragePackagesViewP
                         <span className="text-[27px] font-extrabold leading-none tabular-nums">{formatNumberAr(option.priceEgp)}</span>
                         <span className={`text-[11px] font-semibold leading-relaxed ${isSelected ? 'text-[#bdd0df]' : 'text-[#65717e]'}`}>
                           {'ج.م'}
-                          <br />
-                          {`${formatNumberAr(option.days)} يوم`}
+                          {showDaysSeparately && (
+                            <span className="block">{`${formatNumberAr(option.days)} يوم`}</span>
+                          )}
                         </span>
                       </button>
                     );
