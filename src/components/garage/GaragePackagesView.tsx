@@ -9,11 +9,9 @@ import {
   garageService,
   type GaragePackageOption,
   type GaragePackageSale,
-  type GarageReferrer,
 } from '../../services/garageService';
 import { safeDate } from '../../utils/dates';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
-import { useSystemConfig } from '../../hooks/useSystemConfig';
 import { formatNumberAr } from '../../utils/money';
 import type { Garage } from '../../types';
 
@@ -70,8 +68,6 @@ export const GaragePackagesView = memo(({ garage, onClose }: GaragePackagesViewP
   const [optionsState, setOptionsState] = useState<LoadState>('loading');
   const [sales, setSales] = useState<GaragePackageSale[]>([]);
   const [salesState, setSalesState] = useState<LoadState>('loading');
-  const [referrer, setReferrer] = useState<GarageReferrer | null>(null);
-  const systemConfig = useSystemConfig();
 
   useBodyScrollLock();
 
@@ -100,15 +96,9 @@ export const GaragePackagesView = memo(({ garage, onClose }: GaragePackagesViewP
   useEffect(() => {
     loadOptions();
     loadSales();
-    garageService
-      .getReferrer()
-      .then((referrer) => setReferrer(referrer))
-      .catch(() => setReferrer(null));
   }, [loadOptions, loadSales]);
 
   const remaining = daysLeft(garage.packageEndsAt);
-  const walletNumber = systemConfig?.paymentWalletNumber?.trim() || '';
-  const adminPhone = systemConfig?.supportPhone?.trim() || '';
 
   const renderState = (
     state: LoadState,
@@ -245,35 +235,6 @@ export const GaragePackagesView = memo(({ garage, onClose }: GaragePackagesViewP
                     </div>
                   );
                 })}
-              </div>
-            )}
-            {(walletNumber || adminPhone || referrer?.phone) && (
-              <div className="mt-4 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4">
-                <h4 className="text-sm font-black text-slate-900 dark:text-white mb-2">{'إزاي تجدد باقتك؟'}</h4>
-                {walletNumber && (
-                  <p className="text-xs font-bold text-slate-600 dark:text-slate-300 mb-2">
-                    {'رقم المحفظة: '}
-                    <span className="font-mono font-black" dir="ltr">{walletNumber}</span>
-                  </p>
-                )}
-                <ol className="text-xs font-bold text-slate-600 dark:text-slate-300 space-y-1.5 list-decimal pr-5">
-                  <li>{'حوّل مبلغ الباقة اللي عايزها على رقم المحفظة.'}</li>
-                  <li>
-                    {referrer?.phone ? (
-                      <span>
-                        {`كلم ${referrer.name} (المندوب) على `}
-                        <span className="font-mono" dir="ltr">{referrer.phone}</span>
-                      </span>
-                    ) : adminPhone ? (
-                      <span>
-                        {'كلم الأدمن على '}
-                        <span className="font-mono" dir="ltr">{adminPhone}</span>
-                      </span>
-                    ) : (
-                      'كلم مندوبك أو الأدمن لتجديد الباقة.'
-                    )}
-                  </li>
-                </ol>
               </div>
             )}
           </div>

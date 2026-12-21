@@ -20,11 +20,6 @@ export interface GaragePackageOption {
   priceEgp: number;
 }
 
-export interface GarageReferrer {
-  name: string;
-  phone: string;
-}
-
 type GaragePageCursor = string;
 
 interface GaragePage {
@@ -52,15 +47,6 @@ export const garageService = {
   getPackages: async (): Promise<GaragePackageOption[]> => {
     const response = await apiFetch<{ success: boolean; packages?: GaragePackageOption[] }>('/api/packages');
     return response.packages ?? [];
-  },
-
-  // The garage's referring delegate contact (view-only renewal instructions).
-  // The server derives the garage from the session — a garage can only ever
-  // read its own referrer; `null` means the garage has no delegate and the
-  // client falls back to the admin contact from system config.
-  getReferrer: async (): Promise<GarageReferrer | null> => {
-    const response = await apiFetch<{ success: boolean; delegate?: GarageReferrer | null }>('/api/garages/referrer');
-    return response.delegate ?? null;
   },
 
   getAdminGaragesPage: async (pageSize = 50, lastDocRef: GaragePageCursor | null = null): Promise<GaragePage> => {

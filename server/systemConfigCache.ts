@@ -11,20 +11,20 @@
 //
 // The manual "sync now" button + its endpoint were removed (chat
 // 2026-12-16): every save already auto-bumps the version, so the manual
-// hatch was redundant. The cached fields remain — the auto-bump-on-save is
-// the single reliability mechanism.
+// hatch was redundant. The cached fields (`adminColor` and
+// `paymentWalletNumber`) remain — the auto-bump-on-save is the single
+// reliability mechanism.
 
 import type { PinRateLimiterNamespace } from './workerPinRateLimiter';
 import { SYSTEM_CONFIG_VERSION_BUCKET } from './workerPinRateLimiter';
 import { getSystemConfigRow } from './db/repos/systemConfig';
 import type { D1Db } from './db/repos/rows';
 
-const ACTIVE_SYSTEM_CONFIG_FIELDS = ['adminColor', 'paymentWalletNumber', 'supportPhone'] as const;
+const ACTIVE_SYSTEM_CONFIG_FIELDS = ['adminColor', 'paymentWalletNumber'] as const;
 
 const DEFAULT_SYSTEM_CONFIG = {
   adminColor: '#16A34A',
-  paymentWalletNumber: '',
-  supportPhone: ''
+  paymentWalletNumber: ''
 };
 
 const SYSTEM_CONFIG_CACHE_TTL_SECONDS = 30 * 24 * 60 * 60;

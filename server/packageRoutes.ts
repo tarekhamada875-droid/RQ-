@@ -10,7 +10,6 @@
  *   GET  /api/admin/income/summary              — lifetime money-in (package sales)
  *   GET  /api/admin/income/history              — income history rows (paged)
  *   GET  /api/garages/package-sales             — the garage's own purchase history (paged)
- *   GET  /api/garages/referrer                  — the garage's referring delegate contact (view-only)
  *   GET  /api/admin/garage-sales                — admin reads any garage's purchase history (paged)
  */
 
@@ -28,9 +27,6 @@ import {
   totalPackageRevenueD1
 } from './db/writePort/packageWrites';
 import { bumpSystemConfigCacheVersion } from './systemConfigCache';
-import { getGarage } from './db/repos/garages';
-import { getDelegate } from './db/repos/delegates';
-import type { D1Db } from './db/repos/rows';
 import type { ErrorLike } from './errors';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 
@@ -253,32 +249,6 @@ export function registerPackageRoutes(app: WorkerApp): void {
       sales,
       hasMore,
       nextCursor
-    });
-  });
-
-  // The garage's referring delegate contact for the view-only renewal
-  // instructions on the packages page. Garage role only — the garage comes
-  // from the session, never from query params, so a garage can only ever
-  // read its own referrer. Garages without a delegate get `delegate: null`
-  // and the client falls back to the admin contact from system config.
-  app.get('/api/garages/referrer', requireWorkerAuth, async (c) => {
-    if (!c.env.DB) return c.json(packageErrorResponse('D1_NOT_CONFIGURED'), 500);
-    const user = c.get('user') as WorkerUser;
-    if (user?.role !== 'garage' || !user?.entityId) {
-      return c.json(packageErrorResponse('FORBIDDEN'), 403);
-    }
-    const db = c.env.DB as D1Db;
-    const garage = await getGarage(db, user.entityId);
-    const referrerId = typeof garage?.raw.referrerId === 'string' ? garage.raw.referrerId : null;
-    if (!referrerId) return c.json({ success: true, delegate: null });
-    const delegate = await getDelegate(db, referrerId);
-    const phone = typeof delegate?.phone === 'string' ? delegate.phone.trim() : '';
-    if (!delegate || !phone) return c.json({ success: true, delegate: null });
-    const rawName = typeof delegate.name === 'string' && delegate.name.trim() ? delegate.name.trim() : null;
-    const fallbackName = typeof garage?.raw.referrerName === 'string' ? garage.raw.referrerName : null;
-    return c.json({
-      success: true,
-      delegate: { name: rawName ?? fallbackName ?? 'المندوب', phone },
     });
   });
 

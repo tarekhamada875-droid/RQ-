@@ -14,9 +14,6 @@
 /** Payment wallet number maximum length, in digits. */
 export const PAYMENT_WALLET_NUMBER_MAX_LENGTH = 120;
 
-/** Admin contact phone maximum length, in digits (plus leading +). */
-export const SUPPORT_PHONE_MAX_LENGTH = 20;
-
 /** Cost grace window: a stay shorter than this is free (live preview). */
 export const VEHICLE_COST_GRACE_WINDOW_MS = 5 * 60 * 1000;
 
