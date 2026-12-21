@@ -49,7 +49,36 @@ describe('Phase 3 PR 7 — config write (D1-only)', () => {
     const d1Get = await (await authedFetch('GET', '/api/system-config')).json();
     expect(d1Get).toEqual({
       success: true,
-      config: { adminColor: '#00FF00', paymentWalletNumber: '0123456789' }
+      config: { adminColor: '#00FF00', paymentWalletNumber: '0123456789', supportPhone: '' }
+    });
+  });
+
+  it('persists the admin contact phone and serves it back to clients', async () => {
+    const db = createTestD1();
+    await seedD1Config(db);
+    d1State.db = db;
+    const post = await (await authedFetch('POST', '/api/admin/update-system-config', { supportPhone: '01012345678' })).json();
+    expect(post).toEqual({ success: true });
+    const get = await (await authedFetch('GET', '/api/system-config')).json();
+    expect(get).toEqual({
+      success: true,
+      config: { adminColor: '#123456', paymentWalletNumber: '0123456789', supportPhone: '01012345678' }
+    });
+  });
+
+  it('normalizes and persists both contact numbers together', async () => {
+    const db = createTestD1();
+    await seedD1Config(db);
+    d1State.db = db;
+    const post = await (await authedFetch('POST', '/api/admin/update-system-config', {
+      paymentWalletNumber: ' ١٢٣٤٥ ',
+      supportPhone: ' 01033334444 ',
+    })).json();
+    expect(post).toEqual({ success: true });
+    const get = await (await authedFetch('GET', '/api/system-config')).json();
+    expect(get).toEqual({
+      success: true,
+      config: { adminColor: '#123456', paymentWalletNumber: '12345', supportPhone: '01033334444' }
     });
   });
 
@@ -78,7 +107,7 @@ describe('Phase 3 PR 7 — config write (D1-only)', () => {
     const getDefault = await (await authedFetch('GET', '/api/system-config')).json();
     expect(getDefault).toEqual({
       success: true,
-      config: { adminColor: '#16A34A', paymentWalletNumber: '' }
+      config: { adminColor: '#16A34A', paymentWalletNumber: '', supportPhone: '' }
     });
   });
 });

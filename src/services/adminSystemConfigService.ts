@@ -1,4 +1,4 @@
-import { handleServiceError, OperationType } from '../utils/serviceErrors';
+import { OperationType } from '../utils/serviceErrors';
 import { getDeviceSessionUser } from './deviceSession';
 import { apiCall } from '../api/apiCall';
 import { listenerTracker } from '../utils/listenerTracker';
@@ -54,13 +54,25 @@ export const adminSystemConfigService = {
         method: 'POST',
         body: config
       });
-      const updatedConfig = await getSystemConfig();
-      if (updatedConfig) {
-        configListeners.forEach((listener) => listener(updatedConfig));
-      }
     } catch (error) {
-      handleServiceError(error, OperationType.UPDATE, 'system_config/global');
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      console.error('Service Operation Error:', {
+        error: errorMessage,
+        operationType: OperationType.UPDATE,
+        path: 'system_config/global'
+      });
       throw error;
+    }
+
+    const updatedConfig = await getSystemConfig();
+    if (updatedConfig) {
+      configListeners.forEach((listener) => {
+        try {
+          listener(updatedConfig);
+        } catch (listenerError) {
+          console.error('Error refreshing system config listeners:', listenerError);
+        }
+      });
     }
   },
 };

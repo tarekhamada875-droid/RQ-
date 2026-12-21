@@ -1,9 +1,10 @@
 import type { WorkerApp, WorkerUser } from './cloudflareWorker';
 import { requireWorkerAuth } from './sessionInfrastructure';
 import { ValidationError, validateNumber } from './validation';
+import { normalizePhone } from './pinCrypto';
 import { mapDomainErrorToStatus } from './routes/helpers';
 import { withAdmin, withErrorHandler } from './routes/combinators';
-import { PAYMENT_WALLET_NUMBER_MAX_LENGTH } from './domain/limits';
+import { PAYMENT_WALLET_NUMBER_MAX_LENGTH, SUPPORT_PHONE_MAX_LENGTH } from './domain/limits';
 import { loadSystemConfigCached, bumpSystemConfigCacheVersion } from './systemConfigCache';
 import { upsertSystemConfigFields } from './db/repos/systemConfig';
 import { listDelegatesDoor } from './db/readPort/adminReads';
@@ -40,10 +41,24 @@ app.post('/api/admin/update-system-config', requireWorkerAuth, withAdmin(async (
       throw new ValidationError('Retired configuration field', 'RETIRED_CONFIG_FIELD', 400);
     }
     if (body.paymentWalletNumber !== undefined) {
-      if (typeof body.paymentWalletNumber !== 'string' || body.paymentWalletNumber.length > PAYMENT_WALLET_NUMBER_MAX_LENGTH) {
+      if (typeof body.paymentWalletNumber !== 'string') {
         throw new ValidationError('Invalid paymentWalletNumber', 'INVALID_PAYMENT_WALLET_NUMBER', 400);
       }
-      updatePayload.paymentWalletNumber = body.paymentWalletNumber.trim();
+      const normalized = normalizePhone(body.paymentWalletNumber);
+      if (normalized.length > PAYMENT_WALLET_NUMBER_MAX_LENGTH) {
+        throw new ValidationError('Invalid paymentWalletNumber', 'INVALID_PAYMENT_WALLET_NUMBER', 400);
+      }
+      updatePayload.paymentWalletNumber = normalized;
+    }
+    if (body.supportPhone !== undefined) {
+      if (typeof body.supportPhone !== 'string') {
+        throw new ValidationError('Invalid supportPhone', 'INVALID_SUPPORT_PHONE', 400);
+      }
+      const normalized = normalizePhone(body.supportPhone);
+      if (normalized.length > SUPPORT_PHONE_MAX_LENGTH) {
+        throw new ValidationError('Invalid supportPhone', 'INVALID_SUPPORT_PHONE', 400);
+      }
+      updatePayload.supportPhone = normalized;
     }
     if (body.referralFeePerRenewal !== undefined) {
       updatePayload.referralFeePerRenewal = validateNumber(body.referralFeePerRenewal, 'referralFeePerRenewal', { min: 0 });

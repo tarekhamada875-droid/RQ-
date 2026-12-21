@@ -16,14 +16,15 @@ import {
   Banknote
 } from 'lucide-react';
 
-// PR-G: lazy-load the 8 admin tab views so they're code-split into separate
+// PR-G: lazy-load the 9 admin tab views so they're code-split into separate
 // chunks. The admin dashboard only shows one tab at a time, so eagerly
-// loading all 8 views inflates the initial bundle with code the user may
+// loading all 9 views inflates the initial bundle with code the user may
 // never visit. Each lazy import produces a separate chunk fetched on demand.
 const AdminPeopleView = React.lazy(() => import('./AdminPeopleView').then(m => ({ default: m.AdminPeopleView })));
 const AdminGaragesTabView = React.lazy(() => import('./AdminGaragesTabView').then(m => ({ default: m.AdminGaragesTabView })));
 const AdminRequestsView = React.lazy(() => import('./AdminRequestsView').then(m => ({ default: m.AdminRequestsView })));
 const AdminPinSettingsView = React.lazy(() => import('./AdminPinSettingsView').then(m => ({ default: m.AdminPinSettingsView })));
+const AdminNumbersSettingsView = React.lazy(() => import('./AdminNumbersSettingsView').then(m => ({ default: m.AdminNumbersSettingsView })));
 const AdminActiveSessionsView = React.lazy(() => import('./AdminActiveSessionsView').then(m => ({ default: m.AdminActiveSessionsView })));
 const AdminPackagesView = React.lazy(() => import('./AdminPackagesView').then(m => ({ default: m.AdminPackagesView })));
 const AdminIncomeView = React.lazy(() => import('./AdminIncomeView').then(m => ({ default: m.AdminIncomeView })));
@@ -194,12 +195,12 @@ export const AdminNavigationAndViews: React.FC<AdminNavigationAndViewsProps> = (
               type="button"
               onClick={() => setActiveTab('catalog_settings')}
               className={`flex shrink-0 snap-start items-center justify-center sm:flex-1 gap-2.5 px-4 py-2.5 rounded-xl font-black text-xs cursor-pointer ${
-                  activeTab === 'catalog_settings' || activeTab === 'admin-pin' || activeTab === 'active_sessions'
+                  activeTab === 'catalog_settings' || activeTab === 'admin-pin' || activeTab === 'active_sessions' || activeTab === 'admin-numbers'
                   ? 'bg-slate-900 dark:bg-amber-400 text-amber-400 dark:text-slate-950 '
                   : 'text-slate-500 '
               }`}
             >
-              <SettingsIcon className={`w-4 h-4 ${(activeTab === 'catalog_settings' || activeTab === 'admin-pin' || activeTab === 'active_sessions') ? 'text-current' : 'text-sky-500'}`} />
+              <SettingsIcon className={`w-4 h-4 ${(activeTab === 'catalog_settings' || activeTab === 'admin-pin' || activeTab === 'active_sessions' || activeTab === 'admin-numbers') ? 'text-current' : 'text-sky-500'}`} />
               <span>{'الإعدادات'}</span>
             </button>
           </div>
@@ -261,6 +262,22 @@ export const AdminNavigationAndViews: React.FC<AdminNavigationAndViewsProps> = (
                 <ChevronRight className={`w-4 h-4 text-slate-400 rotate-180`} />
               </div>
             </div>
+
+            <div
+              onClick={() => setActiveTab('admin-numbers')}
+              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 rounded-2xl cursor-pointer flex flex-col justify-between h-36 group "
+            >
+              <div className="flex items-center justify-between">
+                <h3 className="font-black text-slate-900 dark:text-white text-base">{'أرقام المحفظة والأدمن'}</h3>
+                <div className="w-11 h-11 rounded-xl bg-slate-900 dark:bg-amber-400 text-amber-400 dark:text-slate-950 flex items-center justify-center shrink-0">
+                  <Banknote className="w-5 h-5" />
+                </div>
+              </div>
+              <div className="flex items-center justify-between text-xs text-slate-400 font-bold">
+                <span>{'تعديل رقم المحفظة ورقم هاتف الأدمن'}</span>
+                <ChevronRight className={`w-4 h-4 text-slate-400 rotate-180`} />
+              </div>
+            </div>
           </div>
         </div>
       ) : activeTab === 'garages' ? (
@@ -295,6 +312,10 @@ export const AdminNavigationAndViews: React.FC<AdminNavigationAndViewsProps> = (
         <AdminPackagesView onBack={() => setActiveTab(parentTabOf('packages'))} showToast={showToast} />
       ) : activeTab === 'income' ? (
         <AdminIncomeView showToast={showToast} />
+      ) : activeTab === 'admin-numbers' ? (
+        <AdminNumbersSettingsView
+          onCancel={() => setActiveTab(parentTabOf('admin-numbers'))}
+        />
       ) : activeTab === 'admin-pin' ? (
         <AdminPinSettingsView
           onCancel={() => setActiveTab(parentTabOf('admin-pin'))}

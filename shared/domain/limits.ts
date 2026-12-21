@@ -16,6 +16,9 @@
 /** Payment wallet number maximum length, in digits. */
 export const PAYMENT_WALLET_NUMBER_MAX_LENGTH = 120;
 
+/** Admin contact phone maximum length, in digits (plus leading +). */
+export const SUPPORT_PHONE_MAX_LENGTH = 20;
+
 /**
  * Cost grace window: a stay shorter than this costs 0 EGP (protection
  * against accidental instant check-ins). Applied inside
