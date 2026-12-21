@@ -86,6 +86,20 @@ describe('GaragePackagesView (view-only)', () => {
     expect(screen.getByText(formatNumberAr(450))).toBeInTheDocument();
   });
 
+  it('shows a duplicated package duration only once and keeps it for custom names', async () => {
+    vi.mocked(garageService.getPackages).mockResolvedValue([
+      { id: 'p1', name: 'اشتراك ١ يوم', days: 1, priceEgp: 20 },
+      { id: 'p2', name: 'باقة مخصصة', days: 7, priceEgp: 100 },
+    ]);
+    renderView();
+    fireEvent.click(screen.getByRole('tab', { name: 'الأسعار' }));
+
+    const namedWithDuration = await screen.findByRole('button', { name: /اشتراك ١ يوم/ });
+    const customName = screen.getByRole('button', { name: /باقة مخصصة/ });
+    expect(namedWithDuration.textContent?.match(/١ يوم/g) ?? []).toHaveLength(1);
+    expect(customName.textContent).toContain('٧ يوم');
+  });
+
   it('shows the purchase history receipt', async () => {
     renderView();
     fireEvent.click(screen.getByRole('tab', { name: 'السجل' }));
