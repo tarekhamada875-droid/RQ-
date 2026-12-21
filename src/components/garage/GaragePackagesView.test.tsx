@@ -112,10 +112,12 @@ describe('GaragePackagesView (view-only)', () => {
     renderView();
     fireEvent.click(screen.getByRole('tab', { name: 'الأسعار' }));
 
-    expect(await screen.findByText('إزاي تجدد باقتك؟')).toBeInTheDocument();
-    expect(screen.getByText('01009876543')).toBeInTheDocument();
-    expect(screen.getByText('01011112222')).toBeInTheDocument();
-    expect(screen.getByText(/المندوب أحمد/)).toBeInTheDocument();
+    expect(await screen.findByText('رقم المحفظة للتحويل')).toBeInTheDocument();
+    expect(screen.getAllByText('٠١٠')).toHaveLength(2);
+    expect(screen.getByText('٠٩٨')).toBeInTheDocument();
+    expect(screen.getByText('رقم المندوب')).toBeInTheDocument();
+    expect(screen.getByText('اتصل بمندوبك للتفعيل')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'اتصال' })).toHaveAttribute('href', 'tel:01011112222');
   });
 
   it('falls back to the admin phone when the garage has no delegate', async () => {
@@ -123,8 +125,29 @@ describe('GaragePackagesView (view-only)', () => {
     renderView();
     fireEvent.click(screen.getByRole('tab', { name: 'الأسعار' }));
 
-    expect(await screen.findByText('إزاي تجدد باقتك؟')).toBeInTheDocument();
-    expect(screen.getByText('01055556666')).toBeInTheDocument();
-    expect(screen.getByText(/كلم الأدمن على/)).toBeInTheDocument();
+    expect(await screen.findByText('رقم المحفظة للتحويل')).toBeInTheDocument();
+    expect(screen.getByText('رقم الإدارة')).toBeInTheDocument();
+    expect(screen.getByText('اتصل بالإدارة للتفعيل')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'اتصال' })).toHaveAttribute('href', 'tel:01055556666');
+  });
+
+  it('animates the renewal price when a different plan is selected', async () => {
+    mockConfig.current = { paymentWalletNumber: '01009876543', supportPhone: '01055556666' };
+    renderView();
+    fireEvent.click(screen.getByRole('tab', { name: 'الأسعار' }));
+
+    expect(await screen.findByText('٤٥٠ ج.م')).toBeInTheDocument();
+    const monthly = screen.getByRole('button', { name: /باقة شهرية/ });
+    const daily = screen.getByRole('button', { name: /باقة يومية/ });
+    expect(monthly).toHaveAttribute('aria-pressed', 'true');
+    expect(daily).toHaveClass('tactile-press');
+
+    fireEvent.click(daily);
+
+    expect(daily).toHaveAttribute('aria-pressed', 'true');
+    expect(monthly).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByText('٢٠ ج.م')).toHaveClass('arrive-in');
+    expect(screen.queryByText('٤٥٠ ج.م')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('تجديد الباقة')).toHaveClass('arrive-in');
   });
 });

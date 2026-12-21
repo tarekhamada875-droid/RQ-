@@ -16,6 +16,7 @@ import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 import { useSystemConfig } from '../../hooks/useSystemConfig';
 import { formatNumberAr } from '../../utils/money';
 import { normalizePhone } from '../../utils/plates';
+import { GarageRenewalReceipt } from './GarageRenewalReceipt';
 import type { Garage } from '../../types';
 
 interface GaragePackagesViewProps {
@@ -60,8 +61,8 @@ const TABS: { id: PackagesTab; label: string }[] = [
  * The garage's packages page ("الباقات" — view-only, owner pick 2026-12-20):
  * three tabs — my current package, the price catalog, and purchase history.
  * Garage owners cannot charge packages themselves (admin/delegate do that),
- * so there are deliberately no charge actions here. Motion follows the GPU
- * contract: only the shared arrive/screen-slide classes, transform+opacity,
+ * so there are deliberately no charge actions here. The owner-requested
+ * renewal-page motion uses the existing transform/opacity classes only:
  * no will-change, no backdrop blur, no color or layout animations, and no
  * perpetual loops — the «باقتي» tab works offline from the stored garage.
  */
@@ -72,6 +73,7 @@ export const GaragePackagesView = memo(({ garage, onClose }: GaragePackagesViewP
   const [sales, setSales] = useState<GaragePackageSale[]>([]);
   const [salesState, setSalesState] = useState<LoadState>('loading');
   const [referrer, setReferrer] = useState<GarageReferrer | null>(null);
+  const [selectedPackageId, setSelectedPackageId] = useState<string | null>(null);
   const systemConfig = useSystemConfig();
 
   useBodyScrollLock();
@@ -107,9 +109,18 @@ export const GaragePackagesView = memo(({ garage, onClose }: GaragePackagesViewP
       .catch(() => setReferrer(null));
   }, [loadOptions, loadSales]);
 
+  useEffect(() => {
+    if (options.length === 0) return;
+    setSelectedPackageId((current) => {
+      if (current && options.some((option) => option.id === current)) return current;
+      return options.find((option) => option.id === garage.packageId)?.id ?? options[0].id;
+    });
+  }, [options, garage.packageId]);
+
   const remaining = daysLeft(garage.packageEndsAt);
   const walletNumber = normalizePhone(systemConfig?.paymentWalletNumber ?? '');
   const adminPhone = normalizePhone(systemConfig?.supportPhone ?? '');
+  const selectedOption = options.find((option) => option.id === selectedPackageId) ?? options[0] ?? null;
 
   const renderState = (
     state: LoadState,
@@ -151,24 +162,24 @@ export const GaragePackagesView = memo(({ garage, onClose }: GaragePackagesViewP
   };
 
   return (
-    <div className="fixed inset-0 bg-[#faf9f6] dark:bg-slate-950 z-[100] flex flex-col pt-safe px-safe overflow-hidden screen-slide" dir="rtl">
-      <header className="relative bg-[#faf9f6] dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 sm:px-6 py-3.5 z-40 w-full shrink-0">
+    <div className="fixed inset-0 bg-[#f3f5f3] dark:bg-slate-950 z-[100] flex flex-col pt-safe px-safe overflow-hidden screen-slide" dir="rtl">
+      <header className="relative bg-[#f3f5f3] dark:bg-slate-900 border-b border-[#e4e9e5] dark:border-slate-800 px-4 sm:px-6 py-3.5 z-40 w-full shrink-0">
         <div className="max-w-2xl mx-auto flex items-center gap-3 w-full">
           <button
             type="button"
             onClick={onClose}
-            className="w-10 h-10 bg-slate-900 dark:bg-amber-400 text-amber-400 dark:text-slate-950 rounded-xl flex items-center justify-center outline-none shrink-0"
+            className="tactile-press touch-manipulation w-[42px] h-[42px] bg-[#0d1722] text-[#74e38c] rounded-[14px] flex items-center justify-center outline-none shrink-0"
             aria-label="الرجوع"
             title="رجوع"
           >
-            <ChevronRight className="w-5.5 h-5.5 text-amber-400 dark:text-slate-950 stroke-[3.5]" />
+            <ChevronRight className="w-[18px] h-[18px] text-[#74e38c] stroke-[2.8]" />
           </button>
-          <h1 className="text-xl font-black text-slate-900 dark:text-slate-100 tracking-tight leading-none">{'الباقات'}</h1>
+          <h1 className="text-[21px] font-extrabold text-[#0d1722] dark:text-slate-100 tracking-[-0.25px] leading-tight">{'الباقات'}</h1>
         </div>
       </header>
 
       <main className="flex-1 w-full max-w-2xl mx-auto p-4 sm:p-6 pb-10 overflow-y-auto custom-scrollbar stable-scrollbar">
-        <div className="grid grid-cols-3 gap-1 bg-slate-200/70 dark:bg-slate-800 rounded-xl p-1 mb-4" role="tablist" aria-label="الباقات">
+        <div className="grid grid-cols-3 gap-1 bg-[#e4e9e5] dark:bg-slate-800 rounded-2xl p-1 mb-5" role="tablist" aria-label="الباقات">
           {TABS.map((item) => (
             <button
               key={item.id}
@@ -176,10 +187,10 @@ export const GaragePackagesView = memo(({ garage, onClose }: GaragePackagesViewP
               role="tab"
               aria-selected={tab === item.id}
               onClick={() => setTab(item.id)}
-              className={`py-2 rounded-lg text-sm font-black outline-none ${
+              className={`tactile-press touch-manipulation py-2.5 rounded-xl text-[13.5px] font-bold outline-none ${
                 tab === item.id
-                  ? 'bg-slate-900 dark:bg-amber-400 text-amber-400 dark:text-slate-950'
-                  : 'text-slate-500 dark:text-slate-400'
+                  ? 'bg-[#0d1722] text-white'
+                  : 'text-[#55616d] dark:text-slate-400'
               }`}
             >
               {item.label}
@@ -214,68 +225,50 @@ export const GaragePackagesView = memo(({ garage, onClose }: GaragePackagesViewP
         )}
 
         {tab === 'prices' && (
-          <div role="tabpanel">
+          <div role="tabpanel" className="arrive-in">
             {renderState(optionsState, options.length === 0, 'لا توجد باقات في الكتالوج حالياً.', loadOptions) ?? (
-              <div className="grid grid-cols-3 gap-2 arrive-group">
-                {options.map((option) => {
-                  const isCurrent = option.id === garage.packageId;
-                  return (
-                    <div
-                      key={option.id}
-                      className={`rounded-2xl border-2 p-3 flex flex-col items-center text-center ${
-                        isCurrent
-                          ? 'bg-slate-900 border-amber-400 text-white'
-                          : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700'
-                      }`}
-                    >
-                      <span className="min-h-[22px] flex items-center">
+              <>
+                <div className="grid grid-cols-3 gap-2.5 pt-1 arrive-group">
+                  {options.map((option) => {
+                    const isCurrent = option.id === garage.packageId;
+                    const isSelected = option.id === selectedOption?.id;
+                    return (
+                      <button
+                        type="button"
+                        key={option.id}
+                        aria-pressed={isSelected}
+                        onClick={() => setSelectedPackageId(option.id)}
+                        className={`tactile-press touch-manipulation relative overflow-hidden rounded-[20px] border-[1.5px] px-2 pb-[18px] pt-7 flex flex-col items-center gap-[7px] text-center ${
+                          isSelected
+                            ? 'bg-[#0d1722] border-[#74e38c] text-white'
+                            : 'bg-white border-[#dde3de] text-[#0d1722]'
+                        }`}
+                      >
                         {isCurrent && (
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-400 text-slate-900">
+                          <span className="absolute top-2 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-[#74e38c] text-[#0d1722] whitespace-nowrap">
                             {'✓ باقتك'}
                           </span>
                         )}
-                      </span>
-                      <div className="mt-1 text-sm font-black">{option.name}</div>
-                      <div className="mt-2 text-2xl font-black tabular-nums leading-none">{formatNumberAr(option.priceEgp)}</div>
-                      <div className={`mt-1 text-[11px] font-bold ${isCurrent ? 'text-slate-300' : 'text-slate-500 dark:text-slate-400'}`}>
-                        {'ج.م'}
-                      </div>
-                      <div className={`mt-1 text-[11px] font-bold ${isCurrent ? 'text-slate-300' : 'text-slate-400 dark:text-slate-500'}`}>
-                        {`${formatNumberAr(option.days)} يوم`}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-            {(walletNumber || adminPhone || referrer?.phone) && (
-              <div className="mt-4 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4">
-                <h4 className="text-sm font-black text-slate-900 dark:text-white mb-2">{'إزاي تجدد باقتك؟'}</h4>
-                {walletNumber && (
-                  <p className="text-xs font-bold text-slate-600 dark:text-slate-300 mb-2">
-                    {'رقم المحفظة: '}
-                    <span className="font-mono font-black" dir="ltr">{walletNumber}</span>
-                  </p>
+                        <span className="mt-1 text-[12.5px] font-bold">{option.name}</span>
+                        <span className="text-[27px] font-extrabold leading-none tabular-nums">{formatNumberAr(option.priceEgp)}</span>
+                        <span className={`text-[11px] font-semibold leading-relaxed ${isSelected ? 'text-[#bdd0df]' : 'text-[#65717e]'}`}>
+                          {'ج.م'}
+                          <br />
+                          {`${formatNumberAr(option.days)} يوم`}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+                {selectedOption && (walletNumber || adminPhone || referrer?.phone) && (
+                  <GarageRenewalReceipt
+                    option={selectedOption}
+                    walletNumber={walletNumber}
+                    adminPhone={adminPhone}
+                    referrer={referrer}
+                  />
                 )}
-                <ol className="text-xs font-bold text-slate-600 dark:text-slate-300 space-y-1.5 list-decimal pr-5">
-                  <li>{'حوّل مبلغ الباقة اللي عايزها على رقم المحفظة.'}</li>
-                  <li>
-                    {referrer?.phone ? (
-                      <span>
-                        {`كلم ${referrer.name} (المندوب) على `}
-                        <span className="font-mono" dir="ltr">{referrer.phone}</span>
-                      </span>
-                    ) : adminPhone ? (
-                      <span>
-                        {'كلم الأدمن على '}
-                        <span className="font-mono" dir="ltr">{adminPhone}</span>
-                      </span>
-                    ) : (
-                      'كلم مندوبك أو الأدمن لتجديد الباقة.'
-                    )}
-                  </li>
-                </ol>
-              </div>
+              </>
             )}
           </div>
         )}
