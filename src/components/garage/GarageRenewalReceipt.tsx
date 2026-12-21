@@ -86,8 +86,13 @@ export const GarageRenewalReceipt = ({
             {' للمحفظة'}
           </span>
         </div>
-        <span className="mt-3 flex justify-center text-[#12783c]" aria-hidden="true">
-          <ArrowLeft className="h-3 w-6" />
+        <span className="renewal-arrow-track pointer-events-none mt-3 flex h-3 justify-center text-[#12783c]" aria-hidden="true">
+          <span className="renewal-arrow">
+            <ArrowLeft className="h-3 w-6" />
+          </span>
+          <span className="renewal-arrow renewal-arrow-delayed">
+            <ArrowLeft className="h-3 w-6" />
+          </span>
         </span>
         <div className="flex flex-col items-center gap-2 text-[12.5px] font-bold leading-relaxed text-[#0d1722]">
           <span className="grid h-8 w-8 place-items-center rounded-full bg-[#74e38c] text-[13px] font-extrabold text-[#0d1722]">{'٢'}</span>

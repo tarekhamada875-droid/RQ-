@@ -187,6 +187,17 @@ describe('GPU-only rendering contract (owner perf plan 2026-12-01)', () => {
     }
   });
 
+  it('keeps continuous renewal arrows compositor-only', () => {
+    expect(indexCss).toMatch(/\.renewal-arrow\s*\{[^}]*animation:\s*renewal-arrow-flow\s+1\.6s\s+linear\s+infinite/);
+    const keyframes = indexCss.match(/@keyframes renewal-arrow-flow\s*\{[\s\S]*?\n\}/)?.[0] ?? '';
+    expect(keyframes).toContain('translate3d');
+    expect(keyframes).toContain('opacity');
+    expect(keyframes).not.toMatch(/\b(top|left|right|bottom|width|height|margin|padding|box-shadow|background)\b/);
+    const receipt = readFileSync(join(root, 'src/components/garage/GarageRenewalReceipt.tsx'), 'utf8');
+    expect(receipt).toContain('renewal-arrow-track');
+    expect(receipt).toContain('renewal-arrow-delayed');
+  });
+
   it('keeps the counter static and staggers IO-gated lists (owner rule: only the plate moves)', () => {
     const countCard = readFileSync(join(root, 'src/components/garage/dashboard/GarageActiveCountCard.tsx'), 'utf8');
     expect(countCard).not.toContain('animation');

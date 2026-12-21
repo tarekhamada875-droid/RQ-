@@ -758,8 +758,8 @@ input[type="number"]::-webkit-outer-spin-button {
 /* ── Physics feel (owner request 2026-12-01) ────────────────────────────
    The owner asked for Mistral-grade motion physics ON the 2017–2020
    Android constraint, not despite it. The rules that make fluid UI feel
-   fluid are discipline, not horsepower, so everything here animates ONLY
-   the compositor properties (transform / opacity), runs ≤180ms, uses
+   fluid are discipline, not horsepower, so entrance animations here use ONLY
+   the compositor properties (transform / opacity), run ≤180ms, and use
    fill-mode: backwards (the "to" keyframe equals the natural styles, so
    no lingering layer or transform stays behind). No new dependencies, no
    will-change (the app-wide quota of 4 belongs to the offline guide), no
@@ -809,6 +809,21 @@ input[type="number"]::-webkit-outer-spin-button {
    no shift and no scroll jump. */
 .arrive-pending { opacity: 0; }
 .arrive-in { animation: arrive-in-kf 140ms ease-out backwards; }
+
+.renewal-arrow-track { position: relative; }
+.renewal-arrow {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  animation: renewal-arrow-flow 1.6s linear infinite;
+}
+.renewal-arrow-delayed { animation-delay: -0.8s; }
+@keyframes renewal-arrow-flow {
+  0% { opacity: 0; transform: translate3d(8px, 0, 0); }
+  15%, 75% { opacity: 1; }
+  100% { opacity: 0; transform: translate3d(-8px, 0, 0); }
+}
 
 /* Dialogs: spring overshoot via a single cubic-bezier (the slight scale
    overshoot is what reads as "physics" — no JS spring loop needed).
