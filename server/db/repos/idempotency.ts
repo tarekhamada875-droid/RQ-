@@ -81,15 +81,16 @@ export async function claimIdempotencyRecord(
   if (args.requestFingerprint && fingerprint && fingerprint !== args.requestFingerprint) {
     return { status: 'reuse-error' };
   }
-  let cachedResult: unknown = null;
-  if (row.resultJson !== null && row.resultJson !== undefined) {
-    try {
-      cachedResult = JSON.parse(String(row.resultJson));
-    } catch {
-      cachedResult = null;
-    }
+  if (row.resultJson === null || row.resultJson === undefined) {
+    return { status: 'reuse-error' };
   }
-  return { status: 'duplicate', cachedResult };
+  try {
+    const cachedResult: unknown = JSON.parse(String(row.resultJson));
+    if (cachedResult === null || cachedResult === undefined) return { status: 'reuse-error' };
+    return { status: 'duplicate', cachedResult };
+  } catch {
+    return { status: 'reuse-error' };
+  }
 }
 
 /** Store the operation result on the claimed record (same id space). */
