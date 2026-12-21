@@ -145,6 +145,16 @@ describe('GaragePackagesView (view-only)', () => {
     expect(screen.getByRole('link', { name: 'اتصال' })).toHaveAttribute('href', 'tel:01055556666');
   });
 
+  it('keeps both renewal arrows continuously animated', async () => {
+    mockConfig.current = { paymentWalletNumber: '01009876543', supportPhone: '01055556666' };
+    renderView();
+    fireEvent.click(screen.getByRole('tab', { name: 'الأسعار' }));
+
+    const receipt = await screen.findByLabelText('تجديد الباقة');
+    expect(receipt.querySelectorAll('.renewal-arrow')).toHaveLength(2);
+    expect(receipt.querySelector('.renewal-arrow-track')).toHaveAttribute('aria-hidden', 'true');
+  });
+
   it('animates the renewal price when a different plan is selected', async () => {
     mockConfig.current = { paymentWalletNumber: '01009876543', supportPhone: '01055556666' };
     renderView();

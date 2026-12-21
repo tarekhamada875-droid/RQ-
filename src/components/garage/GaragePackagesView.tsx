@@ -62,9 +62,9 @@ const TABS: { id: PackagesTab; label: string }[] = [
  * three tabs — my current package, the price catalog, and purchase history.
  * Garage owners cannot charge packages themselves (admin/delegate do that),
  * so there are deliberately no charge actions here. The owner-requested
- * renewal-page motion uses the existing transform/opacity classes only:
- * no will-change, no backdrop blur, no color or layout animations, and no
- * perpetual loops — the «باقتي» tab works offline from the stored garage.
+ * renewal-page motion uses transform/opacity only: no will-change, no
+ * backdrop blur, or color/layout animations. The only repeating motion is
+ * the renewal-arrow flow; the «باقتي» tab works offline from the stored garage.
  */
 export const GaragePackagesView = memo(({ garage, onClose }: GaragePackagesViewProps) => {
   const [tab, setTab] = useState<PackagesTab>('mine');
