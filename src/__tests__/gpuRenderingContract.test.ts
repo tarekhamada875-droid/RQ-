@@ -95,6 +95,16 @@ describe('GPU-only rendering contract (owner perf plan 2026-12-01)', () => {
     expect(indexHtml).not.toContain('0 10px 25px');
   });
 
+  it('uses the compact navy and mint update pill without changing activation', () => {
+    expect(indexHtml).toContain("bar.className = 'rq-update-toast rq-update-pill'");
+    expect(indexHtml).toContain("dot.className = 'rq-update-pill-dot'");
+    expect(indexHtml).toContain("msg.textContent = 'إصدار جديد'");
+    expect(indexHtml).toContain("apply.textContent = 'تحديث'");
+    expect(indexHtml).toContain('border:1.5px solid #74e38c');
+    expect(indexHtml).toContain("w.postMessage({ type: 'SKIP_WAITING' })");
+    expect(indexHtml).toContain('bar.remove()');
+  });
+
   it('renders live-updating numbers with tabular-nums', () => {
     const expected = [
       'src/components/garage/dashboard/GarageActiveCountCard.tsx',         // cars-inside counter

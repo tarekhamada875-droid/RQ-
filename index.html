@@ -90,19 +90,27 @@
               var bar = document.createElement('div');
               bar.setAttribute('dir', 'rtl');
               bar.id = 'rq-update-toast';
-              bar.className = 'rq-update-toast';
-              bar.style.cssText = 'position:fixed;bottom:calc(18px + env(safe-area-inset-bottom));left:14px;right:14px;z-index:2147483000;background:#0f172a;color:#f8fafc;padding:14px;border-radius:18px;font-size:13.5px;font-weight:800;display:flex;align-items:center;gap:12px;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;border:1px solid rgba(255,255,255,.14);';
+              bar.className = 'rq-update-toast rq-update-pill';
+              bar.style.cssText = 'position:fixed;bottom:calc(18px + env(safe-area-inset-bottom));left:0;right:0;margin-inline:auto;z-index:2147483000;background:#0d1722;color:#ffffff;padding:5px 10px 5px 6px;border-radius:9999px;font-size:11.5px;font-weight:800;display:flex;align-items:center;gap:6px;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;border:1.5px solid #74e38c;width:max-content;max-width:calc(100% - 28px);box-shadow:none;';
+              var dot = document.createElement('span');
+              dot.className = 'rq-update-pill-dot';
+              dot.setAttribute('aria-hidden', 'true');
+              dot.style.cssText = 'width:8px;height:8px;border-radius:50%;background:#74e38c;flex:none;';
               var msg = document.createElement('span');
-              msg.textContent = 'إصدار جديد جاهز';
+              msg.className = 'rq-update-pill-message';
+              msg.textContent = 'إصدار جديد';
+              msg.style.cssText = 'white-space:nowrap;';
               var apply = document.createElement('button');
+              apply.className = 'rq-update-pill-action';
               apply.type = 'button';
-              apply.textContent = 'تحديث الآن';
-              apply.style.cssText = 'background:#10b981;color:#ffffff;border:none;border-radius:11px;padding:10px 16px;font-size:12.5px;font-weight:800;font-family:inherit;cursor:pointer;margin-inline-start:auto;flex:none;';
+              apply.textContent = 'تحديث';
+              apply.style.cssText = 'background:#74e38c;color:#0d1722;border:0;border-radius:9999px;padding:5px 10px;font-size:11px;font-weight:800;font-family:inherit;cursor:pointer;flex:none;';
               apply.addEventListener('click', function() {
                 var w = reg.waiting || reg.installing;
                 if (w) { w.postMessage({ type: 'SKIP_WAITING' }); }
                 bar.remove();
               });
+              bar.appendChild(dot);
               bar.appendChild(msg);
               bar.appendChild(apply);
               document.body.appendChild(bar);
