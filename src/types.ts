@@ -147,6 +147,7 @@ export interface Vehicle {
 
 export interface SystemConfig {
   id?: string;
+  supportPhone?: string;
   adminColor?: string; // Persisted admin accent/shimmer color
   paymentWalletNumber?: string; // Wallet number shown to garage owners for manual transfers
   /** The admin-defined package catalog (id, name, days, price). */

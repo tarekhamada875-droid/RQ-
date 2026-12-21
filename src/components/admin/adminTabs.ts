@@ -7,7 +7,7 @@
  */
 export type AdminTab =
   | 'garages' | 'packages' | 'people' | 'requests'
-  | 'catalog_settings' | 'admin-pin' | 'active_sessions'
+  | 'catalog_settings' | 'admin-pin' | 'active_sessions' | 'admin-numbers'
   | 'income';
 
 /** The parent each tab returns to. Top-level tabs return to the garages home; settings sub-screens return to the settings hub. */
@@ -20,6 +20,7 @@ const PARENT_OF: Readonly<Record<AdminTab, AdminTab>> = {
   catalog_settings: 'garages',
   'admin-pin': 'catalog_settings',
   active_sessions: 'catalog_settings',
+  'admin-numbers': 'catalog_settings',
 };
 
 export const parentTabOf = (tab: AdminTab): AdminTab => PARENT_OF[tab] ?? 'garages';

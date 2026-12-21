@@ -25,7 +25,7 @@ describe('useAdminGarageLists tab migration', () => {
   });
 
   it('keeps the settings sub-pages active (regression: they bounced to garages)', async () => {
-    for (const tab of ['admin-pin', 'active_sessions'] as const) {
+    for (const tab of ['admin-pin', 'active_sessions', 'admin-numbers'] as const) {
       window.localStorage.setItem('app_admin_tab', tab);
       const { result } = renderHook(() => useAdminGarageLists([]));
       await waitFor(() => expect(result.current.activeTab).toBe(tab));
