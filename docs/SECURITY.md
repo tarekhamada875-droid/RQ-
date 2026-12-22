@@ -16,6 +16,8 @@ The notebook (`src/offline/`) is **device-local and garage-private**: visit hist
 
 The subscriber delta route (`GET /api/garages/:id/subscribers/delta`) is garage-scoped like every subscriber read: a garage principal can only read its own subscribers, delegates/admins only within their authorization, and deleted ids come exclusively from that garage's own event ledger.
 
+Backup restore validates metadata and records before replacing phone data. Car keys are canonicalized from `plateNumberRaw` in both storage implementations, and backups with mismatched or malformed records are rejected rather than risking unreadable or stale visits.
+
 ## Rate limiters
 
 PIN login 5/min/IP (Durable-Object-backed), financial routes 30/min/actor (D1-backed), garage creation 3/min/actor (D1-backed).

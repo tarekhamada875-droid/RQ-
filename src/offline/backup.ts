@@ -76,6 +76,34 @@ export function backupFingerprint(backup: GarageBackupFile): string {
   return (hash >>> 0).toString(16);
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isValidCar(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  return typeof value.id === 'string'
+    && typeof value.plateNumberRaw === 'string'
+    && value.id === value.plateNumberRaw
+    && typeof value.plateNumber === 'string'
+    && (value.status === 'inside' || value.status === 'outside')
+    && typeof value.entryTime === 'number'
+    && Number.isFinite(value.entryTime);
+}
+
+function isValidSubscriber(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  return typeof value.id === 'string'
+    && typeof value.plateNumberRaw === 'string'
+    && typeof value.plateNumber === 'string'
+    && typeof value.startDate === 'string'
+    && typeof value.endDate === 'string';
+}
+
+function isValidProfile(value: unknown): boolean {
+  return value === null || (isRecord(value) && value.exists === true);
+}
+
 export function parseBackup(raw: string, expectedGarageId: string): BackupParseResult {
   let data: unknown;
   try {
@@ -83,18 +111,24 @@ export function parseBackup(raw: string, expectedGarageId: string): BackupParseR
   } catch {
     return { ok: false, error: 'not-backup' };
   }
-  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+  if (!isRecord(data)) {
     return { ok: false, error: 'not-backup' };
   }
-  const record = data as Record<string, unknown>;
+  const record = data;
   if (record.format !== BACKUP_FORMAT) return { ok: false, error: 'not-backup' };
-  if (typeof record.version !== 'number' || record.version > BACKUP_VERSION) {
+  if (typeof record.version !== 'number' || !Number.isInteger(record.version) || record.version < 1 || record.version > BACKUP_VERSION) {
     return { ok: false, error: 'unsupported-version' };
   }
   if (typeof record.garageId !== 'string' || record.garageId !== expectedGarageId) {
     return { ok: false, error: 'wrong-garage' };
   }
+  if (typeof record.createdAt !== 'number' || !Number.isFinite(record.createdAt) || !isValidProfile(record.profile)) {
+    return { ok: false, error: 'not-backup' };
+  }
   if (!Array.isArray(record.cars) || !Array.isArray(record.subscribers)) {
+    return { ok: false, error: 'not-backup' };
+  }
+  if (!record.cars.every(isValidCar) || !record.subscribers.every(isValidSubscriber)) {
     return { ok: false, error: 'not-backup' };
   }
   return { ok: true, backup: data as unknown as GarageBackupFile };
