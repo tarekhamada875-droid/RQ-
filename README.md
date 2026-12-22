@@ -12,7 +12,7 @@ Cloudflare Pages frontend -> Cloudflare Worker API (Hono) -> Cloudflare D1 (SQLi
 
 - **Visits are local.** Check-in, check-out, and deletion run on the phone and never touch the server. The notebook runs the same canonical rules the server doors run (`shared/domain/`).
 - **Online moments** (app open / reconnect / foreground) sync garage flags, prices, the immutable package expiry, and the subscriber list via a watermark delta (only what changed).
-- **Money is server-owned.** The admin defines the package catalog and activates packages (extending `garages.packageEndsAt`, Cairo-midnight expiry); the phone learns only that expiry date and refuses new check-ins once it passes — check-outs always work. Delegates onboard garages and sell packages for a per-package commission.
+- **Money is server-owned.** The admin defines the package catalog and activates packages (extending `garages.packageEndsAt`, Cairo-midnight expiry); the phone learns only that expiry date and refuses new check-ins once it passes — check-outs always work. Delegates onboard garages and sell packages; a delegate-created garage earns its creating delegate **50 EGP for every 400 EGP of cumulative package spending** — there is no separate per-package commission.
 - The Worker owns authentication (HMAC sessions, 5-digit PINs, DO-backed rate limiting), authorization, garage scope, and every financial write through idempotent D1 write doors. The browser performs zero direct database access.
 
 Current rules and decisions are in [`docs/PROJECT.md`](docs/PROJECT.md).

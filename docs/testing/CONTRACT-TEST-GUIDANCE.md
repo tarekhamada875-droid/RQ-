@@ -10,13 +10,9 @@ A first claim succeeds, a concurrent claim for the same entity fails with the ro
 
 Confirm invokes exactly one callback, cancel invokes none, loading disables destructive confirmation, backdrop behavior matches risk, and vehicle-specific text contains the correct identifier.
 
-## Prepaid credit grants and commissions
-
-A valid paid credit grant changes the garage balance, ledger, event, activity record, and referral/commission state transactionally. A retry creates no duplicate grant. A qualifying paid grant (≥ 500 EGP) awards the 100 EGP delegate commission only if no commission was granted to that garage within the past 30 days (rolling window); retries inside the window create none. The referral award is 10 credits, awarded once on the referred garage's first qualifying paid grant. Trial grants use 50 trial credits and are not cash revenue.
-
 ## Monthly vehicle subscribers
 
-Subscriber add/update/renew/delete operations remain garage-scoped and Worker-authoritative. Subscriber eligibility uses Cairo calendar dates and both start and end dates. Subscriber renewal consumes credits through one idempotent path and never creates a separate subscriber charge.
+Subscriber add/update/renew/delete operations remain garage-scoped and Worker-authoritative. Subscriber eligibility uses Cairo calendar dates and both start and end dates. Subscriber renewal extends the end date through one idempotent path; garages buy time, not credits, so renewal never consumes a credit balance.
 
 ## Plate normalization
 
