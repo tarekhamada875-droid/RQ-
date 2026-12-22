@@ -1,4 +1,4 @@
-import { useState, useMemo, memo, useEffect } from 'react';
+import { useState, memo, useEffect } from 'react';
 import {
   ChevronRight,
   AlertTriangle,
@@ -11,7 +11,7 @@ import { Garage } from '../../types';
 import { formatArabicDigits } from '../../utils/plates';
 import { GarageReportStatCard } from './reports/GarageReportStatCard';
 import { getNotebook } from '../../offline/notebookInstance';
-import { notebookDailyReport, notebookMonthlyReport } from '../../offline/notebookReports';
+import { notebookDailyReport, notebookMonthlyReport, type NotebookDailyReport } from '../../offline/notebookReports';
 
 interface GarageReportsViewProps {
   garage: Garage;
@@ -25,20 +25,9 @@ export const GarageReportsView = memo(({
   garage,
   onClose,
 }: GarageReportsViewProps) => {
-  // ── Daily report state ─────────────────────────────────────────────
-  // PR E (wiring audit): the fallback stats come from ONE daily_stats doc
-  // read (the same doc the Worker summary serves), not from an activity-log
-  // listener — the check-out route no longer writes check_out activity logs.
-  // The old localGarage mirror state (written, never read) is retired too.
-  const [fallbackStats, setFallbackStats] = useState<GarageReportFallbackStats | null>(null);
-  const [isInitialLoad, setIsInitialLoad] = useState(true);
-
-interface GarageReportFallbackStats {
-  totalExited: number;
-  hourlyExited: number;
-  overnightExited: number;
-  todayRevenue: number;
-}
+  const [dailyReport, setDailyReport] = useState<NotebookDailyReport | null>(null);
+  const [dailyError, setDailyError] = useState(false);
+  const [dailyRetry, setDailyRetry] = useState(0);
 
   // ── Monthly report state ───────────────────────────────────────────
   const [monthlyRevenue, setMonthlyRevenue] = useState<number | null>(null);
@@ -47,26 +36,25 @@ interface GarageReportFallbackStats {
   const [monthlyDaysWithData, setMonthlyDaysWithData] = useState(0);
   const [monthlyRetry, setMonthlyRetry] = useState(0);
 
-  const useNotebookReports = true as const;
-
   useEffect(() => {
     if (!garage?.id) return;
     let active = true;
-    setIsInitialLoad(true);
-    void getNotebook().then((storage) => notebookDailyReport(storage)).then((report) => {
-      if (!active) return;
-      setFallbackStats({
-        totalExited: report.totalExited,
-        hourlyExited: report.hourlyExited,
-        overnightExited: report.overnightExited,
-        todayRevenue: report.todayRevenue
+    setDailyReport(null);
+    setDailyError(false);
+    void getNotebook()
+      .then((storage) => notebookDailyReport(storage))
+      .then((report) => {
+        if (active) setDailyReport(report);
+      })
+      .catch(() => {
+        if (active) setDailyError(true);
       });
-      setIsInitialLoad(false);
-    });
     return () => { active = false; };
-  }, [garage?.id]);
+  }, [garage?.id, dailyRetry]);
 
-  // ── Monthly report: fetch 30-day revenue from daily_stats ──────────
+  const isInitialLoad = dailyReport === null && !dailyError;
+
+  // ── Monthly report: compute 30-day revenue from the notebook ───────
   useEffect(() => {
     if (!garage?.id) return;
     let active = true;
@@ -85,10 +73,9 @@ interface GarageReportFallbackStats {
         if (active) setMonthlyLoading(false);
       });
     return () => { active = false; };
-  }, [garage?.id, useNotebookReports, monthlyRetry]);
+  }, [garage?.id, monthlyRetry]);
 
-  // ── Daily stats computation ────────────────────────────────────────
-  const stats = useMemo(() => fallbackStats ?? { totalExited: 0, hourlyExited: 0, overnightExited: 0, todayRevenue: 0 }, [fallbackStats]);
+  const stats = dailyReport ?? { totalExited: 0, hourlyExited: 0, overnightExited: 0, todayRevenue: 0 };
 
   // ────────────────────────────────────────────────────────────────────
   //  RENDER
@@ -122,11 +109,20 @@ interface GarageReportFallbackStats {
             <h2 className="font-black text-slate-900 dark:text-white text-base">تقرير اليوم</h2>
           </div>
           {isInitialLoad ? (
-            <div className="space-y-4" aria-label="بيتحمل التقرير">
-              <div className="grid grid-cols-2 gap-3.5">
-                <div className="h-24 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900" />
-                <div className="h-24 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900" />
-              </div>
+            <p role="status" className="py-6 text-center text-sm font-bold text-slate-500">
+              {'بيتجمّع تقرير اليوم...'}
+            </p>
+          ) : dailyError ? (
+            <div role="alert" className="rounded-2xl border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/30 px-5 py-8 text-center max-w-sm mx-auto">
+              <AlertTriangle className="mx-auto h-10 w-10 text-rose-500" aria-hidden="true" />
+              <p className="mt-3 font-bold text-rose-700 dark:text-rose-300">مش قادرين نحمّل تقرير اليوم.</p>
+              <button
+                type="button"
+                onClick={() => setDailyRetry((attempt) => attempt + 1)}
+                className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-4 py-2 text-xs font-black text-white cursor-pointer"
+              >
+                حاول تاني
+              </button>
             </div>
           ) : (
             <div className="grid grid-cols-2 gap-3.5 arrive-group">
