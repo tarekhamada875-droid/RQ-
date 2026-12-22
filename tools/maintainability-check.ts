@@ -86,7 +86,6 @@ const docsRoot = resolve(root, 'docs');
 const allowedDocsMarkdown = new Set([
   'OPERATIONS.md',
   'PROJECT.md',
-  'LAST-PLAN-BEFORE-PRODUCTION.md',
   'RELEASES.md',
   'SECURITY.md',
 ]);
