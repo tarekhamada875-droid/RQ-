@@ -232,8 +232,8 @@ showToast('تعذر تسجيل الدخول. يرجى المحاولة مرة أ
       const formData = new FormData(form);
       const data = Object.fromEntries(formData.entries()) as GarageFormPayload;
 
-      // Trial credits are no longer set at creation — the Worker forces
-      // isTrial: false and grants a 7-day trial package automatically on admin approval.
+      // The Worker owns the trial flag and applies the 2-day trial package;
+      // browser input cannot override that server-side decision.
       data.hasMonthlySubscribers = false;
 
       const isDelegateCreation = Boolean(delegate && delegate.id);

@@ -29,7 +29,7 @@ The following are removed entirely (server endpoints, client code) and must not 
 - **The prepaid-credits system** — superseded by the subscription-package model (owner decision 2026-12-19): credit balances (single or three-bucket), EGP-to-credit rates, 50–2,000 EGP grants, credit corrections, the payment wall, debit-arrow feedback, trial credits, referral credit rewards, refund endpoints, and payment references. Packages are the active billing surface.
 - **Server-side vehicle check-in/out** — visits are notebook-local; those routes and per-visit server writes no longer exist.
 - **Server garage dashboard/report routes** (`dashboard-summary`, `reports/today-stats`, `reports/monthly-revenue`) — they served frozen `daily_stats` aggregates; the notebook feeds garage reports.
-- **The live dashboard layer** (Durable Object rooms, WebSocket tickets), announcements, the invite feature, entry-type correction, checkout price override, old recharge/wallet workflows, and the old two-day trial.
+- **The live dashboard layer** (Durable Object rooms, WebSocket tickets), announcements, the invite feature, entry-type correction, checkout price override, and old recharge/wallet workflows.
 
 `POST /api/activity-logs/add` is a deliberate 403 tarpit (`SERVER_GENERATED_ONLY`) — keep it; it is not dead code.
 
