@@ -43,6 +43,7 @@ export const AdminDelegateDetailsView = memo(({
   const unsettledCommission = settledAtOverride
     ? 0
     : Number(delegate.totalRechargedAmount || 0);
+  const displayedLifetimeCommission = Math.max(lifetimeCommission, unsettledCommission);
 
   const handleSettleAccount = async () => {
     setConfirmSettle(false);
@@ -56,7 +57,11 @@ export const AdminDelegateDetailsView = memo(({
         delegate.lastSettledAt
       );
       setSettledAtOverride(new Date());
-      setSelectedDelegate({ ...delegate, totalRechargedAmount: 0 });
+      setSelectedDelegate({
+        ...delegate,
+        totalRechargedAmount: 0,
+        totalCommissionEarned: Math.max(Number(delegate.totalCommissionEarned || 0), Number(delegate.totalRechargedAmount || 0))
+      });
     }, (err) => {
       console.error('Failed to settle delegate account:', err);
       showToast('تعذّر تسوية الحساب. حاول مرة أخرى.', 'error');
@@ -121,7 +126,7 @@ export const AdminDelegateDetailsView = memo(({
                 </p>
                 <div className="flex items-baseline justify-center gap-1 font-mono leading-none">
                   <span className="text-2xl font-black text-amber-600 dark:text-amber-400">
-                    {formatNumberEn(lifetimeCommission, { maximumFractionDigits: 0 })}
+                    {formatNumberEn(displayedLifetimeCommission, { maximumFractionDigits: 0 })}
                   </span>
                   <span className="text-sm font-black text-amber-600 dark:text-amber-400">ج.م</span>
                 </div>

@@ -131,8 +131,9 @@ describe('delegate spending bonus: 50 EGP per 400 EGP', () => {
     await seedGarage('buyer', { createdByDelegateId: 'd1', delegateBonusCount: 0 });
     await activatePackageDoor(db, { ...ACTOR, garageId: 'buyer', packageId: 'pkg_30' });
 
-    const delegate = await firstRow(db, 'SELECT totalRechargedAmount FROM delegates WHERE id = ?', 'd1');
+    const delegate = await firstRow(db, 'SELECT totalCommissionEarned, totalRechargedAmount FROM delegates WHERE id = ?', 'd1');
     expect(Number(delegate?.totalRechargedAmount ?? 0)).toBe(50);
+    expect(Number(delegate?.totalCommissionEarned ?? 0)).toBe(50);
     expect(Number((await garageRow('buyer', 'delegateBonusCount')).delegateBonusCount)).toBe(1);
   });
 
@@ -143,14 +144,33 @@ describe('delegate spending bonus: 50 EGP per 400 EGP', () => {
 
     await activatePackageDoor(db, { ...ACTOR, garageId: 'buyer', packageId: 'pkg_7' });
     // 450 + 120 = 570 → still floor(570/400) = 1 bonus paid.
-    const mid = await firstRow(db, 'SELECT totalRechargedAmount FROM delegates WHERE id = ?', 'd1');
+    const mid = await firstRow(db, 'SELECT totalCommissionEarned, totalRechargedAmount FROM delegates WHERE id = ?', 'd1');
     expect(Number(mid?.totalRechargedAmount ?? 0)).toBe(50);
+    expect(Number(mid?.totalCommissionEarned ?? 0)).toBe(50);
 
     await activatePackageDoor(db, { ...ACTOR, garageId: 'buyer', packageId: 'pkg_30' });
     // 1020 EGP → floor = 2 → +50 more.
-    const end = await firstRow(db, 'SELECT totalRechargedAmount FROM delegates WHERE id = ?', 'd1');
+    const end = await firstRow(db, 'SELECT totalCommissionEarned, totalRechargedAmount FROM delegates WHERE id = ?', 'd1');
     expect(Number(end?.totalRechargedAmount ?? 0)).toBe(100);
+    expect(Number(end?.totalCommissionEarned ?? 0)).toBe(100);
     expect(Number((await garageRow('buyer', 'delegateBonusCount')).delegateBonusCount)).toBe(2);
+  });
+
+  it('repairs lifetime earnings when an older bonus updated only the unpaid balance', async () => {
+    await insertDelegate(db, {
+      id: 'd1',
+      name: 'Delegate One',
+      status: 'active',
+      totalCommissionEarned: 0,
+      totalRechargedAmount: 50,
+      updatedAt: 1
+    });
+    await seedGarage('buyer', { createdByDelegateId: 'd1', delegateBonusCount: 0 });
+    await activatePackageDoor(db, { ...ACTOR, garageId: 'buyer', packageId: 'pkg_30' });
+
+    const delegate = await firstRow(db, 'SELECT totalCommissionEarned, totalRechargedAmount FROM delegates WHERE id = ?', 'd1');
+    expect(Number(delegate?.totalRechargedAmount ?? 0)).toBe(100);
+    expect(Number(delegate?.totalCommissionEarned ?? 0)).toBe(100);
   });
 
   it('ignores admin-created garages and garages created by other delegates', async () => {
@@ -168,8 +188,9 @@ describe('delegate spending bonus: 50 EGP per 400 EGP', () => {
     await activatePackageDoor(db, { ...ACTOR, garageId: 'buyer', packageId: 'pkg_30' });
 
     const referrer = await garageRow('referrer', 'packageEndsAt');
-    const delegate = await firstRow(db, 'SELECT totalRechargedAmount FROM delegates WHERE id = ?', 'd1');
+    const delegate = await firstRow(db, 'SELECT totalCommissionEarned, totalRechargedAmount FROM delegates WHERE id = ?', 'd1');
     expect(Number(referrer.packageEndsAt)).toBeGreaterThan(Date.now());
     expect(Number(delegate?.totalRechargedAmount ?? 0)).toBe(50);
+    expect(Number(delegate?.totalCommissionEarned ?? 0)).toBe(50);
   });
 });

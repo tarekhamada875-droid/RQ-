@@ -187,8 +187,8 @@ async function buildReferralRewardStatements(
       const amount = bonusDue * DELEGATE_BONUS_EGP;
       const logId = `log_reward_${garageId}_${attemptNow}_bon`;
       statements.push(db.prepare(
-        'UPDATE delegates SET totalRechargedAmount = COALESCE(totalRechargedAmount, 0) + ?, updatedAt = ? WHERE id = ? AND EXISTS (SELECT 1 FROM package_sales WHERE id = ?)'
-      ).bind(amount, attemptNow, createdByDelegateId, saleId));
+        'UPDATE delegates SET totalCommissionEarned = MAX(COALESCE(totalCommissionEarned, 0), COALESCE(totalRechargedAmount, 0)) + ?, totalRechargedAmount = COALESCE(totalRechargedAmount, 0) + ?, updatedAt = ? WHERE id = ? AND EXISTS (SELECT 1 FROM package_sales WHERE id = ?)'
+      ).bind(amount, amount, attemptNow, createdByDelegateId, saleId));
       statements.push(insertActivityLogStmt(db, {
         id: logId,
         garageId,

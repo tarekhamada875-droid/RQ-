@@ -84,6 +84,7 @@ export interface Delegate {
   createdAt: TimestampValue;
   /** Legacy-named Worker balance for unsettled delegate commission; not gross recharge sales. */
   totalRechargedAmount?: number;
+  /** Lifetime delegate commission earned, including the current unsettled balance. */
   totalCommissionEarned?: number;
   lastSettledAt?: TimestampValue;
 }

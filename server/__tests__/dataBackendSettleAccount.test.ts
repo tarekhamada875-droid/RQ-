@@ -22,13 +22,13 @@ const adminPost = (path: string, body: unknown, headers: Record<string, string> 
 
 const T0 = new Date('2026-12-01T10:00:00.000Z').getTime();
 
-async function seedD1Delegate(db: NonNullable<D1BackendTestState['db']>, id: string, totalRechargedAmount: number) {
+async function seedD1Delegate(db: NonNullable<D1BackendTestState['db']>, id: string, totalRechargedAmount: number, totalCommissionEarned = 0) {
   await insertDelegate(db, {
     id,
     name: 'مندوب تسوية',
     phone: '01000000001',
     status: null,
-    totalCommissionEarned: 0,
+    totalCommissionEarned,
     totalRechargedAmount,
     createdAt: T0,
     updatedAt: T0
@@ -68,6 +68,22 @@ describe('Phase 3 completion — dual-backend settle-account parity', () => {
     const d1Replay = await (await adminPost('/api/delegates/settle-account', { id: 'del-a', idempotencyKey: key })).json();
     expect(d1Replay.success).toBe(true);
     expect(d1Replay.settlementId).toBe(firstRes.settlementId);
+  });
+
+  it('preserves lifetime earnings when settling a legacy unpaid balance', async () => {
+    const db = createTestD1();
+    await seedD1Delegate(db, 'del-legacy', 50, 0);
+    d1State.db = db;
+    const response = await (await adminPost('/api/delegates/settle-account', {
+      id: 'del-legacy',
+      idempotencyKey: '44444444-4444-4444-8444-444444444444'
+    })).json();
+    expect(response.success).toBe(true);
+
+    const delegate = await db.prepare('SELECT totalCommissionEarned, totalRechargedAmount FROM delegates WHERE id = ?')
+      .bind('del-legacy').first() as any;
+    expect(Number(delegate.totalCommissionEarned)).toBe(50);
+    expect(Number(delegate.totalRechargedAmount)).toBe(0);
   });
 
   it('answers 409 for zero unsettled commission identically', async () => {
