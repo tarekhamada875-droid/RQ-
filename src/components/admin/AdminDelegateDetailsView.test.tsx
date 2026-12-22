@@ -61,9 +61,9 @@ describe('AdminDelegateDetailsView Component (redesigned)', () => {
 
   it('renders lifetime + unsettled commission numbers', () => {
     renderDetails();
-    // Lifetime = 500, Unsettled = 5000
-    expect(screen.getByText('500')).toBeInTheDocument();
-    expect(screen.getByText('5,000')).toBeInTheDocument();
+    // Lifetime includes the current unpaid balance.
+    expect(screen.getAllByText('5,000')).toHaveLength(2);
+    expect(screen.queryByText('500')).not.toBeInTheDocument();
   });
 
   it('shows the settle button when there is unsettled commission', () => {
@@ -114,7 +114,7 @@ describe('AdminDelegateDetailsView Component (redesigned)', () => {
     expect(await screen.findByText('تعذّر تسوية الحساب. حاول مرة أخرى.')).toBeInTheDocument();
     // The stale number stays on screen until a retry succeeds — but the
     // failure itself is now visible.
-    expect(screen.getByText('5,000')).toBeInTheDocument();
+    expect(screen.getAllByText('5,000')).toHaveLength(2);
   });
 
   it('shows an error toast when revoking access fails', async () => {

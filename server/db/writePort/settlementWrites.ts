@@ -54,8 +54,8 @@ export async function settleDelegateAccountDoor(
     settlementId, settlementId, args.delegateId, now.getTime(), previousTotal,
     args.actorUid ?? 'admin', now.getTime(), args.idempotencyKey ?? null, now.getTime()
   ).run();
-  await db.prepare('UPDATE delegates SET lastSettledAt = ?, totalRechargedAmount = 0, updatedAt = ? WHERE id = ?')
-    .bind(now.getTime(), now.getTime(), args.delegateId).run();
+  await db.prepare('UPDATE delegates SET lastSettledAt = ?, totalCommissionEarned = MAX(COALESCE(totalCommissionEarned, 0), ?), totalRechargedAmount = 0, updatedAt = ? WHERE id = ?')
+    .bind(now.getTime(), previousTotal, now.getTime(), args.delegateId).run();
   await insertDomainEventD1(db, {
     garageId: 'global',
     aggregateType: 'delegate',

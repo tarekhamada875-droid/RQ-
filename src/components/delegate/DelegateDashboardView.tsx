@@ -150,7 +150,7 @@ export const DelegateDashboardView = memo(({
     );
   }, [allGarages, delegate.id]);
 
-  const commissionValue = Number.isFinite(Number(delegate.totalCommissionEarned))
+  const lifetimeCommission = Number.isFinite(Number(delegate.totalCommissionEarned))
     ? Number(delegate.totalCommissionEarned)
     : 0;
   // Unsettled commission = what the admin still owes the delegate (lifetime
@@ -159,6 +159,7 @@ export const DelegateDashboardView = memo(({
   const unsettledCommission = Number.isFinite(Number(delegate.totalRechargedAmount))
     ? Math.max(0, Number(delegate.totalRechargedAmount))
     : 0;
+  const commissionValue = Math.max(lifetimeCommission, unsettledCommission);
 
   const handleOpenAddGarage = () => {
     setShowAddGarage(true);
