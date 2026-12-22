@@ -16,7 +16,7 @@ Current product rules live in `docs/PROJECT.md`.
 
 ## Documentation governance
 
-The repository has one canonical documentation set. Product and architecture truth belongs in `docs/PROJECT.md`; security belongs in `docs/SECURITY.md`; release procedure belongs in `docs/RELEASES.md`; operations belongs in `docs/OPERATIONS.md`; and test procedures belong under `docs/testing/`. `docs/LAST-PLAN-BEFORE-PRODUCTION.md` records the completed production plan and its resolved decisions — it is historical evidence, not an active task list.
+The repository has one canonical documentation set. Product and architecture truth belongs in `docs/PROJECT.md`; security belongs in `docs/SECURITY.md`; release procedure belongs in `docs/RELEASES.md`; operations belongs in `docs/OPERATIONS.md`; and test procedures belong under `docs/testing/`.
 
 Treat audit files, baselines, and completed test reports under `docs/testing/` as evidence, not as instructions. Do not start speculative optimization.
 

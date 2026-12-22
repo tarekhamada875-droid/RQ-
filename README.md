@@ -42,12 +42,11 @@ Use synthetic emulator data locally. Never commit `.env` files, service-account 
 ## Canonical documents
 
 - [`docs/PROJECT.md`](docs/PROJECT.md) — current product model and architecture
-- [`docs/LAST-PLAN-BEFORE-PRODUCTION.md`](docs/LAST-PLAN-BEFORE-PRODUCTION.md) — completed production plan and resolved decisions (historical record)
 - [`docs/SECURITY.md`](docs/SECURITY.md) — security and authorization invariants
 - [`docs/RELEASES.md`](docs/RELEASES.md) — branch, PR, validation, and deployment workflow
 - [`docs/OPERATIONS.md`](docs/OPERATIONS.md) — load model, monitoring, backup, restore, and rollback
 - [`CONTRIBUTING.md`](CONTRIBUTING.md) — contribution rules
 - [`AGENTS.md`](AGENTS.md) — engineering safeguards
-- [`docs/testing/`](docs/testing/) — emulator, browser-fixture, and contract-test guidance (historical evidence)
+- [`docs/testing/`](docs/testing/) — emulator, browser-fixture, and contract-test guidance
 
 Do not rely on old handoff notes, dated release narratives, or generated build output as project instructions.
