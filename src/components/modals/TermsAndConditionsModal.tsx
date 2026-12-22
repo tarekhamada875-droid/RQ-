@@ -36,8 +36,8 @@ interface TermsAndConditionsModalProps {
  *   Egyptian jurisdiction). Proofread 2026-11-19: fixed broken grammar
  *   ("المنشأة التابع لها"), parallel-case list in Article 3, "العارضة" legal
  *   term, and rewrote the delegate commission note to match the actual server
- *   rule (single payment ≥ 500 EGP, max one commission per 30 days per garage
- *   — see server/domain/delegateCommission.ts).
+ *   rule (50 EGP for every 400 EGP of cumulative spending by a
+ *   delegate-created garage — see server/domain/packages.ts).
  */
 export const TermsAndConditionsModal: React.FC<TermsAndConditionsModalProps> = memo(({ onClose, audience }) => {
   const handleClose = () => {
@@ -213,7 +213,7 @@ const DelegateTerms: React.FC = () => (
         دورك وعمولتك
       </h4>
       <p className="text-[11px] sm:text-xs opacity-90 leading-normal">
-        دورك هو إنشاء جراجات جديدة. تكسب ١٠٠ ج.م عن كل دفعة شحن بقيمة ٥٠٠ ج.م أو أكثر يدفعها الجراج، بحد أقصى عمولة واحدة كل ٣٠ يومًا لكل جراج أنشأته. يتم دفع عمولاتك يدويًا من الإدارة.
+        دورك هو إنشاء جراجات جديدة. تكسب ٥٠ ج.م عن كل ٤٠٠ ج.م من إجمالي المبالغ التي يدفعها كل جراج أنشأته. لا توجد عمولة منفصلة على الباقة نفسها. يتم دفع عمولاتك يدويًا من الإدارة.
       </p>
     </div>
 
@@ -229,9 +229,9 @@ const DelegateTerms: React.FC = () => (
     {/* Article 2 */}
     <Article num="٢" title="المادة الثانية: العمولة والتسوية">
       <ul className="list-disc list-inside space-y-1 text-slate-600 dark:text-slate-400 pr-8 text-[11px] sm:text-xs">
-        <li>تستحق العمولة المعلنة (١٠٠ ج.م) عن كل دفعة اشتراك بقيمة ٥٠٠ ج.م أو أكثر يدفعها الجراج فعلياً وتُقبل في المنظومة، بحد أقصى عمولة واحدة كل ٣٠ يومًا لكل جراج أنشأه المندوب.</li>
+        <li>تستحق العمولة (٥٠ ج.م) عن كل ٤٠٠ ج.م من إجمالي المبالغ التي دفعها الجراج فعلياً وتُقبل في المنظومة، بغض النظر عن عدد الباقات أو قيمتها الفردية.</li>
         <li>تُسوى العمولات يدوياً من الإدارة دورياً، ولا تنشأ أي مطالبة أخرى عن العمولة ولا أي حقوق على إيرادات الجراج أو المنظومة.</li>
-        <li>تُلغى العمولة وتُرد قيمتها عند إلغاء الدفعة أو إثبات عدم صحة الدفع، ويحق للإدارة خصم أي عمولة مدفوعة بالخطأ من رصيد التسوية التالي.</li>
+        <li>لا تُحتسب العمولة عن دفعات ملغاة أو غير صحيحة.</li>
       </ul>
     </Article>
 

@@ -95,6 +95,10 @@ describe('Phase 3 PR 7 — config write (D1-only)', () => {
     expect(retired.success).toBe(false);
     const retiredCreditRate = await (await authedFetch('POST', '/api/admin/update-system-config', { creditRate: 0 })).json();
     expect(retiredCreditRate.success).toBe(false);
+    for (const field of ['referralFeePerRenewal', 'delegateMonthlyCommission']) {
+      const response = await (await authedFetch('POST', '/api/admin/update-system-config', { [field]: 100 })).json();
+      expect(response).toMatchObject({ success: false, error: 'Retired configuration field' });
+    }
   });
 
   it('serves the default config when nothing was ever written', async () => {

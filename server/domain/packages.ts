@@ -98,12 +98,21 @@ export function nextPackageExpiry(currentEndsAt: unknown, days: number, now: num
 }
 
 /** Parses and validates a whole catalog from the admin panel. Throws Error with a code. */
-export function parsePackageCatalog(input: unknown): PackageDef[] {
+export function parsePackageCatalog(
+  input: unknown,
+  options: { allowRetiredCommissionFields?: boolean } = {}
+): PackageDef[] {
   if (!Array.isArray(input)) throw Object.assign(new Error('PACKAGES_MUST_BE_LIST'), { code: 'PACKAGES_MUST_BE_LIST' });
   if (input.length > PACKAGES_MAX_COUNT) throw Object.assign(new Error('TOO_MANY_PACKAGES'), { code: 'TOO_MANY_PACKAGES' });
   const seenIds = new Set<string>();
   return input.map((raw, index) => {
     const item = (raw ?? {}) as Record<string, unknown>;
+    const retiredCommissionField = options.allowRetiredCommissionFields
+      ? undefined
+      : ['delegateCommissionEgp', 'commissionEgp'].find((field) => item[field] !== undefined);
+    if (retiredCommissionField) {
+      throw Object.assign(new Error('INVALID_PACKAGE_COMMISSION'), { code: 'INVALID_PACKAGE_COMMISSION', index, field: retiredCommissionField });
+    }
     const name = typeof item.name === 'string' ? item.name.trim() : '';
     if (!name || name.length > PACKAGE_NAME_MAX_LENGTH) {
       throw Object.assign(new Error('INVALID_PACKAGE_NAME'), { code: 'INVALID_PACKAGE_NAME', index });
@@ -133,7 +142,7 @@ export function parsePackageCatalog(input: unknown): PackageDef[] {
 export function parsePackageCatalogJson(json: unknown): PackageDef[] {
   if (typeof json !== 'string' || !json.trim()) return [];
   try {
-    return parsePackageCatalog(JSON.parse(json));
+    return parsePackageCatalog(JSON.parse(json), { allowRetiredCommissionFields: true });
   } catch (error: unknown) {
     if ((error as ErrorLike | null | undefined)?.code) throw error;
     return [];

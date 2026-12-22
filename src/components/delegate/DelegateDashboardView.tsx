@@ -181,8 +181,8 @@ export const DelegateDashboardView = memo(({
     e.preventDefault();
     if (!packageRequestGarage || submittingPackageRequest) return;
     // A request sells a WHOLE package — no free-form amount anymore. The
-    // delegate picks the package the garage paid for; the price and the
-    // commission come from the catalog, so nothing can be mistyped.
+    // delegate picks the package the garage paid for; the price comes from
+    // the catalog, and the delegate bonus is calculated from garage spending.
     const pkg = availablePackages.find((p) => p.id === selectedPackageId);
     if (!pkg) {
       setPackageRequestError('اختر الباقة اللي الجراج دفع فيها');
