@@ -164,6 +164,49 @@ describe('runOnlineMoment', () => {
     expect(subs[0].plateNumberRaw).toBe('abc123');
   });
 
+  it('mirrors the server deletion flag on later runs', async () => {
+    await seedProfile(storage);
+    mockedGetGarage.mockResolvedValue({
+      id: garageId,
+      name: 'g',
+      phone: '',
+      hourlyRate: 25,
+      overnightRate: 120,
+      isDeleting: true
+    } as any);
+    mockedGetSubscribers.mockResolvedValue(deltaPage());
+
+    await runOnlineMoment(garageId);
+    expect((await storage.getGarageProfile())?.isDeleting).toBe(true);
+
+    mockedGetGarage.mockResolvedValue({
+      id: garageId,
+      name: 'g',
+      phone: '',
+      hourlyRate: 25,
+      overnightRate: 120,
+      isDeleting: false
+    } as any);
+    await runOnlineMoment(garageId);
+    expect((await storage.getGarageProfile())?.isDeleting).toBe(false);
+  });
+
+  it('bootstraps with the server deletion flag', async () => {
+    mockedGetGarage.mockResolvedValue({
+      id: garageId,
+      name: 'g',
+      phone: '',
+      hourlyRate: 25,
+      overnightRate: 120,
+      isDeleting: true
+    } as any);
+    mockedGetSubscribers.mockResolvedValue(deltaPage());
+
+    await runOnlineMoment(garageId);
+
+    expect((await storage.getGarageProfile())?.isDeleting).toBe(true);
+  });
+
   it('applies a delta: upserts the changed row, deletes the tombstoned one, saves the watermark', async () => {
     await seedProfile(storage, { subscribersSyncedAt: 1_000 });
     mockedGetGarage.mockResolvedValue({
