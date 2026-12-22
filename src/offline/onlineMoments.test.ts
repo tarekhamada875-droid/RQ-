@@ -207,6 +207,31 @@ describe('runOnlineMoment', () => {
     expect((await storage.getGarageProfile())?.isDeleting).toBe(true);
   });
 
+  it('preserves explicitly zero rates during later syncs', async () => {
+    await seedProfile(storage, { hourlyRate: 20, overnightRate: 100 });
+    mockedGetSubscribers.mockResolvedValue(deltaPage());
+    mockedGetGarage.mockResolvedValue({
+      id: garageId,
+      name: 'g',
+      phone: '',
+      hourlyRate: 0,
+      overnightRate: 50
+    } as any);
+
+    await runOnlineMoment(garageId);
+    expect(await storage.getGarageProfile()).toMatchObject({ hourlyRate: 0, overnightRate: 50 });
+
+    mockedGetGarage.mockResolvedValue({
+      id: garageId,
+      name: 'g',
+      phone: '',
+      hourlyRate: 25,
+      overnightRate: 0
+    } as any);
+    await runOnlineMoment(garageId);
+    expect(await storage.getGarageProfile()).toMatchObject({ hourlyRate: 25, overnightRate: 0 });
+  });
+
   it('applies a delta: upserts the changed row, deletes the tombstoned one, saves the watermark', async () => {
     await seedProfile(storage, { subscribersSyncedAt: 1_000 });
     mockedGetGarage.mockResolvedValue({

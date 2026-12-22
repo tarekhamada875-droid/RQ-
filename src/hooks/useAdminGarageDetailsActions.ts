@@ -6,6 +6,7 @@ import { useAsyncAction } from './useAsyncAction';
 import { generateSafePin, isHashedPin } from '../utils/pins';
 import { getGaragePinUpdateErrorMessage, PIN_UPDATE_ERROR_MESSAGES } from '../utils/domainErrors';
 import type { Garage } from '../types';
+import { selectGarageRates } from '../../shared/domain/garageRates';
 
 interface UseAdminGarageDetailsActionsArgs {
   garage: Garage;
@@ -98,6 +99,10 @@ export function useAdminGarageDetailsActions({
     const overnight = Number(normalizeDigits(overnightRateInput));
 
     if (isNaN(hourly) || isNaN(overnight)) return;
+    if (!selectGarageRates(hourly, overnight).hasPaidRate) {
+      showToast('يجب تحديد سعر الساعة أو سعر المبيت على الأقل', 'error');
+      return;
+    }
 
     await runSaveRates(async () => {
       const now = new Date();

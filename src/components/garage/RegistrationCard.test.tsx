@@ -1050,5 +1050,35 @@ describe('RegistrationCard fly-to-plate slots (owner spec 2026-12-02)', () => {
 
       await waitFor(() => expect(screen.getByRole('button', { name: /^ساعة/ })).toBeInTheDocument());
     });
+
+    it.each([
+      { hourlyRate: 10, overnightRate: 0, visible: /^ساعة/, hidden: /^مبيت/ },
+      { hourlyRate: 0, overnightRate: 20, visible: /^مبيت/, hidden: /^ساعة/ },
+      { hourlyRate: 10, overnightRate: 20, visible: /^ساعة/, hidden: null }
+    ])('shows the check-in buttons for the entered rates', async ({ hourlyRate, overnightRate, visible, hidden }) => {
+      renderRegistrationCard({
+        isInputFocused: true,
+        garage: { id: 'garage-accessibility-test', hourlyRate, overnightRate } as any,
+      });
+      typePlateSa5();
+
+      await waitFor(() => expect(screen.getByRole('button', { name: visible })).toBeInTheDocument());
+      if (hidden) expect(screen.queryByRole('button', { name: hidden })).not.toBeInTheDocument();
+      if (hourlyRate > 0 && overnightRate > 0) {
+        expect(screen.getByRole('button', { name: /^مبيت/ })).toBeInTheDocument();
+      }
+    });
+
+    it('shows no zero-price check-in buttons when both rates are zero', async () => {
+      renderRegistrationCard({
+        isInputFocused: true,
+        garage: { id: 'garage-accessibility-test', hourlyRate: 0, overnightRate: 0 } as any,
+      });
+      typePlateSa5();
+
+      expect(await screen.findByText('لم تُحدّد تعريفة لهذا الجراج')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^ساعة/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^مبيت/ })).not.toBeInTheDocument();
+    });
   });
 });

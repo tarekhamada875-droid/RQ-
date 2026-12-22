@@ -35,4 +35,24 @@ describe('validateGarageCreation — delegate PIN skip (audit 2026-11-21)', () =
     expect(result.errors.join(' ')).toContain('اسم الجراج');
     expect(result.errors.join(' ')).toContain('سعر الساعة');
   });
+
+  it.each([
+    { hourlyRate: 10, overnightRate: 0 },
+    { hourlyRate: 0, overnightRate: 20 }
+  ])('accepts one paid rate', ({ hourlyRate, overnightRate }) => {
+    const result = validateGarageCreation(
+      { name: 'جراج الاختبار', hourlyRate, overnightRate },
+      { skipPinRequirement: true }
+    );
+    expect(result.valid).toBe(true);
+  });
+
+  it('rejects two zero rates', () => {
+    const result = validateGarageCreation(
+      { name: 'جراج الاختبار', hourlyRate: 0, overnightRate: 0 },
+      { skipPinRequirement: true }
+    );
+    expect(result.valid).toBe(false);
+    expect(result.errors).toContain('يجب تحديد سعر الساعة أو سعر المبيت على الأقل');
+  });
 });

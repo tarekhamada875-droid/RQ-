@@ -79,6 +79,8 @@ describe('delegate daily garage creation limit', () => {
 
     const response = await buildHandler()(delegateContext(db, {
       name: 'Test Garage',
+      hourlyRate: 10,
+      overnightRate: 20,
       // No `pin` field — delegates no longer send or set PINs (2026-11-15
       // PIN policy). The Worker generates the PIN server-side for delegate
       // requests. This test exercises the daily-creation-limit path, which
@@ -102,6 +104,8 @@ describe('delegate daily garage creation limit', () => {
 
     const response = await buildHandler()(delegateContext(db, {
       name: 'Test Garage',
+      hourlyRate: 10,
+      overnightRate: 20,
       idempotencyKey: 'create-garage-under-limit',
     }));
 

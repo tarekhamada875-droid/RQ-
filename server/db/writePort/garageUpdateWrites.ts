@@ -15,6 +15,7 @@ import { normalizeArabicNameKey } from '../../garageIdentity';
 import { TRIAL_PACKAGE, packageExpiryFrom } from '../../domain/packages';
 import { MAINTAINED_SUMMARY_VERSION } from '../../workerMaintenance';
 import { RATE_CHANGE_COOLDOWN_MS } from '../../domain/limits';
+import { selectGarageRates } from '../../../shared/domain/garageRates';
 
 
 export type UpdateGarageOutcome =
@@ -23,6 +24,7 @@ export type UpdateGarageOutcome =
   | { status: 'cooldown-active'; daysRemaining: number; nextAllowedDate: string }
   | { status: 'name-taken'; takenBy: string }
   | { status: 'phone-taken'; takenBy: string }
+  | { status: 'rate-required' }
   | { status: 'updated' };
 
 export interface UpdateGarageDoorArgs {
@@ -56,6 +58,9 @@ export async function updateGarageDoor(db: D1Db, args: UpdateGarageDoorArgs): Pr
   const updates: Record<string, any> = { ...args.updates };
 
   if (args.isRateChangeRequest) {
+    const hourlyRate = updates.hourlyRate !== undefined ? updates.hourlyRate : garage.hourlyRate;
+    const overnightRate = updates.overnightRate !== undefined ? updates.overnightRate : garage.overnightRate;
+    if (!selectGarageRates(hourlyRate, overnightRate).hasPaidRate) return { status: 'rate-required' };
     const lastChangeMs = parseStoredTimestampMs((garage as { lastRateChangeDate?: unknown }).lastRateChangeDate);
     if (lastChangeMs !== null && (now.getTime() - lastChangeMs) < RATE_CHANGE_COOLDOWN_MS) {
       const daysRemaining = Math.ceil((RATE_CHANGE_COOLDOWN_MS - (now.getTime() - lastChangeMs)) / (24 * 60 * 60 * 1000));

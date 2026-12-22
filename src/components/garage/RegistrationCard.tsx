@@ -9,6 +9,7 @@ import { PlateDisplay } from './PlateDisplay';
 import { CheckInRateButtons } from './CheckInRateButtons';
 import { launchPlateFlight, sweepAllPlateFlights, supportsPlateFlight as supportsFlight, PLATE_FLIGHT_MS } from './plateFlight';
 import { FLIGHT_MS, SETTLE_MS, SHRINK_MS, SHAKE_MS, FLIGHT_SCALE, GHOST_POOL_SIZE, GHOST_BASE, isDigitChar, digitCount, letterCount, buildFlightKeyframes, applyGhostLook, releaseGhost, acquireGhost } from './ghostFlight';
+import { selectGarageRates } from '../../../shared/domain/garageRates';
 
 interface RegistrationCardProps {
   isInputFocused: boolean;
@@ -199,12 +200,14 @@ export const RegistrationCard = memo(({
     }));
   }, []);
 
-  // Rate display layout — which check-in buttons to show
-  const hourlyPrice = Number(garage?.hourlyRate) || 0;
-  const overnightPrice = Number(garage?.overnightRate) || 0;
-  const showBoth = (hourlyPrice > 0 && overnightPrice > 0) || (hourlyPrice <= 0 && overnightPrice <= 0);
-  const showOnlyHourly = hourlyPrice > 0 && overnightPrice <= 0;
-  const showOnlyOvernight = hourlyPrice <= 0 && overnightPrice > 0;
+  const {
+    hourlyRate: hourlyPrice,
+    overnightRate: overnightPrice,
+    hasPaidRate,
+    showBoth,
+    showOnlyHourly,
+    showOnlyOvernight
+  } = selectGarageRates(garage?.hourlyRate, garage?.overnightRate);
 
   const handleGuardedCheckIn = async (type: 'hourly' | 'overnight') => {
     if (isDebouncing || isLoading || isSubmittingRef.current) return;
@@ -541,17 +544,23 @@ export const RegistrationCard = memo(({
               />
             ) : (isInputFocused || (newPlateNumber && isPlateValidMemo)) ? (
                   <div className="overflow-hidden">
-                    <CheckInRateButtons
-                    hourlyRate={garage?.hourlyRate ?? 0}
-                    overnightRate={garage?.overnightRate ?? 0}
-                    showBoth={showBoth}
-                    showOnlyHourly={showOnlyHourly}
-                    showOnlyOvernight={showOnlyOvernight}
-                    isPlateValid={isPlateValidMemo}
-                    isLoading={isLoading}
-                    isDebouncing={isDebouncing}
-                    onCheckIn={handleGuardedCheckIn}
-                  />
+                    {hasPaidRate ? (
+                      <CheckInRateButtons
+                        hourlyRate={hourlyPrice}
+                        overnightRate={overnightPrice}
+                        showBoth={showBoth}
+                        showOnlyHourly={showOnlyHourly}
+                        showOnlyOvernight={showOnlyOvernight}
+                        isPlateValid={isPlateValidMemo}
+                        isLoading={isLoading}
+                        isDebouncing={isDebouncing}
+                        onCheckIn={handleGuardedCheckIn}
+                      />
+                    ) : (
+                      <p className="mt-1 py-4 text-center text-sm font-bold text-slate-500">
+                        {'لم تُحدّد تعريفة لهذا الجراج'}
+                      </p>
+                    )}
 
                     {isInputFocused && (
                       <div className="mt-4 md:mt-8">

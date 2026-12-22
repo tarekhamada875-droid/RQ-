@@ -34,6 +34,7 @@ import { mapDomainErrorToStatus } from '../routes/helpers';
 import { createGarageDoor } from '../db/writePort/garageCreateWrites';
 import { checkPinAvailabilityAcrossAllD1 } from '../db/writePort/pinRepo';
 import { getSessionTokenSecret } from '../sessionTokens';
+import { selectGarageRates } from '../../shared/domain/garageRates';
 
 export function registerGarageCreate(app: WorkerApp): void {
 // Handler 1: Create Garage (POST /api/garages/create)
@@ -66,6 +67,15 @@ app.post('/api/garages/create', requireWorkerAuth, enforceWorkerFinancialRateLim
       return c.json({ success: false, error: 'FORBIDDEN: Trial activation requires Admin approval' }, 403);
     }
     const name = validateString(sanitized.name, 'name', { min: 2, max: 100, required: true })!;
+    const hourlyRate = rawHourlyRate !== undefined
+      ? validateNumber(rawHourlyRate, 'hourlyRate', { min: 0, max: 10000, required: false })
+      : 0;
+    const overnightRate = rawOvernightRate !== undefined
+      ? validateNumber(rawOvernightRate, 'overnightRate', { min: 0, max: 10000, required: false })
+      : 0;
+    if (!selectGarageRates(hourlyRate, overnightRate).hasPaidRate) {
+      return c.json({ success: false, error: 'GARAGE_RATE_REQUIRED' }, 400);
+    }
 
     const isDelegateCaller = callerRole === 'delegate';
     let normPin: string;
@@ -125,12 +135,8 @@ app.post('/api/garages/create', requireWorkerAuth, enforceWorkerFinancialRateLim
     const outcome = await createGarageDoor(d1, {
       name,
       phone: rawPhone ? normalizePhone(rawPhone) : '',
-      hourlyRate: rawHourlyRate !== undefined
-        ? validateNumber(rawHourlyRate, 'hourlyRate', { min: 0, max: 10000, required: false })
-        : 0,
-      overnightRate: rawOvernightRate !== undefined
-        ? validateNumber(rawOvernightRate, 'overnightRate', { min: 0, max: 10000, required: false })
-        : 0,
+      hourlyRate,
+      overnightRate,
       pin: normPin,
       pinFastSecret: getSessionTokenSecret(c.env),
       callerRole: callerRole || null,
