@@ -336,6 +336,32 @@ describe('runOnlineMoment', () => {
     expect(profile?.subscribersSyncedAt).toBe(1_000);
   });
 
+  it('never throws when the notebook profile cannot be read', async () => {
+    vi.spyOn(storage, 'getGarageProfile').mockRejectedValue(new Error('notebook unavailable'));
+
+    const summary = await runOnlineMoment(garageId);
+
+    expect(summary.ran).toBe(false);
+    expect(summary.errors.some((message) => message.includes('notebook unavailable'))).toBe(true);
+  });
+
+  it('never throws when first-run notebook bootstrap cannot be saved', async () => {
+    mockedGetGarage.mockResolvedValue({
+      id: garageId,
+      name: 'g',
+      phone: '',
+      hourlyRate: 25,
+      overnightRate: 120
+    } as any);
+    vi.spyOn(storage, 'putGarageProfile').mockRejectedValue(new Error('notebook write unavailable'));
+
+    const summary = await runOnlineMoment(garageId);
+
+    expect(summary.ran).toBe(false);
+    expect(summary.bootstrapped).toBe(false);
+    expect(summary.errors.some((message) => message.includes('notebook write unavailable'))).toBe(true);
+  });
+
   it('never throws when the server calls fail — errors land in the summary', async () => {
     await seedProfile(storage);
     mockedGetGarage.mockRejectedValue(new Error('network down'));
