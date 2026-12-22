@@ -21,14 +21,12 @@ interface GarageDashboardOverlaysProps {
   isPackageHistoryOpen: boolean;
   showTermsModal: boolean;
   isBackupOpen: boolean;
-  pendingBackupFile?: File | null;
   showToast: (msg: string, type?: 'success' | 'error' | 'info') => void;
   onCloseSubscribers: () => void;
   onCloseReports: () => void;
   onClosePackageHistory: () => void;
   onCloseTerms: () => void;
   onCloseBackup: () => void;
-  onPendingBackupFileConsumed: () => void;
 }
 
 export const GarageDashboardOverlays = ({
@@ -40,14 +38,12 @@ export const GarageDashboardOverlays = ({
   isPackageHistoryOpen,
   showTermsModal,
   isBackupOpen,
-  pendingBackupFile,
   showToast,
   onCloseSubscribers,
   onCloseReports,
   onClosePackageHistory,
   onCloseTerms,
   onCloseBackup,
-  onPendingBackupFileConsumed,
 }: GarageDashboardOverlaysProps) => {
 
   return (
@@ -85,8 +81,6 @@ export const GarageDashboardOverlays = ({
         <GarageBackupView
           garage={garage}
           onClose={onCloseBackup}
-          pendingFile={pendingBackupFile}
-          onPendingFileConsumed={onPendingBackupFileConsumed}
         />
       )}
       {showTermsModal && (

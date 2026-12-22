@@ -17,8 +17,6 @@ import type { Garage } from '../../../types';
 interface GarageBackupViewProps {
   garage: Garage;
   onClose: () => void;
-  pendingFile?: File | null;
-  onPendingFileConsumed?: () => void;
 }
 
 const LAST_BACKUP_KEY = 'rq-last-backup-at';
@@ -68,7 +66,7 @@ type RestoreState =
 type SavedState = { phase: 'fresh' } | { phase: 'idle' };
 
 export const GarageBackupView = memo(
-  ({ garage, onClose, pendingFile, onPendingFileConsumed }: GarageBackupViewProps) => {
+  ({ garage, onClose }: GarageBackupViewProps) => {
     const [lastBackupAt, setLastBackupAt] = useState<number | null>(null);
     const [counts, setCounts] = useState<{ cars: number; subscribers: number } | null>(null);
     const [currentFingerprint, setCurrentFingerprint] = useState<string | null>(null);
@@ -126,13 +124,6 @@ export const GarageBackupView = memo(
       },
       [handleParsedText],
     );
-
-    useEffect(() => {
-      if (pendingFile) {
-        handleFile(pendingFile);
-        onPendingFileConsumed?.();
-      }
-    }, [pendingFile, handleFile, onPendingFileConsumed]);
 
     const stampBackup = useCallback((backup: GarageBackupFile) => {
       const now = Date.now();
