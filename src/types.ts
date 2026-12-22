@@ -39,6 +39,7 @@ export interface Garage {
   createdAt: TimestampValue;
   isLocked?: boolean;
   isSuspended?: boolean;
+  isDeleting?: boolean;
   lockReason?: string;
   lastRateChangeDate?: TimestampValue;
   totalAdminRevenue?: number;

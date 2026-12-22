@@ -33,7 +33,7 @@ The garage phone runs a **notebook** (`src/offline/`, IndexedDB, memory fallback
 `useOnlineMoments` triggers one calm pass on dashboard mount, on reconnect, and on foreground (only when online). It never throws and never blocks the UI; a failed step retries on the next moment.
 
 1. **Bootstrap (first run):** seed the notebook profile from the server — including the immutable `packageEndsAt`, the ONE money fact the phone keeps. No balance lives on the device, so double-counting money is structurally impossible.
-2. **Flags + rates + expiry sync:** lock/suspend/delete state, hourly/overnight prices, and the package expiry. Never counts or revenue.
+2. **Flags + rates + expiry sync:** lock/suspend/delete state, hourly/overnight prices, and the package expiry. Both first-run bootstrap and later syncs copy `isDeleting` from the Worker; the notebook never forces it off, so the shared offline check-in/check-out rules enforce an active garage deletion. Never counts or revenue.
 3. **Subscriber delta sync:** the phone sends its watermark (`subscribersSyncedAt`, server clock) and receives only rows changed since (`GET /api/garages/:id/subscribers/delta`) — upserts keyed by id, deleted ids read from the `subscriber_deleted` event ledger (no tombstone table), and the server's active count. A count mismatch or truncated deletions falls back to an uncapped full replace. First-ever sync is the same loop from watermark 0 — no caps anywhere. A failed page keeps the old watermark; the next moment retries cleanly.
 
 A kill switch (`localStorage rq_local_first = '0'`) returns a garage phone to the online-only flow without a redeploy.

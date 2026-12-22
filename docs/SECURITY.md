@@ -10,7 +10,7 @@ Package state (catalog, `garages.packageEndsAt`, sales rows, delegate commission
 
 ## The offline notebook
 
-The notebook (`src/offline/`) is **device-local and garage-private**: visit history, today's counts, and revenue never leave the phone. The server stores no visit data, so there is nothing to leak from it. The notebook enforces the subscription expiry itself from the immutable `packageEndsAt` seeded at bootstrap. A storage wipe is detected locally (localStorage `rq_notebook_ever_bootstrapped` flag vs. the IndexedDB profile) and surfaced to the owner; the server is not involved.
+The notebook (`src/offline/`) is **device-local and garage-private**: visit history, today's counts, and revenue never leave the phone. The server stores no visit data, so there is nothing to leak from it. The notebook enforces the subscription expiry itself from the immutable `packageEndsAt` seeded at bootstrap. It also copies the Worker’s `isDeleting` flag during bootstrap and every flags sync rather than forcing it off, so the shared offline check-in/check-out rules enforce an active garage deletion. A storage wipe is detected locally (localStorage `rq_notebook_ever_bootstrapped` flag vs. the IndexedDB profile) and surfaced to the owner; the server is not involved.
 
 The subscriber delta route (`GET /api/garages/:id/subscribers/delta`) is garage-scoped like every subscriber read: a garage principal can only read its own subscribers, delegates/admins only within their authorization, and deleted ids come exclusively from that garage's own event ledger.
 

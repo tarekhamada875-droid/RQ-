@@ -78,7 +78,7 @@ async function syncGarageFlags(
     if (garage) {
       profile = {
         ...profile,
-        isDeleting: false,
+        isDeleting: Boolean(garage.isDeleting),
         isLocked: Boolean(garage.isLocked),
         isSuspended: Boolean(garage.isSuspended),
         hourlyRate: Number(garage.hourlyRate) || profile.hourlyRate,
@@ -169,7 +169,7 @@ async function bootstrapNotebook(garage: NonNullable<Awaited<ReturnType<typeof g
 
   const profile: NotebookGarageProfile = {
     exists: true,
-    isDeleting: false,
+    isDeleting: Boolean(garage.isDeleting),
     isLocked: Boolean(garage.isLocked),
     isSuspended: Boolean(garage.isSuspended),
     hourlyRate: Number(garage.hourlyRate) || 0,
