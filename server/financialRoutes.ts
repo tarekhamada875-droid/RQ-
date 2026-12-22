@@ -107,6 +107,7 @@ const handleSettleDelegateAccount = withAdmin(async (c) => {
     if (outcome.status === 'reuse-error') return c.json({ success: false, error: 'IDEMPOTENCY_KEY_REUSE' }, 500);
     if (outcome.status === 'not-found') return c.json({ success: false, error: 'DELEGATE_NOT_FOUND' }, 500);
     if (outcome.status === 'no-unsettled-commission') return c.json({ success: false, error: 'NO_UNSETTLED_COMMISSION' }, 409);
+    if (outcome.status === 'busy') return c.json({ success: false, error: 'SETTLEMENT_BUSY' }, 503);
     return c.json(outcome.resultData);
   } catch (err: unknown) {
     console.error('[Worker Delegate] Error settling account:', err);

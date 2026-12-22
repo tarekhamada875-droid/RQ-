@@ -6,6 +6,8 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { installD1BackendEnv, type D1BackendTestState, installWorkerTestSessionHeaders } from '../workerTestD1';
 import { createTestD1 } from '../db/testD1';
 import { insertDelegate } from '../db/repos/delegates';
+import { firstRow } from '../db/repos/rows';
+import { settleDelegateAccountDoor } from '../db/writePort/settlementWrites';
 
 import { api } from '../api';
 const d1State: D1BackendTestState = { db: null };
@@ -102,5 +104,58 @@ describe('Phase 3 completion — dual-backend settle-account parity', () => {
     const d1Res = await (await adminPost('/api/delegates/settle-account', { id: 'del-a' })).json();
 
     expect(d1Res).toEqual({ success: false, error: 'IDEMPOTENCY_KEY_REQUIRED' });
+  });
+
+  it('rolls back all settlement writes when the atomic batch fails', async () => {
+    const db = createTestD1();
+    await seedD1Delegate(db, 'del-atomic', 300);
+    await db.prepare("CREATE TRIGGER fail_settlement_insert BEFORE INSERT ON settlements BEGIN SELECT RAISE(ABORT, 'forced settlement failure'); END").run();
+
+    await expect(settleDelegateAccountDoor(db, {
+      delegateId: 'del-atomic',
+      actorUid: 'admin-atomic',
+      idempotencyKey: '66666666-6666-4666-8666-666666666666'
+    })).rejects.toThrow('forced settlement failure');
+
+    const delegate = await firstRow(db, 'SELECT totalRechargedAmount FROM delegates WHERE id = ?', 'del-atomic');
+    expect(Number(delegate?.totalRechargedAmount)).toBe(300);
+    expect(await firstRow(db, 'SELECT COUNT(*) AS n FROM settlements')).toMatchObject({ n: 0 });
+    expect(await firstRow(db, 'SELECT COUNT(*) AS n FROM idempotency_records')).toMatchObject({ n: 0 });
+  });
+
+  it('settles only once when two different idempotency keys race', async () => {
+    const db = createTestD1();
+    await seedD1Delegate(db, 'del-race', 300);
+    const originalBatch = db.batch.bind(db);
+    let arrivals = 0;
+    let releaseBatch: () => void = () => {};
+    const bothReady = new Promise<void>((resolve) => {
+      releaseBatch = resolve;
+    });
+    db.batch = async (statements) => {
+      arrivals += 1;
+      if (arrivals === 2) releaseBatch();
+      await bothReady;
+      return originalBatch(statements);
+    };
+
+    const [first, second] = await Promise.all([
+      settleDelegateAccountDoor(db, {
+        delegateId: 'del-race',
+        actorUid: 'admin-race-a',
+        idempotencyKey: '77777777-7777-4777-8777-777777777777'
+      }),
+      settleDelegateAccountDoor(db, {
+        delegateId: 'del-race',
+        actorUid: 'admin-race-b',
+        idempotencyKey: '88888888-8888-4888-8888-888888888888'
+      })
+    ]);
+
+    expect([first.status, second.status].sort()).toEqual(['no-unsettled-commission', 'settled']);
+    expect(await firstRow(db, 'SELECT COUNT(*) AS n FROM settlements')).toMatchObject({ n: 1 });
+    expect(await firstRow(db, 'SELECT COUNT(*) AS n FROM idempotency_records')).toMatchObject({ n: 1 });
+    const delegate = await firstRow(db, 'SELECT totalRechargedAmount FROM delegates WHERE id = ?', 'del-race');
+    expect(Number(delegate?.totalRechargedAmount)).toBe(0);
   });
 });
