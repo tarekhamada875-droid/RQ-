@@ -1,3 +1,5 @@
+import { selectGarageRates } from '../../../shared/domain/garageRates';
+
 export interface ValidationResult {
   valid: boolean;
   errors: string[];
@@ -45,7 +47,7 @@ export const validateGarageCreation = (data: GarageCreationInput, options: Garag
     errors.push('سعر المبيت يجب أن يكون صفر أو أكبر');
   }
 
-  if (hourly <= 0 && overnight <= 0) {
+  if (!selectGarageRates(hourly, overnight).hasPaidRate) {
     errors.push('يجب تحديد سعر الساعة أو سعر المبيت على الأقل');
   }
   

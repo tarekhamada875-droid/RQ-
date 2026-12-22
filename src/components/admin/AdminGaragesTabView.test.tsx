@@ -46,6 +46,12 @@ describe('AdminGaragesTabView signal row', () => {
     expect(garageDaysLeft(garageBase)).toBeNull();
   });
 
+  it('shows only the rates entered for a delegate-created garage', () => {
+    renderList([{ ...garageBase, hourlyRate: 10, overnightRate: 0, createdByDelegateId: 'delegate-1' }]);
+    expect(screen.getByText(/ساعة/)).toBeInTheDocument();
+    expect(screen.queryByText(/مبيت/)).not.toBeInTheDocument();
+  });
+
   it('has no summary numbers row — the garages count lives in the tab bar badge', () => {
     renderList([garageBase]);
     expect(screen.queryByText('متوسط الأيام')).not.toBeInTheDocument();

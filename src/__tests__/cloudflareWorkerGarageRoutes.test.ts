@@ -105,6 +105,8 @@ describe('CF8 — Cloudflare Worker Garage Management & Final Hardening Routes',
         name: 'New Test Garage',
         phone: '01099990000',
         pin: testPin,
+        hourlyRate: 10,
+        overnightRate: 20,
         isTrial: true
       })
     }), envWithD1());
@@ -127,6 +129,8 @@ describe('CF8 — Cloudflare Worker Garage Management & Final Hardening Routes',
         name: 'Phone Normalization Garage',
         phone: ' 010-1234 5678 ',
         pin: testPin,
+        hourlyRate: 10,
+        overnightRate: 20,
         isTrial: true
       })
     }), { ...envWithD1() });

@@ -8,6 +8,7 @@ import { Eye, EyeOff } from 'lucide-react';
 import { Garage } from '../../../types';
 import { safeDate } from '../../../utils/dates';
 import { formatDisplayPin } from '../../../utils/pins';
+import { selectGarageRates } from '../../../../shared/domain/garageRates';
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
@@ -47,6 +48,7 @@ export const AdminGarageHeroCard = ({ garage, onOpenEditPin }: AdminGarageHeroCa
       : daysRemaining !== null && daysRemaining <= 5
         ? 'text-amber-300'
         : 'text-emerald-400';
+  const rates = selectGarageRates(garage.hourlyRate, garage.overnightRate);
 
   const statusChip = garage.isLocked || garage.isSuspended
     ? <span className="chip" style={{ background: 'rgba(248,113,113,.15)', color: '#fca5a5' }}>موقوف</span>
@@ -60,6 +62,12 @@ export const AdminGarageHeroCard = ({ garage, onOpenEditPin }: AdminGarageHeroCa
           <div className="text-[11px] font-bold text-slate-400 font-mono">{garage.phone || '—'}</div>
         </div>
         {statusChip}
+      </div>
+
+      <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] font-bold text-slate-300">
+        {rates.hourlyRate > 0 && <span>{`ساعة ${rates.hourlyRate} ج.م`}</span>}
+        {rates.overnightRate > 0 && <span>{`مبيت ${rates.overnightRate} ج.م`}</span>}
+        {!rates.hasPaidRate && <span>{'لم تُحدّد تعريفة'}</span>}
       </div>
 
       <div>

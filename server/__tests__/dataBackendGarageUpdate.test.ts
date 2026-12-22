@@ -88,6 +88,26 @@ describe('Phase 3 completion — garage update (D1-only)', () => {
     expect(garage.lastRateChangeDate).toBeTruthy();
   });
 
+  it('rejects two zero rates without changing the saved rates', async () => {
+    const db = createTestD1();
+    await seedD1Garage(db);
+    d1State.db = db;
+    const res = await (await adminPost('/api/garages/update', { id: 'g-upd', hourlyRate: 0, overnightRate: 0 })).json();
+    expect(res).toEqual({ success: false, error: 'GARAGE_RATE_REQUIRED' });
+    const garage = await db.prepare('SELECT hourlyRate, overnightRate FROM garages WHERE id = ?').bind('g-upd').first() as any;
+    expect(garage).toMatchObject({ hourlyRate: 10, overnightRate: 20 });
+  });
+
+  it('allows one paid rate when the other rate is zero', async () => {
+    const db = createTestD1();
+    await seedD1Garage(db);
+    d1State.db = db;
+    const res = await (await adminPost('/api/garages/update', { id: 'g-upd', hourlyRate: 0 })).json();
+    expect(res).toEqual({ success: true });
+    const garage = await db.prepare('SELECT hourlyRate, overnightRate FROM garages WHERE id = ?').bind('g-upd').first() as any;
+    expect(garage).toMatchObject({ hourlyRate: 0, overnightRate: 20 });
+  });
+
   it('stamps the trial package on first approval', async () => {
     const db = createTestD1();
     await seedD1Garage(db);

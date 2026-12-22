@@ -82,6 +82,24 @@ describe('POST /api/garages/create — server-enforced identity uniqueness (Phas
     expect(res.data).toEqual({ success: false, error: 'GARAGE_PHONE_TAKEN' });
   });
 
+  it('rejects a garage with two zero rates', async () => {
+    const db = createTestD1();
+    const res = await buildHandler()(buildContext(db, { ...CREATE_BODY, hourlyRate: 0, overnightRate: 0 }));
+    expect(res.status).toBe(400);
+    expect(res.data).toEqual({ success: false, error: 'GARAGE_RATE_REQUIRED' });
+  });
+
+  it.each([
+    { hourlyRate: 10, overnightRate: 0 },
+    { hourlyRate: 0, overnightRate: 20 }
+  ])('persists one paid rate: $hourlyRate hourly / $overnightRate overnight', async ({ hourlyRate, overnightRate }) => {
+    const db = createTestD1();
+    const res = await buildHandler()(buildContext(db, { ...CREATE_BODY, hourlyRate, overnightRate }));
+    expect(res.status).toBe(200);
+    const garage = await db.prepare('SELECT hourlyRate, overnightRate FROM garages WHERE id = ?').bind(res.data.id).first() as any;
+    expect(garage).toMatchObject({ hourlyRate, overnightRate });
+  });
+
   it('creates the garage when identity is free, persisting the normalized nameKey', async () => {
     const db = createTestD1();
 

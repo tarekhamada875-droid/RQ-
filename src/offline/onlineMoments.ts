@@ -28,6 +28,7 @@ import { getSubscribersDelta } from '../services/adminSubscriberService';
 import { getNotebook } from './notebookInstance';
 import { markNotebookBootstrapped } from './storageHealth';
 import type { NotebookGarageProfile, NotebookSubscriber } from './types';
+import { normalizeGarageRate } from '../../shared/domain/garageRates';
 
 export interface OnlineMomentSummary {
   ran: boolean;
@@ -81,8 +82,8 @@ async function syncGarageFlags(
         isDeleting: Boolean(garage.isDeleting),
         isLocked: Boolean(garage.isLocked),
         isSuspended: Boolean(garage.isSuspended),
-        hourlyRate: Number(garage.hourlyRate) || profile.hourlyRate,
-        overnightRate: Number(garage.overnightRate) || profile.overnightRate,
+        hourlyRate: normalizeGarageRate(garage.hourlyRate, profile.hourlyRate),
+        overnightRate: normalizeGarageRate(garage.overnightRate, profile.overnightRate),
         packageEndsAt: packageEndsAtOf(garage)
       };
     } else {
@@ -172,8 +173,8 @@ async function bootstrapNotebook(garage: NonNullable<Awaited<ReturnType<typeof g
     isDeleting: Boolean(garage.isDeleting),
     isLocked: Boolean(garage.isLocked),
     isSuspended: Boolean(garage.isSuspended),
-    hourlyRate: Number(garage.hourlyRate) || 0,
-    overnightRate: Number(garage.overnightRate) || 0,
+    hourlyRate: normalizeGarageRate(garage.hourlyRate),
+    overnightRate: normalizeGarageRate(garage.overnightRate),
     lastTransactionDate: typeof garage.lastTransactionDate === 'string' ? garage.lastTransactionDate : null,
     totalRevenue: Number(garage.totalRevenue ?? 0),
     totalVehiclesOut: Number(garage.totalVehiclesOut ?? 0),

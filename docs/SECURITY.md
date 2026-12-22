@@ -6,6 +6,8 @@ The Worker verifies session tokens (HMAC-signed by the Worker's own secret, with
 
 Package state (catalog, `garages.packageEndsAt`, sales rows, delegate commission) is **server-owned** and written only through the package write doors. The garage phone learns exactly one money fact — the immutable expiry date — so client-side money manipulation is structurally impossible. Money requests require idempotency and request-fingerprint protection; package activation commits its claim/result and related writes in one atomic D1 batch so a failed write cannot leave a partial sale or retry result. The package-request approve door claims `pending → approved` atomically so concurrent reviewers cannot both move money, and reverts the claim if activation fails.
 
+Garage create and rate-update routes validate nonnegative rates and require at least one paid rate, using the same `shared/domain/garageRates.ts` rule as the UI. The Worker remains authoritative; browser-supplied rates cannot bypass creation or update validation, and offline sync cannot turn an explicit zero into a stale nonzero price.
+
 `POST /api/activity-logs/add` is a deliberate tarpit: it answers 403 `SERVER_GENERATED_ONLY` to any client attempting to write logs (pinned by `src/__tests__/workerParityRoutes.test.ts`). Activity logs are server-generated only.
 
 ## The offline notebook

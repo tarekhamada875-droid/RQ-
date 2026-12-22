@@ -13,6 +13,7 @@ RQ is an Arabic-only garage-management PWA. Production architecture is Cloudflar
 - A new admin-created trial garage is stamped the 7-day free trial (`trial_7d`, 0 EGP). Trial activation requires Admin; delegates cannot self-trial or set garage PINs (server-generated).
 - Delegates onboard garages and sell packages via package requests: `POST /api/delegates/package-requests` → admin approve/reject. The approve door claims the request atomically (`pending → approved`), reverts to pending if activation fails, and requires an idempotency key (money path). On activation the delegate's commission is the package's own `delegateCommissionEgp` (a non-existent delegate id yields zero commission — no phantom sales), accumulating in the delegate's unsettled balance paid out via `POST /api/delegates/settle-account`.
 - Referral identity fields (`referredByGarageId`, …) are recorded for attribution only; **no automatic monetary referral reward exists** in the package model.
+- Garage check-in rates have one shared rule in `shared/domain/garageRates.ts`: an explicit zero means that check-in option is not offered, hourly-only, overnight-only, and two paid rates are valid, and creating or editing a garage with two zero rates is rejected. Offline sync preserves an explicit zero instead of replacing it with an old price; admin garage rows and details show the entered rates.
 - Admin revenue tracking lives on package-sale rows and `GET /api/admin/income/summary|history`.
 
 ## The offline notebook (local-first, the phone is the visit truth)

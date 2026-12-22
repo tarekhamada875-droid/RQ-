@@ -10,7 +10,7 @@
 import type { WorkerApp } from '../cloudflareWorker';
 import { withAdmin, withErrorHandler } from '../routes/combinators';
 import { requireWorkerAuth } from '../sessionInfrastructure';
-import { validateId } from '../validation';
+import { validateId, validateNumber } from '../validation';
 import { normalizePhone } from '../pinCrypto';
 import { updateGarageDoor } from '../db/writePort/garageUpdateWrites';
 import type { ErrorLike } from '../errors';
@@ -50,6 +50,11 @@ app.post('/api/garages/update', requireWorkerAuth, withErrorHandler(withAdmin(as
 
     if (typeof updates.phone === 'string') {
       updates.phone = normalizePhone(updates.phone);
+    }
+    for (const key of ['hourlyRate', 'overnightRate'] as const) {
+      if (key in updates && updates[key] !== undefined) {
+        updates[key] = validateNumber(updates[key], key, { min: 0, max: 10000, required: false });
+      }
     }
 
     // Firebase erasure PR 2 batch 4 (2026-12-08): the Firestore fallback
@@ -91,6 +96,8 @@ app.post('/api/garages/update', requireWorkerAuth, withErrorHandler(withAdmin(as
         (err as Error & ErrorLike).statusCode = 400;
         throw err;
       }
+      case 'rate-required':
+        return c.json({ success: false, error: 'GARAGE_RATE_REQUIRED' }, 400);
       case 'updated':
         return c.json({ success: true });
     }

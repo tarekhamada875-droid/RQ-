@@ -3,6 +3,7 @@ import { Plus, Search, ChevronLeft, Building2, Loader2, RefreshCw } from 'lucide
 import { Garage } from '../../types';
 import { safeDate } from '../../utils/dates';
 import { FastInput } from '../ui/FastInput';
+import { selectGarageRates } from '../../../shared/domain/garageRates';
 
 interface AdminGaragesTabViewProps {
   displayedGarages: Garage[];
@@ -106,6 +107,7 @@ export const AdminGaragesTabView: React.FC<AdminGaragesTabViewProps> = ({
           displayedGarages.map((g) => {
             const days = garageDaysLeft(g);
             const tone = days != null ? daysTone(days) : null;
+            const rates = selectGarageRates(g.hourlyRate, g.overnightRate);
             return (
               <div
                 key={g.id}
@@ -129,6 +131,11 @@ export const AdminGaragesTabView: React.FC<AdminGaragesTabViewProps> = ({
                     </span>
                   )}
                   <ChevronLeft className="shrink-0 w-4 h-4 text-slate-300 dark:text-slate-600" />
+                </div>
+                <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                  {rates.hourlyRate > 0 && <span>{`ساعة ${rates.hourlyRate} ج.م`}</span>}
+                  {rates.overnightRate > 0 && <span>{`مبيت ${rates.overnightRate} ج.م`}</span>}
+                  {!rates.hasPaidRate && <span>{'لم تُحدّد تعريفة'}</span>}
                 </div>
               </div>
             );
