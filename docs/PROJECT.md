@@ -33,7 +33,7 @@ The garage phone runs a **notebook** (`src/offline/`, IndexedDB, memory fallback
 
 ## Online moments — the only time the phone talks to the server
 
-`useOnlineMoments` triggers one calm pass on dashboard mount, on reconnect, and on foreground (only when online). It never throws and never blocks the UI; a failed step retries on the next moment.
+`useOnlineMoments` triggers one calm pass on dashboard mount, on reconnect, and on foreground (only when online). It never throws and never blocks the UI; a failed step retries on the next moment. The error boundary covers the entire pass, including notebook initialization, profile reads, and first-run bootstrap; failures are returned in the summary and retried on the next moment.
 
 1. **Bootstrap (first run):** seed the notebook profile from the server — including the immutable `packageEndsAt`, the ONE money fact the phone keeps. No balance lives on the device, so double-counting money is structurally impossible.
 2. **Flags + rates + expiry sync:** lock/suspend/delete state, hourly/overnight prices, and the package expiry. Both first-run bootstrap and later syncs copy `isDeleting` from the Worker; the notebook never forces it off, so the shared offline check-in/check-out rules enforce an active garage deletion. Never counts or revenue.

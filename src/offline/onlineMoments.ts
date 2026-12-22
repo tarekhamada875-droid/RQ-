@@ -195,31 +195,31 @@ export async function runOnlineMoment(garageId: string): Promise<OnlineMomentSum
   const summary: OnlineMomentSummary = { ran: false, bootstrapped: false, needsPin: false, errors: [] };
   if (!garageId) return summary;
 
-  const storage = await getNotebook();
-  let profile = await storage.getGarageProfile();
-
-  if (!profile?.exists) {
-    let seedGarage: Awaited<ReturnType<typeof garageService.getGarageById>> = null;
-    let seedError: unknown = null;
-    try {
-      seedGarage = await garageService.getGarageById(garageId);
-    } catch (err) {
-      seedError = err;
-    }
-    if (!seedGarage) {
-      if (seedError && isAuthError(seedError)) summary.needsPin = true;
-      return summary;
-    }
-    const boot = await bootstrapNotebook(seedGarage);
-    summary.errors.push(...boot.errors);
-    summary.bootstrapped = true;
-    profile = await storage.getGarageProfile();
-  }
-
-  if (!profile?.exists) return summary;
-  summary.ran = true;
-
   try {
+    const storage = await getNotebook();
+    let profile = await storage.getGarageProfile();
+
+    if (!profile?.exists) {
+      let seedGarage: Awaited<ReturnType<typeof garageService.getGarageById>> = null;
+      let seedError: unknown = null;
+      try {
+        seedGarage = await garageService.getGarageById(garageId);
+      } catch (err) {
+        seedError = err;
+      }
+      if (!seedGarage) {
+        if (seedError && isAuthError(seedError)) summary.needsPin = true;
+        return summary;
+      }
+      const boot = await bootstrapNotebook(seedGarage);
+      summary.errors.push(...boot.errors);
+      summary.bootstrapped = true;
+      profile = await storage.getGarageProfile();
+    }
+
+    if (!profile?.exists) return summary;
+    summary.ran = true;
+
     const { profile: synced, error } = await syncGarageFlags(garageId, profile);
     if (error) {
       if (isAuthError(error)) summary.needsPin = true;
