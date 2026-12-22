@@ -7,11 +7,9 @@ import {
   useState,
   useEffect,
   useMemo,
-  useCallback,
   memo,
 } from "react";
 import { useBackHandler } from "../../hooks/backHandler";
-import { useBackupShareTarget } from "../../hooks/useBackupShareTarget";
 import { useGarageInput } from "../../hooks/garageInput";
 import { useVehicleOps } from "../../hooks/vehicleOpsContext";
 import { ensureDeviceSession, getDeviceSessionUser } from "../../services/deviceSession";
@@ -61,7 +59,6 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
   const [isPackageHistoryOpen, setIsPackageHistoryOpen] = useState(false);
   const [showTermsModal, setShowTermsModal] = useState(false);
   const [isBackupOpen, setIsBackupOpen] = useState(false);
-  const [pendingBackupFile, setPendingBackupFile] = useState<File | null>(null);
 
   // HABIT CHANGE (2026-11-23): the cars-inside list tab was retired. The
   // count card below is display-only — check-in and check-out both happen
@@ -133,13 +130,7 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
   useBackHandler(() => { setShowTermsModal(false); return true; }, showTermsModal);
   useBackHandler(() => { setIsReportsOpen(false); return true; }, isReportsOpen);
   useBackHandler(() => { setIsPackageHistoryOpen(false); return true; }, isPackageHistoryOpen);
-  useBackHandler(() => { setIsBackupOpen(false); setPendingBackupFile(null); return true; }, isBackupOpen);
-
-  const handleBackupShareFile = useCallback((file: File) => {
-    setPendingBackupFile(file);
-    setIsBackupOpen(true);
-  }, []);
-  useBackupShareTarget(handleBackupShareFile);
+  useBackHandler(() => { setIsBackupOpen(false); return true; }, isBackupOpen);
 
   const handleNavigateOverlay = (target: string) => {
     setIsMenuOpen(false);
@@ -236,14 +227,12 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
         isPackageHistoryOpen={isPackageHistoryOpen}
         showTermsModal={showTermsModal}
         isBackupOpen={isBackupOpen}
-        pendingBackupFile={pendingBackupFile}
         showToast={showToast}
         onCloseSubscribers={() => setShowSubscribers(false)}
         onCloseReports={() => setIsReportsOpen(false)}
         onClosePackageHistory={() => setIsPackageHistoryOpen(false)}
         onCloseTerms={() => setShowTermsModal(false)}
-        onCloseBackup={() => { setIsBackupOpen(false); setPendingBackupFile(null); }}
-        onPendingBackupFileConsumed={() => setPendingBackupFile(null)}
+        onCloseBackup={() => setIsBackupOpen(false)}
       />
     </div>
   );
