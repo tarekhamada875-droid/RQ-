@@ -80,7 +80,7 @@ export function createIndexedDbNotebookStorage(db?: IDBDatabase): NotebookStorag
       return car ?? null;
     },
     async putCar(car) {
-      await withStore(await getDb(), CAR_STORE, 'readwrite', (store) => store.put({ ...car }) as IDBRequest<IDBValidKey>);
+      await withStore(await getDb(), CAR_STORE, 'readwrite', (store) => store.put({ ...car, id: car.plateNumberRaw }) as IDBRequest<IDBValidKey>);
     },
     async deleteCar(plateRaw) {
       await withStore(await getDb(), CAR_STORE, 'readwrite', (store) => store.delete(plateRaw) as IDBRequest<undefined>);

@@ -130,6 +130,33 @@ describe('parseBackup', () => {
     expect(parseBackup(raw, GARAGE_ID)).toEqual({ ok: false, error: 'unsupported-version' });
   });
 
+  it('rejects a car whose storage id does not match its plate key', async () => {
+    const storage = createMemoryNotebookStorage();
+    await storage.putCar(car('abc123', 'inside'));
+    const backup = await buildBackup(storage, GARAGE_ID);
+    const mismatched = {
+      ...backup,
+      cars: [{ ...backup.cars[0], id: 'different-id' }]
+    };
+    expect(parseBackup(JSON.stringify(mismatched), GARAGE_ID)).toEqual({
+      ok: false,
+      error: 'not-backup',
+    });
+  });
+
+  it('rejects malformed profile and timestamp metadata', async () => {
+    const storage = createMemoryNotebookStorage();
+    const backup = await buildBackup(storage, GARAGE_ID);
+    expect(parseBackup(JSON.stringify({ ...backup, profile: 'not-a-profile' }), GARAGE_ID)).toEqual({
+      ok: false,
+      error: 'not-backup',
+    });
+    expect(parseBackup(JSON.stringify({ ...backup, createdAt: 'yesterday' }), GARAGE_ID)).toEqual({
+      ok: false,
+      error: 'not-backup',
+    });
+  });
+
   it('rejects a backup missing its shelves', () => {
     const raw = JSON.stringify({
       format: BACKUP_FORMAT,
