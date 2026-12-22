@@ -8,8 +8,8 @@
  *     map the auth middleware reads on cache miss.
  *   - Login claims nothing and evicts nobody (C2, owner decision
  *     2026-11-29): the entity row is never written by session code.
- *   - The entity row's EXISTENCE is the only entity gate — a deleted or
- *     disabled account revokes every session under it.
+ *   - The entity row must exist and be eligible for authentication — a deleted,
+ *     pending, rejected, or deletion-in-progress garage revokes every session under it.
  *
  * D1 NULL column = Firestore absent field. Timestamps are epoch ms.
  */
@@ -25,6 +25,7 @@ import {
   type SessionRecord,
 } from '../repos/sessions';
 import { hashSessionId } from '../../auth/sessionMarkers';
+import { canAuthenticateGarageAccount } from '../../domain/authorization';
 import type { WorkerUser } from '../../cloudflareWorker';
 
 /**
@@ -191,9 +192,13 @@ export async function listDeviceSessionsD1(db: D1Db, role: string, uid: string):
   return rows.filter((row) => row.role === role);
 }
 
-/** The only entity gate in session code: existence of the account row. */
+/** Entity existence plus garage authentication eligibility. */
 export async function sessionEntityExistsD1(db: D1Db, entityCollection: string, entityId: string): Promise<boolean> {
   if (!SESSION_ENTITY_TABLES.has(entityCollection) || !entityId) return false;
+  if (entityCollection === 'garages') {
+    const row = await db.prepare('SELECT status, isDeleting FROM garages WHERE id = ?').bind(entityId).first();
+    return canAuthenticateGarageAccount(row);
+  }
   const row = await db.prepare(`SELECT id FROM ${entityCollection} WHERE id = ?`).bind(entityId).first();
   return Boolean(row);
 }

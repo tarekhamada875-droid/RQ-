@@ -53,6 +53,14 @@ export function canMutateGarageOwnedData(garage: Readonly<{ isDeleting?: unknown
   return garage?.isDeleting !== true;
 }
 
+export function canAuthenticateGarageAccount(
+  garage: Readonly<{ status?: unknown; isDeleting?: unknown }> | null | undefined,
+): boolean {
+  if (!garage) return false;
+  if (garage.status === 'pending' || garage.status === 'rejected') return false;
+  return garage.isDeleting !== true && garage.isDeleting !== 1 && garage.isDeleting !== '1';
+}
+
 export function canSubmitGarageApplication(principal: AuthorizationPrincipal | null | undefined): boolean {
   return principal?.role === 'admin' || principal?.role === 'delegate';
 }

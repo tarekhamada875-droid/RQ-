@@ -15,6 +15,7 @@
  */
 import { firstRow, runStmt, type D1Db, type Row } from '../repos/rows';
 import { DELEGATE_DOC_SPEC, GARAGE_DOC_SPEC, rowToDoc } from '../docShape';
+import { canAuthenticateGarageAccount } from '../../domain/authorization';
 import {
   hashPinWithUniqueSalt,
   computeLookupHash,
@@ -173,7 +174,7 @@ export async function queryAccountWherePinD1(
     seenIds.add(entityId);
     const entityResult = await db.prepare(`SELECT * FROM ${collName} WHERE id = ?`).bind(entityId).all();
     const entityRow = (entityResult.results || [])[0] as Row | undefined;
-    if (entityRow) {
+    if (entityRow && (collName !== 'garages' || canAuthenticateGarageAccount(entityRow))) {
       matches.push({ id: entityId, data: { id: entityId, ...rowToDoc(entityRow, spec) } });
     }
   }
@@ -206,7 +207,7 @@ export async function queryAccountWherePinFastD1(
     seenIds.add(entityId);
     const entityResult = await db.prepare(`SELECT * FROM ${collName} WHERE id = ?`).bind(entityId).all();
     const entityRow = (entityResult.results || [])[0] as Row | undefined;
-    if (entityRow) {
+    if (entityRow && (collName !== 'garages' || canAuthenticateGarageAccount(entityRow))) {
       matches.push({ id: entityId, data: { id: entityId, ...rowToDoc(entityRow, spec) } });
     }
   }

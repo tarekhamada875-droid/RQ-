@@ -5,13 +5,14 @@
  * D1-only, so the former Firestore parity legs were
  * deleted and the D1 responses are pinned literals.
  *
- * The device record is the authentication record, and the entity row only
- * ever gates on existence.
+ * The device record is the authentication record, and the entity row gates
+ * existence plus garage authentication eligibility.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { installD1BackendEnv, type D1BackendTestState, installWorkerTestSessionHeaders, WORKER_TEST_SESSION_TOKEN_SECRET } from '../workerTestD1';
 import { createTestD1 } from '../db/testD1';
 import { upsertSession } from '../db/repos/sessions';
+import { insertGarage } from '../db/repos/garages';
 import { saveEntityPinD1 } from '../db/writePort/pinRepo';
 import { mintSessionToken } from '../sessionTokens';
 import { hashSessionId } from '../auth/sessionMarkers';
@@ -60,6 +61,19 @@ async function seedD1Pins(db: NonNullable<D1BackendTestState['db']>) {
     .bind('del-1', 'مندوب تسعة', '+201000000001', 'active', Date.now()).run();
   await saveEntityPinD1(db, 'admin_settings', 'auth_pin', ADMIN_PIN);
   await saveEntityPinD1(db, 'delegates', 'del-1', DELEGATE_PIN);
+}
+
+async function seedD1GarageWithPin(
+  db: NonNullable<D1BackendTestState['db']>,
+  id: string,
+  status: string,
+  pin: string,
+  isDeleting = 0,
+  fastHash = true
+) {
+  await insertGarage(db, { id, name: `Garage ${id}`, status, createdAt: Date.now(), updatedAt: Date.now() });
+  if (isDeleting) await db.prepare('UPDATE garages SET isDeleting = ? WHERE id = ?').bind(isDeleting, id).run();
+  await saveEntityPinD1(db, 'garages', id, pin, fastHash ? WORKER_TEST_SESSION_TOKEN_SECRET : null);
 }
 
 /** Volatile-field normalization: D1 NULL = Firestore absent; Date stamps differ per run. */
@@ -266,5 +280,48 @@ describe('Phase 3 PR 7 — session lifecycle (D1-only after batch 9)', () => {
     })).toEqual({ success: false, valid: false, error: 'SESSION_REVOKED' });
     const ghostRow = await db.prepare("SELECT isActive FROM sessions WHERE uid = 'ghost-uid' AND sessionId = 'ghost-sess'").first();
     expect(Number(ghostRow?.isActive)).toBe(0);
+  });
+
+  it.each(['pending', 'rejected'])('rejects %s garage PIN login without claiming a session', async (status) => {
+    const db = createTestD1();
+    await seedD1GarageWithPin(db, `garage-${status}`, status, '11111');
+    d1State.db = db;
+
+    const login = await fetchJson('POST', '/api/auth/verify-pin', 'worker-token', {
+      uid: 'worker-uid', sessionId: `login-${status}`, pin: '11111'
+    });
+
+    expect(login).toEqual({ success: false, error: 'بيانات الدخول غير صحيحة' });
+    expect(await db.prepare('SELECT COUNT(*) AS n FROM sessions').first()).toMatchObject({ n: 0 });
+  });
+
+  it('rejects PIN login while garage deletion is in progress', async () => {
+    const db = createTestD1();
+    await seedD1GarageWithPin(db, 'garage-deleting', 'approved', '22222', 1, false);
+    d1State.db = db;
+
+    const login = await fetchJson('POST', '/api/auth/verify-pin', 'worker-token', {
+      uid: 'worker-uid', sessionId: 'login-deleting', pin: '22222'
+    });
+
+    expect(login).toEqual({ success: false, error: 'بيانات الدخول غير صحيحة' });
+    expect(await db.prepare('SELECT COUNT(*) AS n FROM sessions').first()).toMatchObject({ n: 0 });
+  });
+
+  it('revokes an existing garage session on D1 resolution when the garage becomes pending', async () => {
+    const db = createTestD1();
+    await seedD1GarageWithPin(db, 'garage-status', 'approved', '33333');
+    d1State.db = db;
+    const login = await fetchJson('POST', '/api/auth/verify-pin', 'worker-token', {
+      uid: 'worker-uid', sessionId: 'garage-status-session', pin: '33333'
+    });
+    expect(login.success).toBe(true);
+
+    await db.prepare("UPDATE garages SET status = 'pending' WHERE id = ?").bind('garage-status').run();
+    const response = await fetchJson(
+      'GET', '/api/garages/garage-status', login.sessionToken, undefined, 'garage-status-session'
+    );
+
+    expect(response).toMatchObject({ success: false, error: 'SESSION_REVOKED' });
   });
 });
