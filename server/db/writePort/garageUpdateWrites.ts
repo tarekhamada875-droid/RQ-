@@ -101,7 +101,13 @@ export async function updateGarageDoor(db: D1Db, args: UpdateGarageDoorArgs): Pr
     });
   }
 
-  if (updates.status === 'approved' && !garage.isTrial) {
+  if (
+    updates.status === 'approved'
+    && !garage.isTrial
+    && garage.status !== 'approved'
+    && (garage.packageEndsAt === null || garage.packageEndsAt === undefined)
+    && !garage.packageId
+  ) {
     await updateGarageFields(db, args.garageId, {
       packageEndsAt: packageExpiryFrom(now.getTime(), TRIAL_PACKAGE.days),
       packageId: TRIAL_PACKAGE.id,
