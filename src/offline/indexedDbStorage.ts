@@ -4,8 +4,10 @@
  * emulate IndexedDB, so the engine tests run against the memory store and
  * this driver is exercised by the E2E browser smoke once Phase 4 wires it.
  *
- * If IndexedDB is unavailable (private-mode browsers), the caller falls
- * back to the memory store — the accepted lost-notebook rule applies.
+ * If the IndexedDB API is unavailable, the caller falls back to the memory
+ * store — the accepted lost-notebook rule applies. Open and transaction
+ * failures are surfaced instead of silently replacing durable data with an
+ * empty memory notebook.
  */
 
 import type {
@@ -45,9 +47,41 @@ async function withStore<T>(
 ): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const transaction = db.transaction(storeName, mode);
-    const request = run(transaction.objectStore(storeName));
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error ?? new Error('NOTEBOOK_TX_FAILED'));
+    let request: IDBRequest<T> | null = null;
+    let result!: T;
+    let requestSucceeded = false;
+    let settled = false;
+
+    const fail = (error: unknown) => {
+      if (settled) return;
+      settled = true;
+      reject(error);
+    };
+    const transactionError = () => transaction.error ?? request?.error ?? new Error('NOTEBOOK_TX_FAILED');
+
+    transaction.oncomplete = () => {
+      if (settled) return;
+      if (!requestSucceeded) {
+        fail(new Error('NOTEBOOK_TX_FAILED'));
+        return;
+      }
+      settled = true;
+      resolve(result);
+    };
+    transaction.onerror = () => fail(transactionError());
+    transaction.onabort = () => fail(transactionError());
+
+    try {
+      const pendingRequest = run(transaction.objectStore(storeName));
+      request = pendingRequest;
+      pendingRequest.onsuccess = () => {
+        result = pendingRequest.result;
+        requestSucceeded = true;
+      };
+      pendingRequest.onerror = () => fail(pendingRequest.error ?? new Error('NOTEBOOK_TX_FAILED'));
+    } catch (error) {
+      fail(error);
+    }
   });
 }
 
@@ -64,7 +98,12 @@ export function createIndexedDbNotebookStorage(db?: IDBDatabase): NotebookStorag
   let dbPromise: Promise<IDBDatabase> | null = db ? Promise.resolve(db) : null;
 
   const getDb = (): Promise<IDBDatabase> => {
-    if (!dbPromise) dbPromise = openNotebookDb();
+    if (!dbPromise) {
+      dbPromise = openNotebookDb().catch((error: unknown) => {
+        dbPromise = null;
+        throw error;
+      });
+    }
     return dbPromise;
   };
 
@@ -100,11 +139,30 @@ export function createIndexedDbNotebookStorage(db?: IDBDatabase): NotebookStorag
       const db = await getDb();
       await new Promise<void>((resolve, reject) => {
         const transaction = db.transaction(SUBSCRIBER_STORE, 'readwrite');
-        const store = transaction.objectStore(SUBSCRIBER_STORE);
-        store.clear();
-        for (const subscriber of subscribers) store.put({ ...subscriber });
-        transaction.oncomplete = () => resolve();
-        transaction.onerror = () => reject(transaction.error ?? new Error('NOTEBOOK_SUBSCRIBERS_FAILED'));
+        let settled = false;
+        const fail = (error: unknown) => {
+          if (settled) return;
+          settled = true;
+          reject(error);
+        };
+        const transactionError = () => transaction.error ?? new Error('NOTEBOOK_SUBSCRIBERS_FAILED');
+        transaction.oncomplete = () => {
+          if (settled) return;
+          settled = true;
+          resolve();
+        };
+        transaction.onerror = () => fail(transactionError());
+        transaction.onabort = () => fail(transactionError());
+        try {
+          const store = transaction.objectStore(SUBSCRIBER_STORE);
+          const track = <T>(request: IDBRequest<T>): void => {
+            request.onerror = () => fail(request.error ?? new Error('NOTEBOOK_SUBSCRIBERS_FAILED'));
+          };
+          track(store.clear());
+          for (const subscriber of subscribers) track(store.put({ ...subscriber }));
+        } catch (error) {
+          fail(error);
+        }
       });
     },
     async putSubscriber(subscriber) {
@@ -116,14 +174,15 @@ export function createIndexedDbNotebookStorage(db?: IDBDatabase): NotebookStorag
   };
 }
 
+async function createMemoryNotebookStorage(): Promise<NotebookStorage> {
+  const { createMemoryNotebookStorage: createMemory } = await import('./memoryStorage');
+  return createMemory();
+}
+
 export async function createNotebookStorage(): Promise<NotebookStorage> {
-  try {
-    if (typeof indexedDB !== 'undefined' && indexedDB) {
-      return createIndexedDbNotebookStorage();
-    }
-  } catch {
-    // fall through to memory
+  if (typeof indexedDB === 'undefined' || !indexedDB || typeof indexedDB.open !== 'function') {
+    return createMemoryNotebookStorage();
   }
-  const { createMemoryNotebookStorage } = await import('./memoryStorage');
-  return createMemoryNotebookStorage();
+  const db = await openNotebookDb();
+  return createIndexedDbNotebookStorage(db);
 }
