@@ -137,10 +137,10 @@ async function buildReferralRewardStatements(
   const referrerGarageId = typeof garage.referredByGarageId === 'string' && garage.referredByGarageId ? garage.referredByGarageId : null;
   if (referrerGarageId && referredAt > 0) {
     const sumRow = await firstRow(
-      db, 'SELECT COALESCE(SUM(days), 0) AS total FROM package_sales WHERE garageId = ? AND createdAt >= ?',
+      db, 'SELECT COALESCE(SUM(days), 0) AS total FROM package_sales WHERE garageId = ? AND createdAt >= ? AND priceEgp > 0',
       garageId, referredAt
     );
-    const purchasedDays = Number(sumRow?.total ?? 0) + (attemptNow >= referredAt ? pkg.days : 0);
+    const purchasedDays = Number(sumRow?.total ?? 0) + (attemptNow >= referredAt && pkg.priceEgp > 0 ? pkg.days : 0);
     const eligible = Math.floor(purchasedDays / REFERRAL_REWARD_DAYS_PER);
     const due = eligible - Number(garage.referralRewardDaysGranted ?? 0);
     if (due > 0) {

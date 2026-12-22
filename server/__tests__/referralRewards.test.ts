@@ -20,6 +20,7 @@ beforeEach(async () => {
   await savePackageCatalogD1(db, [
     { id: 'pkg_30', name: 'شهر كامل', days: 30, priceEgp: 450, availableToDelegates: true },
     { id: 'pkg_7', name: 'أسبوع', days: 7, priceEgp: 120, availableToDelegates: true },
+    { id: 'pkg_free', name: 'باقة مجانية', days: 30, priceEgp: 0, availableToDelegates: true },
   ]);
 });
 
@@ -67,6 +68,18 @@ describe('referral reward: +1 day per 10 purchased days', () => {
   it('a 7-day purchase alone pays nothing (below the 10-day step)', async () => {
     await seedGarage('referrer');
     await seedGarage('buyer', { referredByGarageId: 'referrer', referredAt: 1 });
+    await activatePackageDoor(db, { ...ACTOR, garageId: 'buyer', packageId: 'pkg_7' });
+
+    const referrer = await garageRow('referrer', 'packageEndsAt');
+    const buyer = await garageRow('buyer', 'referralRewardDaysGranted');
+    expect(referrer.packageEndsAt).toBeNull();
+    expect(Number(buyer.referralRewardDaysGranted)).toBe(0);
+  });
+
+  it('does not count free package days toward the referral step', async () => {
+    await seedGarage('referrer');
+    await seedGarage('buyer', { referredByGarageId: 'referrer', referredAt: 1 });
+    await activatePackageDoor(db, { ...ACTOR, garageId: 'buyer', packageId: 'pkg_free' });
     await activatePackageDoor(db, { ...ACTOR, garageId: 'buyer', packageId: 'pkg_7' });
 
     const referrer = await garageRow('referrer', 'packageEndsAt');

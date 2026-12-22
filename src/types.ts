@@ -70,7 +70,7 @@ export interface Garage {
   hasMonthlySubscribers?: boolean;
   dailyCapacity?: number; // Daily car limit (50, 100, 150, or 0/undefined for unlimited)
   status?: 'pending' | 'approved' | 'rejected';
-  isTrial?: boolean; // Server-owned trial-package indicator (7 free days)
+  isTrial?: boolean; // Server-owned trial-package indicator (2 free days)
 }
 
 export interface Delegate {
