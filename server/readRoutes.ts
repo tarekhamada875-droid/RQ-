@@ -1,6 +1,6 @@
 import type { WorkerApp, WorkerUser } from './cloudflareWorker';
 import { requireWorkerAuth } from './sessionInfrastructure';
-import { ValidationError, validateNumber } from './validation';
+import { ValidationError } from './validation';
 import { normalizePhone } from './pinCrypto';
 import { mapDomainErrorToStatus } from './routes/helpers';
 import { withAdmin, withErrorHandler } from './routes/combinators';
@@ -37,7 +37,7 @@ app.post('/api/admin/update-system-config', requireWorkerAuth, withAdmin(async (
       updatedAt: new Date()
     };
 
-    if (body.subscriptionPrices !== undefined || body.defaultTrialDays !== undefined || body.monthlySubscribersFlatFee !== undefined || body.monthlySubscribersSurchargePercent !== undefined || body.creditRate !== undefined) {
+    if (body.subscriptionPrices !== undefined || body.defaultTrialDays !== undefined || body.monthlySubscribersFlatFee !== undefined || body.monthlySubscribersSurchargePercent !== undefined || body.creditRate !== undefined || body.referralFeePerRenewal !== undefined || body.delegateMonthlyCommission !== undefined) {
       throw new ValidationError('Retired configuration field', 'RETIRED_CONFIG_FIELD', 400);
     }
     if (body.paymentWalletNumber !== undefined) {
@@ -59,12 +59,6 @@ app.post('/api/admin/update-system-config', requireWorkerAuth, withAdmin(async (
         throw new ValidationError('Invalid supportPhone', 'INVALID_SUPPORT_PHONE', 400);
       }
       updatePayload.supportPhone = normalized;
-    }
-    if (body.referralFeePerRenewal !== undefined) {
-      updatePayload.referralFeePerRenewal = validateNumber(body.referralFeePerRenewal, 'referralFeePerRenewal', { min: 0 });
-    }
-    if (body.delegateMonthlyCommission !== undefined) {
-      updatePayload.delegateMonthlyCommission = validateNumber(body.delegateMonthlyCommission, 'delegateMonthlyCommission', { min: 0 });
     }
     if (body.isMaintenanceMode !== undefined) {
       if (typeof body.isMaintenanceMode !== 'boolean') {

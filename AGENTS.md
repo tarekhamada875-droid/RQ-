@@ -27,6 +27,7 @@ Do not create new handoff, knowledge-base, working-agreement, roadmap, release-h
 The following are removed entirely (server endpoints, client code) and must not be re-added without explicit owner approval:
 
 - **The prepaid-credits system** — superseded by the subscription-package model (owner decision 2026-12-19): credit balances (single or three-bucket), EGP-to-credit rates, 50–2,000 EGP grants, credit corrections, the payment wall, debit-arrow feedback, trial credits, referral credit rewards, refund endpoints, and payment references. Packages are the active billing surface.
+- **Package-based delegate commission** — removed; delegates earn only the fixed 50 EGP per 400 EGP spent by a delegate-created garage.
 - **Server-side vehicle check-in/out** — visits are notebook-local; those routes and per-visit server writes no longer exist.
 - **Server garage dashboard/report routes** (`dashboard-summary`, `reports/today-stats`, `reports/monthly-revenue`) — they served frozen `daily_stats` aggregates; the notebook feeds garage reports.
 - **The live dashboard layer** (Durable Object rooms, WebSocket tickets), announcements, the invite feature, entry-type correction, checkout price override, and old recharge/wallet workflows.
