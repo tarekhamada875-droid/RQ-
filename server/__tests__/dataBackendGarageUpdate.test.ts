@@ -121,6 +121,30 @@ describe('Phase 3 completion — garage update (D1-only)', () => {
     expect(summary).toMatchObject({ summaryScope: 'admin', stale: 1 });
   });
 
+  it.each(['pending', 'approved'])('preserves an existing paid package when garage status is %s', async (status) => {
+    const db = createTestD1();
+    const paidEndsAt = Date.now() + 30 * 24 * 60 * 60 * 1000;
+    await seedD1Garage(db, {
+      status,
+      isTrial: 0,
+      packageId: 'pkg_paid',
+      packageName: 'Paid monthly',
+      packageEndsAt: paidEndsAt
+    });
+    d1State.db = db;
+
+    const res = await (await adminPost('/api/garages/update', { id: 'g-upd', status: 'approved' })).json();
+    expect(res).toEqual({ success: true });
+    const garage = await db.prepare('SELECT status, isTrial, packageId, packageName, packageEndsAt FROM garages WHERE id = ?').bind('g-upd').first() as any;
+    expect(garage).toMatchObject({
+      status: 'approved',
+      isTrial: 0,
+      packageId: 'pkg_paid',
+      packageName: 'Paid monthly',
+      packageEndsAt: paidEndsAt
+    });
+  });
+
   it('rejects identity conflicts on edit', async () => {
     const db = createTestD1();
     await seedD1Garage(db);
