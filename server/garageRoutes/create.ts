@@ -33,6 +33,8 @@ import { getCairoDayBounds } from '../projections';
 import { mapDomainErrorToStatus } from '../routes/helpers';
 import { createGarageDoor } from '../db/writePort/garageCreateWrites';
 import { checkPinAvailabilityAcrossAllD1 } from '../db/writePort/pinRepo';
+import { getIdempotencyRecord, idempotencyRecordId } from '../db/repos/idempotency';
+import { peekAtomicClaim } from '../db/writePort/atomicWrite';
 import { getSessionTokenSecret } from '../sessionTokens';
 import { selectGarageRates } from '../../shared/domain/garageRates';
 
@@ -78,6 +80,63 @@ app.post('/api/garages/create', requireWorkerAuth, enforceWorkerFinancialRateLim
     }
 
     const isDelegateCaller = callerRole === 'delegate';
+    const idempotencyKey = validateIdempotencyKey(
+      sanitized.idempotencyKey || c.req.header('x-idempotency-key') || c.req.header('idempotency-key')
+    );
+    const delegateEntityId = callerRole === 'delegate' ? (user?.entityId || callerUid) : undefined;
+    const fingerprintPayload: Record<string, unknown> = { ...sanitized };
+    delete fingerprintPayload.idempotencyKey;
+    delete fingerprintPayload.pin;
+    const fingerprintForPin = (pinLookupHash: string) => createRequestFingerprint({
+      callerRole: callerRole || null,
+      delegateEntityId: delegateEntityId || null,
+      payload: { ...fingerprintPayload, pinLookupHash }
+    });
+    const delegateFingerprint = createRequestFingerprint({
+      callerRole: callerRole || null,
+      delegateEntityId: delegateEntityId || null,
+      payload: fingerprintPayload
+    });
+    const recordId = idempotencyKey
+      ? idempotencyRecordId(idempotencyKey, '/api/garages/create', callerUid || undefined)
+      : null;
+    const replayResponse = (value: unknown) => c.json((value as Record<string, unknown> | null) || { success: true });
+
+    if (isDelegateCaller && idempotencyKey && recordId) {
+      const claimArgs = {
+        idempotencyKey,
+        endpoint: '/api/garages/create',
+        actorUid: callerUid || null,
+        requestFingerprint: delegateFingerprint
+      };
+      const existing = await peekAtomicClaim(d1, claimArgs);
+      if (existing?.status === 'duplicate') return replayResponse(existing.cachedResult);
+      if (existing?.status === 'reuse-error') {
+        const stored = await getIdempotencyRecord(d1, recordId);
+        const legacy = stored
+          ? await peekAtomicClaim(d1, { ...claimArgs, requestFingerprint: null })
+          : null;
+        if (legacy?.status === 'duplicate' && stored) {
+          const cachedResult = legacy.cachedResult as { id?: unknown } | null;
+          const garageId = typeof cachedResult?.id === 'string' ? cachedResult.id : null;
+          const currentPin = garageId
+            ? await d1.prepare('SELECT pinLookupHash FROM private_pins WHERE id = ? AND entityType = ?').bind(garageId, 'garages').first()
+            : null;
+          const retiredPins = garageId
+            ? await d1.prepare('SELECT lookupHash FROM retired_pins WHERE lastEntityId = ? AND lastEntityType = ?').bind(garageId, 'garages').all()
+            : null;
+          const pinHashes = [
+            ...(currentPin?.pinLookupHash ? [String(currentPin.pinLookupHash)] : []),
+            ...((retiredPins?.results ?? []).map((row) => String(row.lookupHash)).filter(Boolean))
+          ];
+          if (pinHashes.some((hash) => stored.requestFingerprint === fingerprintForPin(hash))) {
+            return replayResponse(cachedResult);
+          }
+        }
+        throw new Error('IDEMPOTENCY_KEY_REUSE');
+      }
+    }
+
     let normPin: string;
     if (isDelegateCaller) {
       if (sanitized.pin !== undefined && sanitized.pin !== null && sanitized.pin !== '') {
@@ -97,23 +156,9 @@ app.post('/api/garages/create', requireWorkerAuth, enforceWorkerFinancialRateLim
     } else {
       normPin = validateNewPin(sanitized.pin);
     }
-    const idempotencyKey = validateIdempotencyKey(
-      sanitized.idempotencyKey || c.req.header('x-idempotency-key') || c.req.header('idempotency-key')
-    );
-
-    const delegateEntityId = callerRole === 'delegate' ? (user?.entityId || callerUid) : undefined;
-    let requestFingerprint: string | undefined;
-    if (idempotencyKey) {
-      const fingerprintPayload: Record<string, unknown> = { ...sanitized };
-      delete fingerprintPayload.idempotencyKey;
-      delete fingerprintPayload.pin;
-      fingerprintPayload.pinLookupHash = computeLookupHash(normPin);
-      requestFingerprint = createRequestFingerprint({
-        callerRole: callerRole || null,
-        delegateEntityId: delegateEntityId || null,
-        payload: fingerprintPayload
-      });
-    }
+    const requestFingerprint = idempotencyKey
+      ? (isDelegateCaller ? delegateFingerprint : fingerprintForPin(computeLookupHash(normPin)))
+      : undefined;
 
     let cairoDayStartMsD1: number | null = null;
     let cairoNextDayStartMsD1: number | null = null;

@@ -117,7 +117,7 @@ app.post('/api/subscribers/update', requireWorkerAuth, async (c) => {
     // Firebase erasure PR 2 batch 6 (2026-12-08): the Firestore fallback
     // branch was deleted. D1 is the only backend.
     if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
-    await updateSubscriberDoor(c.env.DB, {
+    const outcome = await updateSubscriberDoor(c.env.DB, {
       garageId: validatedGarageId,
       subscriberId: validateId(subscriberId, 'subscriberId', true),
       subscriberData,
@@ -126,6 +126,8 @@ app.post('/api/subscribers/update', requireWorkerAuth, async (c) => {
       idempotencyKey,
       requestFingerprint
     });
+    if (outcome.status === 'duplicate') return c.json((outcome.cachedResult as Record<string, unknown> | null) || { success: true });
+    if (outcome.status === 'reuse-error') return c.json({ success: false, error: 'IDEMPOTENCY_KEY_REUSE' }, 500);
     return c.json({ success: true });
   } catch (e: unknown) {
     console.error('[Worker Subscribers] Error in update:', e);
@@ -154,7 +156,7 @@ app.post('/api/subscribers/delete', requireWorkerAuth, async (c) => {
     // Firebase erasure PR 2 batch 6 (2026-12-08): the Firestore fallback
     // branch was deleted. D1 is the only backend.
     if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
-    await deleteSubscriberDoor(c.env.DB, {
+    const outcome = await deleteSubscriberDoor(c.env.DB, {
       garageId: validatedGarageId,
       subscriberId: validateId(subscriberId, 'subscriberId', true),
       actorUid: user?.uid || 'system',
@@ -162,6 +164,8 @@ app.post('/api/subscribers/delete', requireWorkerAuth, async (c) => {
       idempotencyKey,
       requestFingerprint
     });
+    if (outcome.status === 'duplicate') return c.json((outcome.cachedResult as Record<string, unknown> | null) || { success: true });
+    if (outcome.status === 'reuse-error') return c.json({ success: false, error: 'IDEMPOTENCY_KEY_REUSE' }, 500);
     return c.json({ success: true });
   } catch (e: unknown) {
     console.error('[Worker Subscribers] Error in delete:', e);

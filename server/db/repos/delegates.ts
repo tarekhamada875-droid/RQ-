@@ -1,7 +1,7 @@
 /**
  * Delegates repo — D1 access for the delegates table (Phase 3 PR 6).
  */
-import { firstRow, type D1Db, type Row } from './rows';
+import { firstRow, type D1Db, type D1PreparedStatement, type D1Guard, type Row } from './rows';
 import { DELEGATE_DOC_SPEC, rowToDoc } from '../docShape';
 
 export interface DelegatesPage {
@@ -44,7 +44,7 @@ export async function getDelegate(db: D1Db, id: string): Promise<(Row & { id: st
   return row ? { id: String(row.id), ...rowToDoc(row, DELEGATE_DOC_SPEC) } : null;
 }
 
-export async function insertDelegate(db: D1Db, delegate: {
+export interface DelegateInsert {
   id: string;
   name?: string | null;
   phone?: string | null;
@@ -55,12 +55,10 @@ export async function insertDelegate(db: D1Db, delegate: {
   createdAt?: number | null;
   updatedAt?: number | null;
   extra?: Row | null;
-}): Promise<void> {
-  await db.prepare(
-    `INSERT INTO delegates (id, name, phone, status, totalCommissionEarned, totalRechargedAmount,
-       lastSettledAt, createdAt, updatedAt, extraJson)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).bind(
+}
+
+export function insertDelegateStmt(db: D1Db, delegate: DelegateInsert, guard?: D1Guard): D1PreparedStatement {
+  const values = [
     delegate.id,
     delegate.name ?? null,
     delegate.phone ?? null,
@@ -71,5 +69,16 @@ export async function insertDelegate(db: D1Db, delegate: {
     delegate.createdAt ?? null,
     delegate.updatedAt ?? null,
     delegate.extra ? JSON.stringify(delegate.extra) : null
-  ).run();
+  ];
+  const columns = 'id, name, phone, status, totalCommissionEarned, totalRechargedAmount, lastSettledAt, createdAt, updatedAt, extraJson';
+  const placeholders = values.map(() => '?').join(', ');
+  if (guard) {
+    return db.prepare(`INSERT INTO delegates (${columns}) SELECT ${placeholders} WHERE ${guard.sql}`)
+      .bind(...values, ...guard.params);
+  }
+  return db.prepare(`INSERT INTO delegates (${columns}) VALUES (${placeholders})`).bind(...values);
+}
+
+export async function insertDelegate(db: D1Db, delegate: DelegateInsert): Promise<void> {
+  await insertDelegateStmt(db, delegate).run();
 }

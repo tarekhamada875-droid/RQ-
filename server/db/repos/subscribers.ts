@@ -4,7 +4,7 @@
  * Subscription windows (startDate/endDate) stay TEXT 'YYYY-MM-DD' keys —
  * the money model compares Cairo day strings, never timestamps.
  */
-import { decodeEpochMs, decodeJson, decodeString, firstRow, runStmt, type D1Db, type Row } from './rows';
+import { decodeEpochMs, decodeJson, decodeString, firstRow, type D1Db, type D1PreparedStatement, type D1Guard, type Row } from './rows';
 import { SUBSCRIBER_DOC_SPEC, rowToDoc } from '../docShape';
 
 export interface SubscriberRecord {
@@ -66,7 +66,7 @@ export async function lookupSubscriberByPlate(
   return byNumber ? toSubscriberRecord(byNumber) : null;
 }
 
-export async function insertSubscriber(db: D1Db, subscriber: {
+export interface SubscriberInsert {
   garageId: string;
   id: string;
   plateNumber?: string | null;
@@ -77,11 +77,10 @@ export async function insertSubscriber(db: D1Db, subscriber: {
   createdAt?: number | null;
   updatedAt?: number | null;
   extra?: Row | null;
-}): Promise<void> {
-  await db.prepare(
-    `INSERT INTO subscribers (garageId, id, plateNumber, plateNumberRaw, startDate, endDate, status, createdAt, updatedAt, extraJson)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).bind(
+}
+
+export function insertSubscriberStmt(db: D1Db, subscriber: SubscriberInsert, guard?: D1Guard): D1PreparedStatement {
+  const values = [
     subscriber.garageId,
     subscriber.id,
     subscriber.plateNumber ?? null,
@@ -92,15 +91,33 @@ export async function insertSubscriber(db: D1Db, subscriber: {
     subscriber.createdAt ?? null,
     subscriber.updatedAt ?? null,
     subscriber.extra ? JSON.stringify(subscriber.extra) : null
-  ).run();
+  ];
+  if (guard) {
+    return db.prepare(
+      `INSERT INTO subscribers (garageId, id, plateNumber, plateNumberRaw, startDate, endDate, status, createdAt, updatedAt, extraJson)
+       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${guard.sql}`
+    ).bind(...values, ...guard.params);
+  }
+  return db.prepare(
+    `INSERT INTO subscribers (garageId, id, plateNumber, plateNumberRaw, startDate, endDate, status, createdAt, updatedAt, extraJson)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).bind(...values);
+}
+
+export async function insertSubscriber(db: D1Db, subscriber: SubscriberInsert): Promise<void> {
+  await insertSubscriberStmt(db, subscriber).run();
 }
 
 /**
  * Partial update mirroring `set(..., { merge: true })` on the subscriber doc.
  */
-export async function updateSubscriberFields(db: D1Db, garageId: string, subscriberId: string, fields: Row): Promise<number> {
-  const columnNames = Object.keys(fields);
-  if (columnNames.length === 0) return 0;
+export function updateSubscriberFieldsStmt(
+  db: D1Db,
+  garageId: string,
+  subscriberId: string,
+  fields: Row,
+  guard?: D1Guard
+): D1PreparedStatement {
   const assignments: string[] = [];
   const params: unknown[] = [];
   for (const [column, value] of Object.entries(fields)) {
@@ -116,11 +133,27 @@ export async function updateSubscriberFields(db: D1Db, garageId: string, subscri
     );
   }
   params.push(garageId, subscriberId);
-  return runStmt(db, `UPDATE subscribers SET ${assignments.join(', ')} WHERE garageId = ? AND id = ?`, ...params);
+  const where = guard ? ` AND ${guard.sql}` : '';
+  if (guard) params.push(...guard.params);
+  return db.prepare(`UPDATE subscribers SET ${assignments.join(', ')} WHERE garageId = ? AND id = ?${where}`).bind(...params);
+}
+
+/** Partial update mirroring `set(..., { merge: true })`. */
+export async function updateSubscriberFields(db: D1Db, garageId: string, subscriberId: string, fields: Row): Promise<number> {
+  if (Object.keys(fields).length === 0) return 0;
+  const result = await updateSubscriberFieldsStmt(db, garageId, subscriberId, fields).run();
+  return result.meta.changes ?? 0;
+}
+
+export function deleteSubscriberStmt(db: D1Db, garageId: string, subscriberId: string, guard?: D1Guard): D1PreparedStatement {
+  const where = guard ? ` AND ${guard.sql}` : '';
+  return db.prepare(`DELETE FROM subscribers WHERE garageId = ? AND id = ?${where}`)
+    .bind(garageId, subscriberId, ...(guard?.params ?? []));
 }
 
 export async function deleteSubscriber(db: D1Db, garageId: string, subscriberId: string): Promise<number> {
-  return runStmt(db, 'DELETE FROM subscribers WHERE garageId = ? AND id = ?', garageId, subscriberId);
+  const result = await deleteSubscriberStmt(db, garageId, subscriberId).run();
+  return result.meta.changes ?? 0;
 }
 
 // ── Read-port helpers (Phase 3 PR 6) — return Firestore doc shapes ──────────

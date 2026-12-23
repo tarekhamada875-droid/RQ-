@@ -6,7 +6,7 @@
  */
 import type { WorkerApp } from './cloudflareWorker';
 import { checkPinAvailabilityAcrossAllD1 } from './db/writePort/pinRepo';
-import { createDelegateDoor, updateDelegateDoor, deleteDelegateDoor } from './db/writePort/delegateWrites';
+import { createDelegateDoor, peekCreateDelegateOutcome, updateDelegateDoor, deleteDelegateDoor } from './db/writePort/delegateWrites';
 import { requireWorkerAuth } from './sessionInfrastructure';
 import { ValidationError, validateId, validateIdempotencyKey, validateNewPin, validateString } from './validation';
 import { createRequestFingerprint } from './idempotencyKeys';
@@ -47,6 +47,18 @@ app.post('/api/delegates/create', requireWorkerAuth, withAdmin(async (c) => {
     // Firebase erasure PR 2 batch 6 (2026-12-08): the Firestore fallback
     // branch was deleted. D1 is the only backend.
     if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
+    const doorArgs = {
+      name: normName.trim(),
+      phone: normPhone,
+      pin: normPin,
+      pinFastSecret: getSessionTokenSecret(c.env),
+      actorUid: user?.uid ?? null,
+      idempotencyKey,
+      requestFingerprint
+    };
+    const replay = await peekCreateDelegateOutcome(c.env.DB, doorArgs);
+    if (replay?.status === 'duplicate') return c.json((replay.cachedResult as Record<string, unknown> | null) || { success: true });
+    if (replay?.status === 'reuse-error') return c.json({ success: false, error: 'IDEMPOTENCY_KEY_REUSE' }, 500);
     const pinCheck = await checkPinAvailabilityAcrossAllD1(c.env.DB, normPin);
     if (pinCheck.taken) {
       return c.json({
@@ -55,15 +67,7 @@ app.post('/api/delegates/create', requireWorkerAuth, withAdmin(async (c) => {
         takenBy: { name: pinCheck.name || '', role: pinCheck.role }
       }, 409);
     }
-    const outcome = await createDelegateDoor(c.env.DB, {
-      name: normName.trim(),
-      phone: normPhone,
-      pin: normPin,
-      pinFastSecret: getSessionTokenSecret(c.env),
-      actorUid: user?.uid ?? null,
-      idempotencyKey,
-      requestFingerprint
-    });
+    const outcome = await createDelegateDoor(c.env.DB, doorArgs);
     if (outcome.status === 'duplicate') return c.json((outcome.cachedResult as Record<string, unknown> | null) || { success: true });
     if (outcome.status === 'reuse-error') return c.json({ success: false, error: 'IDEMPOTENCY_KEY_REUSE' }, 500);
     return c.json({ success: true, id: outcome.id });
