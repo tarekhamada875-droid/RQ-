@@ -15,6 +15,7 @@
  */
 
 import type { WorkerApp, WorkerUser } from './cloudflareWorker';
+import { enforceWorkerFinancialRateLimit } from './financialRateLimit';
 import { requireWorkerAuth } from './sessionInfrastructure';
 import { withAdmin } from './routes/combinators';
 import { validateId, validateIdempotencyKey, validateNumber, sanitizePayload } from './validation';
@@ -80,7 +81,7 @@ export function registerPackageRoutes(app: WorkerApp): void {
   });
 
   // The admin saves the WHOLE catalog in one call (create/edit/retire).
-  app.post('/api/admin/packages', requireWorkerAuth, withAdmin(async (c) => {
+  app.post('/api/admin/packages', requireWorkerAuth, enforceWorkerFinancialRateLimit, withAdmin(async (c) => {
     if (!c.env.DB) return c.json(packageErrorResponse('D1_NOT_CONFIGURED'), 500);
     const body = await c.req.json().catch(() => ({}));
     let packages;
@@ -98,7 +99,7 @@ export function registerPackageRoutes(app: WorkerApp): void {
   }));
 
   // Admin puts days on a garage directly (walk-in sale).
-  app.post('/api/admin/activate-package', requireWorkerAuth, withAdmin(async (c) => {
+  app.post('/api/admin/activate-package', requireWorkerAuth, enforceWorkerFinancialRateLimit, withAdmin(async (c) => {
     if (!c.env.DB) return c.json(packageErrorResponse('D1_NOT_CONFIGURED'), 500);
     const body = await c.req.json().catch(() => ({}));
     const sanitized = sanitizePayload<ActivatePackageBody>(body, ['garageId', 'packageId', 'delegateId', 'idempotencyKey'], false);
@@ -147,7 +148,7 @@ export function registerPackageRoutes(app: WorkerApp): void {
   }));
 
   // ── Delegate: ask for a package for a garage ─────────────────────────
-  app.post('/api/delegates/package-requests', requireWorkerAuth, async (c) => {
+  app.post('/api/delegates/package-requests', requireWorkerAuth, enforceWorkerFinancialRateLimit, async (c) => {
     const user = c.get('user') as WorkerUser;
     if (user?.role !== 'delegate' || !user.entityId) {
       return c.json(packageErrorResponse('FORBIDDEN: Delegate role required'), 403);
@@ -183,7 +184,7 @@ export function registerPackageRoutes(app: WorkerApp): void {
   });
 
   // ── Admin decides a delegate's package request ───────────────────────
-  app.post('/api/admin/package-requests/:id/approve', requireWorkerAuth, withAdmin(async (c) => {
+  app.post('/api/admin/package-requests/:id/approve', requireWorkerAuth, enforceWorkerFinancialRateLimit, withAdmin(async (c) => {
     if (!c.env.DB) return c.json(packageErrorResponse('D1_NOT_CONFIGURED'), 500);
     let requestId: string;
     try {
@@ -214,7 +215,7 @@ export function registerPackageRoutes(app: WorkerApp): void {
     return c.json(outcome.resultData);
   }));
 
-  app.post('/api/admin/package-requests/:id/reject', requireWorkerAuth, withAdmin(async (c) => {
+  app.post('/api/admin/package-requests/:id/reject', requireWorkerAuth, enforceWorkerFinancialRateLimit, withAdmin(async (c) => {
     if (!c.env.DB) return c.json(packageErrorResponse('D1_NOT_CONFIGURED'), 500);
     let requestId: string;
     try {
