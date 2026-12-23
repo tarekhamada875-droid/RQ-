@@ -167,6 +167,39 @@ describe('parseBackup', () => {
     });
     expect(parseBackup(raw, GARAGE_ID)).toEqual({ ok: false, error: 'not-backup' });
   });
+  it('rejects incomplete profile records', async () => {
+    const storage = createMemoryNotebookStorage();
+    const backup = await buildBackup(storage, GARAGE_ID);
+    const result = parseBackup(JSON.stringify({ ...backup, profile: { exists: true } }), GARAGE_ID);
+    expect(result).toEqual({ ok: false, error: 'not-backup' });
+  });
+
+  it('rejects malformed car records', async () => {
+    const storage = createMemoryNotebookStorage();
+    const backup = await buildBackup(storage, GARAGE_ID);
+    const malformedCars = [
+      { ...car('abc123', 'outside'), exitTime: 'not-a-number' },
+      { ...car('abc123', 'inside'), enteredByEntityId: undefined },
+    ];
+    for (const malformedCar of malformedCars) {
+      const result = parseBackup(JSON.stringify({ ...backup, cars: [malformedCar] }), GARAGE_ID);
+      expect(result).toEqual({ ok: false, error: 'not-backup' });
+    }
+  });
+
+  it('rejects invalid subscriber date ranges', async () => {
+    const storage = createMemoryNotebookStorage();
+    const backup = await buildBackup(storage, GARAGE_ID);
+    const invalidRanges = [
+      { startDate: 'not-a-date', endDate: 'not-a-date' },
+      { startDate: '2026-02-30', endDate: '2026-03-01' },
+      { startDate: '2027-01-01', endDate: '2026-01-01' },
+    ];
+    for (const dates of invalidRanges) {
+      const result = parseBackup(JSON.stringify({ ...backup, subscribers: [{ ...subscriber, ...dates }] }), GARAGE_ID);
+      expect(result).toEqual({ ok: false, error: 'not-backup' });
+    }
+  });
 });
 
 describe('restoreBackup', () => {
