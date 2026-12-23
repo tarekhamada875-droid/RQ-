@@ -13,7 +13,7 @@
  * statements; the reservation row's PRIMARY KEY is the uniqueness guard for
  * "one entity holds this PIN right now".
  */
-import { firstRow, runStmt, type D1Db, type Row } from '../repos/rows';
+import { andGuards, firstRow, runStmt, type D1Db, type D1PreparedStatement, type D1Guard, type Row } from '../repos/rows';
 import { DELEGATE_DOC_SPEC, GARAGE_DOC_SPEC, rowToDoc } from '../docShape';
 import { canAuthenticateGarageAccount } from '../../domain/authorization';
 import {
@@ -152,6 +152,192 @@ export async function deleteEntityPinD1(db: D1Db, collName: string, docId: strin
     }
   }
   await runStmt(db, 'DELETE FROM private_pins WHERE id = ?', docId);
+}
+
+export interface EntityPinSavePlan {
+  before: D1PreparedStatement[];
+  after: D1PreparedStatement[];
+  ownershipGuard: D1Guard;
+  lookupHash: string;
+  pinDocId: string;
+}
+
+export interface EntityPinSavePlanOptions {
+  guard?: D1Guard;
+  afterGuard?: D1Guard;
+  now?: number;
+}
+
+export async function planEntityPinSaveD1(
+  db: D1Db,
+  collName: string,
+  docId: string,
+  cleanInputPin: string,
+  pinFastSecret?: string | null,
+  options: EntityPinSavePlanOptions = {}
+): Promise<EntityPinSavePlan> {
+  const now = options.now ?? Date.now();
+  const pinDocId = collName === 'admin_settings' ? 'auth_pin' : docId;
+  if (!cleanInputPin || !docId) {
+    return {
+      before: [],
+      after: [],
+      ownershipGuard: { sql: '1 = 0', params: [] },
+      lookupHash: '',
+      pinDocId
+    };
+  }
+  const newScrypt = hashPinWithUniqueSalt(cleanInputPin);
+  const lookupHash = computeLookupHash(cleanInputPin);
+  const pinFastHash = pinFastSecret ? computePinFastHash(cleanInputPin, pinFastSecret) : null;
+  const privateRow = await getPrivatePinRow(db, pinDocId);
+  const newReservation = await getPinReservationRow(db, lookupHash);
+  const retired = await getRetiredPinRow(db, lookupHash);
+  if (newReservation && (newReservation.entityType !== collName || newReservation.entityId !== pinDocId)) {
+    throw new Error('PIN_ALREADY_TAKEN');
+  }
+  if (retired) throw new Error('PIN_PREVIOUSLY_USED');
+
+  const notRetiredGuard: D1Guard = {
+    sql: 'NOT EXISTS (SELECT 1 FROM retired_pins WHERE id = ?)',
+    params: [lookupHash]
+  };
+  const reservationAvailableGuard: D1Guard = {
+    sql: 'NOT EXISTS (SELECT 1 FROM pin_reservations WHERE id = ? AND (entityType IS NOT ? OR entityId IS NOT ?))',
+    params: [lookupHash, collName, pinDocId]
+  };
+  const reservationOwnerGuard: D1Guard = {
+    sql: 'EXISTS (SELECT 1 FROM pin_reservations WHERE id = ? AND entityType = ? AND entityId = ?)',
+    params: [lookupHash, collName, pinDocId]
+  };
+  const privateAvailableGuard: D1Guard = {
+    sql: 'NOT EXISTS (SELECT 1 FROM private_pins WHERE id = ? AND (entityType IS NOT ? OR entityId IS NOT ?))',
+    params: [pinDocId, collName, pinDocId]
+  };
+  const privateOwnerGuard: D1Guard = {
+    sql: 'EXISTS (SELECT 1 FROM private_pins WHERE id = ? AND entityType = ? AND entityId = ? AND pinLookupHash IS ?)',
+    params: [pinDocId, collName, pinDocId, lookupHash]
+  };
+  const beforeGuard = andGuards(options.guard, notRetiredGuard, reservationAvailableGuard);
+  const before: D1PreparedStatement[] = [];
+  if (beforeGuard) {
+    before.push(db.prepare(
+      `INSERT INTO pin_reservations (id, lookupHash, entityType, entityId, updatedAt)
+       SELECT ?, ?, ?, ?, ? WHERE ${beforeGuard.sql}
+       ON CONFLICT (id) DO UPDATE SET
+         lookupHash = excluded.lookupHash,
+         entityType = excluded.entityType,
+         entityId = excluded.entityId,
+         updatedAt = excluded.updatedAt
+       WHERE pin_reservations.entityType = excluded.entityType
+         AND pin_reservations.entityId = excluded.entityId
+         AND NOT EXISTS (SELECT 1 FROM retired_pins WHERE id = excluded.id)`
+    ).bind(lookupHash, lookupHash, collName, pinDocId, now, ...beforeGuard.params));
+  }
+  const privateGuard = andGuards(options.guard, notRetiredGuard, reservationOwnerGuard, privateAvailableGuard);
+  if (privateGuard) {
+    before.push(db.prepare(
+      `INSERT INTO private_pins (id, pin, pinLookupHash, pinFastHash, entityType, entityId, updatedAt)
+       SELECT ?, ?, ?, ?, ?, ?, ? WHERE ${privateGuard.sql}
+       ON CONFLICT (id) DO UPDATE SET
+         pin = excluded.pin,
+         pinLookupHash = excluded.pinLookupHash,
+         pinFastHash = excluded.pinFastHash,
+         entityType = excluded.entityType,
+         entityId = excluded.entityId,
+         updatedAt = excluded.updatedAt
+       WHERE EXISTS (
+         SELECT 1 FROM pin_reservations
+         WHERE id = excluded.pinLookupHash AND entityType = excluded.entityType AND entityId = excluded.entityId
+       )
+       AND NOT EXISTS (SELECT 1 FROM retired_pins WHERE id = excluded.pinLookupHash)`
+    ).bind(pinDocId, newScrypt, lookupHash, pinFastHash, collName, pinDocId, now, ...privateGuard.params));
+  }
+
+  const ownershipGuard = andGuards(privateOwnerGuard, notRetiredGuard)!;
+  const after: D1PreparedStatement[] = [];
+  const oldLookupHash = privateRow?.pinLookupHash ? String(privateRow.pinLookupHash) : null;
+  if (oldLookupHash && oldLookupHash !== lookupHash) {
+    const oldReservation = await getPinReservationRow(db, oldLookupHash);
+    if (oldReservation && oldReservation.entityType === collName && oldReservation.entityId === pinDocId) {
+      const oldReservationGuard: D1Guard = {
+        sql: 'EXISTS (SELECT 1 FROM pin_reservations WHERE id = ? AND entityType = ? AND entityId = ?)',
+        params: [oldLookupHash, collName, pinDocId]
+      };
+      const afterGuard = andGuards(options.afterGuard ?? options.guard, ownershipGuard, oldReservationGuard);
+      const oldUpdatedMs = Number(oldReservation.updatedAt) || 0;
+      const ageMs = oldUpdatedMs > 0 ? now - oldUpdatedMs : 0;
+      if (afterGuard && ageMs >= PIN_RETIREMENT_GRACE_MS) {
+        after.push(db.prepare(
+          `INSERT INTO retired_pins (id, lookupHash, lastEntityId, lastEntityType, retiredAt, updatedAt)
+           SELECT ?, ?, ?, ?, ?, ? WHERE ${afterGuard.sql}
+           ON CONFLICT (id) DO UPDATE SET
+             lastEntityId = excluded.lastEntityId,
+             lastEntityType = excluded.lastEntityType,
+             retiredAt = excluded.retiredAt,
+             updatedAt = excluded.updatedAt`
+        ).bind(oldLookupHash, oldLookupHash, pinDocId, collName, now, now, ...afterGuard.params));
+      }
+      if (afterGuard) {
+        after.push(db.prepare(
+          `DELETE FROM pin_reservations
+           WHERE id = ? AND entityType = ? AND entityId = ? AND ${afterGuard.sql}`
+        ).bind(oldLookupHash, collName, pinDocId, ...afterGuard.params));
+      }
+    }
+  }
+  return { before, after, ownershipGuard, lookupHash, pinDocId };
+}
+
+export interface EntityPinDeletePlan {
+  statements: D1PreparedStatement[];
+  hasPin: boolean;
+}
+
+export async function planEntityPinDeleteD1(
+  db: D1Db,
+  collName: string,
+  docId: string,
+  guard?: D1Guard,
+  now = Date.now()
+): Promise<EntityPinDeletePlan> {
+  const privateRow = await getPrivatePinRow(db, docId);
+  if (!privateRow || privateRow.entityType !== collName || privateRow.entityId !== docId) {
+    return { statements: [], hasPin: false };
+  }
+  const lookupHash = typeof privateRow.pinLookupHash === 'string' ? privateRow.pinLookupHash : '';
+  const privateGuard: D1Guard = {
+    sql: 'EXISTS (SELECT 1 FROM private_pins WHERE id = ? AND entityType = ? AND entityId = ? AND pinLookupHash IS ?)',
+    params: [docId, collName, docId, lookupHash || null]
+  };
+  const combinedGuard = andGuards(guard, privateGuard);
+  const statements: D1PreparedStatement[] = [];
+  if (lookupHash && combinedGuard) {
+    statements.push(db.prepare(
+      `INSERT INTO retired_pins (id, lookupHash, lastEntityId, lastEntityType, retiredAt, updatedAt)
+       SELECT ?, ?, ?, ?, ?, ? WHERE ${combinedGuard.sql}
+       ON CONFLICT (id) DO UPDATE SET
+         lastEntityId = excluded.lastEntityId,
+         lastEntityType = excluded.lastEntityType,
+         retiredAt = excluded.retiredAt,
+         updatedAt = excluded.updatedAt`
+    ).bind(lookupHash, lookupHash, docId, collName, now, now, ...combinedGuard.params));
+    const reservationGuard = andGuards(combinedGuard, {
+      sql: 'EXISTS (SELECT 1 FROM pin_reservations WHERE id = ? AND entityType = ? AND entityId = ?)',
+      params: [lookupHash, collName, docId]
+    })!;
+    statements.push(db.prepare(
+      `DELETE FROM pin_reservations
+       WHERE id = ? AND entityType = ? AND entityId = ? AND ${reservationGuard.sql}`
+    ).bind(lookupHash, collName, docId, ...reservationGuard.params));
+  }
+  if (combinedGuard) {
+    statements.push(db.prepare(
+      `DELETE FROM private_pins
+       WHERE id = ? AND entityType = ? AND entityId = ? AND ${combinedGuard.sql}`
+    ).bind(docId, collName, docId, ...combinedGuard.params));
+  }
+  return { statements, hasPin: true };
 }
 
 /** D1 counterpart of queryAccountWherePin — same match semantics and cap. */

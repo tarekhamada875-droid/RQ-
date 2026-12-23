@@ -4,11 +4,10 @@
  * the pure domain decision helpers (decideSubscriber*) are reused as-is,
  * the event ledger is written in the same logical step.
  */
-import { firstRow, runStmt, type D1Db, type D1PreparedStatement, type Row } from '../repos/rows';
+import { andGuards, firstRow, type D1Db, type D1PreparedStatement, type D1Guard, type Row } from '../repos/rows';
 import { SUBSCRIBER_DOC_SPEC, rowToDoc } from '../docShape';
-import { insertSubscriber, updateSubscriberFields, deleteSubscriber, lookupSubscriberByPlate } from '../repos/subscribers';
-import { claimIdempotencyRecord, saveIdempotencyResult } from '../repos/idempotency';
-import { insertDomainEventD1 } from '../repos/events';
+import { insertSubscriberStmt, updateSubscriberFieldsStmt, deleteSubscriberStmt, lookupSubscriberByPlate } from '../repos/subscribers';
+import { insertDomainEventD1Stmt } from '../repos/events';
 import { getGarageDoc } from '../repos/garages';
 import { MAINTAINED_SUMMARY_VERSION } from '../../workerMaintenance';
 import { canMutateGarageOwnedData } from '../../domain/authorization';
@@ -20,31 +19,56 @@ import {
 } from '../../adapters/subscriberLifecycleAdapter';
 import { validatePlate, validateDateRange } from '../../validation';
 import type { SubscriberDates } from '../../domain/subscriberLifecycle';
+import {
+  cleanupAtomicClaimStmt, createAtomicClaim, peekAtomicClaim, runAtomicBatch,
+  type AtomicClaimArgs, type AtomicClaimOutcome,
+} from './atomicWrite';
 
 export interface SubscriberWriteActor {
   actorUid: string;
   actorRole: string;
 }
 
-export type IdempotentOutcome =
-  | { status: 'duplicate'; cachedResult: unknown }
-  | { status: 'reuse-error' };
+export type IdempotentOutcome = AtomicClaimOutcome;
 
-async function claimWrite(
-  db: D1Db,
+interface SubscriberClaimArgs extends AtomicClaimArgs {
+  idempotencyKey: string;
+}
+
+function claimArgs(
   args: { idempotencyKey?: string | null; requestFingerprint?: string | null; actorUid: string },
   endpoint: string
-): Promise<IdempotentOutcome | { status: 'claimed'; id: string | null }> {
-  if (!args.idempotencyKey) return { status: 'claimed', id: null };
-  const claim = await claimIdempotencyRecord(db, {
+): SubscriberClaimArgs | null {
+  if (!args.idempotencyKey) return null;
+  return {
     idempotencyKey: args.idempotencyKey,
     endpoint,
     actorUid: args.actorUid || null,
     requestFingerprint: args.requestFingerprint ?? null
-  });
-  if (claim.status === 'duplicate') return { status: 'duplicate', cachedResult: claim.cachedResult };
-  if (claim.status === 'reuse-error') return { status: 'reuse-error' };
-  return { status: 'claimed', id: claim.id };
+  };
+}
+
+function deletionGuard(garageId: string): D1Guard {
+  return {
+    sql: 'NOT EXISTS (SELECT 1 FROM garages WHERE id = ? AND isDeleting = 1)',
+    params: [garageId]
+  };
+}
+
+function rowVersionGuard(updatedAt: unknown): D1Guard {
+  return { sql: 'updatedAt IS ?', params: [updatedAt ?? null] };
+}
+
+function eventGuard(): D1Guard {
+  return { sql: 'changes() = 1', params: [] };
+}
+
+async function existingClaimOutcome(
+  db: D1Db,
+  args: SubscriberClaimArgs | null,
+  now: number
+): Promise<IdempotentOutcome | null> {
+  return args ? peekAtomicClaim(db, args, now) : null;
 }
 
 /** Mirrors writeMaintainedGarageDailyDelta's FieldValue.increment upsert. */
@@ -124,11 +148,13 @@ export interface AddSubscriberDoorArgs extends SubscriberWriteActor {
 
 export async function addSubscriberDoor(
   db: D1Db,
-  args: AddSubscriberDoorArgs
+  args: AddSubscriberDoorArgs,
+  allowRetry = true
 ): Promise<{ status: 'added'; id: string } | IdempotentOutcome> {
-  const claim = await claimWrite(db, args, '/api/subscribers/add');
-  if (claim.status === 'duplicate') return claim;
-  if (claim.status === 'reuse-error') return claim;
+  const now = Date.now();
+  const argsClaim = claimArgs(args, '/api/subscribers/add');
+  const existingOutcome = await existingClaimOutcome(db, argsClaim, now);
+  if (existingOutcome) return existingOutcome;
 
   const existing = await lookupSubscriberByPlate(db, args.garageId, { plateRaw: args.plateRaw, plateNumber: args.plateNumber });
   if (existing) throw new Error('SUBSCRIBER_ALREADY_EXISTS');
@@ -141,7 +167,17 @@ export async function addSubscriberDoor(
     ...args.subscriberFields,
     ...args.dates
   });
-  await insertSubscriber(db, {
+  const result = { id: args.subscriberId };
+  const claim = argsClaim ? createAtomicClaim(db, argsClaim, result, now) : null;
+  const primaryGuard = andGuards(
+    claim?.guard,
+    deletionGuard(args.garageId),
+    {
+      sql: 'NOT EXISTS (SELECT 1 FROM subscribers WHERE garageId = ? AND (id = ? OR plateNumberRaw = ? OR plateNumber = ?))',
+      params: [args.garageId, args.subscriberId, args.plateRaw, args.plateNumber]
+    }
+  );
+  const primary = insertSubscriberStmt(db, {
     garageId: args.garageId,
     id: args.subscriberId,
     plateNumber: args.plateNumber,
@@ -149,12 +185,11 @@ export async function addSubscriberDoor(
     startDate: (columns.startDate as string) ?? null,
     endDate: (columns.endDate as string) ?? null,
     status: (columns.status as string) ?? null,
-    createdAt: Date.now(),
-    updatedAt: Date.now(),
+    createdAt: now,
+    updatedAt: now,
     extra
-  });
-
-  await insertDomainEventD1(db, {
+  }, primaryGuard);
+  const { statement: eventStatement, event } = insertDomainEventD1Stmt(db, {
     garageId: args.garageId,
     aggregateType: 'subscriber',
     aggregateId: args.subscriberId,
@@ -168,12 +203,25 @@ export async function addSubscriberDoor(
       startDate: args.dates.startDate,
       endDate: args.dates.endDate
     }
-  });
-
-  if (claim.status === 'claimed' && claim.id) {
-    await saveIdempotencyResult(db, claim.id, { id: args.subscriberId });
+  }, eventGuard());
+  const statements = [
+    ...(claim ? [claim.statement] : []),
+    primary,
+    eventStatement,
+    ...(claim ? [cleanupAtomicClaimStmt(db, claim, {
+      sql: 'EXISTS (SELECT 1 FROM events WHERE eventId = ?)', params: [event.eventId]
+    })] : [])
+  ];
+  const batch = await runAtomicBatch(db, statements, argsClaim ?? undefined, now);
+  if ('status' in batch) return batch;
+  const primaryIndex = claim ? 1 : 0;
+  if (Number(batch.results[primaryIndex]?.meta.changes ?? 0) > 0) return { status: 'added', id: args.subscriberId };
+  if (argsClaim) {
+    const outcome = await peekAtomicClaim(db, argsClaim, now);
+    if (outcome) return outcome;
   }
-  return { status: 'added', id: args.subscriberId };
+  if (allowRetry) return addSubscriberDoor(db, args, false);
+  throw new Error('SUBSCRIBER_ALREADY_EXISTS');
 }
 
 export interface RenewSubscriberDoorArgs extends SubscriberWriteActor {
@@ -191,11 +239,13 @@ export type RenewSubscriberOutcome =
 
 export async function renewSubscriberDoor(
   db: D1Db,
-  args: RenewSubscriberDoorArgs
+  args: RenewSubscriberDoorArgs,
+  allowRetry = true
 ): Promise<RenewSubscriberOutcome> {
-  const claim = await claimWrite(db, args, '/api/subscribers/renew');
-  if (claim.status === 'duplicate') return claim;
-  if (claim.status === 'reuse-error') return claim;
+  const now = Date.now();
+  const argsClaim = claimArgs(args, '/api/subscribers/renew');
+  const existingOutcome = await existingClaimOutcome(db, argsClaim, now);
+  if (existingOutcome) return existingOutcome;
 
   const garageDoc = await getGarageDoc(db, args.garageId);
   throwDeletionFence(garageDoc);
@@ -213,20 +263,25 @@ export async function renewSubscriberDoor(
     currentState.startDate === args.dates.startDate
     && currentState.endDate === args.dates.endDate
   ) {
-    return { status: 'no-op' };
+    if (!argsClaim) return { status: 'no-op' };
+    const claim = createAtomicClaim(db, argsClaim, { success: true }, now);
+    const batch = await runAtomicBatch(db, [claim.statement], argsClaim, now);
+    if ('status' in batch) return batch;
+    const saved = await db.prepare('SELECT resultJson FROM idempotency_records WHERE id = ?').bind(claim.id).first();
+    if (saved?.resultJson === claim.resultJson) return { status: 'no-op' };
+    const concurrent = await peekAtomicClaim(db, argsClaim, now);
+    if (concurrent) return concurrent;
+    throw new Error('IDEMPOTENCY_CLAIM_INCOMPLETE');
   }
 
-  await runStmt(
-    db,
-    'UPDATE subscribers SET startDate = ?, endDate = ?, updatedAt = ? WHERE garageId = ? AND id = ?',
-    decision.value.state?.startDate ?? args.dates.startDate,
-    decision.value.state?.endDate ?? args.dates.endDate,
-    Date.now(),
-    args.garageId,
-    args.subscriberId
-  );
-
-  await insertDomainEventD1(db, {
+  const resultData: Row = { success: true };
+  const claim = argsClaim ? createAtomicClaim(db, argsClaim, resultData, now) : null;
+  const primary = updateSubscriberFieldsStmt(db, args.garageId, args.subscriberId, {
+    startDate: decision.value.state?.startDate ?? args.dates.startDate,
+    endDate: decision.value.state?.endDate ?? args.dates.endDate,
+    updatedAt: now
+  }, andGuards(claim?.guard, deletionGuard(args.garageId), rowVersionGuard(subscriberRow.updatedAt)));
+  const { statement: eventStatement, event } = insertDomainEventD1Stmt(db, {
     garageId: args.garageId,
     aggregateType: 'subscriber',
     aggregateId: args.subscriberId,
@@ -238,13 +293,25 @@ export async function renewSubscriberDoor(
       startDate: args.dates.startDate,
       endDate: args.dates.endDate
     }
-  });
-
-  const resultData: Row = { success: true };
-  if (claim.status === 'claimed' && claim.id) {
-    await saveIdempotencyResult(db, claim.id, resultData);
+  }, eventGuard());
+  const statements = [
+    ...(claim ? [claim.statement] : []),
+    primary,
+    eventStatement,
+    ...(claim ? [cleanupAtomicClaimStmt(db, claim, {
+      sql: 'EXISTS (SELECT 1 FROM events WHERE eventId = ?)', params: [event.eventId]
+    })] : [])
+  ];
+  const batch = await runAtomicBatch(db, statements, argsClaim ?? undefined, now);
+  if ('status' in batch) return batch;
+  const primaryIndex = claim ? 1 : 0;
+  if (Number(batch.results[primaryIndex]?.meta.changes ?? 0) > 0) return { status: 'renewed', resultData };
+  if (argsClaim) {
+    const outcome = await peekAtomicClaim(db, argsClaim, now);
+    if (outcome) return outcome;
   }
-  return { status: 'renewed', resultData };
+  if (allowRetry) return renewSubscriberDoor(db, args, false);
+  throw new Error('SUBSCRIBER_NOT_FOUND');
 }
 
 export interface UpdateSubscriberDoorArgs extends SubscriberWriteActor {
@@ -261,11 +328,13 @@ export type UpdateSubscriberOutcome =
 
 export async function updateSubscriberDoor(
   db: D1Db,
-  args: UpdateSubscriberDoorArgs
+  args: UpdateSubscriberDoorArgs,
+  allowRetry = true
 ): Promise<UpdateSubscriberOutcome> {
-  const claim = await claimWrite(db, args, '/api/subscribers/update');
-  if (claim.status === 'duplicate') return claim;
-  if (claim.status === 'reuse-error') return claim;
+  const now = Date.now();
+  const argsClaim = claimArgs(args, '/api/subscribers/update');
+  const existingOutcome = await existingClaimOutcome(db, argsClaim, now);
+  if (existingOutcome) return existingOutcome;
 
   const subscriberRow = await firstRow(
     db, 'SELECT * FROM subscribers WHERE garageId = ? AND id = ?', args.garageId, args.subscriberId
@@ -296,23 +365,18 @@ export async function updateSubscriberDoor(
 
   const update = transitionToSubscriberUpdate(decision.value);
   const { columns, extra } = splitSubscriberFields(update as unknown as Row);
+  const fields: Row = { ...columns, updatedAt: now };
   if (Object.keys(extra).length > 0) {
     const existingExtra = (subscriberRow.extraJson ? JSON.parse(String(subscriberRow.extraJson)) : {}) as Row;
-    await updateSubscriberFields(db, args.garageId, args.subscriberId, {
-      extraJson: { ...existingExtra, ...extra }
-    });
+    fields.extraJson = { ...existingExtra, ...extra };
   }
-  const columnKeys = Object.keys(columns);
-  if (columnKeys.length > 0) {
-    await updateSubscriberFields(db, args.garageId, args.subscriberId, {
-      ...columns,
-      updatedAt: Date.now()
-    });
-  } else {
-    await updateSubscriberFields(db, args.garageId, args.subscriberId, { updatedAt: Date.now() });
-  }
-
-  await insertDomainEventD1(db, {
+  const claim = argsClaim ? createAtomicClaim(db, argsClaim, { success: true }, now) : null;
+  const primary = updateSubscriberFieldsStmt(db, args.garageId, args.subscriberId, fields, andGuards(
+    claim?.guard,
+    deletionGuard(args.garageId),
+    rowVersionGuard(subscriberRow.updatedAt)
+  ));
+  const { statement: eventStatement, event } = insertDomainEventD1Stmt(db, {
     garageId: args.garageId,
     aggregateType: 'subscriber',
     aggregateId: args.subscriberId,
@@ -324,12 +388,25 @@ export async function updateSubscriberDoor(
       startDate: dates.startDate,
       endDate: dates.endDate
     }
-  });
-
-  if (claim.status === 'claimed' && claim.id) {
-    await saveIdempotencyResult(db, claim.id, { success: true });
+  }, eventGuard());
+  const statements = [
+    ...(claim ? [claim.statement] : []),
+    primary,
+    eventStatement,
+    ...(claim ? [cleanupAtomicClaimStmt(db, claim, {
+      sql: 'EXISTS (SELECT 1 FROM events WHERE eventId = ?)', params: [event.eventId]
+    })] : [])
+  ];
+  const batch = await runAtomicBatch(db, statements, argsClaim ?? undefined, now);
+  if ('status' in batch) return batch;
+  const primaryIndex = claim ? 1 : 0;
+  if (Number(batch.results[primaryIndex]?.meta.changes ?? 0) > 0) return { status: 'updated' };
+  if (argsClaim) {
+    const outcome = await peekAtomicClaim(db, argsClaim, now);
+    if (outcome) return outcome;
   }
-  return { status: 'updated' };
+  if (allowRetry) return updateSubscriberDoor(db, args, false);
+  throw new Error('SUBSCRIBER_NOT_FOUND');
 }
 
 export interface DeleteSubscriberDoorArgs extends SubscriberWriteActor {
@@ -345,11 +422,13 @@ export type DeleteSubscriberOutcome =
 
 export async function deleteSubscriberDoor(
   db: D1Db,
-  args: DeleteSubscriberDoorArgs
+  args: DeleteSubscriberDoorArgs,
+  allowRetry = true
 ): Promise<DeleteSubscriberOutcome> {
-  const claim = await claimWrite(db, args, '/api/subscribers/delete');
-  if (claim.status === 'duplicate') return claim;
-  if (claim.status === 'reuse-error') return claim;
+  const now = Date.now();
+  const argsClaim = claimArgs(args, '/api/subscribers/delete');
+  const existingOutcome = await existingClaimOutcome(db, argsClaim, now);
+  if (existingOutcome) return existingOutcome;
 
   const subscriberRow = await firstRow(
     db, 'SELECT * FROM subscribers WHERE garageId = ? AND id = ?', args.garageId, args.subscriberId
@@ -360,9 +439,13 @@ export async function deleteSubscriberDoor(
   const decision = decideSubscriberDelete(subscriberDocumentToState(rowToDoc(subscriberRow, SUBSCRIBER_DOC_SPEC)));
   if (decision.ok === false) throw new Error(decision.error);
 
-  await deleteSubscriber(db, args.garageId, args.subscriberId);
-
-  await insertDomainEventD1(db, {
+  const claim = argsClaim ? createAtomicClaim(db, argsClaim, { success: true }, now) : null;
+  const primary = deleteSubscriberStmt(db, args.garageId, args.subscriberId, andGuards(
+    claim?.guard,
+    deletionGuard(args.garageId),
+    rowVersionGuard(subscriberRow.updatedAt)
+  ));
+  const { statement: eventStatement, event } = insertDomainEventD1Stmt(db, {
     garageId: args.garageId,
     aggregateType: 'subscriber',
     aggregateId: args.subscriberId,
@@ -371,10 +454,23 @@ export async function deleteSubscriberDoor(
     actorRole: args.actorRole,
     idempotencyKey: args.idempotencyKey || undefined,
     payload: {}
-  });
-
-  if (claim.status === 'claimed' && claim.id) {
-    await saveIdempotencyResult(db, claim.id, { success: true });
+  }, eventGuard());
+  const statements = [
+    ...(claim ? [claim.statement] : []),
+    primary,
+    eventStatement,
+    ...(claim ? [cleanupAtomicClaimStmt(db, claim, {
+      sql: 'EXISTS (SELECT 1 FROM events WHERE eventId = ?)', params: [event.eventId]
+    })] : [])
+  ];
+  const batch = await runAtomicBatch(db, statements, argsClaim ?? undefined, now);
+  if ('status' in batch) return batch;
+  const primaryIndex = claim ? 1 : 0;
+  if (Number(batch.results[primaryIndex]?.meta.changes ?? 0) > 0) return { status: 'deleted' };
+  if (argsClaim) {
+    const outcome = await peekAtomicClaim(db, argsClaim, now);
+    if (outcome) return outcome;
   }
-  return { status: 'deleted' };
+  if (allowRetry) return deleteSubscriberDoor(db, args, false);
+  throw new Error('SUBSCRIBER_NOT_FOUND');
 }

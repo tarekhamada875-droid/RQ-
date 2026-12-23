@@ -1,21 +1,20 @@
 /**
  * Garage creation write port — the D1 door for POST /api/garages/create
  * (garageRoutes/create.ts Handler 1). Mirrors the Firestore transaction
- * statement by statement (D1 has no interactive transactions; the
- * idempotency claim is the concurrency guard, INSERT OR REPLACE keeps every
- * step idempotent on replay):
+ * statement by statement in one atomic D1 batch (the idempotency claim and
+ * conditional guards protect replay and concurrent retries):
  *   claim → delegate daily-quota count → PIN availability → identity
  *   conflict (nameKey / exact legacy name / phone, garages and delegates) →
  *   PIN save → garage row (counters zeroed) → quota lock → trial package
  *   ledger entry → maintained_summary/current seed → admin summary delta →
  *   activity log → cached idempotency result.
  */
-import { runStmt, type D1Db, type Row } from '../repos/rows';
-import { claimIdempotencyRecord, saveIdempotencyResult } from '../repos/idempotency';
-import { insertGarage } from '../repos/garages';
-import { insertActivityLog } from '../repos/activityLogs';
-import { saveEntityPinD1, checkPinAvailabilityAcrossAllD1 } from './pinRepo';
-import { incrementAdminSummaryDelta } from './delegateWrites';
+import { andGuards, type D1Db, type D1Guard, type Row } from '../repos/rows';
+import { insertGarageStmt } from '../repos/garages';
+import { insertActivityLogStmt } from '../repos/activityLogs';
+import { checkPinAvailabilityAcrossAllD1, planEntityPinSaveD1 } from './pinRepo';
+import { incrementAdminSummaryDeltaStmt } from './delegateWrites';
+import { cleanupAtomicClaimStmt, createAtomicClaim, peekAtomicClaim, runAtomicBatch, type AtomicClaimArgs } from './atomicWrite';
 import { normalizeArabicNameKey } from '../../garageIdentity';
 import { TRIAL_PACKAGE, packageExpiryFrom } from '../../domain/packages';
 import { buildActivityLogEntry } from '../../activityLogWriter';
@@ -59,23 +58,31 @@ function newEntityId(): string {
   return crypto.randomUUID().replace(/-/g, '').slice(0, 20);
 }
 
-export async function createGarageDoor(db: D1Db, args: CreateGarageDoorArgs): Promise<CreateGarageOutcome> {
+function changesGuard(): D1Guard {
+  return { sql: 'changes() = 1', params: [] };
+}
+
+export async function createGarageDoor(db: D1Db, args: CreateGarageDoorArgs, allowRetry = true): Promise<CreateGarageOutcome> {
   const now = new Date();
   const nowMs = now.getTime();
-  let claimId: string | null = null;
-  if (args.idempotencyKey) {
-    const claim = await claimIdempotencyRecord(db, {
-      idempotencyKey: args.idempotencyKey,
-      endpoint: '/api/garages/create',
-      actorUid: args.callerUid ?? null,
-      requestFingerprint: args.requestFingerprint ?? null
-    }, nowMs);
-    if (claim.status === 'duplicate') return { status: 'duplicate', cachedResult: claim.cachedResult };
-    if (claim.status === 'reuse-error') return { status: 'reuse-error' };
-    claimId = claim.id;
+  const claimArgs: AtomicClaimArgs | null = args.idempotencyKey ? {
+    idempotencyKey: args.idempotencyKey,
+    endpoint: '/api/garages/create',
+    actorUid: args.callerUid ?? null,
+    requestFingerprint: args.requestFingerprint ?? null
+  } : null;
+  if (claimArgs) {
+    const existing = await peekAtomicClaim(db, claimArgs, nowMs);
+    if (existing) return existing;
   }
 
-  if (args.callerRole === 'delegate' && args.delegateEntityId && args.cairoDayStartMs !== null && args.cairoNextDayStartMs !== null) {
+  const hasDelegateQuota = args.callerRole === 'delegate' && Boolean(args.delegateEntityId)
+    && typeof args.cairoDayStartMs === 'number' && typeof args.cairoNextDayStartMs === 'number';
+  const quotaGuard: D1Guard | null = hasDelegateQuota ? {
+    sql: '(SELECT COUNT(*) FROM garages WHERE createdByDelegateId = ? AND createdAt >= ? AND createdAt < ?) < 3',
+    params: [args.delegateEntityId, args.cairoDayStartMs, args.cairoNextDayStartMs]
+  } : null;
+  if (quotaGuard) {
     const quotaRow = await db.prepare(
       'SELECT COUNT(*) AS n FROM garages WHERE createdByDelegateId = ? AND createdAt >= ? AND createdAt < ?'
     ).bind(args.delegateEntityId, args.cairoDayStartMs, args.cairoNextDayStartMs).first();
@@ -96,15 +103,44 @@ export async function createGarageDoor(db: D1Db, args: CreateGarageDoorArgs): Pr
   const garageId = newEntityId();
   const isTrial = args.callerRole === 'admin' || (!args.createdByDelegateId && args.callerRole !== 'delegate');
   const status = (args.callerRole === 'delegate' || args.createdByDelegateId) ? 'pending' : 'approved';
-
+  const resultData: Row = { success: true, id: garageId };
+  const claim = claimArgs ? createAtomicClaim(db, claimArgs, resultData, nowMs) : null;
+  const identityGuards: D1Guard[] = [];
+  if (nameKey) {
+    identityGuards.push({
+      sql: 'NOT EXISTS (SELECT 1 FROM garages WHERE nameKey = ? OR name = ?)',
+      params: [nameKey, args.name.trim()]
+    });
+  }
+  if (args.phone) {
+    identityGuards.push(
+      { sql: 'NOT EXISTS (SELECT 1 FROM garages WHERE phone = ?)', params: [args.phone] },
+      { sql: 'NOT EXISTS (SELECT 1 FROM delegates WHERE phone = ?)', params: [args.phone] }
+    );
+  }
+  const creationGuard = andGuards(claim?.guard, quotaGuard, ...identityGuards);
+  const activityId = `log_${crypto.randomUUID().replace(/-/g, '').slice(0, 20)}`;
+  const activityMarkerGuard: D1Guard = {
+    sql: 'EXISTS (SELECT 1 FROM activity_logs WHERE id = ?)',
+    params: [activityId]
+  };
+  let pinPlan;
   try {
-    await saveEntityPinD1(db, 'garages', garageId, args.pin, args.pinFastSecret);
+    pinPlan = await planEntityPinSaveD1(db, 'garages', garageId, args.pin, args.pinFastSecret, {
+      now: nowMs,
+      guard: creationGuard,
+      afterGuard: activityMarkerGuard
+    });
   } catch (error) {
     if (error instanceof Error && error.message === 'PIN_PREVIOUSLY_USED') return { status: 'pin-previously-used' };
+    if (error instanceof Error && error.message === 'PIN_ALREADY_TAKEN') {
+      const taken = await checkPinAvailabilityAcrossAllD1(db, args.pin);
+      return { status: 'pin-taken', takenBy: { name: taken.name || '', role: taken.role } };
+    }
     throw error;
   }
 
-  await insertGarage(db, {
+  const garageInsert = insertGarageStmt(db, {
     id: garageId,
     name: args.name.trim(),
     nameKey,
@@ -135,32 +171,28 @@ export async function createGarageDoor(db: D1Db, args: CreateGarageDoorArgs): Pr
     referredAt: args.referredByGarageId ? nowMs : null,
     createdAt: nowMs,
     updatedAt: nowMs
-  });
-  // The fs doc seeds every counter explicitly; the D1 row defaults them to
-  // NULL — zero them so reads see the same numbers.
-  await runStmt(
-    db,
+  }, andGuards(creationGuard, pinPlan.ownershipGuard));
+
+  const counterUpdate = db.prepare(
     `UPDATE garages SET carsInside = 0, todayCount = 0, todayRevenue = 0,
        totalRevenue = 0, totalAdminRevenue = 0, totalVehiclesOut = 0,
        isLocked = 0, isDeleting = 0
-     WHERE id = ?`,
-    garageId
-  );
-
-  await runStmt(
-    db,
+     WHERE id = ? AND changes() = 1`
+  ).bind(garageId);
+  const maintainedSummary = db.prepare(
     `INSERT INTO maintained_summary (garageId, docId, schemaVersion, garageIdValue, name, carsInside, isTrial, dailyCapacity, hourlyRate, updatedAt, extraJson)
-     VALUES (?, ?, ?, ?, ?, 0, ?, 0, ?, ?, ?)
+     SELECT ?, ?, ?, ?, ?, 0, ?, 0, ?, ?, ? WHERE changes() = 1
      ON CONFLICT (garageId, docId) DO UPDATE SET
        schemaVersion = excluded.schemaVersion, garageIdValue = excluded.garageIdValue, name = excluded.name,
        carsInside = excluded.carsInside, isTrial = excluded.isTrial, dailyCapacity = excluded.dailyCapacity,
-       hourlyRate = excluded.hourlyRate, updatedAt = excluded.updatedAt, extraJson = excluded.extraJson`,
+       hourlyRate = excluded.hourlyRate, updatedAt = excluded.updatedAt, extraJson = excluded.extraJson`
+  ).bind(
     garageId, 'current', MAINTAINED_SUMMARY_VERSION, garageId, args.name.trim(),
-    isTrial ? 1 : 0, args.hourlyRate, nowMs,
-    JSON.stringify({ createdAt: now.toISOString() })
+    isTrial ? 1 : 0, args.hourlyRate, nowMs, JSON.stringify({ createdAt: now.toISOString() })
   );
-  await incrementAdminSummaryDelta(db, { totalGarages: 1, activeGarages: 1 });
-
+  const adminSummary = incrementAdminSummaryDeltaStmt(
+    db, { totalGarages: 1, activeGarages: 1 }, nowMs, changesGuard()
+  );
   const activityEntry = buildActivityLogEntry({
     garageId,
     garageName: args.name.trim(),
@@ -177,8 +209,8 @@ export async function createGarageDoor(db: D1Db, args: CreateGarageDoorArgs): Pr
       isTrial
     }
   });
-  await insertActivityLog(db, {
-    id: `log_${crypto.randomUUID().replace(/-/g, '').slice(0, 20)}`,
+  const activityLog = insertActivityLogStmt(db, {
+    id: activityId,
     garageId,
     actionType: 'create',
     actorUid: args.callerUid || null,
@@ -194,11 +226,46 @@ export async function createGarageDoor(db: D1Db, args: CreateGarageDoorArgs): Pr
       details: activityEntry.details
     },
     createdAt: nowMs
-  });
+  }, changesGuard());
 
-  const resultData: Row = { success: true, id: garageId };
-  if (claimId) await saveIdempotencyResult(db, claimId, resultData);
-  return { status: 'created', resultData };
+  const statements = [
+    ...(claim ? [claim.statement] : []),
+    ...pinPlan.before,
+    garageInsert,
+    counterUpdate,
+    maintainedSummary,
+    adminSummary,
+    activityLog,
+    ...pinPlan.after,
+    ...(claim ? [cleanupAtomicClaimStmt(db, claim, activityMarkerGuard)] : [])
+  ];
+  const batch = await runAtomicBatch(db, statements, claimArgs ?? undefined, nowMs);
+  if ('status' in batch) return batch;
+  const primaryIndex = (claim ? 1 : 0) + pinPlan.before.length;
+  if (Number(batch.results[primaryIndex]?.meta.changes ?? 0) > 0) return { status: 'created', resultData };
+
+  if (claimArgs) {
+    const existing = await peekAtomicClaim(db, claimArgs, nowMs);
+    if (existing) return existing;
+  }
+  if (hasDelegateQuota) {
+    const latestQuota = await db.prepare(
+      'SELECT COUNT(*) AS n FROM garages WHERE createdByDelegateId = ? AND createdAt >= ? AND createdAt < ?'
+    ).bind(args.delegateEntityId, args.cairoDayStartMs, args.cairoNextDayStartMs).first();
+    if (Number((latestQuota as { n?: number } | null | undefined)?.n ?? 0) >= 3) {
+      return { status: 'quota-exceeded' };
+    }
+  }
+  const latestPin = await checkPinAvailabilityAcrossAllD1(db, args.pin);
+  if (latestPin.taken) return { status: 'pin-taken', takenBy: { name: latestPin.name || '', role: latestPin.role } };
+  const latestConflict = await findGarageIdentityConflictD1(db, { name: args.name, nameKey, phone: args.phone });
+  if (latestConflict) {
+    return latestConflict.field === 'name'
+      ? { status: 'name-taken', takenBy: latestConflict.takenBy }
+      : { status: 'phone-taken', takenBy: latestConflict.takenBy };
+  }
+  if (allowRetry) return createGarageDoor(db, args, false);
+  throw new Error('GARAGE_CREATE_CONFLICT');
 }
 
 export interface GarageIdentityConflictD1 {

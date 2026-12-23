@@ -5,16 +5,15 @@
  * Same contracts as server/delegateRoutes.ts: PIN collision and retirement
  * rules from server/db/writePort/pinRepo.ts, admin-summary counter delta
  * from server/workerMaintenance.ts, idempotency claim from
- * server/db/repos/idempotency.ts. D1 has no interactive transactions, so
- * the guarded writes run as sequential statements and the idempotency claim
- * (INSERT-ON-CONFLICT) is the duplicate guard.
+ * server/db/repos/idempotency.ts. Each door commits its guarded writes and
+ * idempotency result in one atomic D1 batch.
  */
-import { firstRow, runStmt, type D1Db, type Row } from '../repos/rows';
-import { insertDelegate } from '../repos/delegates';
-import { claimIdempotencyRecord, saveIdempotencyResult } from '../repos/idempotency';
-import { saveEntityPinD1, deleteEntityPinD1 } from './pinRepo';
+import { andGuards, firstRow, type D1Db, type D1PreparedStatement, type D1Guard, type Row } from '../repos/rows';
+import { insertDelegateStmt } from '../repos/delegates';
+import { planEntityPinDeleteD1, planEntityPinSaveD1 } from './pinRepo';
 import { MAINTAINED_SUMMARY_VERSION } from '../../workerMaintenance';
 import type { ErrorLike } from '../../errors';
+import { cleanupAtomicClaimStmt, createAtomicClaim, peekAtomicClaim, runAtomicBatch, type AtomicClaimArgs } from './atomicWrite';
 
 export interface CreateDelegateArgs {
   name: string;
@@ -44,62 +43,122 @@ function newEntityId(): string {
  */
 const ADMIN_SUMMARY_COLUMNS = new Set(['totalGarages', 'totalRevenue', 'totalAdminRevenue', 'stale']);
 
-export async function incrementAdminSummaryDelta(db: D1Db, delta: Record<string, number>): Promise<void> {
-  const now = Date.now();
+export function incrementAdminSummaryDeltaStmt(
+  db: D1Db,
+  delta: Record<string, number>,
+  now = Date.now(),
+  guard?: D1Guard
+): D1PreparedStatement {
   const columnDelta = Object.entries(delta).filter(([field]) => ADMIN_SUMMARY_COLUMNS.has(field));
   const extraDelta = Object.entries(delta).filter(([field]) => !ADMIN_SUMMARY_COLUMNS.has(field));
-  const existing = await firstRow(db, "SELECT id FROM admin_summary WHERE id = 'global'");
-  if (!existing) {
-    const columns = ['schemaVersion', 'summaryScope', 'stale', 'updatedAt'];
-    const values: unknown[] = [MAINTAINED_SUMMARY_VERSION, 'admin', 0, now];
-    for (const [field, value] of columnDelta) {
-      columns.push(field);
-      values.push(Number(value || 0));
-    }
-    if (extraDelta.length > 0) {
-      columns.push('extraJson');
-      values.push(JSON.stringify(Object.fromEntries(extraDelta.map(([field, value]) => [field, Number(value || 0)]))));
-    }
-    await db.prepare(
-      `INSERT INTO admin_summary (id, ${columns.join(', ')}) VALUES ('global', ${columns.map(() => '?').join(', ')})`
-    ).bind(...values).run();
-    return;
+  const hasStaleDelta = columnDelta.some(([field]) => field === 'stale');
+  const columns = ['schemaVersion', 'summaryScope'];
+  const values: unknown[] = [MAINTAINED_SUMMARY_VERSION, 'admin'];
+  if (!hasStaleDelta) {
+    columns.push('stale');
+    values.push(0);
+  }
+  columns.push('updatedAt');
+  values.push(now);
+  for (const [field, value] of columnDelta) {
+    columns.push(field);
+    values.push(Number(value || 0));
+  }
+  if (extraDelta.length > 0) {
+    columns.push('extraJson');
+    values.push(JSON.stringify(Object.fromEntries(extraDelta.map(([field, value]) => [field, Number(value || 0)]))));
   }
   const assignments: string[] = [];
-  const params: unknown[] = [];
+  const updateParams: unknown[] = [];
   for (const [field, value] of columnDelta) {
     assignments.push(`${field} = COALESCE(${field}, 0) + ?`);
-    params.push(Number(value || 0));
+    updateParams.push(Number(value || 0));
   }
   for (const [field, value] of extraDelta) {
     assignments.push(
       `extraJson = json_set(COALESCE(extraJson, '{}'), '$.${field}', COALESCE(json_extract(extraJson, '$.${field}'), 0) + ?)`
     );
-    params.push(Number(value || 0));
+    updateParams.push(Number(value || 0));
   }
   assignments.push('updatedAt = ?', 'schemaVersion = ?', 'summaryScope = ?');
-  params.push(now, MAINTAINED_SUMMARY_VERSION, 'admin');
-  await runStmt(db, `UPDATE admin_summary SET ${assignments.join(', ')} WHERE id = 'global'`, ...params);
+  updateParams.push(now, MAINTAINED_SUMMARY_VERSION, 'admin');
+  const where = guard ? ` AND ${guard.sql}` : '';
+  return db.prepare(
+    `INSERT INTO admin_summary (id, ${columns.join(', ')})
+     SELECT 'global', ${columns.map(() => '?').join(', ')} WHERE 1 = 1${where}
+     ON CONFLICT (id) DO UPDATE SET ${assignments.join(', ')}`
+  ).bind(...values, ...(guard?.params ?? []), ...updateParams);
 }
 
-export async function createDelegateDoor(db: D1Db, args: CreateDelegateArgs): Promise<CreateDelegateOutcome> {
+export async function incrementAdminSummaryDelta(db: D1Db, delta: Record<string, number>): Promise<void> {
+  await incrementAdminSummaryDeltaStmt(db, delta).run();
+}
+
+function changesGuard(): D1Guard {
+  return { sql: 'changes() = 1', params: [] };
+}
+
+function delegateVersionGuard(id: string, updatedAt: unknown): D1Guard {
+  return {
+    sql: 'EXISTS (SELECT 1 FROM delegates WHERE id = ? AND updatedAt IS ?)',
+    params: [id, updatedAt ?? null]
+  };
+}
+
+function delegateUnsettledGuard(id: string): D1Guard {
+  return {
+    sql: 'EXISTS (SELECT 1 FROM delegates WHERE id = ? AND COALESCE(totalRechargedAmount, 0) = 0)',
+    params: [id]
+  };
+}
+
+export async function peekCreateDelegateOutcome(
+  db: D1Db,
+  args: CreateDelegateArgs
+): Promise<{ status: 'duplicate'; cachedResult: unknown } | { status: 'reuse-error' } | null> {
+  if (!args.idempotencyKey) return null;
+  return peekAtomicClaim(db, {
+    idempotencyKey: args.idempotencyKey,
+    endpoint: '/api/delegates/create',
+    actorUid: args.actorUid ?? null,
+    requestFingerprint: args.requestFingerprint ?? null
+  });
+}
+
+export async function createDelegateDoor(
+  db: D1Db,
+  args: CreateDelegateArgs,
+  allowRetry = true
+): Promise<CreateDelegateOutcome> {
   const now = Date.now();
-  let claimId: string | null = null;
-  if (args.idempotencyKey) {
-    const claim = await claimIdempotencyRecord(db, {
-      idempotencyKey: args.idempotencyKey,
-      endpoint: '/api/delegates/create',
-      actorUid: args.actorUid ?? null,
-      requestFingerprint: args.requestFingerprint ?? null
-    }, now);
-    if (claim.status === 'duplicate') return { status: 'duplicate', cachedResult: claim.cachedResult };
-    if (claim.status === 'reuse-error') return { status: 'reuse-error' };
-    claimId = claim.id;
+  const claimArgs: AtomicClaimArgs | null = args.idempotencyKey ? {
+    idempotencyKey: args.idempotencyKey,
+    endpoint: '/api/delegates/create',
+    actorUid: args.actorUid ?? null,
+    requestFingerprint: args.requestFingerprint ?? null
+  } : null;
+  if (claimArgs) {
+    const existing = await peekAtomicClaim(db, claimArgs, now);
+    if (existing) return existing;
   }
 
   const delId = newEntityId();
-  await saveEntityPinD1(db, 'delegates', delId, args.pin, args.pinFastSecret);
-  await insertDelegate(db, {
+  const resultData = { success: true, id: delId };
+  const claim = claimArgs ? createAtomicClaim(db, claimArgs, resultData, now) : null;
+  const delegateMarkerGuard: D1Guard = {
+    sql: 'EXISTS (SELECT 1 FROM delegates WHERE id = ?)',
+    params: [delId]
+  };
+  const creationGuard = andGuards(claim?.guard, {
+    sql: 'NOT EXISTS (SELECT 1 FROM delegates WHERE id = ?)',
+    params: [delId]
+  });
+  const pinPlan = await planEntityPinSaveD1(db, 'delegates', delId, args.pin, args.pinFastSecret, {
+    now,
+    guard: creationGuard,
+    afterGuard: delegateMarkerGuard
+  });
+  const insert = insertDelegateStmt(db, {
     id: delId,
     name: args.name,
     phone: args.phone,
@@ -108,12 +167,26 @@ export async function createDelegateDoor(db: D1Db, args: CreateDelegateArgs): Pr
     totalRechargedAmount: 0,
     createdAt: now,
     updatedAt: now
-  });
-  await incrementAdminSummaryDelta(db, { totalDelegates: 1 });
-
-  const resultData = { success: true, id: delId };
-  if (claimId) await saveIdempotencyResult(db, claimId, resultData);
-  return { status: 'created', id: delId };
+  }, andGuards(creationGuard, pinPlan.ownershipGuard));
+  const adminSummary = incrementAdminSummaryDeltaStmt(db, { totalDelegates: 1 }, now, changesGuard());
+  const statements = [
+    ...(claim ? [claim.statement] : []),
+    ...pinPlan.before,
+    insert,
+    adminSummary,
+    ...pinPlan.after,
+    ...(claim ? [cleanupAtomicClaimStmt(db, claim, delegateMarkerGuard)] : [])
+  ];
+  const batch = await runAtomicBatch(db, statements, claimArgs ?? undefined, now);
+  if ('status' in batch) return batch;
+  const primaryIndex = (claim ? 1 : 0) + pinPlan.before.length;
+  if (Number(batch.results[primaryIndex]?.meta.changes ?? 0) > 0) return { status: 'created', id: delId };
+  if (claimArgs) {
+    const existing = await peekAtomicClaim(db, claimArgs, now);
+    if (existing) return existing;
+  }
+  if (allowRetry) return createDelegateDoor(db, args, false);
+  throw new Error('DELEGATE_CREATE_CONFLICT');
 }
 
 export type UpdateDelegateOutcome =
@@ -123,31 +196,48 @@ export type UpdateDelegateOutcome =
 
 export async function updateDelegateDoor(
   db: D1Db,
-  args: { id: string; name?: string; phone?: string; pin?: string | null; pinFastSecret?: string | null }
+  args: { id: string; name?: string; phone?: string; pin?: string | null; pinFastSecret?: string | null },
+  allowRetry = true
 ): Promise<UpdateDelegateOutcome> {
-  const existing = await firstRow(db, 'SELECT id FROM delegates WHERE id = ?', args.id);
+  const existing = await firstRow(db, 'SELECT * FROM delegates WHERE id = ?', args.id);
   if (!existing) return { status: 'not-found' };
+  const now = Date.now();
+  const updates: Row = {};
+  if (args.name !== undefined) updates.name = args.name;
+  if (args.phone !== undefined) updates.phone = args.phone;
+  updates.updatedAt = now;
+  const columns = Object.keys(updates);
+  const assignments = columns.map((column) => `${column} = ?`).join(', ');
+  const versionGuard = delegateVersionGuard(args.id, existing.updatedAt);
+  let pinPlan;
   if (args.pin) {
     try {
-      await saveEntityPinD1(db, 'delegates', args.id, args.pin, args.pinFastSecret);
+      pinPlan = await planEntityPinSaveD1(db, 'delegates', args.id, args.pin, args.pinFastSecret, {
+        now,
+        guard: versionGuard,
+        afterGuard: changesGuard()
+      });
     } catch (e: unknown) {
       if ((e as ErrorLike | null | undefined)?.message === 'PIN_PREVIOUSLY_USED') return { status: 'pin-previously-used' };
       throw e;
     }
   }
-  const updates: Row = {};
-  if (args.name !== undefined) updates.name = args.name;
-  if (args.phone !== undefined) updates.phone = args.phone;
-  const columns = Object.keys(updates);
-  const assignments = columns.length > 0
-    ? `${columns.map((column) => `${column} = ?`).join(', ')}, updatedAt = ?`
-    : 'updatedAt = ?';
-  await runStmt(
-    db,
-    `UPDATE delegates SET ${assignments} WHERE id = ?`,
-    ...columns.map((column) => updates[column]), Date.now(), args.id
-  );
-  return { status: 'updated' };
+  const updateGuard = andGuards(versionGuard, pinPlan?.ownershipGuard);
+  const update = db.prepare(
+    `UPDATE delegates SET ${assignments} WHERE id = ? AND ${updateGuard?.sql ?? '1 = 1'}`
+  ).bind(...columns.map((column) => updates[column]), args.id, ...(updateGuard?.params ?? []));
+  const statements = [
+    ...(pinPlan?.before ?? []),
+    update,
+    ...(pinPlan?.after ?? [])
+  ];
+  const batch = await db.batch(statements);
+  const primaryIndex = pinPlan?.before.length ?? 0;
+  if (Number(batch[primaryIndex]?.meta.changes ?? 0) > 0) return { status: 'updated' };
+  const latest = await firstRow(db, 'SELECT id FROM delegates WHERE id = ?', args.id);
+  if (!latest) return { status: 'not-found' };
+  if (allowRetry) return updateDelegateDoor(db, args, false);
+  throw new Error('DELEGATE_UPDATE_CONFLICT');
 }
 
 export type DeleteDelegateOutcome =
@@ -155,15 +245,36 @@ export type DeleteDelegateOutcome =
   | { status: 'not-found' }
   | { status: 'unsettled'; unsettledCycleTotal: number };
 
-export async function deleteDelegateDoor(db: D1Db, id: string): Promise<DeleteDelegateOutcome> {
-  const existing = await firstRow(db, 'SELECT totalRechargedAmount FROM delegates WHERE id = ?', id);
+export async function deleteDelegateDoor(
+  db: D1Db,
+  id: string,
+  allowRetry = true
+): Promise<DeleteDelegateOutcome> {
+  const existing = await firstRow(db, 'SELECT * FROM delegates WHERE id = ?', id);
   if (!existing) return { status: 'not-found' };
   const unsettledCycleTotal = Number(existing.totalRechargedAmount ?? 0);
   if (!Number.isFinite(unsettledCycleTotal) || unsettledCycleTotal !== 0) {
     return { status: 'unsettled', unsettledCycleTotal };
   }
-  await deleteEntityPinD1(db, 'delegates', id);
-  await runStmt(db, 'DELETE FROM delegates WHERE id = ?', id);
-  await incrementAdminSummaryDelta(db, { totalDelegates: -1 });
-  return { status: 'deleted' };
+  const now = Date.now();
+  const versionGuard = delegateVersionGuard(id, existing.updatedAt);
+  const pinPlan = await planEntityPinDeleteD1(db, 'delegates', id, andGuards(versionGuard, delegateUnsettledGuard(id)), now);
+  const deleteGuard = andGuards(
+    versionGuard,
+    delegateUnsettledGuard(id),
+    pinPlan.hasPin ? { sql: 'NOT EXISTS (SELECT 1 FROM private_pins WHERE id = ?)', params: [id] } : null
+  );
+  const remove = db.prepare(`DELETE FROM delegates WHERE id = ? AND ${deleteGuard?.sql ?? '1 = 1'}`)
+    .bind(id, ...(deleteGuard?.params ?? []));
+  const adminSummary = incrementAdminSummaryDeltaStmt(db, { totalDelegates: -1 }, now, changesGuard());
+  const batch = await db.batch([...pinPlan.statements, remove, adminSummary]);
+  if (Number(batch[pinPlan.statements.length]?.meta.changes ?? 0) > 0) return { status: 'deleted' };
+  const latest = await firstRow(db, 'SELECT totalRechargedAmount FROM delegates WHERE id = ?', id);
+  if (!latest) return { status: 'not-found' };
+  const latestUnsettled = Number(latest.totalRechargedAmount ?? 0);
+  if (!Number.isFinite(latestUnsettled) || latestUnsettled !== 0) {
+    return { status: 'unsettled', unsettledCycleTotal: latestUnsettled };
+  }
+  if (allowRetry) return deleteDelegateDoor(db, id, false);
+  throw new Error('DELEGATE_DELETE_CONFLICT');
 }

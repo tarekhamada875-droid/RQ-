@@ -31,6 +31,12 @@ const adminPost = (path: string, body: unknown, headers: Record<string, string> 
   body: JSON.stringify(body)
 }), workerEnv());
 
+const delegatePost = (path: string, body: unknown) => api.fetch(new Request(`http://localhost${path}`, {
+  method: 'POST',
+  headers: { Authorization: 'Bearer valid-delegate-token', 'content-type': 'application/json' },
+  body: JSON.stringify(body)
+}), workerEnv());
+
 const CREATE_BODY = {
   name: 'جراج التسوية',
   phone: '01000000001',
@@ -103,6 +109,23 @@ describe('Phase 3 completion — garage create (D1-only)', () => {
     const replay = await (await adminPost('/api/garages/create', CREATE_BODY)).json();
     expect(replay).toEqual(first);
     expect(replay.id).toBe(first.id);
+    const count = await db.prepare('SELECT COUNT(*) AS n FROM garages').first() as any;
+    expect(Number(count.n)).toBe(1);
+  });
+
+  it('replays delegate creation without regenerating its PIN', async () => {
+    const db = createTestD1();
+    d1State.db = db;
+    const body = {
+      name: 'جراج المندوب',
+      phone: '01000000001',
+      hourlyRate: 10,
+      idempotencyKey: '12121212-1212-4212-8212-121212121212'
+    };
+    const first = await (await delegatePost('/api/garages/create', body)).json();
+    const replay = await (await delegatePost('/api/garages/create', body)).json();
+    expect(first.success).toBe(true);
+    expect(replay).toEqual(first);
     const count = await db.prepare('SELECT COUNT(*) AS n FROM garages').first() as any;
     expect(Number(count.n)).toBe(1);
   });

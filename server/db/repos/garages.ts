@@ -3,7 +3,7 @@
  *
  * D1 has no interactive transactions; mutations are single statements.
  */
-import { decodeBool, decodeEpochMs, decodeJson, decodeNumber, decodeString, encodeBool, encodeEpochMs, encodeJson, firstRow, runStmt, type D1Db, type Row } from './rows';
+import { decodeBool, decodeEpochMs, decodeJson, decodeNumber, decodeString, encodeBool, encodeEpochMs, encodeJson, firstRow, runStmt, type D1Db, type D1PreparedStatement, type D1Guard, type Row } from './rows';
 import { GARAGE_DOC_SPEC, rowToDoc } from '../docShape';
 
 export interface GarageRecord {
@@ -95,7 +95,7 @@ export async function findGarageByPhone(db: D1Db, phone: string): Promise<Garage
  * Insert a garage. Columns not provided stay NULL — the extraJson column
  * catches any field without a dedicated column (see migration 0001 header).
  */
-export async function insertGarage(db: D1Db, garage: {
+export interface GarageInsert {
   id: string;
   name?: string | null;
   nameKey?: string | null;
@@ -124,16 +124,10 @@ export async function insertGarage(db: D1Db, garage: {
   createdAt?: number | null;
   updatedAt?: number | null;
   extra?: Row | null;
-}): Promise<void> {
-  await db.prepare(
-    `INSERT INTO garages (
-      id, name, nameKey, phone, hourlyRate, overnightRate, status,
-      hasMonthlySubscribers, isTrial, dailyCapacity, packageEndsAt, packageId, packageName, ownerName,
-      assignedDelegateId, createdByDelegateId, createdByDelegateName, referrerId, referrerName,
-      referredByGarageId, referredByGarageName, referredAt, referralRewardDaysGranted, delegateBonusCount, balanceExpiry,
-      createdAt, updatedAt, extraJson
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).bind(
+}
+
+export function insertGarageStmt(db: D1Db, garage: GarageInsert, guard?: D1Guard): D1PreparedStatement {
+  const values = [
     garage.id,
     garage.name ?? null,
     garage.nameKey ?? null,
@@ -162,7 +156,22 @@ export async function insertGarage(db: D1Db, garage: {
     garage.createdAt ?? null,
     garage.updatedAt ?? null,
     encodeJson(garage.extra)
-  ).run();
+  ];
+  const columns = `id, name, nameKey, phone, hourlyRate, overnightRate, status,
+    hasMonthlySubscribers, isTrial, dailyCapacity, packageEndsAt, packageId, packageName, ownerName,
+    assignedDelegateId, createdByDelegateId, createdByDelegateName, referrerId, referrerName,
+    referredByGarageId, referredByGarageName, referredAt, referralRewardDaysGranted, delegateBonusCount, balanceExpiry,
+    createdAt, updatedAt, extraJson`;
+  const placeholders = values.map(() => '?').join(', ');
+  if (guard) {
+    return db.prepare(`INSERT INTO garages (${columns}) SELECT ${placeholders} WHERE ${guard.sql}`)
+      .bind(...values, ...guard.params);
+  }
+  return db.prepare(`INSERT INTO garages (${columns}) VALUES (${placeholders})`).bind(...values);
+}
+
+export async function insertGarage(db: D1Db, garage: GarageInsert): Promise<void> {
+  await insertGarageStmt(db, garage).run();
 }
 
 /**

@@ -18,6 +18,20 @@ export type D1Db = D1TestDatabase;
 export type { D1PreparedStatement } from '../testD1';
 export type Row = Record<string, unknown>;
 
+export interface D1Guard {
+  sql: string;
+  params: unknown[];
+}
+
+export function andGuards(...guards: Array<D1Guard | null | undefined>): D1Guard | undefined {
+  const present = guards.filter((guard): guard is D1Guard => Boolean(guard));
+  if (present.length === 0) return undefined;
+  return {
+    sql: present.map((guard) => `(${guard.sql})`).join(' AND '),
+    params: present.flatMap((guard) => guard.params)
+  };
+}
+
 export function decodeBool(row: Row, column: string, fallback = false): boolean {
   const value = row[column];
   if (value === null || value === undefined) return fallback;
