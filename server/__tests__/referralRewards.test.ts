@@ -65,6 +65,25 @@ describe('referral reward: +1 day per 10 purchased days', () => {
     expect(Number(afterSecond.packageEndsAt)).toBe(packageExpiryFrom(Number(afterFirst.packageEndsAt), 3));
   });
 
+  it('stacks concurrent rewards from different garages nominated by the same referrer', async () => {
+    const baseEndsAt = Date.now() + 5 * 24 * 60 * 60 * 1000;
+    await seedGarage('referrer', { packageEndsAt: baseEndsAt });
+    await seedGarage('buyer-a', { referredByGarageId: 'referrer', referredAt: 1 });
+    await seedGarage('buyer-b', { referredByGarageId: 'referrer', referredAt: 1 });
+
+    const [first, second] = await Promise.all([
+      activatePackageDoor(db, { ...ACTOR, garageId: 'buyer-a', packageId: 'pkg_30', idempotencyKey: 'shared-referrer-a' }),
+      activatePackageDoor(db, { ...ACTOR, garageId: 'buyer-b', packageId: 'pkg_30', idempotencyKey: 'shared-referrer-b' }),
+    ]);
+
+    expect(first.status).toBe('ok');
+    expect(second.status).toBe('ok');
+    const expectedEndsAt = packageExpiryFrom(packageExpiryFrom(baseEndsAt, 3), 3);
+    expect(Number((await garageRow('referrer', 'packageEndsAt')).packageEndsAt)).toBe(expectedEndsAt);
+    expect(Number((await garageRow('buyer-a', 'referralRewardDaysGranted')).referralRewardDaysGranted)).toBe(3);
+    expect(Number((await garageRow('buyer-b', 'referralRewardDaysGranted')).referralRewardDaysGranted)).toBe(3);
+  });
+
   it('a 7-day purchase alone pays nothing (below the 10-day step)', async () => {
     await seedGarage('referrer');
     await seedGarage('buyer', { referredByGarageId: 'referrer', referredAt: 1 });

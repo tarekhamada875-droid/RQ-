@@ -155,9 +155,22 @@ async function buildReferralRewardStatements(
           sql: 'EXISTS (SELECT 1 FROM package_sales WHERE id = ?) AND EXISTS (SELECT 1 FROM garages WHERE id = ?)',
           params: [saleId, referrerGarageId]
         };
+        const observedReferrerEndsAt = referrerGarageId === garageId
+          ? newEndsAt
+          : (referrer.packageEndsAt === null || referrer.packageEndsAt === undefined ? null : Number(referrer.packageEndsAt));
+        const referrerCasClause = observedReferrerEndsAt === null ? 'packageEndsAt IS NULL' : 'packageEndsAt = ?';
+        const referrerCasParams: unknown[] = [rewardEndsAt, attemptNow, referrerGarageId];
+        if (observedReferrerEndsAt !== null) referrerCasParams.push(observedReferrerEndsAt);
+        referrerCasParams.push(saleId);
         statements.push(db.prepare(
-          'UPDATE garages SET packageEndsAt = ?, updatedAt = ? WHERE id = ? AND EXISTS (SELECT 1 FROM package_sales WHERE id = ?)'
-        ).bind(rewardEndsAt, attemptNow, referrerGarageId, saleId));
+          `UPDATE garages SET packageEndsAt = ?, updatedAt = ?
+           WHERE id = ? AND ${referrerCasClause} AND EXISTS (SELECT 1 FROM package_sales WHERE id = ?)`
+        ).bind(...referrerCasParams));
+        statements.push(db.prepare(
+          `INSERT INTO package_sales (id, garageId, delegateId, packageId, packageName, days, priceEgp, createdAt)
+           SELECT ?, ?, NULL, ?, ?, ?, ?, ?
+           WHERE changes() = 0 AND EXISTS (SELECT 1 FROM package_sales WHERE id = ?)`
+        ).bind(saleId, garageId, pkg.id, pkg.name, pkg.days, pkg.priceEgp, attemptNow, saleId));
         statements.push(insertActivityLogStmt(db, {
           id: `log_reward_${garageId}_${attemptNow}_ref`,
           garageId,
@@ -357,6 +370,11 @@ export async function activatePackageDoor(db: D1Db, args: ActivateArgs): Promise
         if (existing?.status === 'duplicate') return existing;
         if (existing?.status === 'reuse-error') return existing;
       }
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      if (errorMessage.includes('UNIQUE constraint failed: package_sales.id')) {
+        lastError = ACTIVATE_CAS_BUSY_ERROR;
+        continue;
+      }
       throw error;
     }
     if (Number(results[saleStatementIndex]?.meta.changes ?? 0) > 0) return { status: 'ok', resultData };
@@ -377,8 +395,8 @@ export async function createPackageRequestDoor(
   args: { delegateId: string; garageId: string; packageId: string }
 ): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
   const now = Date.now();
-  const garageRow = await firstRow(db, 'SELECT id, name, status FROM garages WHERE id = ?', args.garageId);
-  if (!garageRow) return { ok: false, error: 'GARAGE_NOT_FOUND' };
+  const garageRow = await firstRow(db, 'SELECT id, name, status, createdByDelegateId FROM garages WHERE id = ?', args.garageId);
+  if (!garageRow || String(garageRow.createdByDelegateId ?? '') !== args.delegateId) return { ok: false, error: 'GARAGE_NOT_FOUND' };
   if (String(garageRow.status ?? '') !== 'approved') return { ok: false, error: 'GARAGE_NOT_APPROVED' };
 
   const packages = await listPackagesD1(db);
@@ -395,12 +413,12 @@ export async function createPackageRequestDoor(
      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?
      WHERE NOT EXISTS (
        SELECT 1 FROM package_requests
-       WHERE delegateId = ? AND garageId = ? AND packageId = ? AND status = 'pending'
+       WHERE garageId = ? AND status = 'pending'
      )`
   ).bind(
     id, args.delegateId, delegateName, args.garageId, garageName,
     pkg.id, pkg.name, pkg.days, pkg.priceEgp, now,
-    args.delegateId, args.garageId, args.packageId
+    args.garageId
   ).run();
   if ((insertResult.meta.changes ?? 0) === 0) {
     return { ok: false, error: 'REQUEST_ALREADY_PENDING' };

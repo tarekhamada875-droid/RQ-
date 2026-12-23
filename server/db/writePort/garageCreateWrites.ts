@@ -101,8 +101,9 @@ export async function createGarageDoor(db: D1Db, args: CreateGarageDoorArgs, all
   }
 
   const garageId = newEntityId();
-  const isTrial = args.callerRole === 'admin' || (!args.createdByDelegateId && args.callerRole !== 'delegate');
-  const status = (args.callerRole === 'delegate' || args.createdByDelegateId) ? 'pending' : 'approved';
+  const isDelegateCreation = args.callerRole === 'delegate';
+  const isTrial = args.callerRole === 'admin' || (!args.createdByDelegateId && !isDelegateCreation);
+  const status = (isDelegateCreation || args.createdByDelegateId) ? 'pending' : 'approved';
   const resultData: Row = { success: true, id: garageId };
   const claim = claimArgs ? createAtomicClaim(db, claimArgs, resultData, nowMs) : null;
   const identityGuards: D1Guard[] = [];
@@ -154,21 +155,21 @@ export async function createGarageDoor(db: D1Db, args: CreateGarageDoorArgs, all
     packageEndsAt: isTrial ? packageExpiryFrom(nowMs, TRIAL_PACKAGE.days) : null,
     packageId: isTrial ? TRIAL_PACKAGE.id : null,
     packageName: isTrial ? TRIAL_PACKAGE.name : null,
-    createdByDelegateId: args.callerRole === 'delegate'
+    createdByDelegateId: isDelegateCreation
       ? args.delegateEntityId
       : (args.createdByDelegateId ?? null),
-    createdByDelegateName: args.callerRole === 'delegate'
-      ? (args.createdByDelegateName || args.callerName || 'المندوب')
+    createdByDelegateName: isDelegateCreation
+      ? (args.callerName || 'المندوب')
       : (args.createdByDelegateId ? (args.createdByDelegateName || 'المندوب') : null),
-    referrerId: args.callerRole === 'delegate'
+    referrerId: isDelegateCreation
       ? args.delegateEntityId
       : (args.createdByDelegateId ? (args.referrerId || args.createdByDelegateId) : null),
-    referrerName: args.callerRole === 'delegate'
-      ? (args.referrerName || args.createdByDelegateName || args.callerName || 'المندوب')
+    referrerName: isDelegateCreation
+      ? (args.callerName || 'المندوب')
       : (args.createdByDelegateId ? (args.referrerName || args.createdByDelegateName || 'المندوب') : null),
-    referredByGarageId: args.referredByGarageId ?? null,
-    referredByGarageName: args.referredByGarageId ? (args.referredByGarageName || '') : null,
-    referredAt: args.referredByGarageId ? nowMs : null,
+    referredByGarageId: isDelegateCreation ? null : (args.referredByGarageId ?? null),
+    referredByGarageName: !isDelegateCreation && args.referredByGarageId ? (args.referredByGarageName || '') : null,
+    referredAt: !isDelegateCreation && args.referredByGarageId ? nowMs : null,
     createdAt: nowMs,
     updatedAt: nowMs
   }, andGuards(creationGuard, pinPlan.ownershipGuard));
