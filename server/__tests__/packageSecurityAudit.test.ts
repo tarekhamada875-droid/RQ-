@@ -46,7 +46,7 @@ let db: TestD1;
 
 beforeEach(async () => {
   db = createTestD1();
-  await insertGarage(db, { id: 'g1', name: 'Garage One', status: 'approved', createdAt: 1, updatedAt: 1 });
+  await insertGarage(db, { id: 'g1', name: 'Garage One', status: 'approved', createdByDelegateId: 'd1', createdAt: 1, updatedAt: 1 });
   await insertDelegate(db, { id: 'd1', name: 'Delegate One', status: 'active', updatedAt: 1 });
   await savePackageCatalogD1(db, [
     { id: 'pkg_30', name: 'شهر كامل', days: 30, priceEgp: 450, availableToDelegates: true },
@@ -232,6 +232,48 @@ describe('F5: createPackageRequestDoor — concurrent duplicate requests', () =>
   });
 });
 
+describe('package request ownership and pending uniqueness', () => {
+  it('rejects a request for a garage created by another delegate', async () => {
+    await insertDelegate(db, { id: 'd2', name: 'Delegate Two', status: 'active', updatedAt: 1 });
+    await insertGarage(db, { id: 'g2', name: 'Garage Two', status: 'approved', createdByDelegateId: 'd2', createdAt: 1, updatedAt: 1 });
+
+    const outcome = await createPackageRequestDoor(db, { delegateId: 'd1', garageId: 'g2', packageId: 'pkg_30' });
+
+    expect(outcome).toEqual({ ok: false, error: 'GARAGE_NOT_FOUND' });
+    expect(await firstRow(db, 'SELECT id FROM package_requests WHERE garageId = ?', 'g2')).toBeNull();
+  });
+
+  it('serializes concurrent pending requests for one garage across packages', async () => {
+    await savePackageCatalogD1(db, [
+      { id: 'pkg_30', name: 'شهر كامل', days: 30, priceEgp: 450, availableToDelegates: true },
+      { id: 'pkg_7', name: 'أسبوع', days: 7, priceEgp: 120, availableToDelegates: true },
+    ]);
+
+    const outcomes = await Promise.all([
+      createPackageRequestDoor(db, { delegateId: 'd1', garageId: 'g1', packageId: 'pkg_30' }),
+      createPackageRequestDoor(db, { delegateId: 'd1', garageId: 'g1', packageId: 'pkg_7' }),
+    ]);
+
+    expect(outcomes.filter((outcome) => outcome.ok)).toHaveLength(1);
+    expect(outcomes.find((outcome) => !outcome.ok)).toEqual({ ok: false, error: 'REQUEST_ALREADY_PENDING' });
+    const row = await firstRow(db, "SELECT COUNT(*) AS n FROM package_requests WHERE garageId = ? AND status = 'pending'", 'g1');
+    expect(Number(row?.n ?? 0)).toBe(1);
+  });
+
+  it('honors a pending request left by another delegate for the same garage', async () => {
+    await insertDelegate(db, { id: 'd2', name: 'Delegate Two', status: 'active', updatedAt: 1 });
+    await db.prepare(
+      `INSERT INTO package_requests
+        (id, delegateId, delegateName, garageId, garageName, packageId, packageName, days, priceEgp, status, createdAt)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)`
+    ).bind('legacy-pending', 'd2', 'Delegate Two', 'g1', 'Garage One', 'pkg_30', 'شهر كامل', 30, 450, 1).run();
+
+    const outcome = await createPackageRequestDoor(db, { delegateId: 'd1', garageId: 'g1', packageId: 'pkg_30' });
+
+    expect(outcome).toEqual({ ok: false, error: 'REQUEST_ALREADY_PENDING' });
+  });
+});
+
 // ─── F6: bogus delegate id is not attributed ────────────────────────────
 
 describe('F6: activatePackageDoor — bogus delegate id yields null attribution', () => {
@@ -254,14 +296,15 @@ describe('F6: activatePackageDoor — bogus delegate id yields null attribution'
   });
 
   it('a real delegate is recorded as the sale\'s delegate (no per-sale commission)', async () => {
+    await insertGarage(db, { id: 'g-no-delegate', name: 'Garage No Delegate', status: 'active', createdAt: 1, updatedAt: 1 });
     const outcome = await activatePackageDoor(db, {
-      ...ACTOR, garageId: 'g1', packageId: 'pkg_30',
+      ...ACTOR, garageId: 'g-no-delegate', packageId: 'pkg_30',
       delegateId: 'd1', idempotencyKey: 'real-delegate-key',
     });
     expect(outcome.status).toBe('ok');
     if (outcome.status !== 'ok') return;
 
-    const sale = await firstRow(db, 'SELECT delegateId FROM package_sales WHERE garageId = ?', 'g1');
+    const sale = await firstRow(db, 'SELECT delegateId FROM package_sales WHERE garageId = ?', 'g-no-delegate');
     expect(String(sale?.delegateId)).toBe('d1');
 
     // Per-sale commission is retired — the delegate's unsettled balance

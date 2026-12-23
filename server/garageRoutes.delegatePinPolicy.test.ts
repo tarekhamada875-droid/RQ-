@@ -176,6 +176,35 @@ describe('delegate create-garage PIN policy (2026-11-15)', () => {
     expect(existing).toMatchObject({ entityType: 'garages', entityId: 'g-existing' });
   });
 
+  it('ignores delegate-supplied referrer and nomination fields', async () => {
+    pinCandidates.push('54321');
+    const db = createTestD1();
+
+    const response = await buildHandler()(delegateContext(db, {
+      ...DELEGATE_BODY,
+      createdByDelegateId: 'spoof-delegate',
+      createdByDelegateName: 'Spoof Delegate',
+      referrerId: 'spoof-referrer',
+      referrerName: 'Spoof Referrer',
+      referredByGarageId: 'spoof-garage',
+      referredByGarageName: 'Spoof Garage',
+    }));
+
+    expect(response.status).toBe(200);
+    const garage = await db.prepare(
+      'SELECT createdByDelegateId, createdByDelegateName, referrerId, referrerName, referredByGarageId, referredByGarageName, referredAt FROM garages WHERE id = ?'
+    ).bind(response.data.id).first() as any;
+    expect(garage).toMatchObject({
+      createdByDelegateId: 'delegate-entity-1',
+      createdByDelegateName: 'Test Delegate',
+      referrerId: 'delegate-entity-1',
+      referrerName: 'Test Delegate',
+      referredByGarageId: null,
+      referredByGarageName: null,
+      referredAt: null,
+    });
+  });
+
   it('admin caller path is unchanged — admin-supplied pin is used', async () => {
     const db = createTestD1();
 
