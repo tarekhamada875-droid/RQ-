@@ -171,4 +171,49 @@ describe('IndexedDB notebook transactions', () => {
 
     await expect(outcome).resolves.toMatchObject({ status: 'rejected' });
   });
+
+  it('replaces the whole notebook in one transaction', async () => {
+    const operations: Array<{ store: string; operation: string; value?: unknown }> = [];
+    const transaction: any = {};
+    transaction.objectStore = (store: string) => ({
+      put: (value: unknown) => {
+        operations.push({ store, operation: 'put', value });
+        return {};
+      },
+      delete: (key: string) => {
+        operations.push({ store, operation: 'delete', value: key });
+        return {};
+      },
+      clear: () => {
+        operations.push({ store, operation: 'clear' });
+        return {};
+      },
+    });
+    const db = {
+      transaction: (stores: string[], mode: string) => {
+        expect(stores).toEqual(['kv', 'cars', 'subscribers']);
+        expect(mode).toBe('readwrite');
+        queueMicrotask(() => transaction.oncomplete?.());
+        return transaction;
+      },
+    } as unknown as IDBDatabase;
+    const storage = createIndexedDbNotebookStorage(db);
+    const subscriber = {
+      id: 'sub-1',
+      plateNumber: 'أ ب ج 123',
+      plateNumberRaw: 'abc123',
+      startDate: '2026-12-01',
+      endDate: '2026-12-31',
+    };
+
+    await storage.replaceNotebook({ profile: null, cars: [car], subscribers: [subscriber] });
+
+    expect(operations).toEqual([
+      { store: 'kv', operation: 'delete', value: 'garageProfile' },
+      { store: 'cars', operation: 'clear' },
+      { store: 'cars', operation: 'put', value: { ...car, id: 'abc123' } },
+      { store: 'subscribers', operation: 'clear' },
+      { store: 'subscribers', operation: 'put', value: subscriber },
+    ]);
+  });
 });
