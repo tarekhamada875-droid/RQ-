@@ -54,11 +54,12 @@ export function canMutateGarageOwnedData(garage: Readonly<{ isDeleting?: unknown
 }
 
 export function canAuthenticateGarageAccount(
-  garage: Readonly<{ status?: unknown; isDeleting?: unknown }> | null | undefined,
+  garage: Readonly<{ status?: unknown; isDeleting?: unknown; isLocked?: unknown; isSuspended?: unknown }> | null | undefined,
 ): boolean {
   if (!garage) return false;
   if (garage.status === 'pending' || garage.status === 'rejected') return false;
-  return garage.isDeleting !== true && garage.isDeleting !== 1 && garage.isDeleting !== '1';
+  const isSet = (value: unknown) => value === true || value === 1 || value === '1';
+  return !isSet(garage.isLocked) && !isSet(garage.isSuspended) && !isSet(garage.isDeleting);
 }
 
 export function canSubmitGarageApplication(principal: AuthorizationPrincipal | null | undefined): boolean {
