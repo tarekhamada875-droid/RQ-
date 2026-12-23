@@ -11,7 +11,6 @@ const garageIn = {
   dailyCapacity: 20,
   todayCount: 1,
   lastTransactionDate: '2026-09-25',
-  isSubscriberAuthoritative: false,
   activePackageName: 'Standard',
   prepaidCreditsEnabled: true,
 };

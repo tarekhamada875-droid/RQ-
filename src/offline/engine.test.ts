@@ -5,9 +5,10 @@
  * rules:
  *   - the phone holds ONLY the immutable package expiry date; a check-in
  *     after it is refused (PACKAGE_EXPIRED), check-outs always work
- *   - active monthly subscribers are REFUSED at check-in (owner decision
- *     1B — never free, never recorded); expired subscriber plates re-enter
- *     as regular paid cars
+ *   - active monthly subscribers are IGNORED at check-in (owner decision:
+ *     subscription and vehicle tracking are separate systems — no entry,
+ *     no record, no charge); expired subscriber plates re-enter as regular
+ *     paid cars
  *   - already-inside refusal, new-Cairo-day counter reset
  *   - check-out prices from the stamped garage rates, keeps the visit as
  *     history (notebook-private), updates counters like the server door
@@ -59,7 +60,7 @@ describe('notebook engine — check-in', () => {
 
     const first = await checkIn(storage, 'ABC123');
     expect(first.ok).toBe(true);
-    if (first.ok) {
+    if (first.ok && 'car' in first) {
       expect(first.car.status).toBe('inside');
       expect(first.car.isSubscriber).toBe(false);
     }
@@ -79,15 +80,16 @@ describe('notebook engine — check-in', () => {
     expect(await storage.getCar('XYZ789')).toBeNull();
   });
 
-  it('refuses an ACTIVE monthly subscriber plate (owner decision 1B — refused, never free, never recorded)', async () => {
-    await seedProfile(storage);
+  it('ignores an ACTIVE monthly subscriber plate (owner decision: subscriptions are separate from vehicle tracking)', async () => {
+    const profile = await seedProfile(storage);
     await storage.replaceSubscribers([
       { id: 'sub-1', plateNumber: 'SUB 12', plateNumberRaw: 'SUB12', startDate: '2026-12-01', endDate: '2026-12-31' }
     ]);
 
     const result = await checkIn(storage, 'SUB12', 'SUB 12');
-    expect(result).toEqual({ ok: false, error: 'MONTHLY_SUBSCRIBER_NOT_CHECKED_IN' });
+    expect(result).toEqual({ ok: true, ignored: true });
     expect(await storage.getCar('SUB12')).toBeNull();
+    expect(await storage.getGarageProfile()).toEqual(profile);
   });
 
   it('treats an EXPIRED subscriber plate as a regular paid car', async () => {
@@ -98,7 +100,7 @@ describe('notebook engine — check-in', () => {
 
     const result = await checkIn(storage, 'OLD44', 'OLD 44');
     expect(result.ok).toBe(true);
-    if (result.ok) {
+    if (result.ok && 'car' in result) {
       expect(result.car.isSubscriber).toBe(false);
     }
   });

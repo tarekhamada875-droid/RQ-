@@ -58,7 +58,7 @@ export async function notebookCheckIn(
 
   const subscribers = await storage.listSubscribers();
   const subscriber = findSubscriberByPlate(subscribers, input.plateRaw, input.plateNumber);
-  const subscriberAuthoritative = isSubscriberAuthoritative(subscriber, input.today);
+  if (isSubscriberAuthoritative(subscriber, input.today)) return { ok: true, ignored: true };
 
   const existingCar = await storage.getCar(input.plateRaw);
   const decision = decideVehicleCheckIn(
@@ -68,7 +68,6 @@ export async function notebookCheckIn(
       isDeleting: profile.isDeleting,
       isLocked: profile.isLocked,
       isSuspended: profile.isSuspended,
-      isSubscriberAuthoritative: subscriberAuthoritative,
       lastTransactionDate: profile.lastTransactionDate ?? undefined
     },
     { exists: existingCar !== null, status: existingCar?.status }

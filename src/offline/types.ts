@@ -89,6 +89,7 @@ export interface NotebookStorage {
 
 export type NotebookCheckInOutcome =
   | { ok: true; car: NotebookCarRecord }
+  | { ok: true; ignored: true }
   | { ok: false; error: string };
 
 export type NotebookCheckOutOutcome =

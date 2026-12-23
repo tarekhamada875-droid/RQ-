@@ -25,11 +25,10 @@ import {
 } from './engine';
 import { notifyNotebookChanged } from './notebookEvents';
 import { getNotebook } from './notebookInstance';
-import type { NotebookActor, NotebookStorage, NotebookSubscriber } from './types';
+import type { NotebookActor, NotebookStorage } from './types';
 
 const SERVER_MESSAGES: Record<string, string> = {
   VEHICLE_ALREADY_INSIDE: 'هذه السيارة موجودة بالفعل بالداخل',
-  MONTHLY_SUBSCRIBER_NOT_CHECKED_IN: 'هذه السيارة مسجلة كمشترك شهري',
   PACKAGE_EXPIRED: 'انتهت الباقة — جدّد الباقة قبل إدخال سيارات جديدة',
   GARAGE_CHECK_IN_LOCKED: 'تسجيل الدخول معطل حالياً لهذا الجراج',
   GARAGE_DELETION_IN_PROGRESS: 'الجراج في وضعية حذف حالياً',
@@ -44,8 +43,6 @@ function serverMessage(error: string): string {
 }
 
 export interface LocalFirstVehicleService {
-  /** The hook's subscriber pre-check, answered from the notebook (offline). */
-  hasActiveSubscriber(garageId: string, plateRaw: string, plateNumber: string): Promise<boolean>;
   checkInVehicle(garageId: string, vehicleData: {
     plateNumber: string;
     plateNumberRaw?: string;
@@ -78,17 +75,6 @@ function buildActor(garageId: string): NotebookActor {
 
 export function createLocalVehicleService(getStorage: () => Promise<NotebookStorage> = getNotebook): LocalFirstVehicleService {
   return {
-    async hasActiveSubscriber(_garageId, plateRaw, plateNumber) {
-      const storage = await getStorage();
-      const subscribers = await storage.listSubscribers();
-      const subscriber: NotebookSubscriber | undefined =
-        subscribers.find((s) => s.plateNumberRaw === plateRaw) ??
-        subscribers.find((s) => s.plateNumber === plateNumber);
-      if (!subscriber?.endDate) return false;
-      const today = getCairoDateKey(new Date());
-      return subscriber.endDate >= today;
-    },
-
     async checkInVehicle(garageId, vehicleData) {
       const storage = await getStorage();
       const plateRaw = vehicleData.plateNumberRaw || vehicleData.plateNumber;
@@ -115,6 +101,8 @@ export function createLocalVehicleService(getStorage: () => Promise<NotebookStor
         }
         return { success: false, error };
       }
+
+      if ('ignored' in result) return { success: true, data: { ignored: true } };
 
       notifyNotebookChanged();
       return {
