@@ -29,7 +29,6 @@ export default function App() {
   const { isAuthReady, isSessionReady, isLoggingOut, showLogoutConfirm, setShowLogoutConfirm } = session;
   const { view, setView, isLandscapeMobile, showSubscribers, setShowSubscribers, showDeleteConfirm, setShowDeleteConfirm, setSelectedGarageForDetails, setSelectedDelegateForDetails } = navigationUi;
   const { garage } = garageData;
-  const { showSubscriberWarning, setShowSubscriberWarning, setSubscriberWarningPlate } = vehicleOperations;
 
   // Force light theme when the garage view is active — garage owners always
   // see the light/day theme for maximum clarity, regardless of their phone's
@@ -62,7 +61,6 @@ export default function App() {
   // (most recently opened) modal closes first. No props, no refs, no drilling.
   useBackHandler(() => { setShowLogoutConfirm(false); return true; }, showLogoutConfirm);
   useBackHandler(() => { setShowDeleteConfirm(false); return true; }, showDeleteConfirm);
-  useBackHandler(() => { setShowSubscriberWarning(false); setSubscriberWarningPlate(''); return true; }, showSubscriberWarning);
   useBackHandler(() => { setShowSubscribers(false); return true; }, showSubscribers);
   // Admin sub-pages: back returns to admin dashboard.
   useBackHandler(() => { setView('admin_dashboard'); setSelectedGarageForDetails(null); return true; }, view === 'admin_garage_details');

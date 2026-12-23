@@ -2,9 +2,10 @@
  * Notebook reports — the garage's private numbers, answered from the phone
  * (owner plan: "reports all local").
  *
- * Every entry in the notebook is a PAID entry (active subscribers are
- * refused at check-in, owner decision 1B), so summing totalCost over the
- * history IS the garage's collected cash. Both reports are computed from
+ * Every entry in the notebook is a PAID entry (active monthly subscribers
+ * are ignored at check-in — subscriptions and vehicle tracking are separate
+ * systems), so summing totalCost over the history IS the garage's collected
+ * cash. Both reports are computed from
  * the diary — daily sums today's Cairo-day exits, monthly walks the last
  * 30 Cairo days. No stored "today" counters exist to go stale.
  */

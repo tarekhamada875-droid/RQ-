@@ -2,7 +2,6 @@ export type VehicleCheckInError =
   | 'GARAGE_NOT_FOUND'
   | 'GARAGE_DELETION_IN_PROGRESS'
   | 'GARAGE_CHECK_IN_LOCKED'
-  | 'MONTHLY_SUBSCRIBER_NOT_CHECKED_IN'
   | 'VEHICLE_ALREADY_INSIDE';
 
 export type VehicleCheckInResult<T> =
@@ -18,7 +17,6 @@ export interface VehicleCheckInGarageState {
   readonly isDeleting: boolean;
   readonly isLocked: boolean;
   readonly isSuspended: boolean;
-  readonly isSubscriberAuthoritative: boolean;
   readonly lastTransactionDate?: string;
 }
 
@@ -40,9 +38,8 @@ export function decideVehicleCheckIn(
   if (!garage.exists) return { ok: false, error: 'GARAGE_NOT_FOUND' };
   if (garage.isDeleting) return { ok: false, error: 'GARAGE_DELETION_IN_PROGRESS' };
   if (garage.isLocked || garage.isSuspended) return { ok: false, error: 'GARAGE_CHECK_IN_LOCKED' };
-  if (garage.isSubscriberAuthoritative) return { ok: false, error: 'MONTHLY_SUBSCRIBER_NOT_CHECKED_IN' };
   // Existing records must explicitly be outside before another entry is accepted.
-  // Missing or unexpected statuses are ambiguous and must not trigger another credit debit.
+  // Missing or unexpected statuses are ambiguous and must not trigger another entry.
   if (vehicle.exists && vehicle.status !== 'outside') {
     return { ok: false, error: 'VEHICLE_ALREADY_INSIDE' };
   }

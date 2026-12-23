@@ -131,13 +131,20 @@ describe('localVehicleService', () => {
     expect(out.todayRevenue).toBeUndefined();
   });
 
-  it('hasActiveSubscriber answers from the synced notebook list', async () => {
+  it('ignores an active monthly subscriber check-in without storing a car', async () => {
     await seedProfile(storage);
+    const today = getCairoDateKey(new Date());
     await storage.replaceSubscribers([
-      { id: 's1', plateNumber: 'abc 123', plateNumberRaw: 'abc123', name: 'Ali', startDate: '2026-12-01', endDate: '2026-12-31' }
+      { id: 's1', plateNumber: 'abc 123', plateNumberRaw: 'abc123', name: 'Ali', startDate: today, endDate: today }
     ]);
 
-    expect(await service.hasActiveSubscriber('garage-1', 'abc123', 'abc 123')).toBe(true);
-    expect(await service.hasActiveSubscriber('garage-1', 'other1', 'other 1')).toBe(false);
+    const res = await service.checkInVehicle('garage-1', {
+      plateNumber: 'abc 123',
+      plateNumberRaw: 'abc123',
+      type: 'hourly'
+    });
+
+    expect(res).toEqual({ success: true, data: { ignored: true } });
+    expect(await storage.getCar('abc123')).toBeNull();
   });
 });

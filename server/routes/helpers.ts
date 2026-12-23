@@ -48,9 +48,6 @@ export function mapDomainErrorToStatus(err: unknown): { statusCode: ContentfulSt
   if (errMsg.includes('GARAGE_CHECK_IN_LOCKED')) {
     return { statusCode: 409, code: 'CONFLICT', message: 'تسجيل الدخول معطل حالياً لهذا الجراج' };
   }
-  if (errMsg.includes('MONTHLY_SUBSCRIBER_NOT_CHECKED_IN')) {
-    return { statusCode: 409, code: 'CONFLICT', message: 'هذه السيارة مسجلة كمشترك شهري' };
-  }
   if (errMsg.includes('INSUFFICIENT_ELIGIBLE_CREDITS') || errMsg.includes('INSUFFICIENT_PAID_CREDITS') || errMsg.includes('INSUFFICIENT_CREDITS')) {
     return { statusCode: 409, code: 'INSUFFICIENT_CREDITS', message: 'رصيد غير كافٍ لإتمام هذه العملية' };
   }

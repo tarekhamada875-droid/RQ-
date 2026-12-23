@@ -81,8 +81,6 @@ export function useVehicleOperations({
     // already checks for duplicates and returns ALREADY_INSIDE — let it
     // be the source of truth.
 
-    let isSubscriber = false;
-
     overlay.setIsLoading(true);
     overlay.setLoadingType(type);
     acquireTransactionLock();
@@ -91,30 +89,6 @@ export function useVehicleOperations({
     // START (before this await) and restores it when this returns a plate,
     // so the in-flight window can never flip the action area to the red
     // already-inside checkout button.
-
-    if (garage.hasMonthlySubscribers) {
-      try {
-        // The notebook answers the subscriber question from the phone
-        // itself (subscribers synced at the last online moment).
-        isSubscriber = await localVehicleService.hasActiveSubscriber(garage.id, raw, formatted);
-      } catch (e) {
-        await releaseTransactionLock();
-        overlay.setIsLoading(false);
-        overlay.setLoadingType(null);
-        showToast('تعذر التحقق من حالة الاشتراك. يرجى المحاولة مرة أخرى.', 'error');
-        return formatted; // restore plate on error
-      }
-    }
-
-    if (isSubscriber) {
-      await releaseTransactionLock();
-      overlay.setIsLoading(false);
-      overlay.setLoadingType(null);
-      overlay.setSubscriberWarningPlate(formatted);
-      overlay.setShowSubscriberWarning(true);
-      soundManager.play('error');
-      return formatted; // restore plate so user sees what triggered the warning
-    }
 
     try {
       const res = await withAsyncLock(`checkin-${garage.id}-${raw}`, () =>
@@ -135,7 +109,11 @@ export function useVehicleOperations({
         throw failure;
       }
 
-      const serverData = (res as { data?: { vehicle?: Vehicle } } | null | undefined)?.data;
+      const serverData = (res as { data?: { vehicle?: Vehicle; ignored?: boolean } } | null | undefined)?.data;
+
+      if (serverData?.ignored === true) {
+        return null;
+      }
 
       // Defense in depth (owner bug report 2026-12-14): a success with no
       // usable payload is an ambiguous response (e.g. a legacy stale
@@ -163,7 +141,6 @@ export function useVehicleOperations({
           type: confirmedVehicle.type ?? type,
           garageId: garage.id,
           status: 'inside',
-          isSubscriber: confirmedVehicle.isSubscriber ?? isSubscriber,
         } as Vehicle);
       } else {
         markCheckedIn({
@@ -175,7 +152,6 @@ export function useVehicleOperations({
           garageId: garage.id,
           status: 'inside',
           staffName: 'مدير الجراج',
-          isSubscriber,
         } as Vehicle);
       }
 
@@ -256,7 +232,7 @@ export function useVehicleOperations({
       overlay.setIsLoading(false);
       overlay.setLoadingType(null);
     }
-  }, [isOnline, garage, overlay.isLoading, closeKeyboard, showToast, isTransactionLocked, acquireTransactionLock, releaseTransactionLock, overlay.setIsLoading, overlay.setLoadingType, overlay.setSubscriberWarningPlate, overlay.setShowSubscriberWarning, markCheckedIn, getNow]);
+  }, [isOnline, garage, overlay.isLoading, closeKeyboard, showToast, isTransactionLocked, acquireTransactionLock, releaseTransactionLock, overlay.setIsLoading, overlay.setLoadingType, markCheckedIn, getNow]);
   // The plate value is a parameter, not state — no plate dep.
   // (2026-11-23): vehicles/setVehicles removed from deps — the local
   // vehicles cache is gone.
@@ -432,10 +408,6 @@ export function useVehicleOperations({
     setIsLoading: overlay.setIsLoading,
     loadingType: overlay.loadingType,
     setLoadingType: overlay.setLoadingType,
-    showSubscriberWarning: overlay.showSubscriberWarning,
-    setShowSubscriberWarning: overlay.setShowSubscriberWarning,
-    subscriberWarningPlate: overlay.subscriberWarningPlate,
-    setSubscriberWarningPlate: overlay.setSubscriberWarningPlate,
     handleCheckIn,
     confirmCheckOut,
     handleDeleteVehicle,
@@ -447,10 +419,6 @@ export function useVehicleOperations({
     overlay.setIsLoading,
     overlay.loadingType,
     overlay.setLoadingType,
-    overlay.showSubscriberWarning,
-    overlay.setShowSubscriberWarning,
-    overlay.subscriberWarningPlate,
-    overlay.setSubscriberWarningPlate,
     handleCheckIn,
     confirmCheckOut,
     handleDeleteVehicle,

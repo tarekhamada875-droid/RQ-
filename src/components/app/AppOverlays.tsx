@@ -10,7 +10,6 @@ import { useAdminMutations } from '../../hooks/adminMutationsContext';
 
 const DeleteGarageConfirmModal = lazyWithRetry(() => import('../modals/DeleteGarageConfirmModal').then(m => ({ default: m.DeleteGarageConfirmModal })));
 const LogoutConfirmModal = lazyWithRetry(() => import('../modals/LogoutConfirmModal').then(m => ({ default: m.LogoutConfirmModal })));
-const SubscriberWarningModal = lazyWithRetry(() => import('../modals/SubscriberWarningModal').then(m => ({ default: m.SubscriberWarningModal })));
 
 /**
  * All overlays (modals, dialogs) for the app. Reads shared state via
@@ -29,12 +28,11 @@ export function AppOverlays() {
         ? 'admin:auth-pin'
         : `view:${view}`;
   const logoutAttemptScope = `${activeIdentity}:session:${sessionId}`;
-  const { isLoading, showSubscriberWarning, setShowSubscriberWarning, subscriberWarningPlate, setSubscriberWarningPlate } = useVehicleOps();
+  const { isLoading } = useVehicleOps();
   const { deleteGarage } = useAdminMutations();
 
   return <Suspense fallback={<DelayedFallback><ModalSuspenseBackdrop /></DelayedFallback>}>
     {showDeleteConfirm && view === 'admin_garage_details' && selectedGarageForDetails && <DeleteGarageConfirmModal garage={selectedGarageForDetails} isLoading={isLoading} progress={garageDeletionProgress} onConfirm={() => deleteGarage(selectedGarageForDetails)} onCancel={() => setShowDeleteConfirm(false)} />}
-    {showSubscriberWarning && subscriberWarningPlate && <SubscriberWarningModal plateNumber={subscriberWarningPlate} onConfirm={() => { setShowSubscriberWarning(false); setSubscriberWarningPlate(''); }} />}
     {showLogoutConfirm && <LogoutConfirmModal key={logoutAttemptScope} attemptScope={logoutAttemptScope} onConfirm={handleLogout} onCancel={() => setShowLogoutConfirm(false)} onVerifyPin={authService.verifyAdminPinForLogout} />}
   </Suspense>;
 }
