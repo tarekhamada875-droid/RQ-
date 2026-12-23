@@ -20,12 +20,13 @@ import type { ErrorLike } from './errors';
 // Extracted modules (split from this file in the round-18 refactor).
 import { requireWorkerAuth, SESSION_IDLE_EXPIRY_MS } from './sessionInfrastructure';
 import { registerSessionRoutes } from './workerSessionRoutes';
-import { consumeFinancialRateLimit } from './db/repos/rateLimits';
+import { enforceWorkerFinancialRateLimit } from './financialRateLimit';
 import { sweepExpiredSessionsD1 } from './db/writePort/sessionWrites';
 import { runNightlyTtlCleanupD1 } from './db/writePort/ttlCleanupWrites';
 import { registerFoundationRoutes } from './workerFoundationRoutes';
 
 export { PinRateLimiterDurableObject } from './workerPinRateLimiter';
+export { enforceWorkerFinancialRateLimit };
 
 export interface WorkerUser {
   uid: string;
@@ -65,63 +66,6 @@ function isAllowedWorkerOrigin(origin: string | undefined): boolean {
   const configured = configuredAllowedOrigins.split(',').map((value) => value.trim().replace(/\/+$/, '')).filter(Boolean);
   if (configured.includes(normalized)) return true;
   return new Set(['https://rq-acg.pages.dev']).has(normalized);
-}
-
-/**
- * D1-backed financial rate limiter (Firebase erasure PR 1, 2026-12-08).
- *
- * Previously this wrote to Firestore's rate_limits collection via
- * adminDb.runTransaction on EVERY money operation — the last Firestore write
- * in the hot path after the D1 cutover. If Firestore was unreachable (frozen
- * project, revoked service account, quota), every check-in / check-out /
- * the financial rate limiter returned 503 RATE_LIMITER_UNAVAILABLE. This was the active bug.
- *
- * The consume decision lives in server/db/repos/rateLimits.ts as ONE atomic
- * upsert (INSERT ... ON CONFLICT ... RETURNING count) — same window/cap
- * contract as the fs transaction, single D1 round trip, no read-check-write
- * race. (Consolidated 2026-12-08: two D1 limiter implementations briefly
- * coexisted after parallel incident fixes #1028/#1029; this keeps the
- * repo-layer one.)
- *
- * Fail-open: if D1 is not bound or the query throws, the limiter lets the
- * request through. A rate limiter should never block legitimate traffic due
- * to its own infrastructure failure — the old 503 behavior was the bug.
- */
-export async function enforceWorkerFinancialRateLimit(c: WorkerContext, next: () => Promise<void>) {
-  const user = c.get('user');
-  const environment = String(c.env?.ENVIRONMENT || 'production').trim() || 'production';
-  const actorKey = user?.uid || c.req.header('cf-connecting-ip') || c.req.header('x-forwarded-for') || 'unknown';
-  const key = environment === 'production' ? actorKey : `${environment}:${actorKey}`;
-  const d1 = c.env?.DB ?? null;
-
-  // Fail-open: no D1 binding means the limiter can't run. Let the request
-  // through rather than blocking money ops (the old Firestore-based limiter
-  // returned 503 here, which was the bug). In production wrangler.deploy.toml
-  // always binds DB.
-  if (!d1) {
-    await next();
-    return;
-  }
-
-  try {
-    const allowed = await consumeFinancialRateLimit(d1, key, Date.now());
-    if (!allowed) {
-      const correlationId = c.get('correlationId');
-      return c.json({
-        success: false,
-        error: 'TOO_MANY_REQUESTS: Rate limit exceeded. Please try again in 1 minute.',
-        code: 'RATE_LIMIT_EXCEEDED',
-        statusCode: 429,
-        timestamp: new Date().toISOString(),
-        ...(correlationId ? { correlationId } : {})
-      }, 429);
-    }
-  } catch (error) {
-    // Fail-open on D1 errors too — log but don't block.
-    console.error(`[Worker Garage] Financial rate limiter D1 error for ${c.req.path}:`, error);
-  }
-
-  await next();
 }
 
 // 1. Per-request middleware: CORS origin config only.

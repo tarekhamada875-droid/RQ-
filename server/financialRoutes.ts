@@ -1,4 +1,5 @@
 import type { WorkerApp } from './cloudflareWorker';
+import { enforceWorkerFinancialRateLimit } from './financialRateLimit';
 import { requireWorkerAuth } from './sessionInfrastructure';
 import { validateIdempotencyKey } from './validation';
 import { createRequestFingerprint } from './idempotencyKeys';
@@ -118,8 +119,8 @@ const handleSettleDelegateAccount = withAdmin(async (c) => {
   }
 });
 
-app.post('/api/delegate/withdraw-commission', requireWorkerAuth, handleSettleDelegateAccount);
-app.post('/api/delegates/settle-account', requireWorkerAuth, handleSettleDelegateAccount);
+app.post('/api/delegate/withdraw-commission', requireWorkerAuth, enforceWorkerFinancialRateLimit, handleSettleDelegateAccount);
+app.post('/api/delegates/settle-account', requireWorkerAuth, enforceWorkerFinancialRateLimit, handleSettleDelegateAccount);
 
 // Handler 9 (GET /api/financial-summary & GET /api/reports/financial) was deleted
 // as dead code — no client caller. See PR-B2.
