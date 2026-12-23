@@ -165,6 +165,55 @@ export function createIndexedDbNotebookStorage(db?: IDBDatabase): NotebookStorag
         }
       });
     },
+    async replaceNotebook(snapshot) {
+      const db = await getDb();
+      await new Promise<void>((resolve, reject) => {
+        let settled = false;
+        const fail = (error: unknown) => {
+          if (settled) return;
+          settled = true;
+          reject(error);
+        };
+        let transaction: IDBTransaction;
+        try {
+          transaction = db.transaction([KV_STORE, CAR_STORE, SUBSCRIBER_STORE], 'readwrite');
+        } catch (error) {
+          fail(error);
+          return;
+        }
+        transaction.oncomplete = () => {
+          if (settled) return;
+          settled = true;
+          resolve();
+        };
+        transaction.onerror = () => fail(transaction.error ?? new Error('NOTEBOOK_RESTORE_FAILED'));
+        transaction.onabort = () => fail(transaction.error ?? new Error('NOTEBOOK_RESTORE_FAILED'));
+        try {
+          const kv = transaction.objectStore(KV_STORE);
+          if (snapshot.profile) {
+            kv.put({ key: PROFILE_KEY, value: snapshot.profile });
+          } else {
+            kv.delete(PROFILE_KEY);
+          }
+          const cars = transaction.objectStore(CAR_STORE);
+          cars.clear();
+          for (const car of snapshot.cars) {
+            cars.put({ ...car, id: car.plateNumberRaw });
+          }
+          const subscribers = transaction.objectStore(SUBSCRIBER_STORE);
+          subscribers.clear();
+          for (const subscriber of snapshot.subscribers) {
+            subscribers.put({ ...subscriber });
+          }
+        } catch (error) {
+          fail(error);
+          try {
+            transaction.abort();
+          } catch {
+          }
+        }
+      });
+    },
     async putSubscriber(subscriber) {
       await withStore(await getDb(), SUBSCRIBER_STORE, 'readwrite', (store) => store.put({ ...subscriber }) as IDBRequest<IDBValidKey>);
     },

@@ -138,12 +138,9 @@ export async function restoreBackup(
   storage: NotebookStorage,
   backup: GarageBackupFile,
 ): Promise<void> {
-  if (backup.profile) await storage.putGarageProfile(backup.profile);
-  await storage.replaceSubscribers(backup.subscribers);
-  const existing = await storage.listCars();
-  const incomingIds = new Set(backup.cars.map((car) => car.plateNumberRaw));
-  for (const car of existing) {
-    if (!incomingIds.has(car.plateNumberRaw)) await storage.deleteCar(car.plateNumberRaw);
-  }
-  for (const car of backup.cars) await storage.putCar(car);
+  await storage.replaceNotebook({
+    profile: backup.profile,
+    cars: backup.cars,
+    subscribers: backup.subscribers,
+  });
 }

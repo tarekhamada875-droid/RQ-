@@ -15,7 +15,7 @@ import type {
 
 export function createMemoryNotebookStorage(): NotebookStorage {
   let profile: NotebookGarageProfile | null = null;
-  const cars = new Map<string, NotebookCarRecord>();
+  let cars = new Map<string, NotebookCarRecord>();
   let subscribers: NotebookSubscriber[] = [];
 
   return {
@@ -45,6 +45,14 @@ export function createMemoryNotebookStorage(): NotebookStorage {
     },
     async replaceSubscribers(next) {
       subscribers = next.map((subscriber) => ({ ...subscriber }));
+    },
+    async replaceNotebook(snapshot) {
+      const nextProfile = snapshot.profile ? { ...snapshot.profile } : null;
+      const nextCars = new Map(snapshot.cars.map((car) => [car.plateNumberRaw, { ...car }]));
+      const nextSubscribers = snapshot.subscribers.map((subscriber) => ({ ...subscriber }));
+      profile = nextProfile;
+      cars = nextCars;
+      subscribers = nextSubscribers;
     },
     async putSubscriber(subscriber) {
       const index = subscribers.findIndex((existing) => existing.id === subscriber.id);

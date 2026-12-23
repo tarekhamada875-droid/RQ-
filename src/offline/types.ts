@@ -69,6 +69,12 @@ export interface NotebookSubscriber {
   readonly endDate: string;
 }
 
+export interface NotebookSnapshot {
+  profile: NotebookGarageProfile | null;
+  cars: NotebookCarRecord[];
+  subscribers: NotebookSubscriber[];
+}
+
 export interface NotebookStorage {
   getGarageProfile(): Promise<NotebookGarageProfile | null>;
   putGarageProfile(profile: NotebookGarageProfile): Promise<void>;
@@ -81,6 +87,7 @@ export interface NotebookStorage {
   listSubscribers(): Promise<NotebookSubscriber[]>;
   /** Full replace — used by the reconciliation fallback and by tests. */
   replaceSubscribers(subscribers: NotebookSubscriber[]): Promise<void>;
+  replaceNotebook(snapshot: NotebookSnapshot): Promise<void>;
   /** Delta-sync upsert — idempotent, keyed by id. */
   putSubscriber(subscriber: NotebookSubscriber): Promise<void>;
   /** Delta-sync tombstone — a no-op when the id is unknown. */

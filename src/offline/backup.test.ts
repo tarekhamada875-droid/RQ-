@@ -199,4 +199,53 @@ describe('restoreBackup', () => {
     expect((await target.listSubscribers()).map((s) => s.id)).toEqual(['sub-1']);
     expect((await target.listCarsInside()).map((c) => c.plateNumberRaw)).toEqual(['abc123']);
   });
+
+  it('leaves all data unchanged when atomic replacement fails', async () => {
+    const source = createMemoryNotebookStorage();
+    await source.putGarageProfile(profile);
+    await source.putCar(car('abc123', 'inside'));
+    await source.replaceSubscribers([subscriber]);
+    const backup = await buildBackup(source, GARAGE_ID);
+    backup.profile = { ...profile, hourlyRate: 99 };
+    backup.cars = [];
+    backup.subscribers = [];
+
+    const target = createMemoryNotebookStorage();
+    await target.putGarageProfile({ ...profile, hourlyRate: 77 });
+    await target.putCar(car('old999', 'inside'));
+    await target.replaceSubscribers([{ ...subscriber, id: 'sub-old' }]);
+    const beforeProfile = await target.getGarageProfile();
+    const beforeCars = await target.listCars();
+    const beforeSubscribers = await target.listSubscribers();
+    const failingStorage = {
+      ...target,
+      replaceNotebook: async () => {
+        throw new Error('commit failed');
+      },
+    } as any;
+
+    await expect(restoreBackup(failingStorage, backup)).rejects.toThrow('commit failed');
+    expect(await target.getGarageProfile()).toEqual(beforeProfile);
+    expect(await target.listCars()).toEqual(beforeCars);
+    expect(await target.listSubscribers()).toEqual(beforeSubscribers);
+  });
+
+  it('clears the profile when the backup has no profile', async () => {
+    const source = createMemoryNotebookStorage();
+    const backup = await buildBackup(source, GARAGE_ID);
+    backup.profile = null;
+    backup.cars = [];
+    backup.subscribers = [];
+
+    const target = createMemoryNotebookStorage();
+    await target.putGarageProfile(profile);
+    await target.putCar(car('old999', 'inside'));
+    await target.replaceSubscribers([subscriber]);
+
+    await restoreBackup(target, backup);
+
+    expect(await target.getGarageProfile()).toBeNull();
+    expect(await target.listCars()).toEqual([]);
+    expect(await target.listSubscribers()).toEqual([]);
+  });
 });
