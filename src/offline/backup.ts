@@ -4,6 +4,7 @@ import type {
   NotebookStorage,
   NotebookSubscriber,
 } from './types';
+import { isCalendarDate, isValidSubscriberDateRange } from '../../shared/domain/subscriberDates';
 
 export const BACKUP_FORMAT = 'rq-garage-backup';
 export const BACKUP_VERSION = 1;
@@ -80,28 +81,75 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+function isNullableFiniteNumber(value: unknown): boolean {
+  return value === null || isFiniteNumber(value);
+}
+
+function isNonNegativeFiniteNumber(value: unknown): boolean {
+  return isFiniteNumber(value) && value >= 0;
+}
+
 function isValidCar(value: unknown): boolean {
   if (!isRecord(value)) return false;
-  return typeof value.id === 'string'
-    && typeof value.plateNumberRaw === 'string'
-    && value.id === value.plateNumberRaw
-    && typeof value.plateNumber === 'string'
-    && (value.status === 'inside' || value.status === 'outside')
-    && typeof value.entryTime === 'number'
-    && Number.isFinite(value.entryTime);
+  const {
+    id,
+    plateNumberRaw,
+    plateNumber,
+    type,
+    status,
+    isSubscriber,
+    entryTime,
+    exitTime,
+    totalCost,
+    enteredByUid,
+    enteredByEntityId,
+    enteredByRole,
+    enteredByName,
+  } = value;
+  return typeof id === 'string' && id.length > 0
+    && typeof plateNumberRaw === 'string' && plateNumberRaw.length > 0
+    && id === plateNumberRaw
+    && typeof plateNumber === 'string' && plateNumber.length > 0
+    && typeof type === 'string' && type.length > 0
+    && (status === 'inside' || status === 'outside')
+    && typeof isSubscriber === 'boolean'
+    && isFiniteNumber(entryTime)
+    && isNullableFiniteNumber(exitTime)
+    && isNullableFiniteNumber(totalCost)
+    && typeof enteredByUid === 'string'
+    && (enteredByEntityId === null || typeof enteredByEntityId === 'string')
+    && typeof enteredByRole === 'string'
+    && typeof enteredByName === 'string';
 }
 
 function isValidSubscriber(value: unknown): boolean {
   if (!isRecord(value)) return false;
-  return typeof value.id === 'string'
-    && typeof value.plateNumberRaw === 'string'
-    && typeof value.plateNumber === 'string'
-    && typeof value.startDate === 'string'
-    && typeof value.endDate === 'string';
+  const { id, plateNumberRaw, plateNumber, startDate, endDate, name } = value;
+  if (typeof id !== 'string' || id.length === 0
+    || typeof plateNumberRaw !== 'string' || plateNumberRaw.length === 0
+    || typeof plateNumber !== 'string' || plateNumber.length === 0) return false;
+  if (typeof startDate !== 'string' || typeof endDate !== 'string') return false;
+  if (name !== undefined && typeof name !== 'string') return false;
+  return isValidSubscriberDateRange({ startDate, endDate });
 }
 
 function isValidProfile(value: unknown): boolean {
-  return value === null || (isRecord(value) && value.exists === true);
+  if (value === null) return true;
+  if (!isRecord(value) || value.exists !== true) return false;
+  return typeof value.isDeleting === 'boolean'
+    && typeof value.isLocked === 'boolean'
+    && typeof value.isSuspended === 'boolean'
+    && isNonNegativeFiniteNumber(value.hourlyRate)
+    && isNonNegativeFiniteNumber(value.overnightRate)
+    && (value.lastTransactionDate === null || isCalendarDate(value.lastTransactionDate))
+    && isNonNegativeFiniteNumber(value.totalRevenue)
+    && isNonNegativeFiniteNumber(value.totalVehiclesOut)
+    && isNullableFiniteNumber(value.packageEndsAt)
+    && isNullableFiniteNumber(value.subscribersSyncedAt);
 }
 
 export function parseBackup(raw: string, expectedGarageId: string): BackupParseResult {
