@@ -8,7 +8,6 @@
 import type { WorkerApp } from '../cloudflareWorker';
 import {
   invalidateAllSessionsD1,
-  listDeviceSessionsD1,
   revokeWorkerSessionD1,
   sessionEntityExistsD1,
   touchWorkerSessionD1,
@@ -83,7 +82,8 @@ export function registerSessionLifecycleRoutes(workerApp: WorkerApp): void {
     if (authResult instanceof Response) return authResult;
     try {
       const body = await c.req.json().catch(() => ({} as Record<string, any>));
-      const verifiedUid = c.get('user')?.uid || '';
+      const principal = c.get('user');
+      const verifiedUid = principal?.uid || '';
       const targetUid = typeof body.uid === 'string' ? body.uid.trim() : '';
       const sessionId = typeof body.sessionId === 'string' ? body.sessionId.trim() : '';
       const role = typeof body.role === 'string' ? body.role.trim() : '';
@@ -94,10 +94,7 @@ export function registerSessionLifecycleRoutes(workerApp: WorkerApp): void {
       const d1 = c.env.DB;
       if (!d1) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
       let authorized = verifiedUid === targetUid;
-      if (!authorized) {
-        const adminRows = await listDeviceSessionsD1(d1, 'admin', verifiedUid);
-        authorized = adminRows.some((row) => row.isActive === true);
-      }
+      if (!authorized) authorized = principal?.role === 'admin';
       if (!authorized) return c.json({ success: false, error: 'FORBIDDEN: Unauthorized session release' }, 403);
 
       const definition = workerSessionDefinition(role);

@@ -196,7 +196,7 @@ export async function listDeviceSessionsD1(db: D1Db, role: string, uid: string):
 export async function sessionEntityExistsD1(db: D1Db, entityCollection: string, entityId: string): Promise<boolean> {
   if (!SESSION_ENTITY_TABLES.has(entityCollection) || !entityId) return false;
   if (entityCollection === 'garages') {
-    const row = await db.prepare('SELECT status, isDeleting FROM garages WHERE id = ?').bind(entityId).first();
+    const row = await db.prepare('SELECT status, isDeleting, isLocked, isSuspended FROM garages WHERE id = ?').bind(entityId).first();
     return canAuthenticateGarageAccount(row);
   }
   const row = await db.prepare(`SELECT id FROM ${entityCollection} WHERE id = ?`).bind(entityId).first();

@@ -324,4 +324,65 @@ describe('Phase 3 PR 7 — session lifecycle (D1-only after batch 9)', () => {
 
     expect(response).toMatchObject({ success: false, error: 'SESSION_REVOKED' });
   });
+
+  it.each(['isLocked', 'isSuspended'] as const)('rejects PIN login when garage %s is set', async (field) => {
+    const db = createTestD1();
+    const garageId = `garage-${field}`;
+    await seedD1GarageWithPin(db, garageId, 'approved', '44444');
+    await db.prepare(`UPDATE garages SET ${field} = 1 WHERE id = ?`).bind(garageId).run();
+    d1State.db = db;
+
+    const login = await fetchJson('POST', '/api/auth/verify-pin', 'worker-token', {
+      uid: 'worker-uid', sessionId: `login-${field}`, pin: '44444'
+    });
+
+    expect(login).toEqual({ success: false, error: 'بيانات الدخول غير صحيحة' });
+    expect(await db.prepare('SELECT COUNT(*) AS n FROM sessions').first()).toMatchObject({ n: 0 });
+  });
+
+  it.each(['isLocked', 'isSuspended'] as const)('revokes an existing garage session when %s is set', async (field) => {
+    const db = createTestD1();
+    const garageId = `garage-${field}`;
+    const sessionId = `session-${field}`;
+    await seedD1GarageWithPin(db, garageId, 'approved', '55555');
+    d1State.db = db;
+    const login = await fetchJson('POST', '/api/auth/verify-pin', 'worker-token', {
+      uid: 'worker-uid', sessionId, pin: '55555'
+    });
+    expect(login.success).toBe(true);
+
+    await db.prepare(`UPDATE garages SET ${field} = 1 WHERE id = ?`).bind(garageId).run();
+    const response = await fetchJson('GET', `/api/garages/${garageId}`, login.sessionToken, undefined, sessionId);
+
+    expect(response).toMatchObject({ success: false, error: 'SESSION_REVOKED' });
+  });
+
+  it('rejects cross-UID release from a non-admin principal with a sibling admin session', async () => {
+    const db = createTestD1();
+    await seedD1Pins(db);
+    const now = Date.now();
+    await insertGarage(db, { id: 'garage-mixed', name: 'Mixed', status: 'approved', createdAt: now, updatedAt: now });
+    await upsertSession(db, {
+      role: 'garage', uid: 'mixed-uid', sessionId: 'garage-session', entityId: 'garage-mixed', garageId: 'garage-mixed',
+      isActive: true, lastActive: now, updatedAt: now
+    });
+    await upsertSession(db, {
+      role: 'admin', uid: 'mixed-uid', sessionId: 'admin-session', entityId: 'auth_pin',
+      isActive: true, lastActive: now, updatedAt: now
+    });
+    await upsertSession(db, {
+      role: 'delegate', uid: 'delegate-uid', sessionId: 'delegate-session', entityId: 'del-1',
+      isActive: true, lastActive: now, updatedAt: now
+    });
+    d1State.db = db;
+    const token = await mint({ uid: 'mixed-uid', role: 'garage', garageId: 'garage-mixed', deviceId: 'garage-session' });
+
+    const response = await fetchJson('POST', '/api/auth/release-session', token, {
+      uid: 'delegate-uid', sessionId: 'delegate-session', role: 'delegate'
+    }, 'garage-session');
+
+    expect(response).toMatchObject({ success: false, error: 'FORBIDDEN: Unauthorized session release' });
+    const target = await db.prepare("SELECT isActive FROM sessions WHERE uid = 'delegate-uid' AND sessionId = 'delegate-session'").first();
+    expect(Number(target?.isActive)).toBe(1);
+  });
 });
