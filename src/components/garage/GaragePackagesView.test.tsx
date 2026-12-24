@@ -180,7 +180,7 @@ describe('GaragePackagesView (view-only)', () => {
     expect(screen.getByLabelText('تجديد الباقة')).toHaveClass('arrive-in');
   });
 
-  it('flies the clicked package price into step one', async () => {
+  it('flies the clicked package price into step one at 10x size for 3 seconds', async () => {
     mockConfig.current = { paymentWalletNumber: '01009876543', supportPhone: '01055556666' };
     const sourceRect = { left: 20, top: 100, width: 80, height: 30, right: 100, bottom: 130, x: 20, y: 100, toJSON: () => ({}) } as DOMRect;
     const targetRect = { left: 220, top: 500, width: 100, height: 20, right: 320, bottom: 520, x: 220, y: 500, toJSON: () => ({}) } as DOMRect;
@@ -190,9 +190,10 @@ describe('GaragePackagesView (view-only)', () => {
       if (this.tagName === 'STRONG') return targetRect;
       return originalGetBoundingClientRect.call(this);
     });
-    (HTMLElement.prototype as any).animate = vi.fn(function () {
+    const animateMock = vi.fn(function (_keyframes: unknown, _options: unknown) {
       return { finished: { catch: () => {} }, cancel: vi.fn(), onfinish: null, oncancel: null };
     });
+    (HTMLElement.prototype as any).animate = animateMock;
 
     try {
       renderView();
@@ -208,7 +209,14 @@ describe('GaragePackagesView (view-only)', () => {
       expect(flight).toHaveAttribute('aria-hidden', 'true');
       expect(flight).toHaveStyle({ zIndex: '120' });
       expect(screen.getByText('٢٠ ج.م')).toHaveStyle({ opacity: '0' });
-      expect((HTMLElement.prototype as any).animate).toHaveBeenCalled();
+      expect(animateMock).toHaveBeenCalled();
+      const [keyframes, options] = animateMock.mock.calls[0] as [
+        Array<{ transform: string }>,
+        { duration: number },
+      ];
+      expect(options.duration).toBe(3000);
+      expect(keyframes.some((frame) => frame.transform.includes('scale(10)'))).toBe(true);
+      expect(keyframes[keyframes.length - 1].transform).toContain('scale(1)');
 
       fireEvent.click(screen.getByRole('tab', { name: 'الأسعار' }));
       expect(document.querySelector('[data-rq-package-price-flight="true"]')).not.toBeInTheDocument();
