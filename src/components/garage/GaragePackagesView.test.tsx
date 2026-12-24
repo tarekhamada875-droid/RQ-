@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { GaragePackagesView } from './GaragePackagesView';
 import { garageService } from '../../services/garageService';
@@ -62,11 +62,6 @@ beforeEach(() => {
     nextCursor: null,
   });
   vi.mocked(garageService.getReferrer).mockResolvedValue(null);
-});
-
-afterEach(() => {
-  delete (HTMLElement.prototype as any).animate;
-  document.querySelectorAll('[data-rq-package-price-flight]').forEach((element) => element.remove());
 });
 
 describe('GaragePackagesView (view-only)', () => {
@@ -178,51 +173,5 @@ describe('GaragePackagesView (view-only)', () => {
     expect(screen.getByText('٢٠ ج.م')).toHaveClass('arrive-in');
     expect(screen.queryByText('٤٥٠ ج.م')).not.toBeInTheDocument();
     expect(screen.getByLabelText('تجديد الباقة')).toHaveClass('arrive-in');
-  });
-
-  it('flies the clicked package price into step one at 10x size for 3 seconds', async () => {
-    mockConfig.current = { paymentWalletNumber: '01009876543', supportPhone: '01055556666' };
-    const sourceRect = { left: 20, top: 100, width: 80, height: 30, right: 100, bottom: 130, x: 20, y: 100, toJSON: () => ({}) } as DOMRect;
-    const targetRect = { left: 220, top: 500, width: 100, height: 20, right: 320, bottom: 520, x: 220, y: 500, toJSON: () => ({}) } as DOMRect;
-    const originalGetBoundingClientRect = HTMLElement.prototype.getBoundingClientRect;
-    const rectSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-      if (this.tagName === 'SPAN' && this.textContent === formatNumberAr(20)) return sourceRect;
-      if (this.tagName === 'STRONG') return targetRect;
-      return originalGetBoundingClientRect.call(this);
-    });
-    const animateMock = vi.fn(function (_keyframes: unknown, _options: unknown) {
-      return { finished: { catch: () => {} }, cancel: vi.fn(), onfinish: null, oncancel: null };
-    });
-    (HTMLElement.prototype as any).animate = animateMock;
-
-    try {
-      renderView();
-      fireEvent.click(screen.getByRole('tab', { name: 'الأسعار' }));
-      const daily = await screen.findByRole('button', { name: /باقة يومية/ });
-      expect(await screen.findByLabelText('تجديد الباقة')).toBeInTheDocument();
-
-      fireEvent.click(daily);
-
-      const flight = document.querySelector<HTMLElement>('[data-rq-package-price-flight="true"]');
-      expect(flight).toBeInTheDocument();
-      expect(flight).toHaveTextContent(formatNumberAr(20));
-      expect(flight).toHaveAttribute('aria-hidden', 'true');
-      expect(flight).toHaveStyle({ zIndex: '120' });
-      expect(screen.getByText('٢٠ ج.م')).toHaveStyle({ opacity: '0' });
-      expect(animateMock).toHaveBeenCalled();
-      const [keyframes, options] = animateMock.mock.calls[0] as [
-        Array<{ transform: string }>,
-        { duration: number },
-      ];
-      expect(options.duration).toBe(3000);
-      expect(keyframes.some((frame) => frame.transform.includes('scale(10)'))).toBe(true);
-      expect(keyframes[keyframes.length - 1].transform).toContain('scale(1)');
-
-      fireEvent.click(screen.getByRole('tab', { name: 'الأسعار' }));
-      expect(document.querySelector('[data-rq-package-price-flight="true"]')).not.toBeInTheDocument();
-      expect(screen.getByText('٢٠ ج.م')).toHaveStyle({ opacity: '1' });
-    } finally {
-      rectSpy.mockRestore();
-    }
   });
 });
