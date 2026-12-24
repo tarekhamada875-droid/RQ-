@@ -226,10 +226,25 @@ export async function deactivateExpiredSessions(db: D1Db, idleExpiryMs: number, 
  */
 const DEACTIVATED_INDEX_RETENTION_MS = 24 * 60 * 60 * 1000;
 
-export async function deleteExpiredSessionIndex(db: D1Db, now = Date.now()): Promise<number> {
+export async function deleteExpiredSessionIndex(db: D1Db, now = Date.now(), limit?: number): Promise<number> {
+  if (limit !== undefined && limit <= 0) return 0;
+  const retentionCutoff = now - DEACTIVATED_INDEX_RETENTION_MS;
+  if (limit === undefined) {
+    return runStmt(
+      db,
+      'DELETE FROM session_index WHERE isActive = 0 AND lastActive IS NOT NULL AND lastActive <= ?',
+      retentionCutoff
+    );
+  }
   return runStmt(
     db,
-    'DELETE FROM session_index WHERE isActive = 0 AND lastActive IS NOT NULL AND lastActive <= ?',
-    now - DEACTIVATED_INDEX_RETENTION_MS
+    `DELETE FROM session_index WHERE id IN (
+       SELECT id FROM session_index
+       WHERE isActive = 0 AND lastActive IS NOT NULL AND lastActive <= ?
+       ORDER BY lastActive, id
+       LIMIT ?
+     )`,
+    retentionCutoff,
+    limit
   );
 }

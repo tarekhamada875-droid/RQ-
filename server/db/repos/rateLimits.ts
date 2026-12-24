@@ -51,7 +51,19 @@ export async function consumeFinancialRateLimit(
   return count <= maxRequests;
 }
 
-export async function deleteExpiredRateLimits(db: D1Db, now = Date.now()): Promise<number> {
-  const result = await db.prepare('DELETE FROM rate_limits WHERE expiresAt <= ?').bind(now).run();
+export async function deleteExpiredRateLimits(db: D1Db, now = Date.now(), limit?: number): Promise<number> {
+  if (limit !== undefined && limit <= 0) return 0;
+  if (limit === undefined) {
+    const result = await db.prepare('DELETE FROM rate_limits WHERE expiresAt <= ?').bind(now).run();
+    return Number(result?.meta?.changes ?? 0);
+  }
+  const result = await db.prepare(
+    `DELETE FROM rate_limits WHERE id IN (
+       SELECT id FROM rate_limits
+       WHERE expiresAt <= ?
+       ORDER BY expiresAt, id
+       LIMIT ?
+     )`
+  ).bind(now, limit).run();
   return Number(result?.meta?.changes ?? 0);
 }
