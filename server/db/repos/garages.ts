@@ -296,3 +296,12 @@ export async function searchGaragesByPrefix(
     .all();
   return (result.results || []).map((row) => ({ id: String(row.id), ...rowToDoc(row, GARAGE_DOC_SPEC) }));
 }
+
+export async function listGaragesMissingNameKey(
+  db: D1Db
+): Promise<Array<Row & { id: string }>> {
+  const result = await db
+    .prepare("SELECT * FROM garages WHERE (nameKey IS NULL OR nameKey = '') AND name IS NOT NULL")
+    .all();
+  return (result.results || []).map((row) => ({ id: String(row.id), ...rowToDoc(row, GARAGE_DOC_SPEC) }));
+}
