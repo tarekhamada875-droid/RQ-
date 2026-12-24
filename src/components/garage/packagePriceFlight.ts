@@ -16,8 +16,7 @@ export interface PackagePriceFlightHandle {
   readonly sweep: () => void;
 }
 
-export const PACKAGE_PRICE_FLIGHT_MS = 3000;
-export const PACKAGE_PRICE_FLIGHT_SCALE = 10;
+export const PACKAGE_PRICE_FLIGHT_MS = 260;
 
 const supportsPackagePriceFlight = (): boolean =>
   typeof document !== 'undefined'
@@ -73,27 +72,18 @@ export function launchPackagePriceFlight(
 
   const deltaX = targetRect.left + targetRect.width / 2 - origin.left - origin.width / 2;
   const deltaY = targetRect.top + targetRect.height / 2 - origin.top - origin.height / 2;
+  const scale = Math.max(0.2, Math.min(1, targetRect.height / origin.height));
 
   try {
     const animation = element.animate(
       [
         { transform: 'translate3d(0,0,0) scale(1)', opacity: 1 },
         {
-          transform: `translate3d(${deltaX * 0.08}px,${deltaY * 0.08 - 12}px,0) scale(${PACKAGE_PRICE_FLIGHT_SCALE})`,
+          transform: `translate3d(${deltaX * 0.55}px,${deltaY * 0.55 - 24}px,0) scale(${1 + (scale - 1) * 0.55})`,
           opacity: 1,
-          offset: 0.12,
+          offset: 0.55,
         },
-        {
-          transform: `translate3d(${deltaX * 0.82}px,${deltaY * 0.82 - 24}px,0) scale(${PACKAGE_PRICE_FLIGHT_SCALE})`,
-          opacity: 1,
-          offset: 0.72,
-        },
-        {
-          transform: `translate3d(${deltaX}px,${deltaY}px,0) scale(1)`,
-          opacity: 1,
-          offset: 0.92,
-        },
-        { transform: `translate3d(${deltaX}px,${deltaY}px,0) scale(1)`, opacity: 0 },
+        { transform: `translate3d(${deltaX}px,${deltaY}px,0) scale(${scale})`, opacity: 0 },
       ],
       {
         duration: PACKAGE_PRICE_FLIGHT_MS,
