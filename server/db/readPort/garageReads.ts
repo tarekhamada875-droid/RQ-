@@ -6,7 +6,7 @@
  * handler only chooses the backend and wraps it in c.json.
  */
 import type { D1Db, Row } from '../repos/rows';
-import { getGarageDoc, listGaragesPage, searchGaragesByPrefix, updateGarageFields } from '../repos/garages';
+import { getGarageDoc, listGaragesMissingNameKey, listGaragesPage, searchGaragesByPrefix } from '../repos/garages';
 import { getMaintainedSummaryDocs } from '../repos/maintainedSummary';
 import { isUsableMaintainedSummary, readMaintainedCount } from '../../workerMaintenance';
 import { safeDateMillis } from '../../workerReadHelpers';
@@ -17,12 +17,20 @@ export type DoorResult =
   | { ok: true; payload: Row }
   | { ok: false; error: string; status: number };
 
+function deriveNameKey(garage: Row): void {
+  if (!garage.nameKey && typeof garage.name === 'string' && garage.name) {
+    const nameKey = normalizeArabicNameKey(garage.name);
+    if (nameKey) garage.nameKey = nameKey;
+  }
+}
+
 /** GET /api/garages/:id — full doc passthrough; null maps to GARAGE_NOT_FOUND. */
 export async function garageDetailDoor(
   db: D1Db,
   id: string
 ): Promise<{ garage: Row } | null> {
   const garage = await getGarageDoc(db, id);
+  if (garage) deriveNameKey(garage);
   return garage ? { garage } : null;
 }
 
@@ -36,6 +44,15 @@ export async function garageSearchDoor(
   prefix: string
 ): Promise<{ garages: Row[]; hasMore: boolean; nextCursor: string | null }> {
   const rows = await searchGaragesByPrefix(db, field, prefix, SEARCH_PAGE_SIZE);
+  if (field === 'nameKey') {
+    const legacyRows = await listGaragesMissingNameKey(db);
+    for (const garage of legacyRows) {
+      deriveNameKey(garage);
+      if (typeof garage.nameKey === 'string' && garage.nameKey.startsWith(prefix)) {
+        rows.push(garage);
+      }
+    }
+  }
   const garages = rows
     .filter((doc) => doc.status !== 'pending')
     .sort((a, b) => safeDateMillis(b.createdAt) - safeDateMillis(a.createdAt))
@@ -45,8 +62,8 @@ export async function garageSearchDoor(
 
 /**
  * GET /api/garages page mode — the paged list plus the two per-garage
- * touches the Firestore path applies: the opportunistic nameKey backfill
- * for pre-#990 docs, and the maintained-summary carsInside override
+ * touches the Firestore path applies: legacy nameKey derivation for
+ * pre-#990 docs, and the maintained-summary carsInside override
  * (ISSUE 3 — the doc-stored counter drifts; the transactionally maintained
  * one is authoritative, floored at zero).
  */
@@ -64,16 +81,7 @@ export async function garageListPageDoor(
       .map((summary) => [String(summary.garageId), summary] as const)
   );
   for (const garage of garages) {
-    if (!garage.nameKey && typeof garage.name === 'string' && garage.name) {
-      const healedNameKey = normalizeArabicNameKey(garage.name);
-      if (healedNameKey) {
-        garage.nameKey = healedNameKey;
-        // The Firestore path backfills via waitUntil (fire-and-forget). The
-        // D1 write is a single indexed UPDATE; doing it inline keeps the
-        // same eventual state and never fails the list.
-        await updateGarageFields(db, String(garage.id), { nameKey: healedNameKey }).catch(() => {});
-      }
-    }
+    deriveNameKey(garage);
     const summary = summaries.get(String(garage.id));
     if (summary && isUsableMaintainedSummary(summary, ['carsInside'])) {
       garage.carsInside = readMaintainedCount(summary, 'carsInside');

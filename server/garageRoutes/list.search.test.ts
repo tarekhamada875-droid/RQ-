@@ -7,6 +7,7 @@ vi.mock('../sessionInfrastructure', () => ({
 
 import { registerGarageList } from './list';
 import { createTestD1 } from '../db/testD1';
+import { normalizeArabicNameKey } from '../garageIdentity';
 
 const handler = (() => {
   const capturedHandlers: any[] = [];
@@ -99,5 +100,37 @@ describe('GET /api/garages — server-side admin search (Phase 3)', () => {
     const res = await handler(c);
 
     expect(res.body.garages.map((g: any) => g.id)).toEqual(['g-mine']);
+  });
+
+  it('does not write legacy name keys while listing garages', async () => {
+    const db = createTestD1();
+    await seedGarage(db, { id: 'g-legacy', name: 'جراج أحمد', nameKey: null, status: 'approved', createdAt: t('2026-12-01T10:00:00Z') });
+    let writes = 0;
+    const originalPrepare = db.prepare.bind(db);
+    (db as any).prepare = (sql: string) => {
+      if (/^\s*UPDATE\s+garages/i.test(sql)) writes += 1;
+      return originalPrepare(sql);
+    };
+
+    const { c } = makeContext('admin', db);
+    const res = await handler(c);
+
+    expect(res.status).toBe(200);
+    expect(writes).toBe(0);
+    expect(res.body.garages[0].nameKey).toBe(normalizeArabicNameKey('جراج أحمد'));
+    const stored = await db.prepare('SELECT nameKey FROM garages WHERE id = ?').bind('g-legacy').first();
+    expect(stored?.nameKey).toBeNull();
+  });
+
+  it('finds legacy garages by normalized name without a backfill', async () => {
+    const db = createTestD1();
+    await seedGarage(db, { id: 'g-legacy', name: 'جراج أحمد', nameKey: null, status: 'approved', createdAt: t('2026-12-01T10:00:00Z') });
+
+    const { c } = makeContext('admin', db, { q: 'جراج احمد' });
+    const res = await handler(c);
+
+    expect(res.body.garages.map((g: any) => g.id)).toEqual(['g-legacy']);
+    const stored = await db.prepare('SELECT nameKey FROM garages WHERE id = ?').bind('g-legacy').first();
+    expect(stored?.nameKey).toBeNull();
   });
 });
