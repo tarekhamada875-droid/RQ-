@@ -20,6 +20,23 @@ export async function getMaintainedSummaryDoc(
   return { docId: String(row.docId), ...rowToDoc(row, MAINTAINED_SUMMARY_DOC_SPEC) };
 }
 
+export async function getMaintainedSummaryDocs(
+  db: D1Db,
+  garageIds: string[],
+  docId: string
+): Promise<Array<Row & { docId: string }>> {
+  if (garageIds.length === 0) return [];
+  const placeholders = garageIds.map(() => '?').join(', ');
+  const result = await db
+    .prepare(`SELECT * FROM maintained_summary WHERE garageId IN (${placeholders}) AND docId = ?`)
+    .bind(...garageIds, docId)
+    .all();
+  return (result.results || []).map((row) => ({
+    docId: String(row.docId),
+    ...rowToDoc(row, MAINTAINED_SUMMARY_DOC_SPEC)
+  }));
+}
+
 /** Test/seed helper: write an explicit summary row (no merge). */
 export async function insertMaintainedSummary(
   db: D1Db,

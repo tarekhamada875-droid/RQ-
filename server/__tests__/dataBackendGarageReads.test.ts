@@ -8,6 +8,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { installD1BackendEnv, type D1BackendTestState, installWorkerTestSessionHeaders } from '../workerTestD1';
 import { createTestD1 } from '../db/testD1';
+import { garageListPageDoor } from '../db/readPort/garageReads';
 import { insertGarage, updateGarageFields } from '../db/repos/garages';
 import { insertMaintainedSummary } from '../db/repos/maintainedSummary';
 import { insertDailyStats } from '../db/repos/dailyStats';
@@ -132,6 +133,23 @@ describe('Phase 3 PR 6 — garage-scoped read doors (D1-only)', () => {
     expect(page2.garages.map((g: any) => g.id)).toEqual(['g1']);
     expect(page2.hasMore).toBe(false);
     expect(page2.garages[0].carsInside).toBe(5);
+  });
+
+  it('batches maintained summary reads for a garage page', async () => {
+    const db = createTestD1();
+    await seedD1All(db);
+    let summaryReads = 0;
+    const originalPrepare = db.prepare.bind(db);
+    (db as any).prepare = (sql: string) => {
+      if (sql.includes('FROM maintained_summary')) summaryReads += 1;
+      return originalPrepare(sql);
+    };
+
+    const page = await garageListPageDoor(db, 3, null, null, 'test');
+
+    expect(page.garages).toHaveLength(3);
+    expect(page.garages.find((garage) => garage.id === 'g1')?.carsInside).toBe(5);
+    expect(summaryReads).toBe(1);
   });
 
   it('GET /api/garages?q= search mode returns results', async () => {
