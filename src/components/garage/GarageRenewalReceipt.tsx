@@ -3,15 +3,18 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeft, Phone } from 'lucide-react';
 import type { GaragePackageOption, GarageReferrer } from '../../services/garageService';
 import { formatNumberAr } from '../../utils/money';
+import { launchPackagePriceFlight, type PackagePriceFlightRequest } from './packagePriceFlight';
 
 interface GarageRenewalReceiptProps {
   option: GaragePackageOption;
   walletNumber: string;
   adminPhone: string;
   referrer: GarageReferrer | null;
+  flightRequest?: PackagePriceFlightRequest | null;
 }
 
 const ARABIC_DIGITS = '٠١٢٣٤٥٦٧٨٩';
@@ -54,11 +57,39 @@ export const GarageRenewalReceipt = ({
   walletNumber,
   adminPhone,
   referrer,
+  flightRequest = null,
 }: GarageRenewalReceiptProps) => {
   const contactPhone = referrer?.phone || adminPhone;
   const contactLabel = referrer ? 'رقم المندوب' : 'رقم الإدارة';
   const step2Label = referrer ? 'اتصل بمندوبك للتفعيل' : 'اتصل بالإدارة للتفعيل';
   const dialablePhone = contactPhone.replace(/\D/g, '');
+  const priceRef = useRef<HTMLElement>(null);
+  const [flyingPriceOptionId, setFlyingPriceOptionId] = useState<string | null>(null);
+
+  useLayoutEffect(() => {
+    if (!flightRequest || flightRequest.optionId !== option.id) {
+      setFlyingPriceOptionId((current) => current === option.id ? null : current);
+      return;
+    }
+    const target = priceRef.current;
+    if (!target) return;
+    const handle = launchPackagePriceFlight(flightRequest, target);
+    if (!handle) {
+      setFlyingPriceOptionId((current) => current === option.id ? null : current);
+      return;
+    }
+    setFlyingPriceOptionId(option.id);
+    let active = true;
+    void handle.landed.then(() => {
+      if (active) setFlyingPriceOptionId((current) => current === option.id ? null : current);
+    });
+    return () => {
+      active = false;
+      handle.sweep();
+    };
+  }, [flightRequest, option.id]);
+
+  const priceIsFlying = flyingPriceOptionId === option.id;
 
   return (
     <section
@@ -82,7 +113,15 @@ export const GarageRenewalReceipt = ({
           <span className="grid h-8 w-8 place-items-center rounded-full bg-[#0d1722] text-[13px] font-extrabold text-[#74e38c]">{'١'}</span>
           <span>
             {'حوّل '}
-            <strong key={option.id} className="arrive-in font-extrabold text-[#12783c]">{`${formatNumberAr(option.priceEgp)} ج.م`}</strong>
+            <strong
+              key={option.id}
+              ref={priceRef}
+              data-renewal-step-one-price="true"
+              className={`font-extrabold text-[#12783c] ${priceIsFlying ? '' : 'arrive-in'}`}
+              style={{ opacity: priceIsFlying ? 0 : 1 }}
+            >
+              {`${formatNumberAr(option.priceEgp)} ج.م`}
+            </strong>
             {' للمحفظة'}
           </span>
         </div>

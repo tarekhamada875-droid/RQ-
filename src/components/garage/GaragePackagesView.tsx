@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { memo, useCallback, useEffect, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import {
   garageService,
@@ -17,6 +17,7 @@ import { useSystemConfig } from '../../hooks/useSystemConfig';
 import { formatNumberAr } from '../../utils/money';
 import { normalizePhone } from '../../utils/plates';
 import { GarageRenewalReceipt } from './GarageRenewalReceipt';
+import type { PackagePriceFlightRequest } from './packagePriceFlight';
 import type { Garage } from '../../types';
 
 interface GaragePackagesViewProps {
@@ -74,6 +75,8 @@ export const GaragePackagesView = memo(({ garage, onClose }: GaragePackagesViewP
   const [salesState, setSalesState] = useState<LoadState>('loading');
   const [referrer, setReferrer] = useState<GarageReferrer | null>(null);
   const [selectedPackageId, setSelectedPackageId] = useState<string | null>(null);
+  const [priceFlight, setPriceFlight] = useState<PackagePriceFlightRequest | null>(null);
+  const packagePriceRefs = useRef(new Map<string, HTMLSpanElement>());
   const systemConfig = useSystemConfig();
 
   useBodyScrollLock();
@@ -121,6 +124,19 @@ export const GaragePackagesView = memo(({ garage, onClose }: GaragePackagesViewP
   const walletNumber = normalizePhone(systemConfig?.paymentWalletNumber ?? '');
   const adminPhone = normalizePhone(systemConfig?.supportPhone ?? '');
   const selectedOption = options.find((option) => option.id === selectedPackageId) ?? options[0] ?? null;
+
+  const selectPackage = (option: GaragePackageOption) => {
+    const source = packagePriceRefs.current.get(option.id);
+    if (source && option.id !== selectedOption?.id) {
+      const rect = source.getBoundingClientRect();
+      setPriceFlight({
+        optionId: option.id,
+        origin: { top: rect.top, left: rect.left, width: rect.width, height: rect.height },
+        text: formatNumberAr(option.priceEgp),
+      });
+    }
+    setSelectedPackageId(option.id);
+  };
 
   const renderState = (
     state: LoadState,
@@ -186,7 +202,10 @@ export const GaragePackagesView = memo(({ garage, onClose }: GaragePackagesViewP
               type="button"
               role="tab"
               aria-selected={tab === item.id}
-              onClick={() => setTab(item.id)}
+              onClick={() => {
+                setTab(item.id);
+                setPriceFlight(null);
+              }}
               className={`tactile-press touch-manipulation py-2.5 rounded-xl text-[13.5px] font-bold outline-none ${
                 tab === item.id
                   ? 'bg-[#0d1722] text-white'
@@ -239,7 +258,7 @@ export const GaragePackagesView = memo(({ garage, onClose }: GaragePackagesViewP
                         type="button"
                         key={option.id}
                         aria-pressed={isSelected}
-                        onClick={() => setSelectedPackageId(option.id)}
+                        onClick={() => selectPackage(option)}
                         className={`tactile-press touch-manipulation relative overflow-hidden rounded-[20px] border-[1.5px] px-2 pb-[18px] pt-7 flex flex-col items-center gap-[7px] text-center ${
                           isSelected
                             ? 'bg-[#0d1722] border-[#74e38c] text-white'
@@ -252,7 +271,16 @@ export const GaragePackagesView = memo(({ garage, onClose }: GaragePackagesViewP
                           </span>
                         )}
                         <span className="mt-1 text-[12.5px] font-bold">{option.name}</span>
-                        <span className="text-[27px] font-extrabold leading-none tabular-nums">{formatNumberAr(option.priceEgp)}</span>
+                        <span
+                          ref={(node) => {
+                            if (node) packagePriceRefs.current.set(option.id, node);
+                            else packagePriceRefs.current.delete(option.id);
+                          }}
+                          data-package-price={option.id}
+                          className="text-[27px] font-extrabold leading-none tabular-nums"
+                        >
+                          {formatNumberAr(option.priceEgp)}
+                        </span>
                         <span className={`text-[11px] font-semibold leading-relaxed ${isSelected ? 'text-[#bdd0df]' : 'text-[#65717e]'}`}>
                           {'ج.م'}
                           {showDaysSeparately && (
@@ -269,6 +297,7 @@ export const GaragePackagesView = memo(({ garage, onClose }: GaragePackagesViewP
                     walletNumber={walletNumber}
                     adminPhone={adminPhone}
                     referrer={referrer}
+                    flightRequest={priceFlight}
                   />
                 )}
               </>
