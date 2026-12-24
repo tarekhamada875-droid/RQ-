@@ -7,7 +7,7 @@
  */
 import type { D1Db, Row } from '../repos/rows';
 import { getGarageDoc, listGaragesPage, searchGaragesByPrefix, updateGarageFields } from '../repos/garages';
-import { getMaintainedSummaryDoc } from '../repos/maintainedSummary';
+import { getMaintainedSummaryDocs } from '../repos/maintainedSummary';
 import { isUsableMaintainedSummary, readMaintainedCount } from '../../workerMaintenance';
 import { safeDateMillis } from '../../workerReadHelpers';
 import { normalizeArabicNameKey } from '../../garageIdentity';
@@ -59,6 +59,10 @@ export async function garageListPageDoor(
 ): Promise<{ garages: Row[]; hasMore: boolean; nextCursor: string | null }> {
   const page = await listGaragesPage(db, pageSize, cursorId, createdByDelegateId);
   const garages = page.docs;
+  const summaries = new Map(
+    (await getMaintainedSummaryDocs(db, garages.map((garage) => String(garage.id)), 'current'))
+      .map((summary) => [String(summary.garageId), summary] as const)
+  );
   for (const garage of garages) {
     if (!garage.nameKey && typeof garage.name === 'string' && garage.name) {
       const healedNameKey = normalizeArabicNameKey(garage.name);
@@ -70,7 +74,7 @@ export async function garageListPageDoor(
         await updateGarageFields(db, String(garage.id), { nameKey: healedNameKey }).catch(() => {});
       }
     }
-    const summary = await getMaintainedSummaryDoc(db, String(garage.id), 'current');
+    const summary = summaries.get(String(garage.id));
     if (summary && isUsableMaintainedSummary(summary, ['carsInside'])) {
       garage.carsInside = readMaintainedCount(summary, 'carsInside');
     }
