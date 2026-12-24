@@ -195,6 +195,12 @@ export async function updateGarageFields(db: D1Db, id: string, fields: Row): Pro
   return runStmt(db, `UPDATE garages SET ${assignments.join(', ')} WHERE id = ?`, ...params);
 }
 
+export function nameKeyBackfillStmt(db: D1Db, id: string, nameKey: string): D1PreparedStatement {
+  return db.prepare(
+    `UPDATE garages SET nameKey = ?, updatedAt = ? WHERE id = ? AND (nameKey IS NULL OR nameKey = '')`
+  ).bind(nameKey, Date.now(), id);
+}
+
 function convertGarageValue(column: string, value: unknown): unknown {
   if (/Json$/.test(column)) return encodeJson(value);
   if (typeof value === 'boolean') return encodeBool(value);
@@ -293,15 +299,6 @@ export async function searchGaragesByPrefix(
   const result = await db
     .prepare(`SELECT * FROM garages WHERE ${field} >= ? AND ${field} <= ? LIMIT ?`)
     .bind(prefix, `${prefix}\uf8ff`, limit)
-    .all();
-  return (result.results || []).map((row) => ({ id: String(row.id), ...rowToDoc(row, GARAGE_DOC_SPEC) }));
-}
-
-export async function listGaragesMissingNameKey(
-  db: D1Db
-): Promise<Array<Row & { id: string }>> {
-  const result = await db
-    .prepare("SELECT * FROM garages WHERE (nameKey IS NULL OR nameKey = '') AND name IS NOT NULL")
     .all();
   return (result.results || []).map((row) => ({ id: String(row.id), ...rowToDoc(row, GARAGE_DOC_SPEC) }));
 }

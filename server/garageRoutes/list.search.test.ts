@@ -102,35 +102,29 @@ describe('GET /api/garages — server-side admin search (Phase 3)', () => {
     expect(res.body.garages.map((g: any) => g.id)).toEqual(['g-mine']);
   });
 
-  it('does not write legacy name keys while listing garages', async () => {
+  it('batches legacy name-key repairs for a garage page', async () => {
     const db = createTestD1();
-    await seedGarage(db, { id: 'g-legacy', name: 'جراج أحمد', nameKey: null, status: 'approved', createdAt: t('2026-12-01T10:00:00Z') });
-    let writes = 0;
-    const originalPrepare = db.prepare.bind(db);
-    (db as any).prepare = (sql: string) => {
-      if (/^\s*UPDATE\s+garages/i.test(sql)) writes += 1;
-      return originalPrepare(sql);
+    await seedGarage(db, { id: 'g-1', name: 'جراج أحمد', nameKey: null, status: 'approved', createdAt: t('2026-12-01T10:00:00Z') });
+    await seedGarage(db, { id: 'g-2', name: 'جراج محمد', nameKey: null, status: 'approved', createdAt: t('2026-12-02T10:00:00Z') });
+    await seedGarage(db, { id: 'g-3', name: 'جراج علي', nameKey: normalizeArabicNameKey('جراج علي'), status: 'approved', createdAt: t('2026-12-03T10:00:00Z') });
+    const batches: unknown[][] = [];
+    const originalBatch = db.batch.bind(db);
+    (db as any).batch = async (statements: unknown[]) => {
+      batches.push(statements);
+      return originalBatch(statements as any);
     };
 
     const { c } = makeContext('admin', db);
     const res = await handler(c);
 
     expect(res.status).toBe(200);
-    expect(writes).toBe(0);
-    expect(res.body.garages[0].nameKey).toBe(normalizeArabicNameKey('جراج أحمد'));
-    const stored = await db.prepare('SELECT nameKey FROM garages WHERE id = ?').bind('g-legacy').first();
-    expect(stored?.nameKey).toBeNull();
-  });
-
-  it('finds legacy garages by normalized name without a backfill', async () => {
-    const db = createTestD1();
-    await seedGarage(db, { id: 'g-legacy', name: 'جراج أحمد', nameKey: null, status: 'approved', createdAt: t('2026-12-01T10:00:00Z') });
-
-    const { c } = makeContext('admin', db, { q: 'جراج احمد' });
-    const res = await handler(c);
-
-    expect(res.body.garages.map((g: any) => g.id)).toEqual(['g-legacy']);
-    const stored = await db.prepare('SELECT nameKey FROM garages WHERE id = ?').bind('g-legacy').first();
-    expect(stored?.nameKey).toBeNull();
+    expect(batches).toHaveLength(1);
+    expect(batches[0]).toHaveLength(2);
+    const rows = await db.prepare('SELECT id, nameKey FROM garages ORDER BY id').all();
+    expect(rows.results?.map((row: any) => row.nameKey)).toEqual([
+      normalizeArabicNameKey('جراج أحمد'),
+      normalizeArabicNameKey('جراج محمد'),
+      normalizeArabicNameKey('جراج علي')
+    ]);
   });
 });
