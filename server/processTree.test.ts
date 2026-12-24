@@ -1,7 +1,15 @@
+import { spawnSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 import { spawnProcessTree, stopProcessTree } from '../tools/process-tree.mjs';
 
-function processGroupExists(pid: number): boolean {
+function processGroupHasLiveProcesses(pid: number): boolean {
+  const result = spawnSync('ps', ['-axo', 'pid=,pgid=,stat='], { encoding: 'utf8' });
+  if (!result.error && result.status === 0) {
+    return result.stdout.split('\n').some(line => {
+      const match = line.match(/^\s*(\d+)\s+(\d+)\s+(\S+)/);
+      return Boolean(match && Number(match[2]) === pid && !match[3].startsWith('Z'));
+    });
+  }
   try {
     process.kill(-pid, 0);
     return true;
@@ -36,7 +44,7 @@ describe('process-tree cleanup', () => {
         });
       });
       await stopProcessTree(child, { graceMs: 1_000, forceMs: 1_000 });
-      expect(processGroupExists(child.pid!)).toBe(false);
+      expect(processGroupHasLiveProcesses(child.pid!)).toBe(false);
     } finally {
       await stopProcessTree(child, { graceMs: 500, forceMs: 1_000 });
     }

@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 export function spawnProcessTree(command, args, options = {}) {
@@ -12,12 +12,18 @@ function processTreeIsRunning(pid) {
   if (!pid) return false;
   try {
     process.kill(process.platform === 'win32' ? pid : -pid, 0);
-    return true;
   } catch (error) {
     if (error.code === 'ESRCH') return false;
     if (error.code === 'EPERM') return true;
     throw error;
   }
+  if (process.platform === 'win32') return true;
+  const result = spawnSync('ps', ['-axo', 'pid=,pgid=,stat='], { encoding: 'utf8' });
+  if (result.error || result.status !== 0) return true;
+  return result.stdout.split('\n').some(line => {
+    const match = line.match(/^\s*(\d+)\s+(\d+)\s+(\S+)/);
+    return Boolean(match && Number(match[2]) === pid && !match[3].startsWith('Z'));
+  });
 }
 
 function signalProcessTree(child, signal) {
