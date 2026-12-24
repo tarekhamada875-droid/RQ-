@@ -3,15 +3,18 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { ArrowLeft, Phone } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Phone } from 'lucide-react';
 import type { GaragePackageOption, GarageReferrer } from '../../services/garageService';
 import { formatNumberAr } from '../../utils/money';
+import { PackagePriceFlightController, type PackagePriceFlightRequest } from './packagePriceFlight';
 
 interface GarageRenewalReceiptProps {
   option: GaragePackageOption;
   walletNumber: string;
   adminPhone: string;
   referrer: GarageReferrer | null;
+  flightRequest?: PackagePriceFlightRequest | null;
 }
 
 const ARABIC_DIGITS = '٠١٢٣٤٥٦٧٨٩';
@@ -49,16 +52,93 @@ const PhoneGroups = ({ value, large = false }: { value: string; large?: boolean 
   );
 };
 
+const DoubleChevron = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+    <polyline points="12 6 6 12 12 18" />
+    <polyline points="19 6 13 12 19 18" />
+  </svg>
+);
+
 export const GarageRenewalReceipt = ({
   option,
   walletNumber,
   adminPhone,
   referrer,
+  flightRequest = null,
 }: GarageRenewalReceiptProps) => {
   const contactPhone = referrer?.phone || adminPhone;
   const contactLabel = referrer ? 'رقم المندوب' : 'رقم الإدارة';
   const step2Label = referrer ? 'اتصل بمندوبك للتفعيل' : 'اتصل بالإدارة للتفعيل';
   const dialablePhone = contactPhone.replace(/\D/g, '');
+  const priceRef = useRef<HTMLElement>(null);
+  const arrowTrackRef = useRef<HTMLSpanElement>(null);
+  const flightControllerRef = useRef<PackagePriceFlightController | null>(null);
+  const landTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [flyingPriceOptionId, setFlyingPriceOptionId] = useState<string | null>(null);
+  const [landedPriceOptionId, setLandedPriceOptionId] = useState<string | null>(null);
+
+  useLayoutEffect(() => {
+    const track = arrowTrackRef.current;
+    if (!track) return;
+    const syncTrackShift = () => {
+      const width = track.clientWidth;
+      if (width > 12) track.style.setProperty('--track-shift', `-${Math.round(width - 12)}px`);
+    };
+    syncTrackShift();
+    window.addEventListener('resize', syncTrackShift);
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(syncTrackShift) : null;
+    observer?.observe(track);
+    return () => {
+      window.removeEventListener('resize', syncTrackShift);
+      observer?.disconnect();
+    };
+  }, []);
+
+  useEffect(() => () => {
+    flightControllerRef.current?.destroy();
+    flightControllerRef.current = null;
+    if (landTimerRef.current) clearTimeout(landTimerRef.current);
+  }, []);
+
+  useLayoutEffect(() => {
+    if (landTimerRef.current) {
+      clearTimeout(landTimerRef.current);
+      landTimerRef.current = null;
+    }
+    setFlyingPriceOptionId(null);
+    setLandedPriceOptionId(null);
+    if (!flightRequest || flightRequest.optionId !== option.id) return;
+    const target = priceRef.current;
+    if (!target) return;
+    let active = true;
+    if (!flightControllerRef.current) flightControllerRef.current = new PackagePriceFlightController();
+    setFlyingPriceOptionId(option.id);
+    const handle = flightControllerRef.current.launch(flightRequest, target, () => {
+      if (!active) return;
+      setFlyingPriceOptionId((current) => current === option.id ? null : current);
+      setLandedPriceOptionId(option.id);
+      if (landTimerRef.current) clearTimeout(landTimerRef.current);
+      landTimerRef.current = setTimeout(() => {
+        setLandedPriceOptionId((current) => current === option.id ? null : current);
+        landTimerRef.current = null;
+      }, 380);
+    });
+    if (!handle) {
+      setFlyingPriceOptionId((current) => current === option.id ? null : current);
+      return;
+    }
+    return () => {
+      active = false;
+      handle.sweep();
+      if (landTimerRef.current) {
+        clearTimeout(landTimerRef.current);
+        landTimerRef.current = null;
+      }
+    };
+  }, [flightRequest, option.id]);
+
+  const priceIsFlying = flyingPriceOptionId === option.id;
+  const priceIsLanded = landedPriceOptionId === option.id;
 
   return (
     <section
@@ -77,26 +157,40 @@ export const GarageRenewalReceipt = ({
         <span className="absolute -left-2.5 -top-2.5 h-5 w-5 rounded-full border-[1.5px] border-[#dde3de] bg-[#f3f5f3]" />
       </div>
 
-      <div className="grid grid-cols-[1fr_30px_1fr] items-start gap-1 text-center">
-        <div className="flex flex-col items-center gap-2 text-[12.5px] font-bold leading-relaxed text-[#0d1722]">
-          <span className="grid h-8 w-8 place-items-center rounded-full bg-[#0d1722] text-[13px] font-extrabold text-[#74e38c]">{'١'}</span>
-          <span>
+      <div className="relative grid grid-cols-2 items-start text-center" dir="rtl">
+        <div className="renewal-step renewal-step-one flex flex-col items-center gap-2 text-[12.5px] font-bold leading-relaxed text-[#0d1722]">
+          <span className="step-number grid h-[38px] w-[38px] place-items-center rounded-full bg-[#0d1722] text-[13px] font-extrabold text-[#74e38c]">{'١'}</span>
+          <span className="step-label">
             {'حوّل '}
-            <strong key={option.id} className="arrive-in font-extrabold text-[#12783c]">{`${formatNumberAr(option.priceEgp)} ج.م`}</strong>
+            <strong
+              key={option.id}
+              ref={priceRef}
+              data-renewal-step-one-price="true"
+              data-renewal-price-slot="true"
+              className={`step-price-slot arrive-in font-extrabold text-[#12783c] ${priceIsLanded ? 'landed' : ''}`}
+              style={{ opacity: priceIsFlying ? 0 : 1, animation: priceIsFlying ? 'none' : undefined }}
+            >
+              {`${formatNumberAr(option.priceEgp)} ج.م`}
+            </strong>
             {' للمحفظة'}
           </span>
         </div>
-        <span className="renewal-arrow-track pointer-events-none mt-3 flex h-3 justify-center text-[#12783c]" aria-hidden="true">
-          <span className="renewal-arrow">
-            <ArrowLeft className="h-3 w-6" />
+        <span
+          ref={arrowTrackRef}
+          data-renewal-arrow-track="true"
+          className="renewal-arrow-track pointer-events-none"
+          aria-hidden="true"
+        >
+          <span className="renewal-arrow renewal-arrow-1">
+            <DoubleChevron />
           </span>
-          <span className="renewal-arrow renewal-arrow-delayed">
-            <ArrowLeft className="h-3 w-6" />
+          <span className="renewal-arrow renewal-arrow-2">
+            <DoubleChevron />
           </span>
         </span>
-        <div className="flex flex-col items-center gap-2 text-[12.5px] font-bold leading-relaxed text-[#0d1722]">
-          <span className="grid h-8 w-8 place-items-center rounded-full bg-[#74e38c] text-[13px] font-extrabold text-[#0d1722]">{'٢'}</span>
-          <span>{step2Label}</span>
+        <div className="renewal-step renewal-step-two flex flex-col items-center gap-2 text-[12.5px] font-bold leading-relaxed text-[#0d1722]">
+          <span className="step-number grid h-[38px] w-[38px] place-items-center rounded-full bg-[#74e38c] text-[13px] font-extrabold text-[#0d1722]">{'٢'}</span>
+          <span className="step-label">{step2Label}</span>
         </div>
       </div>
 

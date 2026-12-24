@@ -810,19 +810,121 @@ input[type="number"]::-webkit-outer-spin-button {
 .arrive-pending { opacity: 0; }
 .arrive-in { animation: arrive-in-kf 140ms ease-out backwards; }
 
-.renewal-arrow-track { position: relative; }
+.pkg-badge {
+  opacity: 0;
+  transform: translateY(4px) scale(0.9);
+  transition: opacity 200ms ease, transform 200ms ease;
+}
+.pkg-card.active .pkg-badge,
+.pkg-card.current .pkg-badge {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+.renewal-step {
+  position: relative;
+  z-index: 3;
+}
+.renewal-step-one .step-number {
+  transform: translateZ(0);
+  animation: launchBeat 0.9s ease-out infinite;
+}
+@keyframes launchBeat {
+  0% { transform: scale(1.09) translateZ(0); }
+  55%, 100% { transform: scale(1) translateZ(0); }
+}
+.step-price-slot {
+  display: inline-block;
+  min-width: 28px;
+  padding: 0 4px;
+  border-radius: 7px;
+  position: relative;
+  transition: transform 220ms ease;
+}
+.step-price-slot.landed {
+  background-color: #74e38c;
+  color: #0d1722;
+  transform: scale(1.22);
+}
+.renewal-arrow-track {
+  position: absolute;
+  top: 0;
+  height: 38px;
+  right: 25%;
+  left: 25%;
+  direction: ltr;
+  overflow: hidden;
+  pointer-events: none;
+  contain: strict;
+  z-index: 1;
+  --track-shift: -140px;
+}
 .renewal-arrow {
   position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  animation: renewal-arrow-flow 1.6s linear infinite;
+  top: 50%;
+  right: 0;
+  width: 24px;
+  height: 20px;
+  margin-top: -10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #198754;
+  opacity: 0;
+  transform: translate3d(0, 0, 0) scale(0.65);
+  animation: magneticChevronGPU 1.8s linear infinite;
 }
-.renewal-arrow-delayed { animation-delay: -0.8s; }
-@keyframes renewal-arrow-flow {
-  0% { opacity: 0; transform: translate3d(8px, 0, 0); }
-  15%, 75% { opacity: 1; }
-  100% { opacity: 0; transform: translate3d(-8px, 0, 0); }
+.renewal-arrow svg {
+  width: 20px;
+  height: 20px;
+  display: block;
+}
+.renewal-arrow-1 { animation-delay: 0s; }
+.renewal-arrow-2 { animation-delay: -0.9s; }
+@keyframes magneticChevronGPU {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.65);
+    opacity: 0;
+  }
+  10% {
+    transform: translate3d(calc(var(--track-shift) * 0.11), 0, 0) scale(0.95);
+    opacity: 1;
+  }
+  22% {
+    transform: translate3d(calc(var(--track-shift) * 0.34), 0, 0) scale(1.08);
+    opacity: 1;
+  }
+  55% {
+    transform: translate3d(calc(var(--track-shift) * 0.52), 0, 0) scale(1.22);
+    opacity: 1;
+  }
+  88% {
+    transform: translate3d(calc(var(--track-shift) * 0.92), 0, 0) scale(0.95);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(var(--track-shift), 0, 0) scale(0.65);
+    opacity: 0;
+  }
+}
+.flying-price {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 120;
+  pointer-events: none;
+  background-color: #0d1722;
+  color: #74e38c;
+  border: 2.5px solid #74e38c;
+  border-radius: 999px;
+  padding: 6px 18px;
+  font-size: 2rem;
+  font-weight: 900;
+  line-height: 1.15;
+  box-shadow: 0 6px 14px rgba(13, 23, 34, 0.24);
+  transform-origin: center center;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translate3d(-9999px, -9999px, 0);
 }
 
 /* Dialogs: spring overshoot via a single cubic-bezier (the slight scale

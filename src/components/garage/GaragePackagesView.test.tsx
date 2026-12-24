@@ -4,7 +4,7 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { GaragePackagesView } from './GaragePackagesView';
 import { garageService } from '../../services/garageService';
 import { formatNumberAr } from '../../utils/money';
@@ -145,14 +145,72 @@ describe('GaragePackagesView (view-only)', () => {
     expect(screen.getByRole('link', { name: 'اتصال' })).toHaveAttribute('href', 'tel:01055556666');
   });
 
-  it('keeps both renewal arrows continuously animated', async () => {
+  it('keeps the demo renewal arrows continuously animated', async () => {
     mockConfig.current = { paymentWalletNumber: '01009876543', supportPhone: '01055556666' };
     renderView();
     fireEvent.click(screen.getByRole('tab', { name: 'الأسعار' }));
 
     const receipt = await screen.findByLabelText('تجديد الباقة');
     expect(receipt.querySelectorAll('.renewal-arrow')).toHaveLength(2);
+    expect(receipt.querySelector('.renewal-arrow-1')).toBeInTheDocument();
+    expect(receipt.querySelector('.renewal-arrow-2')).toBeInTheDocument();
+    expect(receipt.querySelector('.renewal-arrow-track')).toHaveAttribute('data-renewal-arrow-track', 'true');
     expect(receipt.querySelector('.renewal-arrow-track')).toHaveAttribute('aria-hidden', 'true');
+    const track = receipt.querySelector<HTMLElement>('.renewal-arrow-track')!;
+    Object.defineProperty(track, 'clientWidth', { configurable: true, value: 200 });
+    act(() => {
+      window.dispatchEvent(new Event('resize'));
+    });
+    expect(track?.style.getPropertyValue('--track-shift')).toBe('-188px');
+  });
+
+  it('flies the selected price into step one and lands it', async () => {
+    mockConfig.current = { paymentWalletNumber: '01009876543', supportPhone: '01055556666' };
+    const sourceRect = { left: 20, top: 100, width: 80, height: 30, right: 100, bottom: 130, x: 20, y: 100, toJSON: () => ({}) } as DOMRect;
+    const targetRect = { left: 220, top: 500, width: 100, height: 20, right: 320, bottom: 520, x: 220, y: 500, toJSON: () => ({}) } as DOMRect;
+    const originalGetBoundingClientRect = HTMLElement.prototype.getBoundingClientRect;
+    const rectSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this.getAttribute('data-package-price') === 'p1') return sourceRect;
+      if (this.hasAttribute('data-renewal-step-one-price')) return targetRect;
+      return originalGetBoundingClientRect.call(this);
+    });
+    let finishFlight: (() => void) | null = null;
+    const animateMock = vi.fn(function () {
+      const animation = {
+        onfinish: null as null | (() => void),
+        oncancel: null as null | (() => void),
+        cancel: vi.fn(),
+      };
+      finishFlight = () => animation.onfinish?.();
+      return animation;
+    });
+    (HTMLElement.prototype as any).animate = animateMock;
+
+    try {
+      renderView();
+      fireEvent.click(screen.getByRole('tab', { name: 'الأسعار' }));
+      const daily = await screen.findByRole('button', { name: /باقة يومية/ });
+      fireEvent.click(daily);
+
+      await waitFor(() => expect(document.querySelector('[data-rq-package-price-flight="true"]')).toBeInTheDocument());
+      await waitFor(() => expect(animateMock).toHaveBeenCalled());
+      const flyer = document.querySelector<HTMLElement>('[data-rq-package-price-flight="true"]');
+      expect(flyer).toBeInTheDocument();
+      expect(flyer).toHaveTextContent('٢٠');
+      expect(animateMock).toHaveBeenCalled();
+      expect(screen.getByText('٢٠ ج.م')).toHaveStyle({ opacity: '0' });
+
+      await act(async () => {
+        const finish = finishFlight as unknown as () => void;
+        finish();
+      });
+      await waitFor(() => expect(screen.getByText('٢٠ ج.م')).toHaveStyle({ opacity: '1' }));
+      expect(screen.getByText('٢٠ ج.م')).toHaveClass('landed');
+    } finally {
+      rectSpy.mockRestore();
+      delete (HTMLElement.prototype as any).animate;
+      document.querySelectorAll('[data-rq-package-price-flight="true"]').forEach((element) => element.remove());
+    }
   });
 
   it('animates the renewal price when a different plan is selected', async () => {
