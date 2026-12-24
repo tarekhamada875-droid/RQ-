@@ -99,6 +99,21 @@ describe('subscribers repo', () => {
     expect(sub!.status).toBe('expired');
     expect(sub!.startDate).toBe('2026-12-01');
   });
+
+  it('uses the event cursor index without a temporary sort', async () => {
+    const result = await db.prepare(
+      `EXPLAIN QUERY PLAN
+       SELECT e.rowid AS eventRowId, e.eventId, e.eventType, e.aggregateId, s.*
+       FROM events e
+       LEFT JOIN subscribers s ON s.garageId = e.garageId AND s.id = e.aggregateId
+       WHERE e.garageId = ? AND e.aggregateType = 'subscriber' AND e.rowid > ?
+       ORDER BY e.rowid ASC
+       LIMIT ?`
+    ).bind('g1', 0, 51).all();
+    const details = (result.results || []).map((row) => String(row.detail)).join('\n');
+    expect(details).toContain('idx_events_garageAggregate');
+    expect(details).not.toContain('USE TEMP B-TREE FOR ORDER BY');
+  });
 });
 
 describe('dailyStats repo', () => {
