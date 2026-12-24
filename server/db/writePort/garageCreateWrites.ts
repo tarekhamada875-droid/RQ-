@@ -10,7 +10,7 @@
  *   activity log → cached idempotency result.
  */
 import { andGuards, type D1Db, type D1Guard, type Row } from '../repos/rows';
-import { insertGarageStmt, listGaragesMissingNameKey } from '../repos/garages';
+import { insertGarageStmt } from '../repos/garages';
 import { insertActivityLogStmt } from '../repos/activityLogs';
 import { checkPinAvailabilityAcrossAllD1, planEntityPinSaveD1 } from './pinRepo';
 import { incrementAdminSummaryDeltaStmt } from './delegateWrites';
@@ -278,7 +278,7 @@ export interface GarageIdentityConflictD1 {
 /**
  * D1 counterpart of findGarageIdentityConflict — same deterministic order
  * (name conflicts first, then phone; garages before delegates), same
- * normalizeArabicNameKey + raw-name and derived legacy-name fallbacks.
+ * normalizeArabicNameKey + exact raw-name legacy fallback.
  */
 export async function findGarageIdentityConflictD1(
   db: D1Db,
@@ -295,12 +295,6 @@ export async function findGarageIdentityConflictD1(
       if (rawName && rawName !== key) {
         pending.push({ field: 'name', kind: 'garage', rows: await queryLimit(db, 'SELECT * FROM garages WHERE name = ? LIMIT 5', rawName) });
       }
-      const legacyRows = await listGaragesMissingNameKey(db);
-      pending.push({
-        field: 'name',
-        kind: 'garage',
-        rows: legacyRows.filter((row) => normalizeArabicNameKey(row.name) === key)
-      });
     }
   }
 
