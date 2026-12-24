@@ -42,9 +42,9 @@ deleted_classes = ["GarageLiveRoomDurableObject"]
 
 # Nightly maintenance cron for the scheduled handler in
 # server/cloudflareWorker.ts (growth cleanup + anonymous-auth cleanup).
-# Four daily ticks: exactly two land inside the Africa/Cairo cleanup windows
-# across the UTC+2/UTC+3 DST change; the other two are no-ops rejected by the
-# in-code self-gates, which remain the source of truth. Do not drop this cron
-# while those cleanups depend on it.
+# Four daily UTC ticks provide DST coverage. The Cairo gate in
+# server/growthCleanup.ts admits one effective run per day in the pinned
+# winter/summer schedules and remains the source of truth. Do not drop this
+# cron while those cleanups depend on it.
 [triggers]
 crons = ["0 1 * * *", "30 1 * * *", "0 2 * * *", "30 2 * * *"]

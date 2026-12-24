@@ -16,6 +16,7 @@ import { idempotencyRecordId } from './db/repos/idempotency';
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe('nightly maintenance cron', () => {
@@ -97,6 +98,55 @@ describe('nightly maintenance cron', () => {
     expect(idemLeft.results?.map((r: any) => r.id)).toEqual([liveId]);
     const logsLeft = await db.prepare('SELECT id FROM activity_logs').all();
     expect(logsLeft.results?.map((r: any) => r.id)).toEqual(['log_live']);
+  });
+
+  it('shares one delete budget across cleanup families and drains the backlog on a later run', async () => {
+    const db = createTestD1();
+    const now = Date.now();
+    const expired = now - 1000;
+    await upsertSessionIndex(db, {
+      id: 'expired-index', uid: 'stale-uid', sessionHash: hashSessionId('stale-sess'), role: 'delegate',
+      entityCollection: 'delegates', entityId: 'del-1', isActive: false,
+      lastActive: now - 25 * 60 * 60 * 1000, updatedAt: now
+    });
+    await db.prepare(
+      'INSERT INTO idempotency_records (id, endpoint, createdAt, expiresAt) VALUES (?, ?, ?, ?)'
+    ).bind('expired-idem', '/api/x', now - 1000, expired).run();
+    await insertActivityLog(db, {
+      id: 'expired-log', garageId: 'g-1', actionType: 'checkin', timestamp: expired,
+      expireAt: expired, payload: {}, createdAt: expired
+    });
+    await db.prepare(
+      'INSERT INTO rate_limits (id, count, resetAt, expiresAt) VALUES (?, ?, ?, ?)'
+    ).bind('fin:expired', 1, expired, expired).run();
+
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const run = async () => {
+      const waitUntil = vi.fn((promise: Promise<unknown>) => promise);
+      await scheduled(
+        {},
+        { DB: db, CLEANUP_DELETE_BUDGET_PER_RUN: '2' },
+        { waitUntil },
+        new Date(Date.UTC(2026, 0, 15, 2, 2))
+      );
+      await (waitUntil.mock.calls[0]?.[0] as Promise<unknown>);
+    };
+    const remaining = async () => {
+      const [index, idem, logs, rates] = await Promise.all([
+        db.prepare('SELECT id FROM session_index').all(),
+        db.prepare('SELECT id FROM idempotency_records').all(),
+        db.prepare('SELECT id FROM activity_logs').all(),
+        db.prepare('SELECT id FROM rate_limits').all()
+      ]);
+      return [index, idem, logs, rates].reduce((total, result) => total + (result.results?.length ?? 0), 0);
+    };
+
+    await run();
+    expect(await remaining()).toBe(2);
+    expect(warning.mock.calls.some(([message]) => message === '[Worker Cleanup] CAP REACHED')).toBe(true);
+
+    await run();
+    expect(await remaining()).toBe(0);
   });
 
   it('leaves D1 sessions untouched outside the cleanup window', async () => {

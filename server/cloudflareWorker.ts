@@ -23,6 +23,7 @@ import { registerSessionRoutes } from './workerSessionRoutes';
 import { enforceWorkerFinancialRateLimit } from './financialRateLimit';
 import { sweepExpiredSessionsD1 } from './db/writePort/sessionWrites';
 import { runNightlyTtlCleanupD1 } from './db/writePort/ttlCleanupWrites';
+import { CleanupDeleteBudget } from './db/writePort/cleanupBudget';
 import { registerFoundationRoutes } from './workerFoundationRoutes';
 
 export { PinRateLimiterDurableObject } from './workerPinRateLimiter';
@@ -268,13 +269,16 @@ export async function scheduled(_event: unknown, env: { CLEANUP_DELETE_BUDGET_PE
   const d1 = env.DB;
   if (!d1) return; // No D1 binding — cron is a no-op (D1 is the only backend).
 
-  // D1 sweeps: expired sessions flip inactive, then the nightly index
-  // retention delete runs. Both statements are idempotent.
+  const budget = new CleanupDeleteBudget(env.CLEANUP_DELETE_BUDGET_PER_RUN);
   try {
-    ctx.waitUntil(Promise.all([
-      sweepExpiredSessionsD1(d1, SESSION_IDLE_EXPIRY_MS),
-      runNightlyTtlCleanupD1(d1)
-    ]).catch(() => undefined));
+    ctx.waitUntil((async () => {
+      const cleanupNow = Date.now();
+      await sweepExpiredSessionsD1(d1, SESSION_IDLE_EXPIRY_MS, cleanupNow, budget);
+      await runNightlyTtlCleanupD1(d1, cleanupNow, budget);
+      if (budget.capReached) {
+        console.warn('[Worker Cleanup] CAP REACHED', { remaining: budget.remaining });
+      }
+    })().catch(() => undefined));
   } catch {
     // Cleanup is best-effort; never surface cron failures.
   }

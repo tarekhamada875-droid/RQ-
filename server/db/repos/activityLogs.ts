@@ -82,8 +82,22 @@ export async function listActivityByGarage(db: D1Db, garageId: string, limit = 5
 }
 
 /** Nightly cron TTL delete — backed by idx_activity_expire. */
-export async function deleteExpiredActivityLogs(db: D1Db, now = Date.now()): Promise<number> {
-  return runStmt(db, 'DELETE FROM activity_logs WHERE expireAt IS NOT NULL AND expireAt <= ?', now);
+export async function deleteExpiredActivityLogs(db: D1Db, now = Date.now(), limit?: number): Promise<number> {
+  if (limit !== undefined && limit <= 0) return 0;
+  if (limit === undefined) {
+    return runStmt(db, 'DELETE FROM activity_logs WHERE expireAt IS NOT NULL AND expireAt <= ?', now);
+  }
+  return runStmt(
+    db,
+    `DELETE FROM activity_logs WHERE id IN (
+       SELECT id FROM activity_logs
+       WHERE expireAt IS NOT NULL AND expireAt <= ?
+       ORDER BY expireAt, id
+       LIMIT ?
+     )`,
+    now,
+    limit
+  );
 }
 
 export async function countActivityLogs(db: D1Db, garageId: string): Promise<number> {

@@ -54,7 +54,7 @@ Monthly subscribers are a garage subcollection (`subscribers` table): plate (imm
 ## Data retention
 
 - `activity_logs` is a ROLLING 30-DAY WINDOW (every write through `server/activityLogWriter.ts` stamps `expireAt`); the nightly cleanup deletes expired rows. Money/audit records live in package-sale rows and domain events, which never expire.
-- The nightly cron (4 ticks, Cairo 01:00–02:30) drives the growth cleanup with a shared per-run delete budget (default 1,200 — see `wrangler.deploy.toml`).
+- The nightly cron uses four UTC ticks with the Cairo gate in `server/growthCleanup.ts`; the gate currently admits one effective run per day at Cairo 04:00 in the pinned winter/summer schedules. Each run shares a configurable hard-delete budget (default 1,200) across `session_index`, `idempotency_records`, `activity_logs`, and `rate_limits`; expired rows beyond the budget remain for later runs.
 - The `events` ledger keeps only money notes (subscriber lifecycle incl. `subscriber_deleted` — consumed by the delta sync —, package ops, settlements, deletions). It is never swept by the app; retention/export for admin exists via `GET /api/admin/events/retention|export`.
 - `daily_stats` and `maintained_summary` receive **no new writes** in the package model (legacy stock only); the notebook is the live source for visit aggregates.
 

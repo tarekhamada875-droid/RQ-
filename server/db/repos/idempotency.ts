@@ -153,8 +153,22 @@ export async function saveIdempotencyResult(db: D1Db, id: string, result: unknow
   await saveIdempotencyResultStmt(db, id, result).run();
 }
 
-export async function deleteExpiredIdempotencyRecords(db: D1Db, now = Date.now()): Promise<number> {
-  return runStmt(db, 'DELETE FROM idempotency_records WHERE expiresAt <= ?', now);
+export async function deleteExpiredIdempotencyRecords(db: D1Db, now = Date.now(), limit?: number): Promise<number> {
+  if (limit !== undefined && limit <= 0) return 0;
+  if (limit === undefined) {
+    return runStmt(db, 'DELETE FROM idempotency_records WHERE expiresAt <= ?', now);
+  }
+  return runStmt(
+    db,
+    `DELETE FROM idempotency_records WHERE id IN (
+       SELECT id FROM idempotency_records
+       WHERE expiresAt <= ?
+       ORDER BY expiresAt, id
+       LIMIT ?
+     )`,
+    now,
+    limit
+  );
 }
 
 export async function getIdempotencyRecord(db: D1Db, id: string): Promise<Row | null> {

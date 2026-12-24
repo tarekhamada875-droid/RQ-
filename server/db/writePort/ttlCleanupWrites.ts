@@ -11,6 +11,7 @@ import { deleteExpiredActivityLogs } from '../repos/activityLogs';
 import { deleteExpiredIdempotencyRecords } from '../repos/idempotency';
 import { deleteExpiredRateLimits } from '../repos/rateLimits';
 import type { D1Db } from '../repos/rows';
+import { CleanupDeleteBudget } from './cleanupBudget';
 
 export interface NightlyTtlCleanupResult {
   idempotencyDeleted: number;
@@ -18,9 +19,17 @@ export interface NightlyTtlCleanupResult {
   rateLimitsDeleted: number;
 }
 
-export async function runNightlyTtlCleanupD1(db: D1Db, now = Date.now()): Promise<NightlyTtlCleanupResult> {
-  const idempotencyDeleted = await deleteExpiredIdempotencyRecords(db, now);
-  const activityLogsDeleted = await deleteExpiredActivityLogs(db, now);
-  const rateLimitsDeleted = await deleteExpiredRateLimits(db, now);
+export async function runNightlyTtlCleanupD1(
+  db: D1Db,
+  now = Date.now(),
+  budget?: CleanupDeleteBudget
+): Promise<NightlyTtlCleanupResult> {
+  const activeBudget = budget ?? new CleanupDeleteBudget();
+  const idempotencyDeleted = await deleteExpiredIdempotencyRecords(db, now, activeBudget.currentLimit());
+  activeBudget.consume(idempotencyDeleted);
+  const activityLogsDeleted = await deleteExpiredActivityLogs(db, now, activeBudget.currentLimit());
+  activeBudget.consume(activityLogsDeleted);
+  const rateLimitsDeleted = await deleteExpiredRateLimits(db, now, activeBudget.currentLimit());
+  activeBudget.consume(rateLimitsDeleted);
   return { idempotencyDeleted, activityLogsDeleted, rateLimitsDeleted };
 }

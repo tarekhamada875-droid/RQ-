@@ -27,6 +27,7 @@ import {
 import { hashSessionId } from '../../auth/sessionMarkers';
 import { canAuthenticateGarageAccount } from '../../domain/authorization';
 import type { WorkerUser } from '../../cloudflareWorker';
+import { CleanupDeleteBudget } from './cleanupBudget';
 
 /**
  * Single source of truth for the role → collections mapping (the Firestore
@@ -225,15 +226,18 @@ export async function invalidateAllSessionsD1(db: D1Db, now = Date.now()): Promi
 export async function sweepExpiredSessionsD1(
   db: D1Db,
   idleExpiryMs: number,
-  now = Date.now()
+  now = Date.now(),
+  budget?: CleanupDeleteBudget
 ): Promise<{ deactivated: number; deactivatedIndex: number; deletedIndex: number }> {
+  const activeBudget = budget ?? new CleanupDeleteBudget();
   const deactivated = await deactivateExpiredSessions(db, idleExpiryMs, now);
   const deactivatedIndex = await runStmt(
     db,
     'UPDATE session_index SET isActive = 0, updatedAt = ? WHERE isActive = 1 AND lastActive IS NOT NULL AND lastActive <= ?',
     now, now - idleExpiryMs
   );
-  const deletedIndex = await deleteExpiredSessionIndex(db, now);
+  const deletedIndex = await deleteExpiredSessionIndex(db, now, activeBudget.currentLimit());
+  activeBudget.consume(deletedIndex);
   return { deactivated, deactivatedIndex, deletedIndex };
 }
 

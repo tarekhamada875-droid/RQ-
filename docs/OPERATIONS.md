@@ -33,18 +33,20 @@ Verify Worker health/version (`/api/health`, `/api/version`), Pages deployment, 
 
 Operation traces should have a bounded retention policy. The nightly D1 cleanup sweep handles `activity_logs` (30-day `expireAt`) and `idempotency_records` (24h expiry) automatically; monitor D1 storage growth in the Cloudflare dashboard.
 
-## Nightly cleanup capacity (D4, 2026-11-30)
+## Nightly cleanup capacity
 
-Every record family has a lifecycle. The Worker's growth cleanup runs once a day (Cairo 01:00–02:30, 4 cron ticks), deletes at most 12 pages × 450 docs per family per invocation, and shares ONE per-run delete budget (default 1,200 deletes) so a backlog can never eat the production write quota. Families drain in priority order (recurring growth first, one-time legacy stock last). When a family cannot finish, the run logs a `[Worker Cleanup] CAP REACHED` warning naming it — investigate, do not ignore.
+The Worker uses the existing four UTC cron ticks plus the Cairo gate in `server/growthCleanup.ts`; the gate currently admits one effective run per day at Cairo 04:00 in the pinned winter/summer schedules.
 
-| Family | Written today (package model) | Growth | Worker capacity/day | Long-term deleter |
-|---|---|---|---|---|
-| `idempotency_records` | money ops only (packages, subscribers, settlements) | ~tens–hundreds/day | ≤6,000/day | TTL policy on `expiresAt` (recommended — quota-free deletes) |
-| `activity_logs` | money ops only | ~tens/day | ≤6,000/day | TTL policy on `expireAt` (primary mechanism; enable once) |
-| `session_index` | one doc per device + PIN pair | ~100–500/day | ≤6,000/day | worker 90-day sweep |
-| `daily_stats` / `maintained_summary` | **none** — legacy stock only since the notebook model | 0 new | ≤6,000/day | one-time stock; nothing reads new rows |
-| `garages/{id}/vehicles` legacy shells | none since 2026-11-30 | 0 | ≤6,000/day | drains, then idles |
-| `events` | money notes only — **never swept** (incl. `subscriber_deleted`, consumed by the delta sync) | low | — | keep forever by design; admin export available |
+Each run has ONE shared hard-delete budget, default 1,200 and configurable with `CLEANUP_DELETE_BUDGET_PER_RUN`. The scheduled handler runs session cleanup and TTL cleanup sequentially. The budget is shared by:
+
+- `session_index`: deactivated rows past the 24-hour retention window;
+- `idempotency_records`: rows past `expiresAt`;
+- `activity_logs`: rows past `expireAt` (the 30-day rolling window);
+- `rate_limits`: rows past `expiresAt`.
+
+Each delete is limited in SQL. If the budget is exhausted, remaining expired rows are not hard-deleted until later runs, and `[Worker Cleanup] CAP REACHED` is logged. Session deactivation and session lifetime rules are unchanged. Cleanup never deletes phone-local visits, garages, subscribers, packages, sales, events, or delegate earnings.
+
+The default is a safety setting, not a product rule. Raise `CLEANUP_DELETE_BUDGET_PER_RUN` only after monitoring D1 usage and the cleanup backlog.
 
 ## D1 scale-up checklist (H2, 2026-12-11)
 
