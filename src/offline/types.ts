@@ -36,12 +36,12 @@ export interface NotebookGarageProfile {
    */
   packageEndsAt: number | null;
   /**
-   * The server-clock watermark of the last subscriber sync (delta model):
-   * the next online moment asks the server only for subscriber rows changed
-   * after this instant. Null = no subscriber list synced yet (the next sync
-   * is a full one, equivalent to since=0).
+   * Subscriber sync position. subscribersSyncedAt is the legacy server-clock
+   * watermark; subscribersSyncCursor is the optional database event cursor.
+   * Missing values require the next sync to establish a full position.
    */
   subscribersSyncedAt: number | null;
+  subscribersSyncCursor?: number | null;
 }
 
 export interface NotebookCarRecord {

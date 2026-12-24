@@ -204,13 +204,11 @@ export async function getSubscriberDocByPlateRaw(
   return row ? { id: String(row.id), ...rowToDoc(row, SUBSCRIBER_DOC_SPEC) } : null;
 }
 
-// ── Delta-sync helpers (subscription model, 2026-12) ────────────────────────
-// The garage phone asks "what changed since <watermark>?" instead of
-// re-downloading the whole list on every online moment. The watermark is the
-// server clock (ms) the phone last synced at; changed rows are found via
-// COALESCE(updatedAt, createdAt) so legacy rows without a stamped updatedAt
-// still appear. Upserts on the phone are keyed by id, so an overlapping
-// watermark is always safe.
+// ── Notebook subscriber synchronization helpers ─────────────────────────────
+// Full snapshots use COALESCE(updatedAt, createdAt) so legacy rows without a
+// stamped updatedAt still appear. Event-cursor pages below use the event
+// ledger's database row order instead of wall-clock timestamps. This relies
+// on primary-only D1 access; read replication requires session bookmarks.
 
 export interface SubscribersChangedPage {
   docs: Array<Row & { id: string }>;
@@ -249,4 +247,54 @@ export async function listSubscribersChangedPage(
 export async function countSubscribers(db: D1Db, garageId: string): Promise<number> {
   const row = await firstRow(db, 'SELECT COUNT(*) AS n FROM subscribers WHERE garageId = ?', garageId);
   return Number(row?.n ?? 0);
+}
+
+export interface SubscriberEventChange {
+  eventRowId: number;
+  eventId: string;
+  eventType: string;
+  aggregateId: string;
+  subscriber: (Row & { id: string }) | null;
+}
+
+export interface SubscriberEventPage {
+  docs: SubscriberEventChange[];
+  hasMore: boolean;
+  lastEventRowId: number | null;
+}
+
+export async function listSubscriberEventsPage(
+  db: D1Db,
+  garageId: string,
+  afterRowId: number,
+  pageSize: number
+): Promise<SubscriberEventPage> {
+  const result = await db.prepare(
+    `SELECT e.rowid AS eventRowId, e.eventId, e.eventType, e.aggregateId, s.*
+     FROM events e
+     LEFT JOIN subscribers s ON s.garageId = e.garageId AND s.id = e.aggregateId
+     WHERE e.garageId = ? AND e.aggregateType = 'subscriber' AND e.rowid > ?
+     ORDER BY e.rowid ASC
+     LIMIT ?`
+  ).bind(garageId, afterRowId, pageSize + 1).all();
+  const rows = result.results || [];
+  const hasMore = rows.length > pageSize;
+  const pageRows = hasMore ? rows.slice(0, pageSize) : rows;
+  return {
+    docs: pageRows.map((row) => {
+      const { eventRowId, eventId, eventType, aggregateId, ...subscriberRow } = row;
+      const subscriber = subscriberRow.id === null || subscriberRow.id === undefined
+        ? null
+        : { id: String(subscriberRow.id), ...rowToDoc(subscriberRow, SUBSCRIBER_DOC_SPEC) };
+      return {
+        eventRowId: Number(eventRowId),
+        eventId: String(eventId),
+        eventType: String(eventType),
+        aggregateId: String(aggregateId),
+        subscriber
+      };
+    }),
+    hasMore,
+    lastEventRowId: pageRows.length > 0 ? Number(pageRows[pageRows.length - 1].eventRowId) : null
+  };
 }

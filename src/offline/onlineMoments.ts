@@ -9,12 +9,10 @@
  *   1. sync the garage's FLAGS + rates + package expiry from the server
  *      (lock/suspend/delete, hourly/overnight prices, packageEndsAt) —
  *      never counts or revenue, the notebook is the truth for those
- *   2. sync the subscriber list via a WATERMARK DELTA: the phone sends the
- *      server time it last synced at and receives only what changed since
- *      (upserts + deleted ids from the event ledger). First-ever sync runs
- *      the same loop from watermark 0 — the full list, with no cap. A count
- *      reconciliation against the server's active count falls back to a
- *      full replace if the two sides ever disagree.
+ *   2. sync the subscriber list through the event-cursor delta feed. The
+ *      phone persists the cursor and applies upserts and deleted ids in
+ *      database event order. Legacy watermarks and reconciliation failures
+ *      trigger a full replace; the first-ever sync starts at zero with no cap.
  *
  * Rules: never throws, never blocks the UI. A failed step just leaves a
  * note in the summary — the next online moment retries it. No money moves
@@ -101,6 +99,8 @@ async function syncSubscribers(
 ): Promise<{ profile: NotebookGarageProfile; error?: unknown }> {
   const storage = await getNotebook();
   const since = profile.subscribersSyncedAt ?? 0;
+  let requestSyncCursor = profile.subscribersSyncCursor ?? undefined;
+  let syncCursor = profile.subscribersSyncCursor ?? null;
   try {
     let serverTime = 0;
     let activeCount = -1;
@@ -109,14 +109,31 @@ async function syncSubscribers(
     let hasMore = true;
     let firstPage = true;
     while (hasMore) {
-      const page = await getSubscribersDelta(garageId, since, cursor);
-      if (firstPage && since > 0) {
-        for (const id of page.deletedIds) await storage.deleteSubscriberById(id);
-        deletionsTruncated = page.deletionsTruncated;
+      const page = await getSubscribersDelta(garageId, since, cursor, requestSyncCursor);
+      if (page.fullSyncRequired) {
+        const replaced = await fullReplaceSubscribers(garageId);
+        if (replaced.error) return { profile, error: replaced.error };
+        return {
+          profile: {
+            ...profile,
+            subscribersSyncedAt: replaced.serverTime,
+            subscribersSyncCursor: replaced.syncCursor
+          }
+        };
       }
+      if (requestSyncCursor !== undefined || (firstPage && since > 0)) {
+        for (const id of page.deletedIds) await storage.deleteSubscriberById(id);
+      }
+      deletionsTruncated = deletionsTruncated || page.deletionsTruncated;
       for (const subscriber of page.changed) await storage.putSubscriber(subscriberFromDoc(subscriber));
       serverTime = page.serverTime > 0 ? page.serverTime : serverTime;
       activeCount = page.activeCount;
+      if (firstPage || requestSyncCursor !== undefined) {
+        syncCursor = page.syncCursor ?? syncCursor;
+      }
+      if (requestSyncCursor !== undefined) {
+        requestSyncCursor = page.syncCursor ?? requestSyncCursor;
+      }
       cursor = page.nextCursor;
       hasMore = page.hasMore;
       firstPage = false;
@@ -128,34 +145,50 @@ async function syncSubscribers(
     if (deletionsTruncated || localCount !== activeCount) {
       const replaced = await fullReplaceSubscribers(garageId);
       if (replaced.error) return { profile, error: replaced.error };
-      return { profile: { ...profile, subscribersSyncedAt: replaced.serverTime } };
+      return {
+        profile: {
+          ...profile,
+          subscribersSyncedAt: replaced.serverTime,
+          subscribersSyncCursor: replaced.syncCursor
+        }
+      };
     }
 
-    return { profile: { ...profile, subscribersSyncedAt: serverTime } };
+    return {
+      profile: {
+        ...profile,
+        subscribersSyncedAt: serverTime,
+        subscribersSyncCursor: syncCursor
+      }
+    };
   } catch (err) {
     return { profile, error: err };
   }
 }
 
 /** The reconciliation fallback: uncapped full pull, then one wholesale replace. */
-async function fullReplaceSubscribers(garageId: string): Promise<{ serverTime: number; error?: unknown }> {
+async function fullReplaceSubscribers(garageId: string): Promise<{ serverTime: number; syncCursor: number | null; error?: unknown }> {
   const storage = await getNotebook();
   const all: NotebookSubscriber[] = [];
   let cursor: string | null = null;
   let hasMore = true;
   let serverTime = 0;
+  let syncCursor: number | null = null;
+  let firstPage = true;
   try {
     while (hasMore) {
       const page = await getSubscribersDelta(garageId, 0, cursor);
+      if (firstPage) syncCursor = page.syncCursor ?? null;
       for (const subscriber of page.changed) all.push(subscriberFromDoc(subscriber));
       serverTime = page.serverTime > 0 ? page.serverTime : serverTime;
       cursor = page.nextCursor;
       hasMore = page.hasMore;
+      firstPage = false;
     }
     await storage.replaceSubscribers(all);
-    return { serverTime };
+    return { serverTime, syncCursor };
   } catch (err) {
-    return { serverTime, error: err };
+    return { serverTime, syncCursor, error: err };
   }
 }
 

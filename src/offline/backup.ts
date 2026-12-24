@@ -137,6 +137,10 @@ function isValidSubscriber(value: unknown): boolean {
   return isValidSubscriberDateRange({ startDate, endDate });
 }
 
+function isValidSubscriberSyncCursor(value: unknown): boolean {
+  return value === undefined || value === null || (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0);
+}
+
 function isValidProfile(value: unknown): boolean {
   if (value === null) return true;
   if (!isRecord(value) || value.exists !== true) return false;
@@ -149,7 +153,8 @@ function isValidProfile(value: unknown): boolean {
     && isNonNegativeFiniteNumber(value.totalRevenue)
     && isNonNegativeFiniteNumber(value.totalVehiclesOut)
     && isNullableFiniteNumber(value.packageEndsAt)
-    && isNullableFiniteNumber(value.subscribersSyncedAt);
+    && isNullableFiniteNumber(value.subscribersSyncedAt)
+    && isValidSubscriberSyncCursor(value.subscribersSyncCursor);
 }
 
 export function parseBackup(raw: string, expectedGarageId: string): BackupParseResult {
