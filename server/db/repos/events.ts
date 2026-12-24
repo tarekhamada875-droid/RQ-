@@ -151,35 +151,17 @@ export async function listEventsPageAscending(
   return { docs: (hasMore ? rows.slice(0, pageSize) : rows).map(toStoredEvent), hasMore };
 }
 
-export interface SubscriberDeletedIdsResult {
-  ids: string[];
-  truncated: boolean;
+export async function subscriberEventCursorBelongsToGarage(db: D1Db, garageId: string, cursor: number): Promise<boolean> {
+  if (cursor === 0) return true;
+  const row = await firstRow(db, 'SELECT garageId, aggregateType FROM events WHERE rowid = ?', cursor);
+  return row?.garageId === garageId && row?.aggregateType === 'subscriber';
 }
 
-/**
- * Subscriber tombstones for the notebook delta sync: ids hard-deleted after
- * `sinceIso` (ISO string, lexicographic over the ISO occurredAt stamps).
- * Bounded by `limit` — a truncation flag tells the caller to fall back to a
- * full resync instead of guessing.
- */
-export async function subscriberDeletedIdsSince(
-  db: D1Db,
-  garageId: string,
-  sinceIso: string,
-  limit: number
-): Promise<SubscriberDeletedIdsResult> {
-  const result = await db
-    .prepare(
-      `SELECT DISTINCT aggregateId FROM events
-       WHERE garageId = ? AND aggregateType = 'subscriber' AND eventType = 'subscriber_deleted' AND occurredAt > ?
-       ORDER BY aggregateId LIMIT ?`
-    )
-    .bind(garageId, sinceIso, limit + 1)
-    .all();
-  const rows = result.results || [];
-  const truncated = rows.length > limit;
-  const ids = (truncated ? rows.slice(0, limit) : rows)
-    .map((row) => String(row.aggregateId))
-    .filter((id) => id.length > 0);
-  return { ids, truncated };
+export async function latestSubscriberEventRowId(db: D1Db, garageId: string): Promise<number> {
+  const row = await firstRow(
+    db,
+    "SELECT COALESCE(MAX(rowid), 0) AS cursor FROM events WHERE garageId = ? AND aggregateType = 'subscriber'",
+    garageId
+  );
+  return Number(row?.cursor ?? 0);
 }

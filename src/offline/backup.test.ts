@@ -157,6 +157,21 @@ describe('parseBackup', () => {
     });
   });
 
+  it('accepts a valid event cursor and rejects malformed cursor values', async () => {
+    const storage = createMemoryNotebookStorage();
+    await storage.putGarageProfile({ ...profile, subscribersSyncCursor: 42 });
+    const backup = await buildBackup(storage, GARAGE_ID);
+    expect(parseBackup(JSON.stringify(backup), GARAGE_ID).ok).toBe(true);
+
+    for (const subscribersSyncCursor of [-1, 1.5, '42']) {
+      const result = parseBackup(JSON.stringify({
+        ...backup,
+        profile: { ...profile, subscribersSyncCursor }
+      }), GARAGE_ID);
+      expect(result).toEqual({ ok: false, error: 'not-backup' });
+    }
+  });
+
   it('rejects a backup missing its shelves', () => {
     const raw = JSON.stringify({
       format: BACKUP_FORMAT,

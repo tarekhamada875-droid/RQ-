@@ -55,6 +55,7 @@ Run this the day the D1 free plan starts pinching. Nothing else in the app needs
 1. **Monitor D1 usage** in the Cloudflare dashboard (Workers & Pages → D1 → rq database → Metrics). Watch reads/day and writes/day against the free quotas (5M reads, 100K writes).
 2. **Raise the cleanup budget** in `wrangler.deploy.toml` env (`CLEANUP_DELETE_BUDGET_PER_RUN`, e.g. `1200` → `12000`) and redeploy the Worker so a backlog drains faster.
 3. **Verify within a day**: the `[Worker Cleanup]` log line shows no `CAP REACHED`; D1 metrics show the nightly sweep deletions — none of this changes what phones download.
+4. **Do not enable D1 read replication for subscriber sync** without redesigning the delta route around D1 Sessions API bookmarks. The event cursor assumes primary-only reads.
 
 ## Historical measurements
 

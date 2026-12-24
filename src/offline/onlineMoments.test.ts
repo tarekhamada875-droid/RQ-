@@ -35,6 +35,8 @@ function deltaPage(overrides: Partial<{
   deletionsTruncated: boolean;
   activeCount: number;
   serverTime: number;
+  syncCursor: number | null;
+  fullSyncRequired: boolean;
   nextCursor: string | null;
   hasMore: boolean;
 }> = {}): any {
@@ -44,6 +46,8 @@ function deltaPage(overrides: Partial<{
     deletionsTruncated: false,
     activeCount: 0,
     serverTime: 1_700_000_000_000,
+    syncCursor: null,
+    fullSyncRequired: false,
     nextCursor: null,
     hasMore: false,
     ...overrides
@@ -260,6 +264,75 @@ describe('runOnlineMoment', () => {
 
     const profile = await storage.getGarageProfile();
     expect(profile?.subscribersSyncedAt).toBe(1_700_000_000_000);
+  });
+
+  it('persists and reuses the database event cursor', async () => {
+    await seedProfile(storage, { subscribersSyncedAt: 1_000, subscribersSyncCursor: 7 });
+    mockedGetGarage.mockResolvedValue({ id: garageId, name: 'g', hourlyRate: 25, overnightRate: 120 } as any);
+    mockedGetSubscribers.mockResolvedValue(deltaPage({ activeCount: 0, serverTime: 2_000, syncCursor: 8 }));
+
+    await runOnlineMoment(garageId);
+
+    expect(mockedGetSubscribers).toHaveBeenCalledWith(garageId, 1_000, null, 7);
+    expect(await storage.getGarageProfile()).toMatchObject({
+      subscribersSyncedAt: 2_000,
+      subscribersSyncCursor: 8
+    });
+  });
+
+  it('fully replaces subscribers when a legacy watermark requires resync', async () => {
+    await seedProfile(storage, { subscribersSyncedAt: 1_000 });
+    await storage.putSubscriber({
+      id: 'old', plateNumber: 'old 1', plateNumberRaw: 'old1', startDate: '2026-12-01', endDate: '2026-12-31'
+    });
+    mockedGetGarage.mockResolvedValue({ id: garageId, name: 'g', hourlyRate: 25, overnightRate: 120 } as any);
+    mockedGetSubscribers
+      .mockResolvedValueOnce(deltaPage({
+        fullSyncRequired: true, deletionsTruncated: true, activeCount: 1, serverTime: 2_000, syncCursor: 4
+      }))
+      .mockResolvedValueOnce(deltaPage({
+        changed: [{ id: 's1', plateNumber: 'a 1', plateNumberRaw: 'a1', startDate: '2026-12-01', endDate: '2026-12-31' }],
+        activeCount: 1, serverTime: 3_000, syncCursor: 5
+      }));
+
+    await runOnlineMoment(garageId);
+
+    expect(mockedGetSubscribers.mock.calls[0][1]).toBe(1_000);
+    expect(mockedGetSubscribers.mock.calls[1][1]).toBe(0);
+    expect(await storage.listSubscribers()).toEqual([expect.objectContaining({ id: 's1' })]);
+    expect(await storage.getGarageProfile()).toMatchObject({
+      subscribersSyncedAt: 3_000,
+      subscribersSyncCursor: 5
+    });
+  });
+
+  it('applies deletions on later event pages without triggering an unnecessary full replace', async () => {
+    await seedProfile(storage, { subscribersSyncedAt: 1_000, subscribersSyncCursor: 7 });
+    const subscriber = (id: string, plate: string) => ({
+      id, plateNumber: plate, plateNumberRaw: plate, startDate: '2026-12-01', endDate: '2026-12-31'
+    });
+    await storage.putSubscriber(subscriber('s1', 'a1'));
+    await storage.putSubscriber(subscriber('s2', 'b2'));
+    mockedGetGarage.mockResolvedValue({ id: garageId, name: 'g', hourlyRate: 25, overnightRate: 120 } as any);
+    mockedGetSubscribers
+      .mockResolvedValueOnce(deltaPage({
+        changed: [subscriber('s3', 'c3')], activeCount: 2, serverTime: 2_000, syncCursor: 8,
+        nextCursor: 'page-2', hasMore: true
+      }))
+      .mockResolvedValueOnce(deltaPage({
+        deletedIds: ['s2'], activeCount: 2, serverTime: 3_000, syncCursor: 9
+      }));
+
+    await runOnlineMoment(garageId);
+
+    expect(mockedGetSubscribers).toHaveBeenCalledTimes(2);
+    expect(mockedGetSubscribers.mock.calls[1][2]).toBe('page-2');
+    expect(mockedGetSubscribers.mock.calls[1][3]).toBe(8);
+    expect((await storage.listSubscribers()).map((entry) => entry.id).sort()).toEqual(['s1', 's3']);
+    expect(await storage.getGarageProfile()).toMatchObject({
+      subscribersSyncedAt: 3_000,
+      subscribersSyncCursor: 9
+    });
   });
 
   it('pages the delta until the server says stop (no subscriber cap)', async () => {

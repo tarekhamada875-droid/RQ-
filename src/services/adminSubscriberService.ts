@@ -127,22 +127,26 @@ export interface SubscribersDeltaPage {
   deletionsTruncated: boolean;
   activeCount: number;
   serverTime: number;
+  syncCursor?: number | null;
+  fullSyncRequired?: boolean;
   nextCursor: SubscriberPageCursor;
   hasMore: boolean;
 }
 
 /**
- * One delta page for the notebook sync: rows changed after `sinceMs`
- * (server clock), the ids deleted since then, and the server's active count
- * for reconciliation. sinceMs=0 is the full first page.
+ * One notebook synchronization page. The legacy numeric watermark remains in
+ * the request; an optional event cursor selects database-ordered deltas.
+ * The response also carries the active count and full-resync signal.
  */
 export async function getSubscribersDelta(
   garageId: string,
   sinceMs: number,
-  cursor: SubscriberPageCursor
+  cursor: SubscriberPageCursor,
+  syncCursor?: number | null
 ): Promise<SubscribersDeltaPage> {
   const params = new URLSearchParams({ since: String(Math.max(0, Math.floor(sinceMs))) });
   if (cursor) params.set('cursor', cursor);
+  if (syncCursor !== undefined && syncCursor !== null) params.set('syncCursor', String(syncCursor));
   const data = await apiFetch<{
     success: boolean;
     data: {
@@ -151,6 +155,8 @@ export async function getSubscribersDelta(
       deletionsTruncated: boolean;
       activeCount: number;
       serverTime: number;
+      syncCursor?: number | null;
+      fullSyncRequired?: boolean;
       nextCursor: string | null;
       hasMore: boolean;
     };
@@ -161,6 +167,10 @@ export async function getSubscribersDelta(
     deletionsTruncated: Boolean(data.data?.deletionsTruncated),
     activeCount: Number(data.data?.activeCount ?? 0),
     serverTime: Number(data.data?.serverTime ?? 0),
+    syncCursor: data.data?.syncCursor === undefined || data.data?.syncCursor === null
+      ? null
+      : Number(data.data.syncCursor),
+    fullSyncRequired: Boolean(data.data?.fullSyncRequired),
     nextCursor: data.data?.nextCursor ?? null,
     hasMore: Boolean(data.data?.hasMore),
   };

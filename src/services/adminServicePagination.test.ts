@@ -14,6 +14,7 @@ vi.mock('../utils/serviceErrors', () => ({
 }));
 
 import { adminService } from './adminService';
+import { getSubscribersDelta } from './adminSubscriberService';
 
 const makeSubscriber = (index: number) => ({
   id: `subscriber-${index}`,
@@ -70,5 +71,22 @@ describe('subscriber list cursor pagination via the Worker', () => {
     expect(nextPage.subscribers.map(({ id }) => id)).toEqual(['subscriber-50', 'subscriber-51']);
     expect(nextPage.hasMore).toBe(false);
     expect(nextPage.lastDoc).toBeNull();
+  });
+
+  it('passes the event cursor and maps the full-resync metadata', async () => {
+    apiMocks.apiFetch.mockResolvedValueOnce({
+      success: true,
+      data: {
+        changed: [], deletedIds: [], deletionsTruncated: false, activeCount: 0,
+        serverTime: 2_000, syncCursor: 9, fullSyncRequired: false, nextCursor: null, hasMore: false
+      }
+    });
+
+    const page = await getSubscribersDelta('garage-pagination-test', 1_000, null, 7);
+
+    const requestedUrl = apiMocks.apiFetch.mock.calls[0][0] as string;
+    expect(requestedUrl).toBe('/api/garages/garage-pagination-test/subscribers/delta?since=1000&syncCursor=7');
+    expect(page.syncCursor).toBe(9);
+    expect(page.fullSyncRequired).toBe(false);
   });
 });

@@ -37,13 +37,13 @@ The garage phone runs a **notebook** (`src/offline/`, IndexedDB, memory fallback
 
 1. **Bootstrap (first run):** seed the notebook profile from the server — including the immutable `packageEndsAt`, the ONE money fact the phone keeps. No balance lives on the device, so double-counting money is structurally impossible.
 2. **Flags + rates + expiry sync:** lock/suspend/delete state, hourly/overnight prices, and the package expiry. Both first-run bootstrap and later syncs copy `isDeleting` from the Worker; the notebook never forces it off, so the shared offline check-in/check-out rules enforce an active garage deletion. Never counts or revenue.
-3. **Subscriber delta sync:** the phone sends its watermark (`subscribersSyncedAt`, server clock) and receives only rows changed since (`GET /api/garages/:id/subscribers/delta`) — upserts keyed by id, deleted ids read from the `subscriber_deleted` event ledger (no tombstone table), and the server's active count. A count mismatch or truncated deletions falls back to an uncapped full replace. First-ever sync is the same loop from watermark 0 — no caps anywhere. A failed page keeps the old watermark; the next moment retries cleanly.
+3. **Subscriber delta sync:** the phone sends its legacy watermark (`subscribersSyncedAt`) and, once available, its database event cursor (`subscribersSyncCursor`) to `GET /api/garages/:id/subscribers/delta`. The Worker reads subscriber events in database row order, so a write committing during a sync cannot be skipped because of an older timestamp. Upserts are keyed by id and deleted ids come from the `subscriber_deleted` event ledger. Legacy numeric watermarks, `fullSyncRequired`, a count mismatch, or truncated deletions trigger an uncapped full replace. First-ever sync starts at zero — no caps anywhere. A failed page keeps the old position; the next moment retries cleanly. The event cursor relies on the current primary-only D1 access model; enabling read replication requires redesigning this route around D1 session bookmarks.
 
 A kill switch (`localStorage rq_local_first = '0'`) returns a garage phone to the online-only flow without a redeploy.
 
 ## Subscribers
 
-Monthly subscribers are a garage subcollection (`subscribers` table): plate (immutable), owner name, start/end dates (Cairo day strings). Managed through `POST /api/subscribers/add|renew|update|delete` with idempotency keys; write doors stamp `updatedAt` so the delta sync works. Admin/delegates/garage-scoped reads go through the BFF paginated and delta routes; subscriber PII never leaves authorized garage scope.
+Monthly subscribers are a garage subcollection (`subscribers` table): plate (immutable), owner name, start/end dates (Cairo day strings). Managed through `POST /api/subscribers/add|renew|update|delete` with idempotency keys; write doors stamp `updatedAt` and commit the subscriber event atomically so delta sync can use the event ledger's database row order. Admin/delegates/garage-scoped reads go through the BFF paginated and delta routes; subscriber PII never leaves authorized garage scope.
 
 ## Engineering authority
 

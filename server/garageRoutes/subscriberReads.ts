@@ -62,6 +62,15 @@ app.get('/api/garages/:id/subscribers/delta', requireWorkerAuth, withErrorHandle
   const sinceMs = Number(sinceValue);
   if (!Number.isSafeInteger(sinceMs) || sinceMs < 0) return c.json({ success: false, error: 'INVALID_SINCE' }, 400);
 
+  const syncCursorValue = c.req.query('syncCursor');
+  let syncCursor: number | null = null;
+  if (syncCursorValue !== undefined) {
+    if (!/^\d+$/.test(syncCursorValue)) return c.json({ success: false, error: 'INVALID_SYNC_CURSOR' }, 400);
+    const parsed = Number(syncCursorValue);
+    if (!Number.isSafeInteger(parsed) || parsed < 0) return c.json({ success: false, error: 'INVALID_SYNC_CURSOR' }, 400);
+    syncCursor = parsed;
+  }
+
   if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
   const pageRequest = parsePageRequest(c.req.query('limit'), c.req.query('cursor'), 'garage-subscribers-delta');
   const cursor = pageRequest.cursor
@@ -72,7 +81,11 @@ app.get('/api/garages/:id/subscribers/delta', requireWorkerAuth, withErrorHandle
         id: pageRequest.cursor.documentId
       }
     : null;
-  const payload = await subscribersDeltaDoor(c.env.DB, garageId, sinceMs, pageRequest.pageSize, cursor, pageRequest.scope);
+  if (syncCursor !== null && cursor &&
+      (typeof pageRequest.cursor?.orderValue !== 'number' || !Number.isSafeInteger(cursor.changedAt) || cursor.changedAt < syncCursor)) {
+    return c.json({ success: false, error: 'INVALID_PAGE_CURSOR' }, 400);
+  }
+  const payload = await subscribersDeltaDoor(c.env.DB, garageId, sinceMs, pageRequest.pageSize, cursor, pageRequest.scope, syncCursor);
   return c.json({ success: true, data: payload });
 }, 'Garage'));
 }
