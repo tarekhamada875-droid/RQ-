@@ -3,6 +3,7 @@ import { ChevronRight, Sun, Moon, Check } from 'lucide-react';
 import { useTheme } from '../../utils/ThemeContext';
 import { soundManager } from '../../utils/sounds';
 import { isLightColor } from '../../utils/colors';
+import { DEFAULT_ACCENT_COLOR } from '../../../shared/domain/theme';
 import { FullScreenSheet } from '../ui/FullScreenSheet';
 
 interface AppearanceSettingsModalProps {
@@ -14,7 +15,7 @@ export const AppearanceSettingsModal: React.FC<AppearanceSettingsModalProps> = m
 }) => {
   const { theme, toggleTheme } = useTheme();
 
-  const resolvedActiveColor = '#16a34a';
+  const resolvedActiveColor = DEFAULT_ACCENT_COLOR;
 
   // Fullscreen page styled as a modal dialog: Escape closes it and
   // keyboard focus starts on the header back button.

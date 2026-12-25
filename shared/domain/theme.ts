@@ -1,0 +1,1 @@
+export const DEFAULT_ACCENT_COLOR = '#16A34A';
