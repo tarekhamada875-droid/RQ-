@@ -8,6 +8,7 @@ import { useState, useRef, useCallback, useEffect } from 'react';
 import { getDeviceSessionUser } from '../../services/deviceSession';
 import type { Delegate, Garage, View } from '../../types';
 import { releaseEntitySession, type EntityRole } from '../../services/authService';
+import { LEGACY_APP_SESSION_ID_STORAGE_KEY } from '../../utils/storageKeys';
 
 interface UseLogoutFlowProps {
   view: string;
@@ -67,7 +68,7 @@ export function useLogoutFlow({
     // clearing in-memory owner state or the authoritative session cleanup.
     try {
       Object.keys(localStorage).forEach(key => {
-        const isAppKey = key.startsWith('app_') && key !== 'app_session_id';
+        const isAppKey = key.startsWith('app_') && key !== LEGACY_APP_SESSION_ID_STORAGE_KEY;
         // STORAGE (DevTools runtime audit 2026-11-11, follow-up to the
         // successful-logout purge): attempt counters are scoped per
         // (identity, device session) as `logout_attempts:<identity>:session:<id>`.

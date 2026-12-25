@@ -20,6 +20,8 @@
  * most recent LS_FLUSH_KEEP entries, throttled.
  */
 
+import { CANONICAL_SESSION_ID_STORAGE_KEY, LEGACY_APP_SESSION_ID_STORAGE_KEY } from '../utils/storageKeys';
+
 export type DebugCategory = 'api' | 'error' | 'listener' | 'nav' | 'env' | 'note' | 'auth' | 'session';
 
 export interface DebugEntry {
@@ -182,7 +184,7 @@ class DebugRecorder {
       rttMs: conn?.rtt ?? null,
       deviceMemoryGb: nav.deviceMemory ?? null,
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-      sessionId: localStorage.getItem('rq_canonical_session_id') || localStorage.getItem('app_session_id') || null,
+      sessionId: localStorage.getItem(CANONICAL_SESSION_ID_STORAGE_KEY) || localStorage.getItem(LEGACY_APP_SESSION_ID_STORAGE_KEY) || null,
     };
     this.cachedEnvMeta = meta;
     return meta;

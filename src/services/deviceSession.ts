@@ -19,6 +19,7 @@
  */
 import { getApiUrl } from '../api/apiUrl';
 import { debugRecorder } from '../debug/debugRecorder';
+import { DEVICE_SESSION_STORAGE_KEY, CANONICAL_SESSION_ID_STORAGE_KEY, LEGACY_GARAGE_DEVICE_ID_STORAGE_KEY } from '../utils/storageKeys';
 import type { ErrorLike } from '../utils/errors';
 
 export interface DeviceSessionUser {
@@ -31,7 +32,6 @@ interface StoredDeviceSession {
   expiresAt: number;
 }
 
-const STORAGE_KEY = 'rq_device_session';
 const EXPIRY_MARGIN_MS = 60_000;
 const BOOTSTRAP_TIMEOUT_MS = 10_000;
 
@@ -42,7 +42,7 @@ function readStoredSession(): StoredDeviceSession | null {
   if (cachedSession) return cachedSession;
   if (typeof window === 'undefined') return null;
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(DEVICE_SESSION_STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (
@@ -63,7 +63,7 @@ function readStoredSession(): StoredDeviceSession | null {
 function writeStoredSession(session: StoredDeviceSession): void {
   cachedSession = session;
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(session));
+    localStorage.setItem(DEVICE_SESSION_STORAGE_KEY, JSON.stringify(session));
   } catch {
     // Storage may be disabled/quota-limited; the in-memory copy still covers
     // this page load, and the next boot re-bootstraps.
@@ -93,16 +93,16 @@ export function getStoredSessionToken(): string {
 export const getCanonicalSessionId = (): string => {
   if (typeof window === 'undefined') return 'server_session';
   try {
-    let sid = localStorage.getItem('rq_canonical_session_id');
+    let sid = localStorage.getItem(CANONICAL_SESSION_ID_STORAGE_KEY);
     if (!sid) {
       // Also check rq_garage_device_id for backward compatibility
-      sid = localStorage.getItem('rq_garage_device_id');
+      sid = localStorage.getItem(LEGACY_GARAGE_DEVICE_ID_STORAGE_KEY);
       if (!sid) {
         sid = typeof crypto !== 'undefined' && crypto.randomUUID
           ? crypto.randomUUID()
           : 'sess_' + Math.random().toString(36).substring(2) + Date.now().toString(36);
       }
-      localStorage.setItem('rq_canonical_session_id', sid);
+      localStorage.setItem(CANONICAL_SESSION_ID_STORAGE_KEY, sid);
     }
     return sid;
   } catch {
@@ -170,7 +170,7 @@ export function setRoleSessionToken(token: string, expiresAt: number): void {
 export function clearDeviceSession(): void {
   cachedSession = null;
   try {
-    localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(DEVICE_SESSION_STORAGE_KEY);
   } catch {
     // Storage-restricted environments: the in-memory purge still applies.
   }

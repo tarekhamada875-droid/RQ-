@@ -1,6 +1,7 @@
 import { debugRecorder, sanitizeValue } from '../debug/debugRecorder';
 import { getApiUrl } from './apiUrl';
 import { ensureDeviceSession, getDeviceSessionUser, getStoredSessionToken } from '../services/deviceSession';
+import { CANONICAL_SESSION_ID_STORAGE_KEY, LEGACY_APP_SESSION_ID_STORAGE_KEY } from '../utils/storageKeys';
 
 // Debug timing source: performance.now where available (monotonic),
 // Date.now fallback for exotic runtimes.
@@ -177,7 +178,7 @@ async function apiFetchOnce<T = Record<string, any>>(endpoint: string, options: 
     : `ui_${Math.random().toString(36).substring(2)}_${Date.now().toString(36)}`;
   headers['X-Operation-ID'] = operationId;
   if (typeof window !== 'undefined') {
-    const sessionId = localStorage.getItem('rq_canonical_session_id') || localStorage.getItem('app_session_id');
+    const sessionId = localStorage.getItem(CANONICAL_SESSION_ID_STORAGE_KEY) || localStorage.getItem(LEGACY_APP_SESSION_ID_STORAGE_KEY);
     if (sessionId) headers['X-Session-ID'] = sessionId;
   }
 
