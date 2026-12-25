@@ -6,6 +6,7 @@ import { useOnlineStatus } from './useOnlineStatus';
 import { useToast } from './toast';
 import { useGarageInput } from './garageInput';
 import { soundManager } from '../utils/sounds';
+import { APP_VERSION_STORAGE_KEY, APP_VIEW_STORAGE_KEY } from '../utils/storageKeys';
 
 import { useGarageSession } from './useGarageSession';
 import { useVehicleOperations } from './useVehicleOperations';
@@ -51,13 +52,13 @@ export function useGarageApp() {
   // Clear App Cache upon Version Updates
   useEffect(() => {
     try {
-      const savedVersion = localStorage.getItem('app_version');
+      const savedVersion = localStorage.getItem(APP_VERSION_STORAGE_KEY);
       if (savedVersion && savedVersion !== CURRENT_VERSION) {
-        localStorage.setItem('app_version', CURRENT_VERSION);
-        localStorage.removeItem('app_view');
+        localStorage.setItem(APP_VERSION_STORAGE_KEY, CURRENT_VERSION);
+        localStorage.removeItem(APP_VIEW_STORAGE_KEY);
         window.location.reload();
       } else if (!savedVersion) {
-        localStorage.setItem('app_version', CURRENT_VERSION);
+        localStorage.setItem(APP_VERSION_STORAGE_KEY, CURRENT_VERSION);
       }
     } catch (e) {
       console.error('Cache error', e);
@@ -65,7 +66,7 @@ export function useGarageApp() {
   }, []);
 
   const [isLandscapeMobile, setIsLandscapeMobile] = useState(false);
-  const [view, setView] = useLocalStorageState<View>('app_view', 'login');
+  const [view, setView] = useLocalStorageState<View>(APP_VIEW_STORAGE_KEY, 'login');
 
   // Hash Navigation Support
   useEffect(() => {

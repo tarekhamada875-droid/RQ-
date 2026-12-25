@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import type { Garage } from '../types';
 import { normalizeArabicSearch, normalizeDigits } from '../utils/plates';
 import { sortGaragesNewestFirst } from '../utils/dates';
+import { APP_ADMIN_TAB_STORAGE_KEY } from '../utils/storageKeys';
 import { useLocalStorageState } from './useLocalStorage';
 import { useBackHandler } from './backHandler';
 
@@ -41,7 +42,7 @@ interface UseAdminGarageListsResult {
 }
 
 export function useAdminGarageLists(allGarages: Garage[]): UseAdminGarageListsResult {
-  const [activeTab, setActiveTab] = useLocalStorageState<AdminTab>('app_admin_tab', 'garages');
+  const [activeTab, setActiveTab] = useLocalStorageState<AdminTab>(APP_ADMIN_TAB_STORAGE_KEY, 'garages');
   const [adminSearch, setAdminSearch] = useState<string>('');
 
   // One guard for stale saved tabs: a value that no longer names a live tab

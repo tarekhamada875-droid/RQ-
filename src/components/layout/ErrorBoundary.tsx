@@ -2,6 +2,7 @@ import { Component, ErrorInfo, ReactNode } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { FullScreenStatus } from './FullScreenStatus';
 import { reloadIfStaleChunk, isStaleChunkError } from '../../utils/staleChunkReload';
+import { APP_VIEW_STORAGE_KEY } from '../../utils/storageKeys';
 
 interface Props {
   children: ReactNode;
@@ -33,7 +34,7 @@ export class ErrorBoundary extends Component<Props, State> {
 
   private handleReset = () => {
     try {
-      localStorage.removeItem('app_view');
+      localStorage.removeItem(APP_VIEW_STORAGE_KEY);
     } catch (storageError) {
       console.warn('تعذر مسح حالة العرض المحفوظة.', storageError);
     }
