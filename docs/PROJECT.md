@@ -62,6 +62,7 @@ Monthly subscribers are a garage subcollection (`subscribers` table): plate (imm
 
 Arabic is the sole supported application language, RTL, Egyptian colloquial Arabic for garage-facing copy. Time is hidden from user-facing screens; server timestamps remain authoritative internally. Preserve the visual design and Egyptian license-plate identity.
 
+- Font roles have one canonical home in `public/fonts/fonts.css` (`--rq-font-*`); app CSS and inline consumers reference those roles. Font files, synchronous loading, and cache behavior remain unchanged.
 - **Zooming is disabled product-wide** (owner decision, stated twice): no pinch, double-tap, or wheel zoom on any device or role — the `index.html` lock is intentional; `src/__tests__/zoomLockContract.test.ts` guards it.
 - **Animations always play** — every `prefers-reduced-motion` gate was removed app-wide (owner decision 2026-12-13); do not re-gate.
 - Brand orange `#FF7000` is the sole accent (orange = live/positive, slate = transitional, rose = problem). Dark mode is an ADMIN/DELEGATE opt-in only; the garage dashboard is ALWAYS light.

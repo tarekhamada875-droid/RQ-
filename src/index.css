@@ -6,9 +6,9 @@
 @source "../index.html";
 
 @theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "Outfit", "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-serif: "Amiri", Georgia, serif;
+  --font-sans: var(--rq-font-sans);
+  --font-mono: var(--rq-font-mono);
+  --font-serif: var(--rq-font-serif);
 
   /* Brand accent (owner request, 2026-12-14): Ballot 4 "money green".
      The orange brand (#FF7000) is REPLACED app-wide by green, anchored at
@@ -677,7 +677,7 @@ input[type="number"]::-webkit-outer-spin-button {
 }
 .receipt-number {
   display: block;
-  font-family: 'Montserrat', ui-monospace, 'Courier New', monospace;
+  font-family: var(--rq-font-receipt);
   font-weight: 900;
   letter-spacing: 0.01em;
   font-size: clamp(1.3rem, 7.4vw, 1.85rem);

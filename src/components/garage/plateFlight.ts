@@ -30,7 +30,7 @@ export interface PlateRect {
 const plateFlightSlot = (ch: string, mono: boolean) =>
   '<div style="flex:1;height:100%;display:flex;align-items:center;justify-content:center;border-bottom:2px solid #e2e8f0">'
   + '<span style="font-weight:900;font-size:28px;line-height:1;color:#020617;'
-  + (mono ? 'font-family:ui-monospace,monospace' : '') + '">' + ch + '</span></div>';
+  + (mono ? 'font-family:var(--rq-font-plate,ui-monospace,monospace)' : '') + '">' + ch + '</span></div>';
 
 export const buildFlyingPlateNode = (plate: string, origin: PlateRect): HTMLElement | null => {
   if (!supportsPlateFlight()) return null;

@@ -25,6 +25,8 @@ import { describe, expect, it } from 'vitest';
 
 const html = readFileSync(join(process.cwd(), 'index.html'), 'utf8');
 const fontsCss = readFileSync(join(process.cwd(), 'public', 'fonts', 'fonts.css'), 'utf8');
+const appCss = readFileSync(join(process.cwd(), 'src', 'index.css'), 'utf8');
+const plateFlight = readFileSync(join(process.cwd(), 'src', 'components', 'garage', 'plateFlight.ts'), 'utf8');
 
 describe('font delivery contract (self-hosted, 2026-11-20)', () => {
   it('has no Google Fonts <link> or <preconnect> in index.html', () => {
@@ -101,5 +103,29 @@ describe('font delivery contract (self-hosted, 2026-11-20)', () => {
     const swapCount = (fontsCss.match(/font-display:\s*swap/g) || []).length;
     expect(fontFaceCount).toBe(5); // Amiri arabic, Amiri latin, Inter, Outfit, Montserrat
     expect(swapCount).toBe(fontFaceCount);
+  });
+
+  it('uses canonical font roles for app and inline consumers', () => {
+    const roles = {
+      sans: '"Inter", ui-sans-serif, system-ui, sans-serif',
+      mono: '"Outfit", "Inter", ui-sans-serif, system-ui, sans-serif',
+      serif: '"Amiri", Georgia, serif',
+      receipt: '"Montserrat", ui-monospace, "Courier New", monospace',
+      system: 'system-ui, -apple-system, "Segoe UI", sans-serif',
+      plate: 'ui-monospace, monospace',
+      generic: 'sans-serif',
+    };
+
+    for (const [role, value] of Object.entries(roles)) {
+      expect(fontsCss).toContain(`--rq-font-${role}: ${value};`);
+    }
+
+    expect(appCss).toContain('--font-sans: var(--rq-font-sans);');
+    expect(appCss).toContain('--font-mono: var(--rq-font-mono);');
+    expect(appCss).toContain('--font-serif: var(--rq-font-serif);');
+    expect(appCss).toContain('font-family: var(--rq-font-receipt);');
+    expect(html.match(/font-family:var\(--rq-font-system,/g)).toHaveLength(2);
+    expect(html).toContain('font-family: var(--rq-font-generic, sans-serif);');
+    expect(plateFlight).toContain('font-family:var(--rq-font-plate,ui-monospace,monospace)');
   });
 });
