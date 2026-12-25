@@ -6,9 +6,6 @@
  * files. Duplicated knowledge is what drifts apart over time, so every
  * limit now lives here exactly once.
  *
- * The client mirrors the values in src/utils/limits.ts, and
- * server/domain/limits.parity.test.ts asserts the two sides stay equal.
- *
  * Package model (owner decision 2026-12-19): the credit-related limits
  * were deleted when credits were replaced by subscription packages.
  */
@@ -30,7 +27,7 @@ export const VEHICLE_COST_GRACE_WINDOW_MS = 5 * 60 * 1000;
 /**
  * Rate-change cooldown: garage hourly/overnight prices can be modified at
  * most once every 30 days. Enforced by the garage-update write door; the
- * client mirrors it for the admin UI's remaining-days preview
+ * client uses it for the admin UI's remaining-days preview
  * (src/utils/businessRules.ts).
  */
 export const RATE_CHANGE_COOLDOWN_MS = 30 * 24 * 60 * 60 * 1000;

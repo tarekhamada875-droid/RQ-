@@ -3,7 +3,7 @@ import { Trash2 } from 'lucide-react';
 import { Spinner } from '../ui/Spinner';
 import { safeDate, formatEntryTimeParts, AR_DAY } from '../../utils/dates';
 import { calculateCost } from '../../utils/cost';
-import { VEHICLE_COST_GRACE_WINDOW_MS } from '../../utils/limits';
+import { VEHICLE_COST_GRACE_WINDOW_MS } from '../../../shared/domain/limits';
 import { formatArabicDigits } from '../../utils/plates';
 import { soundManager } from '../../utils/sounds';
 import { useServerTimeNow } from '../../hooks/serverTimeContext';

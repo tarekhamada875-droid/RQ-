@@ -9,7 +9,7 @@ import { adminSystemConfigService } from '../../services/adminSystemConfigServic
 import { useSystemConfig } from '../../hooks/useSystemConfig';
 import { useToast } from '../../hooks/toast';
 import { normalizePhone } from '../../utils/plates';
-import { PAYMENT_WALLET_NUMBER_MAX_LENGTH, SUPPORT_PHONE_MAX_LENGTH } from '../../utils/limits';
+import { PAYMENT_WALLET_NUMBER_MAX_LENGTH, SUPPORT_PHONE_MAX_LENGTH } from '../../../shared/domain/limits';
 import { ApiError } from '../../api/apiClient';
 import { classifyApiFailure, getApiFailureReference } from '../../utils/apiFailure';
 

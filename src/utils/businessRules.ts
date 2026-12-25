@@ -1,5 +1,5 @@
 import { safeDate, type DateInput } from './dates';
-import { RATE_CHANGE_COOLDOWN_MS } from './limits';
+import { RATE_CHANGE_COOLDOWN_MS } from '../../shared/domain/limits';
 
 /**
  * Business-rule helpers that don't fit a more specific domain module.
