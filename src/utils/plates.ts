@@ -8,6 +8,7 @@
  */
 
 import { normalizeDigits, normalizePhone } from '../../shared/domain/textNormalization';
+import { normalizePlateLetters, normalizePlateRaw } from '../../shared/domain/plateNormalization';
 
 export { normalizeDigits, normalizePhone };
 
@@ -32,15 +33,7 @@ export const formatArabicDigits = (val: string | number | null | undefined): str
   return str.replace(/[0-9]/g, (char) => String.fromCharCode(char.charCodeAt(0) + 1584));
 };
 
-export const normalizeLetters = (val: string): string => {
-  if (!val) return '';
-  return val
-    .replace(/[إأآٱ]/g, 'ا')  // all Alef variants → plain Alef (ا)
-    .replace(/ة/g, 'ه')        // Teh Marbuta → Heh
-    .replace(/ى/g, 'ي')        // Alef Maksura → Yeh
-    .replace(/ئ/g, 'ي')        // Yeh with Hamza → Yeh
-    .replace(/ؤ/g, 'و');       // Waw with Hamza → Waw
-};
+export const normalizeLetters = normalizePlateLetters;
 
 /**
  * Normalizes Arabic text for flexible and resilient searching.
@@ -81,22 +74,7 @@ export const getCleanPlate = (val: string): string => {
   return letters + numbers;
 };
 
-export const getRawPlate = (val: string): string => {
-  if (!val) return '';
-  let letters = '';
-  let numbers = '';
-
-  const normalized = normalizeLetters(normalizeDigits(val));
-  for (let i = 0; i < normalized.length; i++) {
-    const char = normalized[i];
-    if (char >= '0' && char <= '9') {
-      if (numbers.length < 4) numbers += char;
-    } else if (char >= '\u0621' && char <= '\u064A') {
-      if (letters.length < 4) letters += char;
-    }
-  }
-  return letters + numbers;
-};
+export const getRawPlate = normalizePlateRaw;
 
 interface PlateParts {
   letters: string;
