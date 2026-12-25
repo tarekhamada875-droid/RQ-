@@ -10,6 +10,34 @@
  * them.
  */
 import { apiCall } from '../api/apiCall';
+import { ApiError } from '../api/apiClient';
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function invalidIncomeResponse(): never {
+  throw new ApiError('INVALID_INCOME_RESPONSE', { code: 'INVALID_RESPONSE', status: 502 });
+}
+
+function parseIncomeSummary(value: unknown): AdminIncomeSummary {
+  if (!isRecord(value) || typeof value.totalIncomeEgp !== 'number' || !Number.isFinite(value.totalIncomeEgp)) {
+    return invalidIncomeResponse();
+  }
+  return { totalIncomeEgp: value.totalIncomeEgp };
+}
+
+function parseIncomeHistoryPage(value: unknown): AdminIncomeHistoryPage {
+  if (!isRecord(value) || !Array.isArray(value.rows) || typeof value.hasMore !== 'boolean'
+    || !(value.nextCursor === undefined || value.nextCursor === null || typeof value.nextCursor === 'string')) {
+    return invalidIncomeResponse();
+  }
+  return {
+    rows: value.rows as AdminIncomeRow[],
+    hasMore: value.hasMore,
+    nextCursor: value.nextCursor ?? null,
+  };
+}
 
 interface AdminIncomeSummary {
   totalIncomeEgp: number;
@@ -35,20 +63,14 @@ interface AdminIncomeHistoryPage {
 }
 
 export const adminIncomeService = {
-  getIncomeSummary: (): Promise<AdminIncomeSummary> =>
-    apiCall<AdminIncomeSummary>('/api/admin/income/summary'),
+  getIncomeSummary: async (): Promise<AdminIncomeSummary> =>
+    parseIncomeSummary(await apiCall<unknown>('/api/admin/income/summary')),
 
   getIncomeHistoryPage: async (cursor?: string | null, limit = 50): Promise<AdminIncomeHistoryPage> => {
     const cursorQuery = cursor ? `&cursor=${encodeURIComponent(cursor)}` : '';
-    // The endpoint nests { rows, hasMore, nextCursor } inside data so the
-    // single envelope unwrap in apiCall keeps the paging fields together.
     // Screens use the default 50-row page; the export walk passes 100
     // (server max) purely to halve round trips — per-row cost is unchanged.
-    const page = await apiCall<AdminIncomeHistoryPage>(`/api/admin/income/history?limit=${limit}${cursorQuery}`);
-    return {
-      rows: page?.rows || [],
-      hasMore: !!page?.hasMore,
-      nextCursor: page?.nextCursor ?? null
-    };
+    const page = await apiCall<unknown>(`/api/admin/income/history?limit=${limit}${cursorQuery}`);
+    return parseIncomeHistoryPage(page);
   }
 };

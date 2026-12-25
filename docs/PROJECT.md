@@ -52,6 +52,7 @@ Monthly subscribers are a garage subcollection (`subscribers` table): plate (imm
 - Raw plate normalization has one canonical home in `shared/domain/plateNormalization.ts`; display formatting remains separate.
 - Subscriber calendar-date validation has one canonical home in `shared/domain/subscriberDates.ts`; the Worker validator delegates to it while preserving route error codes.
 - Subscriber read services use `apiCall` for the Worker’s standard success/data envelope; other response shapes remain explicit until contract-covered migrations.
+- Income read services validate the Worker’s direct summary/history payloads and reject malformed successful responses with `INVALID_RESPONSE`; the API response shapes remain unchanged.
 - Default client and Worker accent fallbacks use `shared/domain/theme.ts`; CSS palette tokens and configured custom colors remain separate.
 - Legacy garage name-key fallback uses bounded keyset pages; if the scan cap is reached, search and identity writes fail closed with `LEGACY_NAME_KEY_BACKFILL_PENDING` instead of returning incomplete results.
 - Repeated browser storage keys, including session, navigation, cache, and saved-entity keys, use `src/utils/storageKeys.ts`; unrelated storage keys remain explicit until contract-covered migrations.
