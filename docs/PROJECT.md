@@ -47,6 +47,7 @@ Monthly subscribers are a garage subcollection (`subscribers` table): plate (imm
 
 ## Engineering authority
 
+- Business limits have one canonical home in `shared/domain/limits.ts`; browser and Worker import the same module.
 - **The Worker is authoritative for** identity, role, garage scope, authentication, packages/money, subscriber records, system config, and delegate settlements. The browser renders server decisions and performs **zero direct database reads or writes** (BFF complete, PRs #926–#935).
 - **The notebook is authoritative for** the garage's on-device visit history, today's counts, and revenue.
 - Money mutations use D1 write doors with idempotency keys + request fingerprints and atomic conditional claims for reviewable state. Package activation, delegate settlement, subscriber lifecycle, garage creation, and delegate creation commit their idempotency claim/result and related writes in one atomic D1 batch; delegate update/delete commit their related writes atomically too, so a failed write cannot leave a partial entity, PIN, summary, event, or retry result. Settlement also uses a balance compare-and-swap to prevent concurrent double settlement. Retired fields (`credits`, `balance`, `billingModel`, …) are rejected by name on garage create/update.
