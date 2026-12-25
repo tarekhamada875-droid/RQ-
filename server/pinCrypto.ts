@@ -5,42 +5,12 @@
  */
 import crypto from 'crypto';
 
-export function normalizeDigits(str: string): string {
-  if (!str) return '';
-  return String(str)
-    .replace(/[٠۰]/g, '0')
-    .replace(/[١۱]/g, '1')
-    .replace(/[٢۲]/g, '2')
-    .replace(/[٣۳]/g, '3')
-    .replace(/[٤۴]/g, '4')
-    .replace(/[٥۵]/g, '5')
-    .replace(/[٦۶]/g, '6')
-    .replace(/[٧۷]/g, '7')
-    .replace(/[٨۸]/g, '8')
-    .replace(/[٩۹]/g, '9');
-}
+import { normalizeDigits, normalizePhone } from '../shared/domain/textNormalization';
+
+export { normalizeDigits, normalizePhone };
 
 export function cleanPin(raw: unknown): string {
   return normalizeDigits(String(raw || '')).replace(/\D/g, '');
-}
-
-/**
- * Normalizes a phone number for storage and lookup. Keeps the leading `+`
- * (if present) and digits only — strips spaces, dashes, parens, etc.
- *
- * Audit ref: Phase 1 / N9 (consolidated audit, 2026-11-06).
- *
- * The previous delegate-login path used `cleanPin(credentials.phone)` which
- * strips ALL non-digits including `+`. This meant a delegate who registered
- * with `+20 100 123 4567` (normalized by the client's `normalizePhone` to
- * `+201001234567`) could not log in, because the server's `cleanPin` would
- * produce `201001234567` (no `+`) and the lookup would miss the stored doc.
- *
- * Now both client (`src/utils/plates.ts:normalizePhone`) and server use
- * the same rule: keep `+` and digits, strip everything else.
- */
-export function normalizePhone(raw: unknown): string {
-  return normalizeDigits(String(raw || '').trim()).replace(/[^\d+]/g, '');
 }
 
 // ── PIN lookup salt ────────────────────────────────────────────────────────
