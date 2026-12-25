@@ -10,6 +10,14 @@ describe('domain money error responses', () => {
     });
   });
 
+  it('maps a pending legacy name-key backfill to service unavailable', () => {
+    expect(mapDomainErrorToStatus(new Error('LEGACY_NAME_KEY_BACKFILL_PENDING'))).toEqual({
+      statusCode: 503,
+      code: 'LEGACY_NAME_KEY_BACKFILL_PENDING',
+      message: 'LEGACY_NAME_KEY_BACKFILL_PENDING'
+    });
+  });
+
   it('maps unknown errors to an internal-error fallback', () => {
     expect(mapDomainErrorToStatus(new Error('SOMETHING_UNEXPECTED'))).toEqual({
       statusCode: 500,

@@ -53,6 +53,7 @@ Monthly subscribers are a garage subcollection (`subscribers` table): plate (imm
 - Subscriber calendar-date validation has one canonical home in `shared/domain/subscriberDates.ts`; the Worker validator delegates to it while preserving route error codes.
 - Subscriber read services use `apiCall` for the Worker’s standard success/data envelope; other response shapes remain explicit until contract-covered migrations.
 - Default client and Worker accent fallbacks use `shared/domain/theme.ts`; CSS palette tokens and configured custom colors remain separate.
+- Legacy garage name-key fallback uses bounded keyset pages; if the scan cap is reached, search and identity writes fail closed with `LEGACY_NAME_KEY_BACKFILL_PENDING` instead of returning incomplete results.
 - Repeated browser storage keys, including session, navigation, cache, and saved-entity keys, use `src/utils/storageKeys.ts`; unrelated storage keys remain explicit until contract-covered migrations.
 - **The Worker is authoritative for** identity, role, garage scope, authentication, packages/money, subscriber records, system config, and delegate settlements. The browser renders server decisions and performs **zero direct database reads or writes** (BFF complete, PRs #926–#935).
 - **The notebook is authoritative for** the garage's on-device visit history, today's counts, and revenue.

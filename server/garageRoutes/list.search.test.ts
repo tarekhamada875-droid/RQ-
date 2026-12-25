@@ -127,4 +127,21 @@ describe('GET /api/garages — server-side admin search (Phase 3)', () => {
       normalizeArabicNameKey('جراج علي')
     ]);
   });
+
+  it('finds legacy garages by normalized name through a bounded fallback', async () => {
+    const db = createTestD1();
+    await seedGarage(db, { id: 'g-legacy', name: 'جراج أحمد', nameKey: null, status: 'approved', createdAt: t('2026-12-01T10:00:00Z') });
+    const queries: string[] = [];
+    const originalPrepare = db.prepare.bind(db);
+    (db as any).prepare = (sql: string) => {
+      queries.push(sql);
+      return originalPrepare(sql);
+    };
+
+    const { c } = makeContext('admin', db, { q: 'جراج احمد' });
+    const res = await handler(c);
+
+    expect(res.body.garages.map((g: any) => g.id)).toEqual(['g-legacy']);
+    expect(queries.some((sql) => /nameKey IS NULL OR nameKey = ''/.test(sql) && /LIMIT/.test(sql))).toBe(true);
+  });
 });

@@ -6,7 +6,7 @@
  * handler only chooses the backend and wraps it in c.json.
  */
 import type { D1Db, D1PreparedStatement, Row } from '../repos/rows';
-import { getGarageDoc, listGaragesPage, nameKeyBackfillStmt, searchGaragesByPrefix } from '../repos/garages';
+import { findLegacyGarageNameKeyMatches, getGarageDoc, listGaragesPage, nameKeyBackfillStmt, searchGaragesByPrefix } from '../repos/garages';
 import { getMaintainedSummaryDocs } from '../repos/maintainedSummary';
 import { isUsableMaintainedSummary, readMaintainedCount } from '../../workerMaintenance';
 import { safeDateMillis } from '../../workerReadHelpers';
@@ -36,7 +36,12 @@ export async function garageSearchDoor(
   prefix: string
 ): Promise<{ garages: Row[]; hasMore: boolean; nextCursor: string | null }> {
   const rows = await searchGaragesByPrefix(db, field, prefix, SEARCH_PAGE_SIZE);
-  const garages = rows
+  const legacyRows = field === 'nameKey'
+    ? await findLegacyGarageNameKeyMatches(db, (nameKey) => nameKey.startsWith(prefix))
+    : [];
+  const rowsById = new Map<string, Row & { id: string }>();
+  for (const row of [...rows, ...legacyRows]) rowsById.set(String(row.id), row);
+  const garages = [...rowsById.values()]
     .filter((doc) => doc.status !== 'pending')
     .sort((a, b) => safeDateMillis(b.createdAt) - safeDateMillis(a.createdAt))
     .slice(0, SEARCH_RESULT_CAP);

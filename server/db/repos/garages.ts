@@ -5,6 +5,10 @@
  */
 import { decodeBool, decodeEpochMs, decodeJson, decodeNumber, decodeString, encodeBool, encodeEpochMs, encodeJson, firstRow, runStmt, type D1Db, type D1PreparedStatement, type D1Guard, type Row } from './rows';
 import { GARAGE_DOC_SPEC, rowToDoc } from '../docShape';
+import { normalizeArabicNameKey } from '../../garageIdentity';
+
+const LEGACY_NAME_KEY_PAGE_SIZE = 100;
+const MAX_LEGACY_NAME_KEY_SCAN_ROWS = 500;
 
 export interface GarageRecord {
   id: string;
@@ -287,6 +291,55 @@ export async function listGaragesByDelegateFieldPage(
     docs: pageRows.map((row) => ({ id: String(row.id), ...rowToDoc(row, GARAGE_DOC_SPEC) })),
     hasMore
   };
+}
+
+async function listGaragesMissingNameKeyPage(
+  db: D1Db,
+  afterId: string | null,
+  limit: number
+): Promise<Array<Row & { id: string }>> {
+  const boundedLimit = Math.max(1, Math.min(LEGACY_NAME_KEY_PAGE_SIZE, Math.floor(limit)));
+  const cursorClause = afterId === null ? '' : 'AND id > ?';
+  const params = afterId === null ? [boundedLimit] : [afterId, boundedLimit];
+  const result = await db.prepare(
+    `SELECT * FROM garages
+     WHERE (nameKey IS NULL OR nameKey = '') AND name IS NOT NULL
+       ${cursorClause}
+     ORDER BY id ASC
+     LIMIT ?`
+  ).bind(...params).all();
+  return (result.results || []).map((row) => ({ id: String(row.id), ...rowToDoc(row, GARAGE_DOC_SPEC) }));
+}
+
+export async function findLegacyGarageNameKeyMatches(
+  db: D1Db,
+  matches: (nameKey: string) => boolean,
+  maxRows = MAX_LEGACY_NAME_KEY_SCAN_ROWS
+): Promise<Array<Row & { id: string }>> {
+  const found: Array<Row & { id: string }> = [];
+  let afterId: string | null = null;
+  let scanned = 0;
+  const scanLimit = Math.max(0, Math.floor(maxRows));
+
+  while (scanned < scanLimit) {
+    const limit = Math.min(LEGACY_NAME_KEY_PAGE_SIZE, scanLimit - scanned);
+    const page = await listGaragesMissingNameKeyPage(db, afterId, limit);
+    for (const row of page) {
+      const nameKey = normalizeArabicNameKey(row.name);
+      if (nameKey && matches(nameKey)) {
+        found.push({ ...row, nameKey });
+      }
+    }
+    scanned += page.length;
+    if (page.length < limit) return found;
+    afterId = String(page[page.length - 1].id);
+  }
+
+  const remaining = await listGaragesMissingNameKeyPage(db, afterId, 1);
+  if (remaining.length === 0) return found;
+  const error = new Error('LEGACY_NAME_KEY_BACKFILL_PENDING') as Error & { statusCode: number };
+  error.statusCode = 503;
+  throw error;
 }
 
 /** Search-mode prefix range scan (nameKey or phone) — capped by the caller. */

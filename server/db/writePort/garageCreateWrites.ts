@@ -10,7 +10,7 @@
  *   activity log → cached idempotency result.
  */
 import { andGuards, type D1Db, type D1Guard, type Row } from '../repos/rows';
-import { insertGarageStmt } from '../repos/garages';
+import { findLegacyGarageNameKeyMatches, insertGarageStmt } from '../repos/garages';
 import { insertActivityLogStmt } from '../repos/activityLogs';
 import { checkPinAvailabilityAcrossAllD1, planEntityPinSaveD1 } from './pinRepo';
 import { incrementAdminSummaryDeltaStmt } from './delegateWrites';
@@ -295,6 +295,11 @@ export async function findGarageIdentityConflictD1(
       if (rawName && rawName !== key) {
         pending.push({ field: 'name', kind: 'garage', rows: await queryLimit(db, 'SELECT * FROM garages WHERE name = ? LIMIT 5', rawName) });
       }
+      pending.push({
+        field: 'name',
+        kind: 'garage',
+        rows: await findLegacyGarageNameKeyMatches(db, (candidate) => candidate === key)
+      });
     }
   }
 

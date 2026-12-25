@@ -59,6 +59,42 @@ describe('garages repo', () => {
     expect(await garages.findGarageByNameKey(db, 'missing')).toBeNull();
   });
 
+  it('pages bounded legacy name-key matches', async () => {
+    for (let index = 0; index < 101; index += 1) {
+      await garages.insertGarage(db, {
+        id: `g-${String(index).padStart(3, '0')}`,
+        name: `Legacy ${index}`,
+        nameKey: null
+      });
+    }
+    const queries: string[] = [];
+    const originalPrepare = db.prepare.bind(db);
+    (db as any).prepare = (sql: string) => {
+      queries.push(sql);
+      return originalPrepare(sql);
+    };
+
+    const matches = await garages.findLegacyGarageNameKeyMatches(db, (key) => key === 'legacy 100');
+
+    expect(matches.map((row) => row.id)).toEqual(['g-100']);
+    const legacyQueries = queries.filter((sql) => sql.includes('nameKey IS NULL'));
+    expect(legacyQueries.length).toBeGreaterThan(1);
+    expect(legacyQueries.every((sql) => sql.includes('ORDER BY id ASC') && sql.includes('LIMIT ?'))).toBe(true);
+  });
+
+  it('fails closed when the legacy name-key scan cap is exceeded', async () => {
+    for (let index = 0; index < 3; index += 1) {
+      await garages.insertGarage(db, {
+        id: `g-${index}`,
+        name: `Legacy ${index}`,
+        nameKey: null
+      });
+    }
+
+    await expect(garages.findLegacyGarageNameKeyMatches(db, () => false, 2))
+      .rejects.toMatchObject({ message: 'LEGACY_NAME_KEY_BACKFILL_PENDING', statusCode: 503 });
+  });
+
   it('updateGarageFields touches only the listed columns and stamps updatedAt', async () => {
     await seedGarage();
     await garages.updateGarageFields(db, 'g1', { isLocked: true, lockReason: 'manual' });

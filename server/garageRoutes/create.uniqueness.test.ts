@@ -69,6 +69,20 @@ describe('POST /api/garages/create — server-enforced identity uniqueness (Phas
     expect(res.data).toEqual({ success: false, error: 'GARAGE_NAME_TAKEN' });
   });
 
+  it('rejects a normalized duplicate of a legacy garage without a saved name key', async () => {
+    const db = createTestD1();
+    await insertGarage(db, {
+      id: 'g-legacy', name: 'جراج أحمد', nameKey: null,
+      phone: '01999999999', status: 'approved',
+      createdAt: new Date('2026-11-01T08:00:00.000Z').getTime(),
+      updatedAt: new Date('2026-11-01T08:00:00.000Z').getTime(),
+    });
+
+    const res = await buildHandler()(buildContext(db, { ...CREATE_BODY, name: 'جراج احمد' }));
+    expect(res.status).toBe(400);
+    expect(res.data).toEqual({ success: false, error: 'GARAGE_NAME_TAKEN' });
+  });
+
   it('rejects a phone owned by a DELEGATE with GARAGE_PHONE_TAKEN (400)', async () => {
     const db = createTestD1();
     await insertDelegate(db, {
