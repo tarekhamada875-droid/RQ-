@@ -7,16 +7,9 @@
  * lookup exact-match queries.
  */
 
-export const normalizeDigits = (val: string): string => {
-  if (!val) return '';
-  return val.replace(/[\u0660-\u0669\u06F0-\u06F9٫]/g, (char) => {
-    if (char === '٫') return '.';
-    const code = char.charCodeAt(0);
-    if (code >= 1632 && code <= 1641) return String(code - 1632);
-    if (code >= 1776 && code <= 1785) return String(code - 1776);
-    return char;
-  });
-};
+import { normalizeDigits, normalizePhone } from '../../shared/domain/textNormalization';
+
+export { normalizeDigits, normalizePhone };
 
 /**
  * Convert Western digits (0-9) to Arabic-Indic digits (٠-٩) for display.
@@ -134,10 +127,6 @@ export const getPlateParts = (val: string): PlateParts => {
 export const isPlateValid = (val: string): boolean => {
   const { letters, numbers } = getPlateParts(val);
   return letters.length >= 1 && numbers.length >= 1;
-};
-
-export const normalizePhone = (phone: string): string => {
-  return normalizeDigits(phone.trim()).replace(/[^\d+]/g, '');
 };
 
 export const formatPlateNumber = (val: string): string => {
