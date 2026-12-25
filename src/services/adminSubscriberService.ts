@@ -1,4 +1,5 @@
 import { apiFetch } from '../api/apiClient';
+import { apiCall } from '../api/apiCall';
 import { handleServiceError, OperationType } from '../utils/serviceErrors';
 import { generateIdempotencyKey } from '../types/apiContracts';
 import type { Subscriber } from '../types';
@@ -97,8 +98,8 @@ export const adminSubscriberService = {
   getSubscriberByPlateOnce: async (garageId: string, rawPlate: string): Promise<Subscriber | null> => {
     try {
       const params = new URLSearchParams({ plate: rawPlate });
-      const data = await apiFetch<{ success: boolean; data: { subscriber: Subscriber | null } }>(`/api/garages/${encodeURIComponent(garageId)}/subscribers/by-plate?${params.toString()}`);
-      return data.data?.subscriber ?? null;
+      const data = await apiCall<{ subscriber: Subscriber | null }>(`/api/garages/${encodeURIComponent(garageId)}/subscribers/by-plate?${params.toString()}`);
+      return data?.subscriber ?? null;
     } catch (err) {
       console.error('Error fetching subscriber by plate:', err);
       throw err;
@@ -110,14 +111,15 @@ export const adminSubscriberService = {
 async function getSubscriberPage(garageId: string, cursor: SubscriberPageCursor): Promise<SubscriberPage> {
   const params = new URLSearchParams();
   if (cursor) params.set('cursor', cursor);
-  const data = await apiFetch<{
-    success: boolean;
-    data: { subscribers: Subscriber[]; nextCursor: string | null; hasMore: boolean };
+  const data = await apiCall<{
+    subscribers: Subscriber[];
+    nextCursor: string | null;
+    hasMore: boolean;
   }>(`/api/garages/${encodeURIComponent(garageId)}/subscribers?${params.toString()}`);
   return {
-    subscribers: data.data?.subscribers ?? [],
-    lastDoc: data.data?.nextCursor ?? null,
-    hasMore: Boolean(data.data?.hasMore),
+    subscribers: data?.subscribers ?? [],
+    lastDoc: data?.nextCursor ?? null,
+    hasMore: Boolean(data?.hasMore),
   };
 }
 
@@ -147,31 +149,28 @@ export async function getSubscribersDelta(
   const params = new URLSearchParams({ since: String(Math.max(0, Math.floor(sinceMs))) });
   if (cursor) params.set('cursor', cursor);
   if (syncCursor !== undefined && syncCursor !== null) params.set('syncCursor', String(syncCursor));
-  const data = await apiFetch<{
-    success: boolean;
-    data: {
-      changed: Subscriber[];
-      deletedIds: string[];
-      deletionsTruncated: boolean;
-      activeCount: number;
-      serverTime: number;
-      syncCursor?: number | null;
-      fullSyncRequired?: boolean;
-      nextCursor: string | null;
-      hasMore: boolean;
-    };
+  const data = await apiCall<{
+    changed: Subscriber[];
+    deletedIds: string[];
+    deletionsTruncated: boolean;
+    activeCount: number;
+    serverTime: number;
+    syncCursor?: number | null;
+    fullSyncRequired?: boolean;
+    nextCursor: string | null;
+    hasMore: boolean;
   }>(`/api/garages/${encodeURIComponent(garageId)}/subscribers/delta?${params.toString()}`);
   return {
-    changed: data.data?.changed ?? [],
-    deletedIds: data.data?.deletedIds ?? [],
-    deletionsTruncated: Boolean(data.data?.deletionsTruncated),
-    activeCount: Number(data.data?.activeCount ?? 0),
-    serverTime: Number(data.data?.serverTime ?? 0),
-    syncCursor: data.data?.syncCursor === undefined || data.data?.syncCursor === null
+    changed: data?.changed ?? [],
+    deletedIds: data?.deletedIds ?? [],
+    deletionsTruncated: Boolean(data?.deletionsTruncated),
+    activeCount: Number(data?.activeCount ?? 0),
+    serverTime: Number(data?.serverTime ?? 0),
+    syncCursor: data?.syncCursor === undefined || data?.syncCursor === null
       ? null
-      : Number(data.data.syncCursor),
-    fullSyncRequired: Boolean(data.data?.fullSyncRequired),
-    nextCursor: data.data?.nextCursor ?? null,
-    hasMore: Boolean(data.data?.hasMore),
+      : Number(data.syncCursor),
+    fullSyncRequired: Boolean(data?.fullSyncRequired),
+    nextCursor: data?.nextCursor ?? null,
+    hasMore: Boolean(data?.hasMore),
   };
 }
