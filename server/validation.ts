@@ -1,6 +1,7 @@
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { normalizeDigits } from './pinCrypto';
 import { normalizePlateRaw } from '../shared/domain/plateNormalization';
+import { isCalendarDate, isValidSubscriberDateRange } from '../shared/domain/subscriberDates';
 
 export { normalizePlateRaw };
 
@@ -187,18 +188,10 @@ export function validateDateRange(startDate: unknown, endDate: unknown, fieldPre
   const start = validateString(startDate, `${fieldPrefix} start date`, { required: true, allowEmptyString: false, pattern: /^\d{4}-\d{2}-\d{2}$/ });
   const end = validateString(endDate, `${fieldPrefix} end date`, { required: true, allowEmptyString: false, pattern: /^\d{4}-\d{2}-\d{2}$/ });
 
-  const parseDateKey = (value: string) => {
-    const [year, month, day] = value.split('-').map(Number);
-    const date = new Date(Date.UTC(year, month - 1, day));
-    return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day ? date : null;
-  };
-
-  const parsedStart = parseDateKey(start);
-  const parsedEnd = parseDateKey(end);
-  if (!parsedStart || !parsedEnd) {
+  if (!isCalendarDate(start) || !isCalendarDate(end)) {
     throw new ValidationError('Subscriber dates must be valid calendar dates', 'INVALID_SUBSCRIBER_DATES', 400);
   }
-  if (parsedEnd.getTime() < parsedStart.getTime()) {
+  if (!isValidSubscriberDateRange({ startDate: start, endDate: end })) {
     throw new ValidationError('Subscriber end date cannot be before start date', 'INVALID_SUBSCRIBER_DATE_RANGE', 400);
   }
 
