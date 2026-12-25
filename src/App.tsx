@@ -22,6 +22,7 @@ import { FullScreenStatus } from './components/layout/FullScreenStatus';
 import { AppRoutes } from './components/app/AppRoutes';
 import { AppOverlays } from './components/app/AppOverlays';
 import { useTheme } from './utils/ThemeContext';
+import { DEFAULT_ACCENT_COLOR } from '../shared/domain/theme';
 
 export default function App() {
   const app = useGarageApp();
@@ -39,8 +40,8 @@ export default function App() {
   }, [view, forceLight]);
 
   const systemConfig = useSystemConfig();
-  const adminColor = systemConfig?.adminColor || '#16A34A';
-  const activeColor = (view && (view.startsWith('admin_') || view === 'admin_dashboard')) ? adminColor : (garage?.shimmerColor || '#16A34A');
+  const adminColor = systemConfig?.adminColor || DEFAULT_ACCENT_COLOR;
+  const activeColor = (view && (view.startsWith('admin_') || view === 'admin_dashboard')) ? adminColor : (garage?.shimmerColor || DEFAULT_ACCENT_COLOR);
 
 
   // UX-C soft loading: the FIRST gate of a page load renders immediately so

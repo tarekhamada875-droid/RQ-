@@ -1,11 +1,12 @@
 import { OperationType } from '../utils/serviceErrors';
 import { getDeviceSessionUser } from './deviceSession';
 import { apiCall } from '../api/apiCall';
+import { DEFAULT_ACCENT_COLOR } from '../../shared/domain/theme';
 import { listenerTracker } from '../utils/listenerTracker';
 import type { SystemConfig } from '../types';
 
 const DEFAULT_SYSTEM_CONFIG: SystemConfig = {
-  adminColor: '#16A34A'
+  adminColor: DEFAULT_ACCENT_COLOR
 };
 
 const configListeners = new Set<(config: SystemConfig | null) => void>();

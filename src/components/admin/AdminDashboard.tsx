@@ -10,6 +10,7 @@ import { useSession } from '../../hooks/sessionContext';
 import { Garage, Delegate } from '../../types';
 import type { View } from '../../types';
 import { isLightColor } from '../../utils/colors';
+import { DEFAULT_ACCENT_COLOR } from '../../../shared/domain/theme';
 import { useSystemConfig } from '../../hooks/useSystemConfig';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 import { lazyWithRetry } from '../../utils/lazyWithRetry';
@@ -74,7 +75,7 @@ export const AdminDashboard = memo(({
   const onLogout = handleInitiateLogout;
   const onImmediateLogout = () => handleLogout(true);
   const systemConfig = useSystemConfig();
-  const resolvedAdminColor = systemConfig?.adminColor || '#16A34A';
+  const resolvedAdminColor = systemConfig?.adminColor || DEFAULT_ACCENT_COLOR;
 
   // Hamburger menu state — small enough to keep local (just a UI toggle).
   const [showMenu, setShowMenu] = React.useState(false);

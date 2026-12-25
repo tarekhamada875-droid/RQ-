@@ -24,6 +24,7 @@ import { useOnlineMoments } from "../../hooks/useOnlineMoments";
 import { useNotebookHealth } from "../../hooks/useNotebookHealth";
 import { useNotebookInsideCount } from "../../hooks/useNotebookInsideCount";
 import { getCairoDateKey } from "../../../shared/domain/cairoDate";
+import { DEFAULT_ACCENT_COLOR } from "../../../shared/domain/theme";
 import type { Garage } from "../../types";
 
 type ToastType = 'success' | 'error' | 'info';
@@ -54,7 +55,7 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
   const { plateInputRef, inputRef, isInputFocused, setIsInputFocused } = useGarageInput();
 
   const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const shimmerColor = garage?.shimmerColor || '#16a34a';
+  const shimmerColor = garage?.shimmerColor || DEFAULT_ACCENT_COLOR;
   const [isReportsOpen, setIsReportsOpen] = useState(false);
   const [isPackageHistoryOpen, setIsPackageHistoryOpen] = useState(false);
   const [showTermsModal, setShowTermsModal] = useState(false);

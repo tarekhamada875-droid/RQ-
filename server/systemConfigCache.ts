@@ -18,11 +18,12 @@ import type { PinRateLimiterNamespace } from './workerPinRateLimiter';
 import { SYSTEM_CONFIG_VERSION_BUCKET } from './workerPinRateLimiter';
 import { getSystemConfigRow } from './db/repos/systemConfig';
 import type { D1Db } from './db/repos/rows';
+import { DEFAULT_ACCENT_COLOR } from '../shared/domain/theme';
 
 const ACTIVE_SYSTEM_CONFIG_FIELDS = ['adminColor', 'paymentWalletNumber', 'supportPhone'] as const;
 
 const DEFAULT_SYSTEM_CONFIG = {
-  adminColor: '#16A34A',
+  adminColor: DEFAULT_ACCENT_COLOR,
   paymentWalletNumber: '',
   supportPhone: ''
 };
