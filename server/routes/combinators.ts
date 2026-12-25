@@ -1,6 +1,8 @@
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import type { WorkerContext } from '../cloudflareWorker';
 import type { ErrorLike } from '../errors';
+import { ValidationError } from '../validation';
+import { mapDomainErrorToStatus } from './helpers';
 /**
  * Shared route combinators — reduce boilerplate across route handlers.
  *
@@ -58,6 +60,11 @@ export function withErrorHandler<T>(
       // mapDomainErrorToStatus mapping used by the non-combinator routes.
       if ((err as ErrorLike | null | undefined)?.message === 'GARAGE_DELETION_IN_PROGRESS') {
         return c.json({ success: false, error: 'GARAGE_DELETION_IN_PROGRESS' }, 409);
+      }
+
+      if (err instanceof ValidationError) {
+        const { statusCode, code, message } = mapDomainErrorToStatus(err);
+        return c.json({ success: false, code, error: message, statusCode }, statusCode);
       }
 
       const status = (err as ErrorLike | null | undefined)?.statusCode && Number.isFinite((err as ErrorLike).statusCode) ? ((err as ErrorLike).statusCode as ContentfulStatusCode) : 500;

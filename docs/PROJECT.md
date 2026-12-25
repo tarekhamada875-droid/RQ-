@@ -54,6 +54,7 @@ Monthly subscribers are a garage subcollection (`subscribers` table): plate (imm
 - Subscriber read services use `apiCall` for the Worker’s standard success/data envelope; other response shapes remain explicit until contract-covered migrations.
 - Income read services validate the Worker’s direct summary/history payloads and reject malformed successful responses with `INVALID_RESPONSE`; the API response shapes remain unchanged.
 - The shared API boundary rejects non-auth `success: false` payloads even when HTTP returns 200; auth/session endpoints retain their intentional false responses for login and validity handling.
+- The shared Worker error handler preserves validation error codes and status codes in its JSON error body; route-specific legacy error bodies remain unchanged unless explicitly migrated.
 - Default client and Worker accent fallbacks use `shared/domain/theme.ts`; CSS palette tokens and configured custom colors remain separate.
 - Legacy garage name-key fallback uses bounded keyset pages; if the scan cap is reached, search and identity writes fail closed with `LEGACY_NAME_KEY_BACKFILL_PENDING` instead of returning incomplete results.
 - Repeated browser storage keys, including session, navigation, cache, and saved-entity keys, use `src/utils/storageKeys.ts`; unrelated storage keys remain explicit until contract-covered migrations.
