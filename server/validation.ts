@@ -1,5 +1,8 @@
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { normalizeDigits } from './pinCrypto';
+import { normalizePlateRaw } from '../shared/domain/plateNormalization';
+
+export { normalizePlateRaw };
 
 export interface ValidationOptions {
   min?: number;
@@ -200,42 +203,6 @@ export function validateDateRange(startDate: unknown, endDate: unknown, fieldPre
   }
 
   return { startDate: start, endDate: end };
-}
-
-/**
- * Normalizes plate characters into canonical format (letters first, then numbers, Arabic digits to English, standardized Alef/Yeh).
- */
-export function normalizePlateRaw(val: string): string {
-  if (!val) return '';
-  const digitsNormalized = String(val)
-    .replace(/[٠۰]/g, '0')
-    .replace(/[١۱]/g, '1')
-    .replace(/[٢۲]/g, '2')
-    .replace(/[٣۳]/g, '3')
-    .replace(/[٤۴]/g, '4')
-    .replace(/[٥۵]/g, '5')
-    .replace(/[٦۶]/g, '6')
-    .replace(/[٧۷]/g, '7')
-    .replace(/[٨۸]/g, '8')
-    .replace(/[٩۹]/g, '9')
-    .replace(/[إأآٱ]/g, 'ا')
-    .replace(/ة/g, 'ه')
-    .replace(/ى/g, 'ي')
-    .replace(/ئ/g, 'ي')
-    .replace(/ؤ/g, 'و');
-
-  let letters = '';
-  let numbers = '';
-  for (let i = 0; i < digitsNormalized.length; i++) {
-    const char = digitsNormalized[i];
-    if (char >= '0' && char <= '9') {
-      if (numbers.length < 4) numbers += char;
-    } else if ((char >= '\u0621' && char <= '\u064A') || (char >= 'A' && char <= 'Z') || (char >= 'a' && char <= 'z')) {
-      if (letters.length < 4) letters += char.toUpperCase();
-    }
-  }
-
-  return letters + numbers;
 }
 
 /**
