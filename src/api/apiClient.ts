@@ -148,6 +148,7 @@ function makeRequestSignal(options: ApiClientOptions): { signal: AbortSignal; cl
 
 async function apiFetchOnce<T = Record<string, any>>(endpoint: string, options: ApiClientOptions = {}): Promise<T> {
   const method = options.method || 'GET';
+  const isAuthEndpoint = endpoint.includes('/api/auth/');
   const headers: Record<string, string> = { 'Content-Type': 'application/json', ...options.headers };
 
   let token = '';
@@ -187,7 +188,6 @@ async function apiFetchOnce<T = Record<string, any>>(endpoint: string, options: 
     if (typeof options.body === 'string') {
       safeBody = options.body;
     } else if (options.body && typeof options.body === 'object') {
-      const isAuthEndpoint = endpoint.includes('/api/auth/');
       if (isAuthEndpoint) {
         safeBody = JSON.stringify(options.body);
       } else {
@@ -319,11 +319,15 @@ async function apiFetchOnce<T = Record<string, any>>(endpoint: string, options: 
     });
   }
 
-  if (!response.ok) {
+  const isBusinessFailure = response.ok && envelope.success === false && !isAuthEndpoint;
+  if (!response.ok || isBusinessFailure) {
     const message = errorText(result, response.status);
+    const errorStatus = isBusinessFailure && typeof envelope.statusCode === 'number'
+      ? envelope.statusCode
+      : response.status;
     console.error(`[ApiClient] Error response from ${endpoint} (Correlation ID: ${serverCorrelationId}):`, message);
     debugRecorder.apiEnd(dbgSeq, {
-      status: response.status,
+      status: errorStatus,
       ok: false,
       clientMs: nowMs() - dbgStart,
       ttfbMs: dbgTtfbMs,
@@ -334,7 +338,7 @@ async function apiFetchOnce<T = Record<string, any>>(endpoint: string, options: 
       correlationId: serverCorrelationId,
     });
     throw new ApiError(message, {
-      code: errorCode, status: response.status, correlationId: serverCorrelationId, envelope,
+      code: errorCode, status: errorStatus, correlationId: serverCorrelationId, envelope,
     });
   }
 

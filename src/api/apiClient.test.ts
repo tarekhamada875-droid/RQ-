@@ -80,6 +80,32 @@ describe('frontend API boundary', () => {
     window.removeEventListener('api-session-expired', expiryListener);
   });
 
+  it('rejects non-auth business failures even when the HTTP status is 200', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(response({
+      success: false,
+      code: 'GARAGE_NOT_FOUND',
+      error: 'GARAGE_NOT_FOUND',
+      statusCode: 404,
+    }));
+
+    await expect(apiFetch('/api/garages/missing')).rejects.toMatchObject({
+      name: 'ApiError',
+      code: 'GARAGE_NOT_FOUND',
+      status: 404,
+      correlationId: 'server-correlation',
+    });
+  });
+
+  it('preserves intentional auth business responses with HTTP 200', async () => {
+    const payload = { success: false, valid: false, error: 'SESSION_NOT_FOUND' };
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(response(payload));
+
+    await expect(apiFetch('/api/auth/validate-or-refresh-session', {
+      method: 'POST',
+      body: {},
+    })).resolves.toEqual(payload);
+  });
+
   it('raises a structured session error and dispatches one expiry event for unauthorized responses', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(response({ success: false, code: 'SESSION_EXPIRED', error: 'SESSION_EXPIRED' }, 401));
     const expiryListener = vi.fn();
