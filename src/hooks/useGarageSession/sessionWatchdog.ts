@@ -8,6 +8,7 @@
 import { useEffect } from 'react';
 import { getDeviceSessionUser } from '../../services/deviceSession';
 import { debugRecorder } from '../../debug/debugRecorder';
+import { APP_GARAGE_STORAGE_KEY, APP_DELEGATE_STORAGE_KEY } from '../../utils/storageKeys';
 import { hasValidStoredEntity } from './storedEntity';
 
 export function useSessionWatchdog(isAuthReady: boolean, isSessionReady: boolean, view: string) {
@@ -23,8 +24,8 @@ export function useSessionWatchdog(isAuthReady: boolean, isSessionReady: boolean
       debugRecorder.sessionEvent('coordinator_stuck', {
         view,
         msSinceAuthReady: 15_000,
-        hasStoredGarage: hasValidStoredEntity('app_garage'),
-        hasStoredDelegate: hasValidStoredEntity('app_delegate'),
+        hasStoredGarage: hasValidStoredEntity(APP_GARAGE_STORAGE_KEY),
+        hasStoredDelegate: hasValidStoredEntity(APP_DELEGATE_STORAGE_KEY),
         hasCurrentUser: Boolean(getDeviceSessionUser()),
         uid: getDeviceSessionUser()?.uid || null,
       });

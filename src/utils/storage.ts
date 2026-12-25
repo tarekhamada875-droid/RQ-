@@ -2,6 +2,14 @@
  * Local-storage helpers.
  */
 
+export const hasStorageValue = (key: string): boolean => {
+  try {
+    return localStorage.getItem(key) !== null;
+  } catch {
+    return false;
+  }
+};
+
 export const getStorage = <T>(key: string, defaultValue: T): T => {
   try {
     const saved = localStorage.getItem(key);

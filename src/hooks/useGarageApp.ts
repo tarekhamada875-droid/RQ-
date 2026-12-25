@@ -6,7 +6,14 @@ import { useOnlineStatus } from './useOnlineStatus';
 import { useToast } from './toast';
 import { useGarageInput } from './garageInput';
 import { soundManager } from '../utils/sounds';
-import { APP_VERSION_STORAGE_KEY, APP_VIEW_STORAGE_KEY } from '../utils/storageKeys';
+import {
+  APP_VERSION_STORAGE_KEY,
+  APP_VIEW_STORAGE_KEY,
+  APP_GARAGE_STORAGE_KEY,
+  APP_DELEGATE_STORAGE_KEY,
+  APP_SELECTED_GARAGE_DETAILS_STORAGE_KEY,
+  APP_SELECTED_DELEGATE_DETAILS_STORAGE_KEY,
+} from '../utils/storageKeys';
 
 import { useGarageSession } from './useGarageSession';
 import { useVehicleOperations } from './useVehicleOperations';
@@ -96,13 +103,13 @@ export function useGarageApp() {
     };
   }, []);
 
-  const [garage, setGarage] = useLocalStorageState<Garage | null>('app_garage', null);
-  const [delegate, setDelegate] = useLocalStorageState<any | null>('app_delegate', null);
+  const [garage, setGarage] = useLocalStorageState<Garage | null>(APP_GARAGE_STORAGE_KEY, null);
+  const [delegate, setDelegate] = useLocalStorageState<any | null>(APP_DELEGATE_STORAGE_KEY, null);
 
   const [loginPhone, setLoginPhone] = useState<string>('');
 
-  const [selectedGarageForDetails, setSelectedGarageForDetails] = useLocalStorageState<Garage | null>('app_selected_garage_details', null);
-  const [selectedDelegateForDetails, setSelectedDelegateForDetails] = useLocalStorageState<any | null>('app_selected_delegate_details', null);
+  const [selectedGarageForDetails, setSelectedGarageForDetails] = useLocalStorageState<Garage | null>(APP_SELECTED_GARAGE_DETAILS_STORAGE_KEY, null);
+  const [selectedDelegateForDetails, setSelectedDelegateForDetails] = useLocalStorageState<any | null>(APP_SELECTED_DELEGATE_DETAILS_STORAGE_KEY, null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [garageDeletionProgress, setGarageDeletionProgress] = useState<GarageDeletionProgress | null>(null);
 

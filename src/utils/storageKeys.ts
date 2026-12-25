@@ -6,3 +6,7 @@ export const APP_VERSION_STORAGE_KEY = 'app_version';
 export const APP_VIEW_STORAGE_KEY = 'app_view';
 export const APP_SYSTEM_CONFIG_CACHE_KEY = 'app_system_config';
 export const APP_ADMIN_TAB_STORAGE_KEY = 'app_admin_tab';
+export const APP_GARAGE_STORAGE_KEY = 'app_garage';
+export const APP_DELEGATE_STORAGE_KEY = 'app_delegate';
+export const APP_SELECTED_GARAGE_DETAILS_STORAGE_KEY = 'app_selected_garage_details';
+export const APP_SELECTED_DELEGATE_DETAILS_STORAGE_KEY = 'app_selected_delegate_details';

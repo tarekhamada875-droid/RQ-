@@ -9,6 +9,8 @@ import { useGarageData } from '../../hooks/garageDataContext';
 import { useVehicleOps } from '../../hooks/vehicleOpsContext';
 import { useAdminMutations } from '../../hooks/adminMutationsContext';
 import { logDiagnostic } from '../../utils/authDiagnosticLogger';
+import { APP_GARAGE_STORAGE_KEY, APP_DELEGATE_STORAGE_KEY } from '../../utils/storageKeys';
+import { hasStorageValue } from '../../utils/storage';
 
 const AdminDashboardLazy = lazyWithRetry(() => import('../admin/AdminDashboard').then(m => ({ default: m.AdminDashboard })));
 const DelegateDashboardLazy = lazyWithRetry(() => import('../delegate/DelegateDashboardView').then(m => ({ default: m.DelegateDashboardView })));
@@ -35,9 +37,9 @@ export function AppRoutes() {
   useEffect(() => {
     if (!isLoading && isAuthReady) {
       if (view === 'garage' && !garage) {
-        const storedGarage = localStorage.getItem('app_garage');
+        const storedGarage = hasStorageValue(APP_GARAGE_STORAGE_KEY);
         if (!storedGarage) setView('login');
-      } else if (view === 'delegate_dashboard' && !delegate && !localStorage.getItem('app_delegate')) {
+      } else if (view === 'delegate_dashboard' && !delegate && !hasStorageValue(APP_DELEGATE_STORAGE_KEY)) {
         setView('login');
       } else if (view === 'admin_garage_details' && !selectedGarageForDetails) {
         setView('admin_dashboard');

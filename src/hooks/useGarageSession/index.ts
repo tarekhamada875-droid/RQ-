@@ -21,6 +21,7 @@ import {
   type EntityRole,
 } from '../../services/authService';
 import { debugRecorder } from '../../debug/debugRecorder';
+import { APP_GARAGE_STORAGE_KEY, APP_DELEGATE_STORAGE_KEY } from '../../utils/storageKeys';
 
 import { hasValidStoredEntity } from './storedEntity';
 import { useAuthListener } from './useAuthListener';
@@ -140,8 +141,8 @@ export function useGarageSession({
       debugRecorder.sessionEvent('coordinator_start', {
         scopeRole,
         scopeEntityId,
-        hasStoredGarage: hasValidStoredEntity('app_garage'),
-        hasStoredDelegate: hasValidStoredEntity('app_delegate'),
+        hasStoredGarage: hasValidStoredEntity(APP_GARAGE_STORAGE_KEY),
+        hasStoredDelegate: hasValidStoredEntity(APP_DELEGATE_STORAGE_KEY),
         hasCurrentUser: Boolean(getDeviceSessionUser()),
       });
       let currentUser = getDeviceSessionUser();
@@ -192,8 +193,8 @@ export function useGarageSession({
         // Only wait for a stored entity when it is a valid persisted record.
         // Malformed JSON or an object without an ID must not keep protected views
         // spinning forever while the session coordinator waits for hydration.
-        const hasStoredGarage = hasValidStoredEntity('app_garage');
-        const hasStoredDelegate = hasValidStoredEntity('app_delegate');
+        const hasStoredGarage = hasValidStoredEntity(APP_GARAGE_STORAGE_KEY);
+        const hasStoredDelegate = hasValidStoredEntity(APP_DELEGATE_STORAGE_KEY);
         debugRecorder.sessionEvent('coordinator_no_active_role', {
           role: activeRole,
           hasStoredGarage,
