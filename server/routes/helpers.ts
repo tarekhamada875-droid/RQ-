@@ -12,6 +12,10 @@ export function mapDomainErrorToStatus(err: unknown): { statusCode: ContentfulSt
 
   const errMsg = String((err as ErrorLike | null | undefined)?.message || err || '');
 
+  if (errMsg.includes('LEGACY_NAME_KEY_BACKFILL_PENDING')) {
+    return { statusCode: 503, code: 'LEGACY_NAME_KEY_BACKFILL_PENDING', message: errMsg };
+  }
+
   if (errMsg.includes('GARAGE_NOT_PREPAID')) {
     return { statusCode: 409, code: 'GARAGE_NOT_PREPAID', message: errMsg };
   }
