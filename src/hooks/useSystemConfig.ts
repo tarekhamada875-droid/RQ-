@@ -1,18 +1,18 @@
 import { useState, useEffect } from 'react';
 import { adminService } from '../services';
 import type { SystemConfig } from '../types';
+import { APP_SYSTEM_CONFIG_CACHE_KEY } from '../utils/storageKeys';
 
 let cachedConfig: SystemConfig | null = null;
 const listeners = new Set<(config: SystemConfig | null) => void>();
 let unsubSingleton: (() => void) | null = null;
 let hasFetchedThisSession = false;
 
-const CACHE_KEY = 'app_system_config';
 const CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
 
 function loadFromLocalStorage(): SystemConfig | null {
   try {
-    const raw = localStorage.getItem(CACHE_KEY);
+    const raw = localStorage.getItem(APP_SYSTEM_CONFIG_CACHE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object' || !parsed.cachedAt) return null;
@@ -26,7 +26,7 @@ function loadFromLocalStorage(): SystemConfig | null {
 function saveToLocalStorage(config: SystemConfig | null) {
   try {
     if (config) {
-      localStorage.setItem(CACHE_KEY, JSON.stringify({ config, cachedAt: Date.now() }));
+      localStorage.setItem(APP_SYSTEM_CONFIG_CACHE_KEY, JSON.stringify({ config, cachedAt: Date.now() }));
     }
   } catch {
     // localStorage might be full or disabled (private mode). Silent fallback.
