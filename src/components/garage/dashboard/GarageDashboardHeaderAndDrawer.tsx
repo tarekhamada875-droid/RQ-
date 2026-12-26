@@ -121,11 +121,11 @@ export const GarageDashboardHeaderAndDrawer = memo(({
                 <div className="space-y-2">
                   <button
                     onClick={() => onNavigateOverlay('reports')}
-                      className="w-full flex items-center justify-between p-2.5 bg-[#faf9f6] dark:bg-slate-900 text-slate-800 dark:text-slate-200 rounded-xl border-2 border-slate-200 dark:border-slate-800 outline-none cursor-pointer"
+                      className="w-full flex items-center justify-between p-2.5 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 rounded-xl border border-[rgba(13,23,34,0.22)] dark:border-slate-800 outline-none cursor-pointer"
                     >
                       <div className="flex items-center gap-2.5">
-                        <div className="w-8 h-8 rounded-lg bg-slate-900 dark:bg-amber-400 text-amber-400 dark:text-slate-950 flex items-center justify-center shrink-0 ">
-                          <PieChart className="w-4 h-4 text-amber-400 dark:text-slate-950" />
+                        <div className="w-8 h-8 rounded-lg bg-[#0d1722] text-[#74e38c] flex items-center justify-center shrink-0 ">
+                          <PieChart className="w-4 h-4 text-[#74e38c]" />
                         </div>
                         <span className="font-bold text-sm">التقارير</span>
                       </div>
@@ -133,11 +133,11 @@ export const GarageDashboardHeaderAndDrawer = memo(({
 
                   <button
                     onClick={() => onNavigateOverlay('history')}
-                    className="w-full flex items-center justify-between p-2.5 bg-[#faf9f6] dark:bg-slate-900 text-slate-800 dark:text-slate-200 rounded-xl border-2 border-slate-200 dark:border-slate-800 outline-none cursor-pointer"
+                    className="w-full flex items-center justify-between p-2.5 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 rounded-xl border border-[rgba(13,23,34,0.22)] dark:border-slate-800 outline-none cursor-pointer"
                   >
                     <div className="flex items-center gap-2.5">
-                      <div className="w-8 h-8 rounded-lg bg-slate-900 dark:bg-amber-400 text-amber-400 dark:text-slate-950 flex items-center justify-center shrink-0 ">
-                        <Package className="w-4 h-4 text-amber-400 dark:text-slate-950" />
+                      <div className="w-8 h-8 rounded-lg bg-[#0d1722] text-[#74e38c] flex items-center justify-center shrink-0 ">
+                        <Package className="w-4 h-4 text-[#74e38c]" />
                       </div>
                       <span className="font-bold text-sm">الباقات</span>
                     </div>
@@ -146,11 +146,11 @@ export const GarageDashboardHeaderAndDrawer = memo(({
                   {garage?.hasMonthlySubscribers && (
                     <button
                       onClick={() => onNavigateOverlay('subscribers')}
-                      className="w-full flex items-center justify-between p-2.5 bg-[#faf9f6] dark:bg-slate-900 text-slate-800 dark:text-slate-200 rounded-xl border-2 border-slate-200 dark:border-slate-800 outline-none"
+                      className="w-full flex items-center justify-between p-2.5 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 rounded-xl border border-[rgba(13,23,34,0.22)] dark:border-slate-800 outline-none"
                     >
                       <div className="flex items-center gap-2.5">
-                        <div className="w-8 h-8 rounded-lg bg-slate-900 dark:bg-amber-400 text-amber-400 dark:text-slate-950 flex items-center justify-center shrink-0 ">
-                          <Users className="w-4 h-4 text-amber-400 dark:text-slate-950" />
+                        <div className="w-8 h-8 rounded-lg bg-[#0d1722] text-[#74e38c] flex items-center justify-center shrink-0 ">
+                          <Users className="w-4 h-4 text-[#74e38c]" />
                         </div>
                         <span className="font-bold text-sm">الاشتراكات</span>
                       </div>
@@ -170,10 +170,10 @@ export const GarageDashboardHeaderAndDrawer = memo(({
                 <div className="space-y-2">
                   <button
                     onClick={() => onNavigateOverlay('terms')}
-                    className="w-full flex items-center justify-between p-2.5 bg-[#faf9f6] dark:bg-slate-900 text-slate-800 dark:text-slate-200 rounded-xl border-2 border-slate-200 dark:border-slate-800 outline-none cursor-pointer"
+                    className="w-full flex items-center justify-between p-2.5 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 rounded-xl border border-[rgba(13,23,34,0.22)] dark:border-slate-800 outline-none cursor-pointer"
                   >
                     <div className="flex items-center gap-2.5">
-                      <div className="w-8 h-8 rounded-lg bg-amber-500/10 dark:bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 ">
+                      <div className="w-8 h-8 rounded-lg bg-[#0d1722] text-[#74e38c] flex items-center justify-center shrink-0 ">
                         <FileText className="w-4 h-4" />
                       </div>
                       <span className="font-bold text-sm">الشروط والأحكام</span>
@@ -182,10 +182,10 @@ export const GarageDashboardHeaderAndDrawer = memo(({
 
                   <button
                     onClick={() => onNavigateOverlay('backup')}
-                    className="w-full flex items-center justify-between p-2.5 bg-[#faf9f6] dark:bg-slate-900 text-slate-800 dark:text-slate-200 rounded-xl border-2 border-slate-200 dark:border-slate-800 outline-none cursor-pointer"
+                    className="w-full flex items-center justify-between p-2.5 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 rounded-xl border border-[rgba(13,23,34,0.22)] dark:border-slate-800 outline-none cursor-pointer"
                   >
                     <div className="flex items-center gap-2.5">
-                      <div className="w-8 h-8 rounded-lg bg-amber-500/10 dark:bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 ">
+                      <div className="w-8 h-8 rounded-lg bg-[#0d1722] text-[#74e38c] flex items-center justify-center shrink-0 ">
                         <DatabaseBackup className="w-4 h-4" />
                       </div>
                       <span className="font-bold text-sm">حفظ واستعادة</span>

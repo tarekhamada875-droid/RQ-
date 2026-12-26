@@ -165,7 +165,7 @@ export const SubscribersView = memo(({ garage, onClose, showToast, subscriberPag
             onCommit={setSearchQuery}
             onLiveValue={setSearchQuery}
             placeholder="بحث باللوحة أو الاسم أو رقم الهاتف..."
-            className="w-full pl-4 pr-12 py-3.5 bg-[#faf9f6] dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl focus:border-slate-400 dark:focus:border-slate-600 text-sm font-bold text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 font-medium"
+            className="w-full pl-4 pr-12 py-3.5 bg-white dark:bg-slate-900 border border-[rgba(13,23,34,0.22)] dark:border-slate-800 rounded-2xl focus:border-[#16A34A] dark:focus:border-emerald-500 text-sm font-bold text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 font-medium"
             aria-label="البحث عن مشترك باللوحة أو الاسم أو رقم الهاتف"
           />
         </div>
@@ -182,7 +182,7 @@ export const SubscribersView = memo(({ garage, onClose, showToast, subscriberPag
               ))}
             </div>
           ) : filteredSubscribers.length === 0 ? (
-            <div className="text-center py-12 bg-[#faf9f6] dark:bg-slate-900 rounded-2xl border border-dashed border-slate-300 dark:border-slate-800">
+            <div className="text-center py-12 bg-white dark:bg-slate-900 rounded-2xl border border-dashed border-slate-300 dark:border-slate-800">
               <div className="w-16 h-16 bg-slate-50 dark:bg-slate-800 rounded-2xl flex items-center justify-center mx-auto mb-4">
                 <Users className="w-8 h-8 text-slate-400 dark:text-slate-500" />
               </div>

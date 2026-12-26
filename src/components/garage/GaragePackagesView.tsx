@@ -181,7 +181,7 @@ export const GaragePackagesView = memo(({ garage, onClose }: GaragePackagesViewP
           <button
             type="button"
             onClick={onRetry}
-            className="mt-3 min-h-11 px-5 rounded-xl bg-slate-900 dark:bg-amber-400 text-amber-400 dark:text-slate-950 font-black text-sm outline-none"
+            className="mt-3 min-h-11 px-5 rounded-xl bg-[#0d1722] text-[#74e38c] font-black text-sm outline-none"
           >
             {'إعادة المحاولة'}
           </button>
@@ -254,7 +254,7 @@ export const GaragePackagesView = memo(({ garage, onClose }: GaragePackagesViewP
                         className={`tactile-press touch-manipulation relative overflow-hidden rounded-[20px] border-[1.5px] px-2 pb-[18px] pt-7 flex flex-col items-center gap-[7px] text-center ${
                           isSelected
                             ? 'bg-[#0d1722] border-[#74e38c] text-white'
-                            : 'bg-white border-[#dde3de] text-[#0d1722]'
+                            : 'bg-white border-[rgba(13,23,34,0.22)] text-[#0d1722] shadow-[0_4px_12px_rgba(13,23,34,0.16)]'
                         }`}
                       >
                         {isCurrent && (

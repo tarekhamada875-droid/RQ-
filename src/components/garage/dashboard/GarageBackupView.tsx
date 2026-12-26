@@ -218,19 +218,19 @@ export const GarageBackupView = memo(
               {'النسخة دي فيها:'}
             </p>
             <div className="flex flex-col gap-2.5">
-              <div className="flex items-center justify-between rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-5 py-4">
+              <div className="flex items-center justify-between rounded-[20px] border border-[rgba(13,23,34,0.22)] dark:border-slate-800 bg-white dark:bg-slate-900 px-5 py-4 shadow-[0_4px_12px_rgba(13,23,34,0.16)]">
                 <span className="text-4xl font-black text-slate-900 dark:text-slate-100 tabular-nums">
                   {formatNumberAr(restoreState.backup.cars.length)}
                 </span>
                 <span className="text-base font-extrabold text-slate-500 dark:text-slate-400">سيارة</span>
               </div>
-              <div className="flex items-center justify-between rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-5 py-4">
+              <div className="flex items-center justify-between rounded-[20px] border border-[rgba(13,23,34,0.22)] dark:border-slate-800 bg-white dark:bg-slate-900 px-5 py-4 shadow-[0_4px_12px_rgba(13,23,34,0.16)]">
                 <span className="text-4xl font-black text-slate-900 dark:text-slate-100 tabular-nums">
                   {formatNumberAr(restoreState.backup.subscribers.length)}
                 </span>
                 <span className="text-base font-extrabold text-slate-500 dark:text-slate-400">مشتركين</span>
               </div>
-              <div className="flex items-center justify-between rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-5 py-4">
+              <div className="flex items-center justify-between rounded-[20px] border border-[rgba(13,23,34,0.22)] dark:border-slate-800 bg-white dark:bg-slate-900 px-5 py-4 shadow-[0_4px_12px_rgba(13,23,34,0.16)]">
                 <span className="text-xl font-black text-slate-900 dark:text-slate-100">
                   {formatBackupDate(restoreState.backup.createdAt)}
                 </span>
@@ -305,7 +305,7 @@ export const GarageBackupView = memo(
               className={`min-h-[220px] w-full rounded-3xl outline-none disabled:opacity-70 disabled:cursor-default flex flex-col items-center justify-center gap-4 px-6 py-6 ${
                 saved
                   ? 'bg-emerald-500 dark:bg-emerald-600 text-white'
-                  : 'bg-[#16A34A] text-white'
+                  : 'bg-slate-900 dark:bg-slate-800 text-white dark:text-slate-100'
               }`}
             >
               <span
@@ -347,7 +347,7 @@ export const GarageBackupView = memo(
               type="button"
               onClick={() => fileInputRef.current?.click()}
               disabled={isBusy}
-              className="min-h-[100px] w-full rounded-2xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 outline-none disabled:opacity-60 flex flex-col items-center justify-center gap-1.5 px-4 py-4"
+              className="min-h-[100px] w-full rounded-[20px] border-2 border-[rgba(13,23,34,0.22)] dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 outline-none disabled:opacity-60 flex flex-col items-center justify-center gap-1.5 px-4 py-4 shadow-[0_4px_12px_rgba(13,23,34,0.16)]"
             >
               <span className="text-3xl font-black leading-none" aria-hidden="true">↑</span>
               <span className="font-black text-base">{'ارفع نسخة مختلفة'}</span>

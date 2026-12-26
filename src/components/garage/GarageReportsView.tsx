@@ -105,7 +105,7 @@ export const GarageReportsView = memo(({
         {/* ── DAILY: revenue and departures for today ──────────────── */}
         <section aria-label="تقرير اليوم">
           <div className="flex items-center gap-2 mb-3">
-            <Calendar className="w-5 h-5 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+            <Calendar className="w-5 h-5 text-[#16A34A] dark:text-emerald-400" aria-hidden="true" />
             <h2 className="font-black text-slate-900 dark:text-white text-base">تقرير اليوم</h2>
           </div>
           {isInitialLoad ? (
@@ -144,12 +144,12 @@ export const GarageReportsView = memo(({
         {/* ── MONTHLY: one big revenue number for the last 30 days ── */}
         <section aria-label="تقرير شهري">
           <div className="flex items-center gap-2 mb-3">
-            <CalendarDays className="w-5 h-5 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+            <CalendarDays className="w-5 h-5 text-[#16A34A] dark:text-emerald-400" aria-hidden="true" />
             <h2 className="font-black text-slate-900 dark:text-white text-base">تقرير شهري</h2>
           </div>
           {monthlyLoading ? (
             <div className="flex flex-col items-center gap-4 py-6" role="status">
-              <div className="w-10 h-10 border-4 border-amber-500 border-t-transparent rounded-full animate-spin" />
+              <div className="w-10 h-10 border-4 border-[#16A34A] border-t-transparent rounded-full animate-spin" />
               <p className="text-slate-500 dark:text-slate-400 font-bold text-sm">بيتجمّع التقرير الشهري...</p>
             </div>
           ) : monthlyError ? (
