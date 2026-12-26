@@ -12,6 +12,11 @@ import {
   type GarageBackupFile,
 } from '../../../offline/backup';
 import { getNotebook } from '../../../offline/notebookInstance';
+import {
+  BACKUP_LAST_AT_STORAGE_KEY,
+  BACKUP_LAST_HASH_STORAGE_KEY,
+  BACKUP_LAST_RESTORED_HASH_STORAGE_KEY,
+} from '../../../utils/storageKeys';
 import type { Garage } from '../../../types';
 
 interface GarageBackupViewProps {
@@ -19,9 +24,6 @@ interface GarageBackupViewProps {
   onClose: () => void;
 }
 
-const LAST_BACKUP_KEY = 'rq-last-backup-at';
-const LAST_BACKUP_HASH_KEY = 'rq-last-backup-hash';
-const LAST_RESTORED_HASH_KEY = 'rq-last-restored-hash';
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
 const ERROR_MESSAGES: Record<BackupParseError, string> = {
@@ -80,10 +82,10 @@ export const GarageBackupView = memo(
     useBodyScrollLock();
 
     useEffect(() => {
-      const stored = window.localStorage.getItem(LAST_BACKUP_KEY);
+      const stored = window.localStorage.getItem(BACKUP_LAST_AT_STORAGE_KEY);
       const parsed = stored == null ? null : Number(stored);
       setLastBackupAt(parsed != null && Number.isFinite(parsed) ? parsed : null);
-      const storedHash = window.localStorage.getItem(LAST_BACKUP_HASH_KEY);
+      const storedHash = window.localStorage.getItem(BACKUP_LAST_HASH_STORAGE_KEY);
       setStoredFingerprint(storedHash == null || storedHash === '' ? null : storedHash);
       let alive = true;
       getNotebook()
@@ -107,7 +109,7 @@ export const GarageBackupView = memo(
           setRestoreState({ phase: 'error', error: result.error });
           return;
         }
-        const lastRestoredHash = window.localStorage.getItem(LAST_RESTORED_HASH_KEY);
+        const lastRestoredHash = window.localStorage.getItem(BACKUP_LAST_RESTORED_HASH_STORAGE_KEY);
         const isRepeat = lastRestoredHash != null && lastRestoredHash === backupFingerprint(result.backup);
         setRestoreState({ phase: 'preview', backup: result.backup, fileName, isRepeat });
       },
@@ -127,8 +129,8 @@ export const GarageBackupView = memo(
 
     const stampBackup = useCallback((backup: GarageBackupFile) => {
       const now = Date.now();
-      window.localStorage.setItem(LAST_BACKUP_KEY, String(now));
-      window.localStorage.setItem(LAST_BACKUP_HASH_KEY, backupFingerprint(backup));
+      window.localStorage.setItem(BACKUP_LAST_AT_STORAGE_KEY, String(now));
+      window.localStorage.setItem(BACKUP_LAST_HASH_STORAGE_KEY, backupFingerprint(backup));
       setStoredFingerprint(backupFingerprint(backup));
       setLastBackupAt(now);
       setSavedState({ phase: 'fresh' });
@@ -158,7 +160,7 @@ export const GarageBackupView = memo(
       try {
         const notebook = await getNotebook();
         await restoreBackup(notebook, restoreState.backup);
-        window.localStorage.setItem(LAST_RESTORED_HASH_KEY, backupFingerprint(restoreState.backup));
+        window.localStorage.setItem(BACKUP_LAST_RESTORED_HASH_STORAGE_KEY, backupFingerprint(restoreState.backup));
         setRestoreState({
           phase: 'done',
           cars: restoreState.backup.cars.length,

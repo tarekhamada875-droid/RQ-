@@ -23,3 +23,15 @@ export const SUBSCRIBER_DRAFT_SHOW_MODAL_STORAGE_KEY = 'sub_show_modal';
 // Notebook/offline storage identifiers
 export const NOTEBOOK_EVER_BOOTSTRAP_FLAG = 'rq_notebook_ever_bootstrapped';
 export const NOTEBOOK_DB_NAME = 'rq_notebook';
+
+// Garage local backup reminders (GarageBackupView)
+export const BACKUP_LAST_AT_STORAGE_KEY = 'rq-last-backup-at';
+export const BACKUP_LAST_HASH_STORAGE_KEY = 'rq-last-backup-hash';
+export const BACKUP_LAST_RESTORED_HASH_STORAGE_KEY = 'rq-last-restored-hash';
+
+// Stale-chunk reload guards (sessionStorage; survive one page lifetime only)
+export const CHUNK_RELOAD_RETRY_FLAG = 'chunk_reload_retry';
+export const LAST_CHUNK_RELOAD_AT_KEY = 'last_chunk_reload';
+
+// In-memory debug recorder (DebugHud / debugRecorder)
+export const DEBUG_RECORDER_STORAGE_KEY = 'rq_debug_recorder_v1';

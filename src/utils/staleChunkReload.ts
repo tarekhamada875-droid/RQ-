@@ -15,8 +15,9 @@
  * impossible.
  */
 
+import { LAST_CHUNK_RELOAD_AT_KEY } from './storageKeys';
+
 const RELOAD_THROTTLE_MS = 15_000;
-const RELOAD_KEY = 'last_chunk_reload';
 
 /**
  * Reload the page to fetch the latest deployment, but only if at least
@@ -27,10 +28,10 @@ const RELOAD_KEY = 'last_chunk_reload';
  */
 export function reloadIfStaleChunk(): boolean {
   try {
-    const lastReload = Number(sessionStorage.getItem(RELOAD_KEY) || '0');
+    const lastReload = Number(sessionStorage.getItem(LAST_CHUNK_RELOAD_AT_KEY) || '0');
     const now = Date.now();
     if (now - lastReload > RELOAD_THROTTLE_MS) {
-      sessionStorage.setItem(RELOAD_KEY, String(now));
+      sessionStorage.setItem(LAST_CHUNK_RELOAD_AT_KEY, String(now));
       window.location.reload();
       return true;
     }

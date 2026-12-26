@@ -20,7 +20,7 @@ Backup restore validates metadata and records before replacing phone data. Car k
 
 ## Rate limiters
 
-PIN login 5/min/IP (Durable-Object-backed), financial and package mutation routes 30/min/actor (D1-backed), including catalog saves, package requests, activation, approval/rejection, and delegate settlement; garage creation 3/min/actor (D1-backed).
+PIN login 5/min/IP (Durable-Object-backed), financial and package mutation routes 30/min/actor (D1-backed), including catalog saves, package requests, activation, approval/rejection, delegate settlement, and garage creation (which shares the financial limiter — there is no separate per-creation limit).
 
 ## Required abuse tests
 

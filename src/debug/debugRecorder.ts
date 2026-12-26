@@ -20,7 +20,7 @@
  * most recent LS_FLUSH_KEEP entries, throttled.
  */
 
-import { CANONICAL_SESSION_ID_STORAGE_KEY, LEGACY_APP_SESSION_ID_STORAGE_KEY } from '../utils/storageKeys';
+import { CANONICAL_SESSION_ID_STORAGE_KEY, DEBUG_RECORDER_STORAGE_KEY, LEGACY_APP_SESSION_ID_STORAGE_KEY } from '../utils/storageKeys';
 
 export type DebugCategory = 'api' | 'error' | 'listener' | 'nav' | 'env' | 'note' | 'auth' | 'session';
 
@@ -54,7 +54,6 @@ interface ApiPatch {
 }
 
 const MAX_ENTRIES = 1200;
-const LS_KEY = 'rq_debug_recorder_v1';
 const LS_FLUSH_KEEP = 400;
 const LS_FLUSH_INTERVAL_MS = 30_000;
 const MAX_VALUE_STR = 64;
@@ -302,7 +301,7 @@ class DebugRecorder {
     this.startedAt = new Date().toISOString();
     this.cachedEnvMeta = null; // PERF: force re-collection after clear
     try {
-      localStorage.removeItem(LS_KEY);
+      localStorage.removeItem(DEBUG_RECORDER_STORAGE_KEY);
     } catch {
       // storage unavailable — ignore
     }
@@ -319,7 +318,7 @@ class DebugRecorder {
     this.cachedEnvMeta = null; // PERF: force re-collection after reset
     this.startedAt = new Date().toISOString();
     try {
-      localStorage.removeItem(LS_KEY);
+      localStorage.removeItem(DEBUG_RECORDER_STORAGE_KEY);
     } catch {
       // ignore
     }
@@ -401,7 +400,7 @@ class DebugRecorder {
     this.lastFlushAt = Date.now();
     try {
       const tail = this.entries.slice(-LS_FLUSH_KEEP);
-      localStorage.setItem(LS_KEY, JSON.stringify({ savedAt: new Date().toISOString(), entries: tail }));
+      localStorage.setItem(DEBUG_RECORDER_STORAGE_KEY, JSON.stringify({ savedAt: new Date().toISOString(), entries: tail }));
     } catch {
       // Quota exceeded or storage disabled — in-memory buffer still works.
     }
@@ -409,7 +408,7 @@ class DebugRecorder {
 
   private restoreFromLocalStorage(): void {
     try {
-      const raw = localStorage.getItem(LS_KEY);
+      const raw = localStorage.getItem(DEBUG_RECORDER_STORAGE_KEY);
       if (!raw) return;
       const parsed = JSON.parse(raw) as { savedAt?: string; entries?: DebugEntry[] };
       const restored = Array.isArray(parsed.entries) ? parsed.entries : [];
