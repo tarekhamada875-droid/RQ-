@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
+import { THEME_STORAGE_KEY } from './storageKeys';
 
 type Theme = 'light' | 'dark';
 type AdminLang = 'ar';
@@ -16,7 +17,7 @@ const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [theme, setTheme] = useState<Theme>(() => {
     try {
-      return localStorage.getItem('theme') === 'dark' ? 'dark' : 'light';
+      return localStorage.getItem(THEME_STORAGE_KEY) === 'dark' ? 'dark' : 'light';
     } catch {
       return 'light';
     }
@@ -41,7 +42,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     // Only persist the user's actual choice (not the forced-light override)
     if (!forceLight) {
       try {
-        localStorage.setItem('theme', theme);
+        localStorage.setItem(THEME_STORAGE_KEY, theme);
       } catch (e) {
         console.error('Failed to save theme in localStorage', e);
       }

@@ -37,6 +37,7 @@ import { getIdempotencyRecord, idempotencyRecordId } from '../db/repos/idempoten
 import { peekAtomicClaim } from '../db/writePort/atomicWrite';
 import { getSessionTokenSecret } from '../sessionTokens';
 import { selectGarageRates } from '../../shared/domain/garageRates';
+import { getCairoDateKey } from '../../shared/domain/cairoDate';
 
 export function registerGarageCreate(app: WorkerApp): void {
 // Handler 1: Create Garage (POST /api/garages/create)
@@ -163,14 +164,9 @@ app.post('/api/garages/create', requireWorkerAuth, enforceWorkerFinancialRateLim
     let cairoDayStartMsD1: number | null = null;
     let cairoNextDayStartMsD1: number | null = null;
     if (callerRole === 'delegate' && delegateEntityId) {
-      const cairoParts = new Intl.DateTimeFormat('en-US', {
-        timeZone: 'Africa/Cairo',
-        year: 'numeric', month: '2-digit', day: '2-digit'
-      }).formatToParts(new Date()).reduce<Record<string, string>>((acc, part) => {
-        if (part.type !== 'literal') acc[part.type] = part.value;
-        return acc;
-      }, {});
-      const bounds = getCairoDayBounds(`${cairoParts.year}-${cairoParts.month}-${cairoParts.day}`);
+      // Today's Cairo business-day key comes from the one canonical clock
+      // (shared/domain/cairoDate.ts) — no local timezone arithmetic here.
+      const bounds = getCairoDayBounds(getCairoDateKey(new Date()));
       cairoDayStartMsD1 = bounds.start.getTime();
       cairoNextDayStartMsD1 = bounds.end.getTime();
     }

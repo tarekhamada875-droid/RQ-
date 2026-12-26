@@ -10,3 +10,16 @@ export const APP_GARAGE_STORAGE_KEY = 'app_garage';
 export const APP_DELEGATE_STORAGE_KEY = 'app_delegate';
 export const APP_SELECTED_GARAGE_DETAILS_STORAGE_KEY = 'app_selected_garage_details';
 export const APP_SELECTED_DELEGATE_DETAILS_STORAGE_KEY = 'app_selected_delegate_details';
+
+// App UI preference
+export const THEME_STORAGE_KEY = 'theme';
+
+// Subscriber add/edit form drafts (garage phone, local-only convenience)
+export const SUBSCRIBER_DRAFT_PLATE_STORAGE_KEY = 'sub_plate';
+export const SUBSCRIBER_DRAFT_NAME_STORAGE_KEY = 'sub_name';
+export const SUBSCRIBER_DRAFT_PHONE_STORAGE_KEY = 'sub_phone';
+export const SUBSCRIBER_DRAFT_SHOW_MODAL_STORAGE_KEY = 'sub_show_modal';
+
+// Notebook/offline storage identifiers
+export const NOTEBOOK_EVER_BOOTSTRAP_FLAG = 'rq_notebook_ever_bootstrapped';
+export const NOTEBOOK_DB_NAME = 'rq_notebook';

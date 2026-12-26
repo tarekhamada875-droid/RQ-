@@ -4,6 +4,12 @@ import type { Subscriber, Garage } from '../../../types';
 import { getCleanPlate, getRawPlate } from '../../../utils/plates';
 import { getCairoDateKey } from '../../../../shared/domain/cairoDate';
 import { getStorage } from '../../../utils/storage';
+import {
+  SUBSCRIBER_DRAFT_PLATE_STORAGE_KEY,
+  SUBSCRIBER_DRAFT_NAME_STORAGE_KEY,
+  SUBSCRIBER_DRAFT_PHONE_STORAGE_KEY,
+  SUBSCRIBER_DRAFT_SHOW_MODAL_STORAGE_KEY,
+} from '../../../utils/storageKeys';
 import { parseDateKey, formatDateKey } from '../../../utils/dates';
 import { useAsyncAction } from '../../../hooks/useAsyncAction';
 import { runOnlineMoment } from '../../../offline/onlineMoments';
@@ -39,9 +45,9 @@ export function useSubscriberForm(
   // getStorage = guarded read: returns the default when storage is blocked
   // (Safari private mode / lockdown) instead of throwing during render —
   // the same silent-fallback rule useSystemConfig and useGarageApp follow.
-  const [plateNumber, setPlateNumber] = useState(() => getStorage('sub_plate', ''));
-  const [ownerName, setOwnerName] = useState(() => getStorage('sub_name', ''));
-  const [phone, setPhone] = useState(() => getStorage('sub_phone', ''));
+  const [plateNumber, setPlateNumber] = useState(() => getStorage(SUBSCRIBER_DRAFT_PLATE_STORAGE_KEY, ''));
+  const [ownerName, setOwnerName] = useState(() => getStorage(SUBSCRIBER_DRAFT_NAME_STORAGE_KEY, ''));
+  const [phone, setPhone] = useState(() => getStorage(SUBSCRIBER_DRAFT_PHONE_STORAGE_KEY, ''));
   const [startDate, setStartDate] = useState(getCairoDateKey);
   const [endDate, setEndDate] = useState(() => {
     const nextMonth = parseDateKey(getCairoDateKey());
@@ -105,9 +111,9 @@ export function useSubscriberForm(
     if (!editingSubscriber) {
       const timer = setTimeout(() => {
         try {
-          localStorage.setItem('sub_plate', plateNumber);
-          localStorage.setItem('sub_name', ownerName);
-          localStorage.setItem('sub_phone', phone);
+          localStorage.setItem(SUBSCRIBER_DRAFT_PLATE_STORAGE_KEY, plateNumber);
+          localStorage.setItem(SUBSCRIBER_DRAFT_NAME_STORAGE_KEY, ownerName);
+          localStorage.setItem(SUBSCRIBER_DRAFT_PHONE_STORAGE_KEY, phone);
         } catch {
           // Storage blocked (Safari private mode / lockdown) — the draft
           // simply doesn't persist; the form keeps working.
@@ -122,7 +128,7 @@ export function useSubscriberForm(
 
   useEffect(() => {
     try {
-      localStorage.setItem('sub_show_modal', String(showAddModal));
+      localStorage.setItem(SUBSCRIBER_DRAFT_SHOW_MODAL_STORAGE_KEY, String(showAddModal));
     } catch {
       // Storage blocked — the modal-open flag simply doesn't persist.
     }
@@ -130,10 +136,10 @@ export function useSubscriberForm(
 
   const clearDraft = () => {
     try {
-      localStorage.removeItem('sub_plate');
-      localStorage.removeItem('sub_name');
-      localStorage.removeItem('sub_phone');
-      localStorage.removeItem('sub_show_modal');
+      localStorage.removeItem(SUBSCRIBER_DRAFT_PLATE_STORAGE_KEY);
+      localStorage.removeItem(SUBSCRIBER_DRAFT_NAME_STORAGE_KEY);
+      localStorage.removeItem(SUBSCRIBER_DRAFT_PHONE_STORAGE_KEY);
+      localStorage.removeItem(SUBSCRIBER_DRAFT_SHOW_MODAL_STORAGE_KEY);
     } catch {
       // Storage blocked — nothing to clear.
     }

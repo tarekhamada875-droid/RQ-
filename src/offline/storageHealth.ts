@@ -12,8 +12,7 @@
  */
 
 import { getNotebook } from './notebookInstance';
-
-const NOTEBOOK_EVER_BOOTSTRAP_FLAG = 'rq_notebook_ever_bootstrapped';
+import { NOTEBOOK_EVER_BOOTSTRAP_FLAG } from '../utils/storageKeys';
 
 export function hasNotebookEverBootstrapped(): boolean {
   try {

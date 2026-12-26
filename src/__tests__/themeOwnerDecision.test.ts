@@ -24,7 +24,10 @@ describe('theme owner decision (2026-12-13)', () => {
     expect(code(themeContext)).not.toContain('matchMedia');
     expect(code(themeContext)).not.toContain('prefers-color-scheme');
     expect(code(indexHtml)).not.toContain('prefers-color-scheme');
-    expect(themeContext).toContain("localStorage.getItem('theme') === 'dark' ? 'dark' : 'light'");
+    // The storage key itself is pinned to 'theme' in the canonical catalog
+    // (remainingStorageKeysContract.test.ts); this line pins the decision:
+    // saved choice only, light default.
+    expect(themeContext).toContain("localStorage.getItem(THEME_STORAGE_KEY) === 'dark' ? 'dark' : 'light'");
   });
 
   it('keeps the garage dashboard force-light regardless of any saved theme', () => {
