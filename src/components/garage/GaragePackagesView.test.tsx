@@ -76,15 +76,19 @@ afterEach(() => {
 });
 
 describe('GaragePackagesView (view-only)', () => {
-  it('shows the current package with Arabic days and no charge actions', async () => {
+  it('opens directly on the prices tab with the «باقتي» tab removed entirely', async () => {
     renderView();
 
-    expect(await screen.findByText('باقة شهرية')).toBeInTheDocument();
-    expect(screen.getByText(formatNumberAr(25))).toBeInTheDocument();
-    expect(screen.getByText('يوم باقي')).toBeInTheDocument();
-    expect(screen.getByText(/وقت التجديد/)).toBeInTheDocument();
-    expect(screen.getByText(/الصفحة للعرض فقط/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /شحن|تأكيد|تجديد/ })).not.toBeInTheDocument();
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs).toHaveLength(2);
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['الأسعار', 'السجل']);
+    expect(screen.getByRole('tab', { name: 'الأسعار' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByRole('tab', { name: 'باقتي' })).not.toBeInTheDocument();
+    expect(screen.queryByText('يوم باقي')).not.toBeInTheDocument();
+    expect(screen.queryByText(/وقت التجديد/)).not.toBeInTheDocument();
+
+    expect(await screen.findByText('باقة يومية')).toBeInTheDocument();
+    expect(screen.getByText('✓ باقتك')).toBeInTheDocument();
   });
 
   it('shows the price catalog and marks the current package', async () => {
@@ -120,15 +124,6 @@ describe('GaragePackagesView (view-only)', () => {
     expect(screen.getByText(/باقة أسبوعية ·/)).toBeInTheDocument();
     expect(screen.getByText(`${formatNumberAr(450)} ج.م`)).toBeInTheDocument();
     expect(screen.getByText(`${formatNumberAr(100)} ج.م`)).toBeInTheDocument();
-  });
-
-  it('keeps the current-package tab working when the catalog fails (offline)', async () => {
-    vi.mocked(garageService.getPackages).mockRejectedValue(new Error('offline'));
-    vi.mocked(garageService.getMyPackageSales).mockRejectedValue(new Error('offline'));
-    renderView();
-
-    expect(await screen.findByText('باقة شهرية')).toBeInTheDocument();
-    expect(screen.getByText(formatNumberAr(25))).toBeInTheDocument();
   });
 
   it('shows the wallet number and the delegate phone in the renewal steps', async () => {
