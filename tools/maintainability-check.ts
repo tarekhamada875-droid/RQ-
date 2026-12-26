@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { relative, resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
 const failures: string[] = [];
@@ -111,6 +111,56 @@ for (const forbiddenDoc of [
 
 for (const requiredDoc of ['README.md', 'CONTRIBUTING.md', 'AGENTS.md', 'docs/PROJECT.md', 'docs/SECURITY.md', 'docs/RELEASES.md', 'docs/OPERATIONS.md']) {
   if (!existsSync(resolve(root, requiredDoc))) fail(`Required canonical document is missing: ${requiredDoc}.`);
+}
+
+// Bloat guard (2026-12-26): the codebase must stay fast to read, understand,
+// and change — anyone should be able to take it over safely. A file far past
+// the cap is a monster file: it hides decisions, resists review, and invites
+// regressions. New source and test files must respect the cap. The handful of
+// pre-existing over-cap files are grandfathered at their exact size when this
+// guard landed: they may shrink freely (then update or drop the pin), but
+// growing one line past the pin fails the gate, and a stale pin (file deleted
+// or renamed) must be cleaned up.
+const SOURCE_FILE_LINE_CAP = 500;
+const TEST_FILE_LINE_CAP = 500;
+const grandfatheredLines: Record<string, number> = {
+  'server/db/writePort/packageWrites.ts': 682,
+  'src/components/garage/RegistrationCard.tsx': 590,
+  'src/components/garage/RegistrationCard.test.tsx': 1085,
+  'src/hooks/useGarageSync.test.tsx': 714,
+  'src/__tests__/cloudflareWorkerGarageRoutes.test.ts': 698,
+  'server/__tests__/packageSecurityAudit.test.ts': 518,
+};
+
+function walkCountedFiles(dir: string): string[] {
+  const out: string[] = [];
+  for (const entry of readdirSync(dir)) {
+    const path = resolve(dir, entry);
+    if (statSync(path).isDirectory()) out.push(...walkCountedFiles(path));
+    else if (/\.(ts|tsx|mjs)$/.test(entry)) out.push(path);
+  }
+  return out;
+}
+
+const seenPins = new Set<string>();
+for (const countedRoot of ['src', 'server', 'shared', 'tools']) {
+  const dir = resolve(root, countedRoot);
+  if (!existsSync(dir)) continue;
+  for (const file of walkCountedFiles(dir)) {
+    const rel = relative(root, file).replaceAll('\\', '/');
+    const lines = readFileSync(file, 'utf8').split('\n').length;
+    const isTest = /\.(test|spec)\.(ts|tsx|mjs)$/.test(rel) || rel.includes('__tests__');
+    const pin = grandfatheredLines[rel];
+    if (pin !== undefined) {
+      seenPins.add(rel);
+      if (lines > pin) fail(`${rel} grew to ${lines} lines (grandfathered pin is ${pin}). Shrink it back, or split it and lower the pin.`);
+    } else if (lines > (isTest ? TEST_FILE_LINE_CAP : SOURCE_FILE_LINE_CAP)) {
+      fail(`${rel} is ${lines} lines (cap is ${isTest ? TEST_FILE_LINE_CAP : SOURCE_FILE_LINE_CAP} for ${isTest ? 'test' : 'source'} files). Split it into focused modules instead of growing a monster file.`);
+    }
+  }
+}
+for (const pinned of Object.keys(grandfatheredLines)) {
+  if (!seenPins.has(pinned)) fail(`Grandfathered size pin is stale (file missing or renamed): ${pinned}. Remove or update the pin.`);
 }
 
 if (failures.length > 0) {
