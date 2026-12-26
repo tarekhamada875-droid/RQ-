@@ -57,8 +57,6 @@
     -ms-user-select: none;
     user-select: none;
     -webkit-touch-callout: none;
-    box-shadow: none !important;
-    text-shadow: none !important;
   }
 
   input, textarea, [contenteditable="true"] {
