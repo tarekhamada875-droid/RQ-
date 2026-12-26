@@ -141,7 +141,7 @@ export const describeManifestInstallProblems = (manifest: unknown): string[] => 
   if (!isNonEmptyString(m.short_name)) problems.push('short_name is missing or empty');
   if (m.start_url !== '/') problems.push('start_url must be "/"');
   if (m.scope !== '/') problems.push('scope must be "/"');
-  if (m.id !== '/') problems.push('id must be "/" so the installed-app identity stays stable');
+  if (m.id !== '/rq') problems.push('id must be "/rq" so the installed-app identity stays stable');
   if (m.display !== 'standalone') {
     problems.push('display must be "standalone" (any other value makes Chrome fall back to a shortcut)');
   }
