@@ -84,7 +84,7 @@
   }
 
   :root {
-    --bg-main: #e9edf2; /* soft gray — page background, cards stay near-white for contrast (G5) */
+    --bg-main: #f3eee5; /* warm beige — page background, white cards for contrast (G5, owner pick 2026-12-26) */
     --text-main: #0f172a; /* slate-900 */
     --card-bg: #ffffff;
     --card-border: #cbd5e1; /* slate-300 (high contrast) */

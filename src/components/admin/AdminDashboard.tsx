@@ -151,7 +151,7 @@ export const AdminDashboard = memo(({
 
   return (
     <div
-      className={`admin-custom-theme h-screen h-[100dvh] w-full bg-[#e9edf2] dark:bg-slate-950 font-sans relative text-slate-900 dark:text-slate-100 overflow-hidden flex flex-col`}
+      className={`admin-custom-theme h-screen h-[100dvh] w-full bg-[#f3eee5] dark:bg-slate-950 font-sans relative text-slate-900 dark:text-slate-100 overflow-hidden flex flex-col`}
       dir="rtl"
       style={{ '--admin-color': resolvedAdminColor, '--admin-color-text': isLightColor(resolvedAdminColor) ? '#0f172a' : '#ffffff' } as React.CSSProperties}
     >

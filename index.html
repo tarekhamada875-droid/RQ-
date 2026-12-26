@@ -93,9 +93,9 @@
             };
             document.addEventListener('visibilitychange', updateOnForeground);
             window.addEventListener('pageshow', updateOnForeground);
-            // "New version ready" toast: the waiting worker activates only
-            // via this toast (SKIP_WAITING) or on the next full reopen, so a
-            // running session is never interrupted mid-data-entry.
+            // "New version ready" pop-up (owner Option A, 2026-12-26): closing
+            // it never reloads — the waiting worker activates on the next full
+            // app open, so a running session is never interrupted.
             var updateToastShown = false;
             var showUpdateToast = function() {
               if (updateToastShown || !document.body) return;
@@ -105,30 +105,27 @@
               bar.setAttribute('dir', 'rtl');
               bar.id = 'rq-update-toast';
               bar.className = 'rq-update-toast rq-update-pill';
-              bar.style.cssText = 'pointer-events:auto;background:#0d1722;color:#ffffff;padding:5px 10px 5px 6px;border-radius:9999px;font-size:11.5px;font-weight:800;display:flex;align-items:center;gap:6px;font-family:var(--rq-font-system,system-ui,-apple-system,"Segoe UI",sans-serif);border:1.5px solid #74e38c;width:max-content;max-width:calc(100% - 28px);flex-wrap:wrap;justify-content:center;';
-              var dot = document.createElement('span');
-              dot.className = 'rq-update-pill-dot';
-              dot.setAttribute('aria-hidden', 'true');
-              dot.style.cssText = 'width:8px;height:8px;border-radius:50%;background:#74e38c;flex:none;';
+              bar.setAttribute('role', 'dialog');
+              bar.setAttribute('aria-label', 'إصدار جديد');
+              bar.style.cssText = 'pointer-events:auto;background:#ffffff;color:#0f172a;padding:20px;border-radius:20px;display:flex;flex-direction:column;gap:12px;max-width:320px;width:100%;font-family:var(--rq-font-system,system-ui,-apple-system,"Segoe UI",sans-serif);';
               var msg = document.createElement('span');
               msg.className = 'rq-update-pill-message';
               msg.textContent = 'إصدار جديد';
-              msg.style.cssText = 'white-space:nowrap;';
+              msg.style.cssText = 'font-size:18px;font-weight:800;';
               var note = document.createElement('span');
-              note.textContent = 'سيتم التحديث عند فتح التطبيق مرة أخرى';
-              note.style.cssText = 'font-size:10.5px;font-weight:600;color:#bdd0df;';
+              note.textContent = 'سيتم التحديث عند إعادة فتح التطبيق';
+              note.style.cssText = 'font-size:13px;font-weight:600;color:#64748b;';
               var apply = document.createElement('button');
               apply.className = 'rq-update-pill-action';
               apply.type = 'button';
               apply.textContent = 'إغلاق';
-              apply.style.cssText = 'background:#74e38c;color:#0d1722;border:0;border-radius:9999px;padding:5px 10px;font-size:11px;font-weight:800;font-family:inherit;cursor:pointer;flex:none;';
+              apply.style.cssText = 'background:#16A34A;color:#ffffff;border:0;border-radius:12px;padding:10px 16px;font-size:14px;font-weight:800;font-family:inherit;cursor:pointer;';
               apply.addEventListener('click', function() {
                 // Option A (owner 2026-12-26): no mid-session reload. The
                 // waiting worker stays waiting and activates on the next full
                 // app open, so the current screen and typed input are kept.
                 rqRemovePopup(bar);
               });
-              bar.appendChild(dot);
               bar.appendChild(msg);
               bar.appendChild(note);
               bar.appendChild(apply);
@@ -181,13 +178,15 @@
           toast.setAttribute('dir', 'rtl');
           toast.id = 'rq-install-toast';
           toast.className = 'rq-install-toast';
-          toast.style.cssText = 'pointer-events:auto;max-width:100%;background:#0f172a;color:#f1f5f9;padding:10px 14px;border-radius:12px;font-size:13px;font-weight:700;display:flex;align-items:center;gap:10px;font-family:var(--rq-font-system,system-ui,-apple-system,"Segoe UI",sans-serif);white-space:nowrap;flex-wrap:wrap;justify-content:center;';
+          toast.setAttribute('role', 'dialog');
+          toast.style.cssText = 'pointer-events:auto;background:#ffffff;color:#0f172a;padding:20px;border-radius:20px;display:flex;flex-direction:column;gap:12px;max-width:320px;width:100%;font-family:var(--rq-font-system,system-ui,-apple-system,"Segoe UI",sans-serif);';
           var msg = document.createElement('span');
           msg.textContent = '\u062B\u0628\u0651\u062A RQ \u0643\u062A\u0637\u0628\u064A\u0642 \u0639\u0644\u0649 \u062C\u0647\u0627\u0632\u0643';
+          msg.style.cssText = 'font-size:16px;font-weight:800;';
           var install = document.createElement('button');
           install.type = 'button';
           install.textContent = '\u062A\u062B\u0628\u064A\u062A';
-          install.style.cssText = 'background:#16A34A;color:#ffffff;border:none;border-radius:8px;padding:6px 12px;font-size:13px;font-weight:700;font-family:inherit;cursor:pointer;';
+          install.style.cssText = 'background:#16A34A;color:#ffffff;border:none;border-radius:12px;padding:10px 16px;font-size:14px;font-weight:800;font-family:inherit;cursor:pointer;';
           install.addEventListener('click', function() {
             if (!installPromptEvent) return;
             installPromptEvent.prompt();
@@ -199,15 +198,18 @@
           dismiss.type = 'button';
           dismiss.setAttribute('aria-label', '\u062A\u062C\u0627\u0647\u0644');
           dismiss.textContent = '\u00D7';
-          dismiss.style.cssText = 'background:transparent;color:#94a3b8;border:none;font-size:16px;line-height:1;padding:2px 4px;font-family:inherit;cursor:pointer;';
+          dismiss.style.cssText = 'background:transparent;color:#64748b;border:none;border-radius:12px;padding:10px 16px;font-size:14px;font-weight:700;font-family:inherit;cursor:pointer;';
           dismiss.addEventListener('click', function() {
             try { localStorage.setItem('rq_install_dismissed', '1'); } catch (e) {}
             rqRemovePopup(toast);
             toast = null;
           });
+          var actions = document.createElement('div');
+          actions.style.cssText = 'display:flex;gap:8px;justify-content:flex-end;';
+          actions.appendChild(dismiss);
+          actions.appendChild(install);
           toast.appendChild(msg);
-          toast.appendChild(install);
-          toast.appendChild(dismiss);
+          toast.appendChild(actions);
           var layer = document.getElementById('rq-popup-layer');
           if (!layer) {
             layer = document.createElement('div');
@@ -241,7 +243,7 @@
          controls, and default text never flash in the wrong theme. */
       html { color-scheme: light dark; }
       html, body {
-        background-color: #e9edf2;
+        background-color: #f3eee5;
         color: #0f172a;
         margin: 0;
         padding: 0;

@@ -104,15 +104,15 @@ describe('GPU-only rendering contract (owner perf plan 2026-12-01)', () => {
     expect(indexHtml).toContain("toast.className = 'rq-install-toast'");
   });
 
-  it('uses the compact navy and mint update pill with next-open update (owner Option A)', () => {
+  it('uses the update pop-up dialog with next-open update (owner Option A)', () => {
     // Owner decision 2026-12-26 (Option A): the update notice never reloads
     // mid-session. It closes and the waiting worker activates on the next
-    // full app open — the current screen and typed input are kept.
+    // full app open — the current screen and typed input are kept. The
+    // pop-up is a normal dialog card (role=dialog), not a small pill.
     expect(indexHtml).toContain("bar.className = 'rq-update-toast rq-update-pill'");
-    expect(indexHtml).toContain("dot.className = 'rq-update-pill-dot'");
     expect(indexHtml).toContain("msg.textContent = 'إصدار جديد'");
     expect(indexHtml).toContain("apply.textContent = 'إغلاق'");
-    expect(indexHtml).toContain('border:1.5px solid #74e38c');
+    expect(indexHtml).toContain("setAttribute('role', 'dialog')");
     expect(indexHtml).toContain('rqRemovePopup(bar)');
     expect(indexHtml).not.toContain("w.postMessage({ type: 'SKIP_WAITING' })");
   });
