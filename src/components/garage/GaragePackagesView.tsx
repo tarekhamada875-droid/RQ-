@@ -30,25 +30,8 @@ interface GaragePackagesViewProps {
   onClose: () => void;
 }
 
-type PackagesTab = 'mine' | 'prices' | 'history';
+type PackagesTab = 'prices' | 'history';
 type LoadState = 'loading' | 'error' | 'ready';
-
-const DAY_MS = 86_400_000;
-
-const daysLeft = (endsAt: unknown): number | null => {
-  if (endsAt == null) return null;
-  const end = safeDate(endsAt).getTime();
-  if (!Number.isFinite(end)) return null;
-  return Math.max(0, Math.ceil((end - Date.now()) / DAY_MS));
-};
-
-// Static status colors only — the GPU contract forbids animating colors.
-const stripTone = (days: number): string =>
-  days > 7
-    ? 'bg-emerald-500 text-emerald-950'
-    : days >= 3
-      ? 'bg-amber-400 text-amber-950'
-      : 'bg-rose-400 text-rose-950';
 
 const formatDate = (timestamp: unknown) =>
   safeDate(timestamp).toLocaleDateString('ar-EG', {
@@ -58,14 +41,15 @@ const formatDate = (timestamp: unknown) =>
   });
 
 const TABS: { id: PackagesTab; label: string }[] = [
-  { id: 'mine', label: 'باقتي' },
   { id: 'prices', label: 'الأسعار' },
   { id: 'history', label: 'السجل' },
 ];
 
 /**
  * The garage's packages page ("الباقات" — view-only, owner pick 2026-12-20):
- * three tabs — my current package, the price catalog, and purchase history.
+ * two tabs — the price catalog and purchase history. The «باقتي» days-left
+ * tab was removed entirely at owner request 2026-12-26 (redundant with the
+ * dashboard subscription card); the page now opens directly on prices.
  * Garage owners cannot charge packages themselves (admin/delegate do that),
  * so there are deliberately no charge actions here. The owner-requested
  * renewal-page motion uses transform/opacity only: no will-change, no
@@ -73,10 +57,10 @@ const TABS: { id: PackagesTab; label: string }[] = [
  * renewal-arrow flow; the one-shot extras (owner pick 2026-12-26, ported
  * from the owner's prototype) are the 5-coin price flight into the step-1
  * slot (./renewalCoinFlight.ts) and the kalimba tap cue (soundManager
- * 'kalimba'). The «باقتي» tab works offline from the stored garage.
+ * 'kalimba').
  */
 export const GaragePackagesView = memo(({ garage, onClose }: GaragePackagesViewProps) => {
-  const [tab, setTab] = useState<PackagesTab>('mine');
+  const [tab, setTab] = useState<PackagesTab>('prices');
   const [options, setOptions] = useState<GaragePackageOption[]>([]);
   const [optionsState, setOptionsState] = useState<LoadState>('loading');
   const [sales, setSales] = useState<GaragePackageSale[]>([]);
@@ -171,7 +155,6 @@ export const GaragePackagesView = memo(({ garage, onClose }: GaragePackagesViewP
     });
   }, [options, garage.packageId]);
 
-  const remaining = daysLeft(garage.packageEndsAt);
   const walletNumber = normalizePhone(systemConfig?.paymentWalletNumber ?? '');
   const adminPhone = normalizePhone(systemConfig?.supportPhone ?? '');
   const selectedOption = options.find((option) => option.id === selectedPackageId) ?? options[0] ?? null;
@@ -233,7 +216,7 @@ export const GaragePackagesView = memo(({ garage, onClose }: GaragePackagesViewP
       </header>
 
       <main className="flex-1 w-full max-w-2xl mx-auto p-4 sm:p-6 pb-10 overflow-y-auto custom-scrollbar stable-scrollbar">
-        <div className="grid grid-cols-3 gap-1 bg-[#e4e9e5] dark:bg-slate-800 rounded-2xl p-1 mb-5" role="tablist" aria-label="الباقات">
+        <div className="grid grid-cols-2 gap-1 bg-[#e4e9e5] dark:bg-slate-800 rounded-2xl p-1 mb-5" role="tablist" aria-label="الباقات">
           {TABS.map((item) => (
             <button
               key={item.id}
@@ -251,32 +234,6 @@ export const GaragePackagesView = memo(({ garage, onClose }: GaragePackagesViewP
             </button>
           ))}
         </div>
-
-        {tab === 'mine' && (
-          <div role="tabpanel" className="arrive-in">
-            {remaining == null ? (
-              <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white/60 dark:bg-slate-900/60 px-5 py-10 text-center">
-                <p className="text-sm font-bold text-slate-600 dark:text-slate-300">{'لسه مفيش باقة مفعّلة للجراج ده.'}</p>
-              </div>
-            ) : (
-              <div className="rounded-3xl overflow-hidden bg-slate-900 text-white">
-                <div className={`text-center py-3 font-black text-lg ${stripTone(remaining)}`}>
-                  {garage.packageName || 'باقة'}
-                </div>
-                <div className="py-8 flex flex-col items-center">
-                  <div className="text-7xl font-black tabular-nums leading-none">{formatNumberAr(remaining)}</div>
-                  <div className="mt-2 text-lg text-slate-300 font-bold">{'يوم باقي'}</div>
-                </div>
-                <div className="text-center pb-5 text-amber-200 font-bold">
-                  {`وقت التجديد ${formatDate(garage.packageEndsAt)}`}
-                </div>
-              </div>
-            )}
-            <p className="mt-4 text-center text-xs font-bold text-slate-400 dark:text-slate-500">
-              {'الصفحة للعرض فقط — الشحن بيتم من الإدارة أو المندوب.'}
-            </p>
-          </div>
-        )}
 
         {tab === 'prices' && (
           <div role="tabpanel" className="arrive-in">
