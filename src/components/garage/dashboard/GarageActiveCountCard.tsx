@@ -34,7 +34,7 @@ export const GarageActiveCountCard = memo(function GarageActiveCountCard({
   return (
     <div
       data-rq-counter
-      className="self-contained bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-[2rem] overflow-hidden flex flex-col items-center pt-4 md:pt-10 [@media(max-height:500px)]:pt-2 w-full relative shrink-0 elev-panel"
+      className="self-contained bg-white dark:bg-slate-900 border border-[rgba(13,23,34,0.22)] dark:border-slate-800 rounded-[20px] overflow-hidden flex flex-col items-center pt-4 md:pt-10 [@media(max-height:500px)]:pt-2 w-full relative shrink-0 shadow-[0_4px_12px_rgba(13,23,34,0.16)]"
     >
       <div className="mb-4 md:mb-10 [@media(max-height:500px)]:mb-2 w-full flex justify-center">
         <div className="relative flex flex-col items-center w-full px-4 md:px-8">
@@ -42,12 +42,12 @@ export const GarageActiveCountCard = memo(function GarageActiveCountCard({
             {count.toString().split('').map((digit, index) => (
               <div
                 key={index}
-                className="relative w-20 h-32 md:w-32 md:h-48 [@media(max-height:500px)]:w-14 [@media(max-height:500px)]:h-20 [@media(max-width:280px)]:w-12 [@media(max-width:280px)]:h-18 rounded-2xl md:rounded-xl bg-slate-900 dark:bg-white overflow-hidden border border-slate-800 dark:border-slate-100 flex items-center justify-center select-none"
+                className="relative w-20 h-32 md:w-32 md:h-48 [@media(max-height:500px)]:w-14 [@media(max-height:500px)]:h-20 [@media(max-width:280px)]:w-12 [@media(max-width:280px)]:h-18 rounded-[14px] bg-[#0d1722] dark:bg-white overflow-hidden border border-slate-800 dark:border-slate-100 flex items-center justify-center select-none"
               >
                 <span className="text-white dark:text-slate-900 text-8xl md:text-[9rem] [@media(max-height:500px)]:text-6xl [@media(max-width:280px)]:text-5xl font-black font-mono leading-none tracking-tight tabular-nums">
                   {formatArabicDigits(digit)}
                 </span>
-                <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-[1px] bg-black/40 dark:bg-slate-300 pointer-events-none opacity-40" />
+                <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-[1px] bg-white/[0.14] dark:bg-slate-400/40 pointer-events-none" />
               </div>
             ))}
           </div>

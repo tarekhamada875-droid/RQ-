@@ -44,11 +44,11 @@ export const GarageDashboardHeaderAndDrawer = memo(({
           small 4-5 inch screens keep their vertical space for actual work.
           The header only ever held the menu button + garage name. */}
       {!isInputFocused && (
-        <header className="relative bg-[#faf9f6] dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 py-1 z-40 w-full shrink-0">
+        <header className="relative bg-[#0d1722] border-b border-[#0d1722] px-4 py-1.5 z-40 w-full shrink-0">
           <div className="max-w-4xl mx-auto flex justify-between items-center w-full">
             <div className="flex items-center gap-1.5">
-              <div className="h-7 px-2.5 bg-slate-900 dark:bg-slate-800 border border-slate-900 dark:border-slate-800 text-white rounded-lg flex items-center justify-center font-black text-xs select-none">
-                <span className="text-slate-100 dark:text-slate-200">
+              <div className="h-7 px-2.5 bg-white/[0.09] border border-[#74e38c]/40 text-white rounded-lg flex items-center justify-center font-black text-xs select-none">
+                <span className="text-white">
                   {garage?.name}
                 </span>
               </div>
@@ -61,16 +61,12 @@ export const GarageDashboardHeaderAndDrawer = memo(({
                 aria-label={isMenuOpen ? 'إغلاق القائمة' : 'فتح القائمة'}
                 className={`relative w-8 h-8 border rounded-lg flex items-center justify-center outline-none ${
                   isMenuOpen
-                    ? 'bg-red-600 text-white border-red-700'
-                    : 'bg-slate-900 dark:bg-slate-800 text-white border-slate-900 dark:border-slate-800 '
+                    ? 'bg-white/[0.16] text-[#74e38c] border-[#74e38c]/40'
+                    : 'bg-white/[0.09] text-[#74e38c] border-[#74e38c]/40'
                 }`}
               >
                 {expiringSubscribersCount > 0 && !isMenuOpen && (
-                  <span
-                    className={`absolute top-0.5 right-0.5 w-2 h-2 rounded-full border border-slate-900 ${
-                      expiringSubscribersCount > 0 ? 'bg-red-500' : 'bg-amber-500'
-                    }`}
-                  />
+                  <span className="absolute top-0.5 right-0.5 w-2 h-2 rounded-full border border-[#0d1722] bg-red-500" />
                 )}
                 {isMenuOpen ? (
                   <XIcon className="w-5 h-5 stroke-[2.5]" />
