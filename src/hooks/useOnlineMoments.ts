@@ -1,5 +1,5 @@
 /**
- * useOnlineMoments — wakes the phone's bank errands (local-first Phase 4a).
+ * useOnlineMoments — wakes the phone's online moments (sync errands).
  *
  * Runs one online moment when the garage dashboard mounts, again every time
  * the device reconnects ('online' event), and when the app comes back to
@@ -13,8 +13,9 @@ import { runOnlineMoment } from '../offline/onlineMoments';
 import type { Garage } from '../types';
 
 /**
- * `garage` gates the wake-up: only CREDIT garages run online moments (they
- * are the ones with a notebook). Subscription garages never bootstrap.
+ * `garage` gates the wake-up: online moments run for every garage with a
+ * notebook — the bootstrap seeds the profile, later moments sync flags,
+ * rates, expiry, and the subscriber delta.
  */
 export function useOnlineMoments(garage: Garage | null | undefined): void {
   const garageId = garage?.id;
