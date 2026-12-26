@@ -104,17 +104,21 @@ describe('GPU-only rendering contract (owner perf plan 2026-12-01)', () => {
     expect(indexHtml).toContain("toast.className = 'rq-install-toast'");
   });
 
-  it('uses the update pop-up dialog with next-open update (owner Option A)', () => {
-    // Owner decision 2026-12-26 (Option A): the update notice never reloads
-    // mid-session. It closes and the waiting worker activates on the next
-    // full app open — the current screen and typed input are kept. The
-    // pop-up is a normal dialog card (role=dialog), not a small pill.
+  it('uses the update pop-up dialog with an explicit update-now action', () => {
+    // Owner decision (update-now button): the update notice offers an
+    // explicit "update now" button that posts SKIP_WAITING to the waiting
+    // worker — the worker activates, clientsClaim takes over, and the guarded
+    // controllerchange listener reloads to the new version. A separate close
+    // button keeps the update-on-next-open path, so a running session is only
+    // reloaded when the user chooses to update now. The pop-up is a normal
+    // dialog card (role=dialog), not a small pill.
     expect(indexHtml).toContain("bar.className = 'rq-update-toast rq-update-pill'");
     expect(indexHtml).toContain("msg.textContent = 'إصدار جديد'");
+    expect(indexHtml).toContain("updateNow.textContent = 'تحديث الآن'");
+    expect(indexHtml).toContain("reg.waiting.postMessage({ type: 'SKIP_WAITING' })");
     expect(indexHtml).toContain("apply.textContent = 'إغلاق'");
     expect(indexHtml).toContain("setAttribute('role', 'dialog')");
     expect(indexHtml).toContain('rqRemovePopup(bar)');
-    expect(indexHtml).not.toContain("w.postMessage({ type: 'SKIP_WAITING' })");
   });
 
   it('keeps update and install notifications as centered modal pop-ups', () => {
