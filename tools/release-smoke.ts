@@ -1,8 +1,11 @@
 import { compareCommitSha, isGitCommitSha } from './release-smoke-contract';
 import {
+  declaredSizesMatch,
+  describeManifestInstallProblems,
   isHealthyHealthBody,
   isSuccessfulHttpStatus,
   matchesExpectedVersion,
+  pngDimensions,
   type HealthBody
 } from './release-smoke-contract';
 import { runLoginSmoke } from './release-smoke-login';
@@ -100,6 +103,95 @@ if (!isSuccessfulHttpStatus(frontendResponse.status)) {
 }
 
 console.log(`[PASS] Live backend ${baseUrl} and frontend ${frontendUrl} are healthy (version ${body.version}, commit SHA ${String(body.commitSha ?? 'unreported')}).`);
+
+// ── Live PWA installability (owner rule 2026-12-26) ───────────────────
+// "Install must always produce a real app, never a shortcut — under any
+// circumstances." Health checks cannot catch the shortcut trap: it was
+// caused twice by Chrome's installability check seeing a broken/stale
+// manifest (SVG-only icons before #1164; precache-served stale manifest
+// until 2026-12-17 — see vite.config.ts). Every deploy now proves the
+// LIVE frontend is installable: full manifest checklist, every icon
+// fetched and verified as a real PNG at its declared dimensions, the
+// service worker, and the shell's install wiring. Retried briefly so a
+// just-finished Pages deploy / CDN propagation cannot false-fail the gate.
+const shellHtml = await frontendResponse.text();
+
+let pwaVerified = false;
+for (let attempt = 1; attempt <= 3 && !pwaVerified; attempt += 1) {
+  if (attempt > 1) await sleep(retryDelayMs);
+
+  const manifestResponse = await fetch(`${frontendUrl}/manifest.json`, {
+    headers: { Accept: 'application/manifest+json, application/json' }
+  });
+  const manifestContentType = manifestResponse.headers.get('content-type') ?? '';
+  const manifestBody = await manifestResponse.json().catch(() => null);
+  const manifestProblems = describeManifestInstallProblems(manifestBody);
+
+  if (!isSuccessfulHttpStatus(manifestResponse.status) || !manifestContentType.includes('json') || manifestProblems.length > 0) {
+    console.warn(`[WAIT] Live PWA manifest not installable yet (attempt ${attempt}/3):`, {
+      status: manifestResponse.status,
+      contentType: manifestContentType,
+      problems: manifestProblems
+    });
+    continue;
+  }
+
+  let iconsVerified = true;
+  for (const icon of manifestBody.icons) {
+    const iconResponse = await fetch(`${frontendUrl}${icon.src}`);
+    const iconContentType = iconResponse.headers.get('content-type') ?? '';
+    const iconBytes = new Uint8Array(await iconResponse.arrayBuffer());
+    const dimensions = pngDimensions(iconBytes);
+    if (
+      !isSuccessfulHttpStatus(iconResponse.status) ||
+      !iconContentType.includes('image/png') ||
+      !dimensions ||
+      !declaredSizesMatch(String(icon.sizes), dimensions)
+    ) {
+      console.warn(`[WAIT] Live PWA icon ${icon.src} broken or mismatched (attempt ${attempt}/3):`, {
+        status: iconResponse.status,
+        contentType: iconContentType,
+        dimensions
+      });
+      iconsVerified = false;
+      break;
+    }
+  }
+  if (!iconsVerified) continue;
+
+  const swResponse = await fetch(`${frontendUrl}/sw.js`);
+  const swText = await swResponse.text().catch(() => '');
+  const swOk = isSuccessfulHttpStatus(swResponse.status) &&
+    (swResponse.headers.get('content-type') ?? '').includes('javascript') &&
+    swText.includes('precacheAndRoute');
+  if (!swOk) {
+    console.warn(`[WAIT] Live service worker missing or not the Workbox precache worker (attempt ${attempt}/3):`, {
+      status: swResponse.status,
+      contentType: swResponse.headers.get('content-type')
+    });
+    continue;
+  }
+
+  const shellRequirements = [
+    '<link rel="manifest" href="/manifest.json"',
+    "navigator.serviceWorker.register('/sw.js'",
+    "addEventListener('beforeinstallprompt'"
+  ];
+  const missingShellRequirement = shellRequirements.find((required) => !shellHtml.includes(required));
+  if (missingShellRequirement) {
+    console.warn(`[WAIT] Live frontend shell is missing a PWA install requirement (attempt ${attempt}/3): ${missingShellRequirement}`);
+    continue;
+  }
+
+  pwaVerified = true;
+}
+
+if (!pwaVerified) {
+  console.error('[FAIL] Live PWA installability check failed — Chrome would install a shortcut, not an app. Refusing to pass the deploy gate.');
+  process.exit(1);
+}
+
+console.log('[PASS] Live PWA installability: manifest checklist, PNG icons, service worker and install hooks verified on the live frontend.');
 
 // ── Post-deploy login smoke (PR G) ────────────────────────────────────
 // The health/version/commit checks above prove the Worker is up and serving
