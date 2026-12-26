@@ -105,6 +105,19 @@ describe('GPU-only rendering contract (owner perf plan 2026-12-01)', () => {
     expect(indexHtml).toContain('bar.remove()');
   });
 
+  it('keeps update and install notifications as centered click-through pop-ups', () => {
+    // Owner requirement 2026-12-26: the update and install notifications must
+    // not sit at the bottom of the screen, and appearing must never interrupt
+    // or clear in-progress data entry. They mount into a shared centered layer
+    // that is click-through (pointer-events:none) with cards opting back in
+    // (pointer-events:auto) — no focus steal, no reload, no bottom anchoring.
+    expect(indexHtml).toContain("layer.id = 'rq-popup-layer'");
+    expect(indexHtml).toContain('pointer-events:none');
+    expect(indexHtml).toContain('pointer-events:auto');
+    expect(indexHtml).not.toContain('bottom:calc(18px + env(safe-area-inset-bottom))');
+    expect(indexHtml).not.toContain('aboveUpdate');
+  });
+
   it('renders live-updating numbers with tabular-nums', () => {
     const expected = [
       'src/components/garage/dashboard/GarageActiveCountCard.tsx',         // cars-inside counter
