@@ -59,6 +59,16 @@
         }
       })();
 
+      // Pop-ups are modal: a dimmed backdrop blocks the app until every
+      // pop-up is closed. rqRemovePopup removes a card and drops the layer
+      // (and its backdrop) when the last card closes, so the app is never
+      // left dimmed or blocked.
+      function rqRemovePopup(el) {
+        el.remove();
+        var layer = document.getElementById('rq-popup-layer');
+        if (layer && layer.children.length === 0) layer.remove();
+      }
+
       // Register the service worker immediately, not on window load: older
       // Chrome versions require an active worker with a fetch handler before
       // they will offer a real app install, and waiting for full page load can
@@ -95,10 +105,7 @@
               bar.setAttribute('dir', 'rtl');
               bar.id = 'rq-update-toast';
               bar.className = 'rq-update-toast rq-update-pill';
-              // Pop-up layer: centered and click-through (pointer-events:none
-              // on the layer, auto on the card) so a pop-up never blocks or
-              // interrupts an in-progress check-in — typed plates are safe.
-              bar.style.cssText = 'pointer-events:auto;background:#0d1722;color:#ffffff;padding:5px 10px 5px 6px;border-radius:9999px;font-size:11.5px;font-weight:800;display:flex;align-items:center;gap:6px;font-family:var(--rq-font-system,system-ui,-apple-system,"Segoe UI",sans-serif);border:1.5px solid #74e38c;width:max-content;max-width:calc(100% - 28px);box-shadow:none;';
+              bar.style.cssText = 'pointer-events:auto;background:#0d1722;color:#ffffff;padding:5px 10px 5px 6px;border-radius:9999px;font-size:11.5px;font-weight:800;display:flex;align-items:center;gap:6px;font-family:var(--rq-font-system,system-ui,-apple-system,"Segoe UI",sans-serif);border:1.5px solid #74e38c;width:max-content;max-width:calc(100% - 28px);flex-wrap:wrap;justify-content:center;';
               var dot = document.createElement('span');
               dot.className = 'rq-update-pill-dot';
               dot.setAttribute('aria-hidden', 'true');
@@ -107,24 +114,29 @@
               msg.className = 'rq-update-pill-message';
               msg.textContent = 'إصدار جديد';
               msg.style.cssText = 'white-space:nowrap;';
+              var note = document.createElement('span');
+              note.textContent = 'سيتم التحديث عند فتح التطبيق مرة أخرى';
+              note.style.cssText = 'font-size:10.5px;font-weight:600;color:#bdd0df;';
               var apply = document.createElement('button');
               apply.className = 'rq-update-pill-action';
               apply.type = 'button';
-              apply.textContent = 'تحديث';
+              apply.textContent = 'إغلاق';
               apply.style.cssText = 'background:#74e38c;color:#0d1722;border:0;border-radius:9999px;padding:5px 10px;font-size:11px;font-weight:800;font-family:inherit;cursor:pointer;flex:none;';
               apply.addEventListener('click', function() {
-                var w = reg.waiting || reg.installing;
-                if (w) { w.postMessage({ type: 'SKIP_WAITING' }); }
-                bar.remove();
+                // Option A (owner 2026-12-26): no mid-session reload. The
+                // waiting worker stays waiting and activates on the next full
+                // app open, so the current screen and typed input are kept.
+                rqRemovePopup(bar);
               });
               bar.appendChild(dot);
               bar.appendChild(msg);
+              bar.appendChild(note);
               bar.appendChild(apply);
               var layer = document.getElementById('rq-popup-layer');
               if (!layer) {
                 layer = document.createElement('div');
                 layer.id = 'rq-popup-layer';
-                layer.style.cssText = 'position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;z-index:2147483000;pointer-events:none;padding:16px;';
+                layer.style.cssText = 'position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;z-index:2147483000;pointer-events:auto;background:rgba(0,0,0,0.5);padding:16px;';
                 document.body.appendChild(layer);
               }
               layer.appendChild(bar);
@@ -168,6 +180,7 @@
           toast = document.createElement('div');
           toast.setAttribute('dir', 'rtl');
           toast.id = 'rq-install-toast';
+          toast.className = 'rq-install-toast';
           toast.style.cssText = 'pointer-events:auto;max-width:100%;background:#0f172a;color:#f1f5f9;padding:10px 14px;border-radius:12px;font-size:13px;font-weight:700;display:flex;align-items:center;gap:10px;font-family:var(--rq-font-system,system-ui,-apple-system,"Segoe UI",sans-serif);white-space:nowrap;flex-wrap:wrap;justify-content:center;';
           var msg = document.createElement('span');
           msg.textContent = '\u062B\u0628\u0651\u062A RQ \u0643\u062A\u0637\u0628\u064A\u0642 \u0639\u0644\u0649 \u062C\u0647\u0627\u0632\u0643';
@@ -179,7 +192,7 @@
             if (!installPromptEvent) return;
             installPromptEvent.prompt();
             installPromptEvent = null;
-            toast.remove();
+            rqRemovePopup(toast);
             toast = null;
           });
           var dismiss = document.createElement('button');
@@ -189,7 +202,7 @@
           dismiss.style.cssText = 'background:transparent;color:#94a3b8;border:none;font-size:16px;line-height:1;padding:2px 4px;font-family:inherit;cursor:pointer;';
           dismiss.addEventListener('click', function() {
             try { localStorage.setItem('rq_install_dismissed', '1'); } catch (e) {}
-            toast.remove();
+            rqRemovePopup(toast);
             toast = null;
           });
           toast.appendChild(msg);
@@ -199,7 +212,7 @@
           if (!layer) {
             layer = document.createElement('div');
             layer.id = 'rq-popup-layer';
-            layer.style.cssText = 'position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;z-index:2147483000;pointer-events:none;padding:16px;';
+            layer.style.cssText = 'position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;z-index:2147483000;pointer-events:auto;background:rgba(0,0,0,0.5);padding:16px;';
             document.body.appendChild(layer);
           }
           layer.appendChild(toast);
@@ -218,7 +231,7 @@
           });
         }
         window.addEventListener('appinstalled', function() {
-          if (toast) { toast.remove(); toast = null; }
+          if (toast) { rqRemovePopup(toast); toast = null; }
           try { localStorage.removeItem('rq_install_dismissed'); } catch (e) {}
         });
       })();
