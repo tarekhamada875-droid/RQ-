@@ -47,7 +47,7 @@ export const GarageSubscriptionCard = memo(({ garage, notebookHasProfile, notebo
     ? 'border-rose-500 dark:border-rose-400'
     : isLow
       ? 'border-yellow-400 dark:border-yellow-500'
-      : 'border-emerald-400 dark:border-emerald-500';
+      : 'border-[#16A34A] dark:border-emerald-500';
   const numberClass = isExpired
     ? 'text-rose-600 dark:text-rose-400'
     : isLow
@@ -58,7 +58,7 @@ export const GarageSubscriptionCard = memo(({ garage, notebookHasProfile, notebo
   return (
     <div className="flex gap-4 shrink-0 w-full select-none" id="persistent_balance_card">
       <div
-        className={`flex-1 rounded-[1.75rem] border flex flex-col items-center justify-center text-center relative overflow-hidden bg-white dark:bg-slate-900 elev-panel ${borderClass}`}
+        className={`flex-1 rounded-[20px] border flex flex-col items-center justify-center text-center relative overflow-hidden bg-white dark:bg-slate-900 shadow-[0_4px_12px_rgba(13,23,34,0.16)] ${borderClass}`}
         role="status"
       >
         {bannerText && (

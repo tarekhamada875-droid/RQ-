@@ -494,10 +494,10 @@ export const RegistrationCard = memo(({
   return (
     <div
       ref={inputRef}
-      className={`bg-white dark:bg-slate-900 rounded-[2rem] border relative shrink-0 p-4 md:p-8 max-w-md md:max-w-2xl lg:max-w-3xl xl:max-w-4xl mx-auto w-full elev-panel ${
+      className={`bg-white dark:bg-slate-900 rounded-[20px] border relative shrink-0 p-4 md:p-8 max-w-md md:max-w-2xl lg:max-w-3xl xl:max-w-4xl mx-auto w-full shadow-[0_4px_12px_rgba(13,23,34,0.16)] ${
         isInputFocused
-          ? 'border-slate-900 dark:border-slate-700'
-          : 'border-slate-200 dark:border-slate-800'
+          ? 'border-[#0d1722] dark:border-slate-700'
+          : 'border-[rgba(13,23,34,0.22)] dark:border-slate-800'
       } ${isLoading ? 'pointer-events-none' : ''}`}
     >
       <div className="relative">

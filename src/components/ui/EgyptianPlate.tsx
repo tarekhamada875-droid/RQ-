@@ -59,13 +59,11 @@ export const EgyptianPlate: React.FC<EgyptianPlateProps> = memo(({
   };
 
   return (
-    <div className={`relative ${customSizeClasses || sizeClasses[size]} bg-white border-slate-900 rounded-xl overflow-hidden mx-auto flex flex-col ${className}`} dir="ltr">
-      {/* Top Bar - Standard Egyptian Blue (Turns on when plate has content) */}
-      <div className={`${customBarHeightClass || (hideCountryLabels ? barHeightLabelsHidden[size] : barHeight[size])} flex items-center justify-center px-2 sm:px-4 font-black border-b border-slate-900/10 ${
-        (numbers + letters) 
-          ? 'bg-[#0057b7] text-white' 
-          : 'bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-600'
-      }`}>
+    <div className={`relative ${customSizeClasses || sizeClasses[size]} bg-white border-2 border-[#0d1722] rounded-xl overflow-hidden mx-auto flex flex-col ${className}`} dir="ltr">
+      {/* Top Bar - Standard Egyptian Blue band with mounting screws */}
+      <div className={`${customBarHeightClass || (hideCountryLabels ? barHeightLabelsHidden[size] : barHeight[size])} relative flex items-center justify-center px-2 sm:px-4 font-black border-b border-[#0d1722]/10 bg-[#0055a5] text-white`}>
+        <span className="absolute left-1.5 top-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-white/50" aria-hidden="true" />
+        <span className="absolute right-1.5 top-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-white/50" aria-hidden="true" />
       </div>
       
       {/* Plate Main Content */}
@@ -102,9 +100,6 @@ export const EgyptianPlate: React.FC<EgyptianPlateProps> = memo(({
         </div>
       </div>
 
-      {/* Subtle mounting holes decoration */}
-      <div className="absolute top-[50%] left-1.5 w-1.5 h-1.5 bg-slate-200 dark:bg-slate-300 rounded-full" />
-      <div className="absolute top-[50%] right-1.5 w-1.5 h-1.5 bg-slate-200 dark:bg-slate-300 rounded-full" />
     </div>
   );
 });
