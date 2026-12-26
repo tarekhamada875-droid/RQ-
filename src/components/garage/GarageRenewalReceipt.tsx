@@ -82,7 +82,16 @@ export const GarageRenewalReceipt = ({
           <span className="grid h-8 w-8 place-items-center rounded-full bg-[#0d1722] text-[13px] font-extrabold text-[#74e38c]">{'١'}</span>
           <span>
             {'حوّل '}
-            <strong key={option.id} className="arrive-in font-extrabold text-[#12783c]">{`${formatNumberAr(option.priceEgp)} ج.م`}</strong>
+            <strong key={option.id} className="arrive-in font-extrabold text-[#12783c]">
+              {/* The 5-coin landing pad (owner pick 2026-12-26): the coin
+                  flight writes the climbing partial amounts into this span
+                  and snaps the mint fill on the final landing. The number
+                  changes while reading → tabular-nums (GPU contract rule 6). */}
+              <span data-renewal-price-slot className="inline-block min-w-[32px] rounded-lg px-1.5 py-0.5 tabular-nums">
+                {formatNumberAr(option.priceEgp)}
+              </span>
+              {' ج.م'}
+            </strong>
             {' للمحفظة'}
           </span>
         </div>
