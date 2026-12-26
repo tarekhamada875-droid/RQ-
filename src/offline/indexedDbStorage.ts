@@ -16,8 +16,8 @@ import type {
   NotebookStorage,
   NotebookSubscriber
 } from './types';
+import { NOTEBOOK_DB_NAME } from '../utils/storageKeys';
 
-const DB_NAME = 'rq_notebook';
 const DB_VERSION = 1;
 const KV_STORE = 'kv';
 const CAR_STORE = 'cars';
@@ -27,7 +27,7 @@ const PROFILE_KEY = 'garageProfile';
 
 function openNotebookDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, DB_VERSION);
+    const request = indexedDB.open(NOTEBOOK_DB_NAME, DB_VERSION);
     request.onupgradeneeded = () => {
       const db = request.result;
       if (!db.objectStoreNames.contains(KV_STORE)) db.createObjectStore(KV_STORE, { keyPath: 'key' });
