@@ -754,6 +754,9 @@ input[type="number"]::-webkit-outer-spin-button {
 .rq-update-toast {
   box-shadow: 0 14px 34px rgba(15, 23, 42, 0.35);
 }
+.rq-install-toast {
+  box-shadow: 0 14px 34px rgba(15, 23, 42, 0.35);
+}
 
 /* ── Physics feel (owner request 2026-12-01) ────────────────────────────
    The owner asked for Mistral-grade motion physics ON the 2017–2020

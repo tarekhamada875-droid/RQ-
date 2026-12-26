@@ -20,6 +20,9 @@ import { describe, expect, it } from 'vitest';
  *   6. Numbers that change while reading (timers, counters, balances, plate
  *      digits) render with tabular-nums.
  *   7. Dense cards carry layout+style containment.
+ *   8. Static soft card/pop-up shadows are allowed (owner decision
+ *      2026-12-26, superseding the 2026-12-01 solid-surfaces-only choice for
+ *      splash elements) — painted once, never animated, weak-phone-safe.
  */
 const root = process.cwd();
 const indexCss = readFileSync(join(root, 'src', 'index.css'), 'utf8');
@@ -88,32 +91,41 @@ describe('GPU-only rendering contract (owner perf plan 2026-12-01)', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('removes the pre-React diffuse shadows from index.html splash elements', () => {
-    // The SW update toast and the unsupported-browser card used large diffuse
-    // box-shadows; the plan replaces them with solid surfaces (+ 1px border).
+  it('keeps splash markup free of inline shadow values; pop-up shadows come from CSS classes', () => {
+    // Owner decision 2026-12-26 (supersedes the 2026-12-01 solid-surfaces-only
+    // choice for these elements): soft STATIC shadows are allowed on cards and
+    // pop-ups app-wide. index.html keeps no hardcoded shadow values — pop-up
+    // shadows come from the standard CSS classes (.rq-update-toast,
+    // .rq-install-toast, .elev-panel), painted once, safe on weak phones.
+    // Still forbidden: animating box-shadow (enforced by the CSS rule above).
     expect(indexHtml).not.toContain('0 8px 24px');
     expect(indexHtml).not.toContain('0 10px 25px');
+    expect(indexHtml).toContain("bar.className = 'rq-update-toast rq-update-pill'");
+    expect(indexHtml).toContain("toast.className = 'rq-install-toast'");
   });
 
-  it('uses the compact navy and mint update pill without changing activation', () => {
+  it('uses the compact navy and mint update pill with next-open update (owner Option A)', () => {
+    // Owner decision 2026-12-26 (Option A): the update notice never reloads
+    // mid-session. It closes and the waiting worker activates on the next
+    // full app open — the current screen and typed input are kept.
     expect(indexHtml).toContain("bar.className = 'rq-update-toast rq-update-pill'");
     expect(indexHtml).toContain("dot.className = 'rq-update-pill-dot'");
     expect(indexHtml).toContain("msg.textContent = 'إصدار جديد'");
-    expect(indexHtml).toContain("apply.textContent = 'تحديث'");
+    expect(indexHtml).toContain("apply.textContent = 'إغلاق'");
     expect(indexHtml).toContain('border:1.5px solid #74e38c');
-    expect(indexHtml).toContain("w.postMessage({ type: 'SKIP_WAITING' })");
-    expect(indexHtml).toContain('bar.remove()');
+    expect(indexHtml).toContain('rqRemovePopup(bar)');
+    expect(indexHtml).not.toContain("w.postMessage({ type: 'SKIP_WAITING' })");
   });
 
-  it('keeps update and install notifications as centered click-through pop-ups', () => {
-    // Owner requirement 2026-12-26: the update and install notifications must
-    // not sit at the bottom of the screen, and appearing must never interrupt
-    // or clear in-progress data entry. They mount into a shared centered layer
-    // that is click-through (pointer-events:none) with cards opting back in
-    // (pointer-events:auto) — no focus steal, no reload, no bottom anchoring.
+  it('keeps update and install notifications as centered modal pop-ups', () => {
+    // Owner requirement 2026-12-26: normal pop-ups with a dimmed backdrop
+    // that blocks the app until every pop-up is closed (rqRemovePopup drops
+    // the layer with the last card). Appearing never reloads or clears
+    // in-progress data entry, and nothing stays bottom-anchored.
     expect(indexHtml).toContain("layer.id = 'rq-popup-layer'");
-    expect(indexHtml).toContain('pointer-events:none');
+    expect(indexHtml).toContain('background:rgba(0,0,0,0.5)');
     expect(indexHtml).toContain('pointer-events:auto');
+    expect(indexHtml).toContain('rqRemovePopup');
     expect(indexHtml).not.toContain('bottom:calc(18px + env(safe-area-inset-bottom))');
     expect(indexHtml).not.toContain('aboveUpdate');
   });
