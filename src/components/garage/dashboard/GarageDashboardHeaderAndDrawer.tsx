@@ -87,17 +87,17 @@ export const GarageDashboardHeaderAndDrawer = memo(({
               className="fixed inset-0 bg-slate-900/40 dark:bg-slate-950/70 z-[150] pointer-events-auto"
             />
             <div
-              className="fixed top-3 bottom-3 left-3 w-[220px] xs:w-[245px] max-w-[calc(100vw-24px)] bg-[#faf9f6] dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800/80 z-[150] flex flex-col overflow-hidden pointer-events-auto"
+              className="fixed top-3 bottom-3 left-3 w-[220px] xs:w-[245px] max-w-[calc(100vw-24px)] bg-white dark:bg-slate-900 rounded-2xl border border-[rgba(13,23,34,0.22)] dark:border-slate-800/80 shadow-[0_4px_12px_rgba(13,23,34,0.16)] z-[150] flex flex-col overflow-hidden pointer-events-auto"
               dir="rtl"
             >
-              <div className="p-4 pb-3 border-b border-slate-100 dark:border-slate-800/60">
+              <div className="p-4 pb-3 bg-[#0d1722] border-b border-[#0d1722]">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <div className="w-10 h-10 rounded-xl bg-slate-900 dark:bg-amber-400 text-amber-400 dark:text-slate-950 flex items-center justify-center font-extrabold shrink-0 ">
-                      <Crown className="w-5 h-5 text-amber-400 dark:text-slate-950" />
+                    <div className="w-10 h-10 rounded-xl bg-white/10 border border-[#74e38c]/40 text-[#74e38c] flex items-center justify-center font-extrabold shrink-0 ">
+                      <Crown className="w-5 h-5 text-[#74e38c]" />
                     </div>
                     <div className="flex flex-col min-w-0">
-                      <span className="text-mobile-wrap text-xs font-black text-slate-900 dark:text-slate-100 max-w-[120px] leading-snug">
+                      <span className="text-mobile-wrap text-xs font-black text-white max-w-[120px] leading-snug">
                         {'مدير الجراج'}
                       </span>
                     </div>
@@ -106,7 +106,7 @@ export const GarageDashboardHeaderAndDrawer = memo(({
                     type="button"
                     onClick={() => setIsMenuOpen(false)}
                     aria-label="إغلاق القائمة"
-                    className="w-8 h-8 bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300 rounded-lg flex items-center justify-center outline-none shrink-0"
+                    className="w-8 h-8 bg-white/10 border border-[#74e38c]/40 text-[#74e38c] rounded-lg flex items-center justify-center outline-none shrink-0"
                   >
                     <XIcon className="w-5 h-5" />
                   </IconButton>

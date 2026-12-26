@@ -199,24 +199,24 @@ export const GaragePackagesView = memo(({ garage, onClose }: GaragePackagesViewP
   };
 
   return (
-    <div ref={rootRef} className="fixed inset-0 bg-[#f3f5f3] dark:bg-slate-950 z-[100] flex flex-col pt-safe px-safe overflow-hidden screen-slide" dir="rtl">
-      <header className="relative bg-[#f3f5f3] dark:bg-slate-900 border-b border-[#e4e9e5] dark:border-slate-800 px-4 sm:px-6 py-3.5 z-40 w-full shrink-0">
+    <div ref={rootRef} className="fixed inset-0 bg-[#f3eee5] dark:bg-slate-950 z-[100] flex flex-col pt-safe px-safe overflow-hidden screen-slide" dir="rtl">
+      <header className="relative bg-[#0d1722] border-b border-[#0d1722] px-4 sm:px-6 py-3.5 z-40 w-full shrink-0">
         <div className="max-w-2xl mx-auto flex items-center gap-3 w-full">
           <button
             type="button"
             onClick={onClose}
-            className="tactile-press touch-manipulation w-[42px] h-[42px] bg-[#0d1722] text-[#74e38c] rounded-[14px] flex items-center justify-center outline-none shrink-0"
+            className="tactile-press touch-manipulation w-[42px] h-[42px] bg-white/10 border border-[#74e38c]/40 text-[#74e38c] rounded-[14px] flex items-center justify-center outline-none shrink-0"
             aria-label="الرجوع"
             title="رجوع"
           >
             <ChevronRight className="w-[18px] h-[18px] text-[#74e38c] stroke-[2.8]" />
           </button>
-          <h1 className="text-[21px] font-extrabold text-[#0d1722] dark:text-slate-100 tracking-[-0.25px] leading-tight">{'الباقات'}</h1>
+          <h1 className="text-[21px] font-extrabold text-white tracking-[-0.25px] leading-tight">{'الباقات'}</h1>
         </div>
       </header>
 
       <main className="flex-1 w-full max-w-2xl mx-auto p-4 sm:p-6 pb-10 overflow-y-auto custom-scrollbar stable-scrollbar">
-        <div className="grid grid-cols-2 gap-1 bg-[#e4e9e5] dark:bg-slate-800 rounded-2xl p-1 mb-5" role="tablist" aria-label="الباقات">
+        <div className="grid grid-cols-2 gap-1 bg-white border border-[rgba(13,23,34,0.22)] rounded-2xl p-1 mb-5" role="tablist" aria-label="الباقات">
           {TABS.map((item) => (
             <button
               key={item.id}

@@ -197,19 +197,19 @@ export const GarageBackupView = memo(
 
     return (
       <div
-        className="fixed inset-0 bg-[#faf9f6] dark:bg-slate-950 z-[100] flex flex-col pt-safe px-safe overflow-hidden screen-slide"
+        className="fixed inset-0 bg-[#f3eee5] dark:bg-slate-950 z-[100] flex flex-col pt-safe px-safe overflow-hidden screen-slide"
         dir="rtl"
       >
-        <div className="flex items-center gap-3 px-4 py-3 border-b border-slate-200 dark:border-slate-800 shrink-0">
+        <div className="flex items-center gap-3 px-4 py-3 bg-[#0d1722] border-b border-[#0d1722] shrink-0">
           <button
             type="button"
             onClick={onClose}
             aria-label="رجوع"
-            className="w-9 h-9 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center outline-none"
+            className="w-9 h-9 rounded-xl bg-white/10 border border-[#74e38c]/40 text-[#74e38c] flex items-center justify-center outline-none"
           >
             <ChevronRight className="w-5 h-5" />
           </button>
-          <h2 className="text-lg font-black text-slate-900 dark:text-slate-100">حفظ سياراتك</h2>
+          <h2 className="text-lg font-black text-white">حفظ سياراتك</h2>
         </div>
 
         {restoreState.phase === 'preview' ? (
@@ -305,7 +305,7 @@ export const GarageBackupView = memo(
               className={`min-h-[220px] w-full rounded-3xl outline-none disabled:opacity-70 disabled:cursor-default flex flex-col items-center justify-center gap-4 px-6 py-6 ${
                 saved
                   ? 'bg-emerald-500 dark:bg-emerald-600 text-white'
-                  : 'bg-slate-900 dark:bg-slate-800 text-white dark:text-slate-100'
+                  : 'bg-[#16A34A] text-white'
               }`}
             >
               <span

@@ -84,24 +84,24 @@ export const GarageReportsView = memo(({
   return (
     <FullScreenSheet className="select-none">
       {/* Header */}
-      <header className="relative bg-[#faf9f6] dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 sm:px-6 py-3.5 z-40 w-full shrink-0">
+      <header className="relative bg-[#0d1722] border-b border-[#0d1722] px-4 sm:px-6 py-3.5 z-40 w-full shrink-0">
         <div className="max-w-2xl mx-auto flex items-center gap-3 w-full">
           <button
             onClick={onClose}
-            className="w-10 h-10 bg-slate-900 dark:bg-amber-400 text-amber-400 dark:text-slate-950 rounded-xl flex items-center justify-center outline-none shrink-0"
+            className="w-10 h-10 bg-white/10 border border-[#74e38c]/40 text-[#74e38c] rounded-xl flex items-center justify-center outline-none shrink-0"
             aria-label="الرجوع"
             title="رجوع"
           >
-            <ChevronRight className="w-5.5 h-5.5 text-amber-400 dark:text-slate-950 stroke-[3.5]" />
+            <ChevronRight className="w-5.5 h-5.5 text-[#74e38c] stroke-[3.5]" />
           </button>
           <div>
-            <h1 className="text-xl font-black text-slate-900 dark:text-slate-100 tracking-tight leading-none">تقارير وإحصائيات الجراج</h1>
+            <h1 className="text-xl font-black text-white tracking-tight leading-none">تقارير وإحصائيات الجراج</h1>
           </div>
         </div>
       </header>
 
       {/* Both reports in one scrollable page */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-6 custom-scrollbar stable-scrollbar pb-10 bg-slate-50/50 dark:bg-slate-950/20">
+      <div className="flex-1 overflow-y-auto p-4 space-y-6 custom-scrollbar stable-scrollbar pb-10 bg-[#f3eee5] dark:bg-slate-950/20">
         {/* ── DAILY: revenue and departures for today ──────────────── */}
         <section aria-label="تقرير اليوم">
           <div className="flex items-center gap-2 mb-3">
