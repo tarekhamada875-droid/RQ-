@@ -95,7 +95,10 @@
               bar.setAttribute('dir', 'rtl');
               bar.id = 'rq-update-toast';
               bar.className = 'rq-update-toast rq-update-pill';
-              bar.style.cssText = 'position:fixed;bottom:calc(18px + env(safe-area-inset-bottom));left:0;right:0;margin-inline:auto;z-index:2147483000;background:#0d1722;color:#ffffff;padding:5px 10px 5px 6px;border-radius:9999px;font-size:11.5px;font-weight:800;display:flex;align-items:center;gap:6px;font-family:var(--rq-font-system,system-ui,-apple-system,"Segoe UI",sans-serif);border:1.5px solid #74e38c;width:max-content;max-width:calc(100% - 28px);box-shadow:none;';
+              // Pop-up layer: centered and click-through (pointer-events:none
+              // on the layer, auto on the card) so a pop-up never blocks or
+              // interrupts an in-progress check-in — typed plates are safe.
+              bar.style.cssText = 'pointer-events:auto;background:#0d1722;color:#ffffff;padding:5px 10px 5px 6px;border-radius:9999px;font-size:11.5px;font-weight:800;display:flex;align-items:center;gap:6px;font-family:var(--rq-font-system,system-ui,-apple-system,"Segoe UI",sans-serif);border:1.5px solid #74e38c;width:max-content;max-width:calc(100% - 28px);box-shadow:none;';
               var dot = document.createElement('span');
               dot.className = 'rq-update-pill-dot';
               dot.setAttribute('aria-hidden', 'true');
@@ -117,7 +120,14 @@
               bar.appendChild(dot);
               bar.appendChild(msg);
               bar.appendChild(apply);
-              document.body.appendChild(bar);
+              var layer = document.getElementById('rq-popup-layer');
+              if (!layer) {
+                layer = document.createElement('div');
+                layer.id = 'rq-popup-layer';
+                layer.style.cssText = 'position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;z-index:2147483000;pointer-events:none;padding:16px;';
+                document.body.appendChild(layer);
+              }
+              layer.appendChild(bar);
               if (typeof bar.animate === 'function') {
                 bar.animate(
                   [
@@ -158,8 +168,7 @@
           toast = document.createElement('div');
           toast.setAttribute('dir', 'rtl');
           toast.id = 'rq-install-toast';
-          var aboveUpdate = document.getElementById('rq-update-toast') ? 92 : 14;
-          toast.style.cssText = 'position:fixed;bottom:calc(' + aboveUpdate + 'px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:2147483000;background:#0f172a;color:#f1f5f9;padding:10px 14px;border-radius:12px;font-size:13px;font-weight:700;display:flex;align-items:center;gap:10px;font-family:var(--rq-font-system,system-ui,-apple-system,"Segoe UI",sans-serif);white-space:nowrap;';
+          toast.style.cssText = 'pointer-events:auto;max-width:100%;background:#0f172a;color:#f1f5f9;padding:10px 14px;border-radius:12px;font-size:13px;font-weight:700;display:flex;align-items:center;gap:10px;font-family:var(--rq-font-system,system-ui,-apple-system,"Segoe UI",sans-serif);white-space:nowrap;flex-wrap:wrap;justify-content:center;';
           var msg = document.createElement('span');
           msg.textContent = '\u062B\u0628\u0651\u062A RQ \u0643\u062A\u0637\u0628\u064A\u0642 \u0639\u0644\u0649 \u062C\u0647\u0627\u0632\u0643';
           var install = document.createElement('button');
@@ -186,7 +195,14 @@
           toast.appendChild(msg);
           toast.appendChild(install);
           toast.appendChild(dismiss);
-          document.body.appendChild(toast);
+          var layer = document.getElementById('rq-popup-layer');
+          if (!layer) {
+            layer = document.createElement('div');
+            layer.id = 'rq-popup-layer';
+            layer.style.cssText = 'position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;z-index:2147483000;pointer-events:none;padding:16px;';
+            document.body.appendChild(layer);
+          }
+          layer.appendChild(toast);
         };
         var dismissed = false;
         try { dismissed = localStorage.getItem('rq_install_dismissed') === '1'; } catch (e) {}
