@@ -197,19 +197,19 @@ export const GarageBackupView = memo(
 
     return (
       <div
-        className="fixed inset-0 bg-[#faf9f6] dark:bg-slate-950 z-[100] flex flex-col pt-safe px-safe overflow-hidden screen-slide"
+        className="fixed inset-0 bg-[#f3eee5] dark:bg-slate-950 z-[100] flex flex-col pt-safe px-safe overflow-hidden screen-slide"
         dir="rtl"
       >
-        <div className="flex items-center gap-3 px-4 py-3 border-b border-slate-200 dark:border-slate-800 shrink-0">
+        <div className="flex items-center gap-3 px-4 py-3 bg-[#0d1722] border-b border-[#0d1722] shrink-0">
           <button
             type="button"
             onClick={onClose}
             aria-label="رجوع"
-            className="w-9 h-9 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center outline-none"
+            className="w-9 h-9 rounded-xl bg-white/10 border border-[#74e38c]/40 text-[#74e38c] flex items-center justify-center outline-none"
           >
             <ChevronRight className="w-5 h-5" />
           </button>
-          <h2 className="text-lg font-black text-slate-900 dark:text-slate-100">حفظ سياراتك</h2>
+          <h2 className="text-lg font-black text-white">حفظ سياراتك</h2>
         </div>
 
         {restoreState.phase === 'preview' ? (
@@ -218,19 +218,19 @@ export const GarageBackupView = memo(
               {'النسخة دي فيها:'}
             </p>
             <div className="flex flex-col gap-2.5">
-              <div className="flex items-center justify-between rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-5 py-4">
+              <div className="flex items-center justify-between rounded-[20px] border border-[rgba(13,23,34,0.22)] dark:border-slate-800 bg-white dark:bg-slate-900 px-5 py-4 shadow-[0_4px_12px_rgba(13,23,34,0.16)]">
                 <span className="text-4xl font-black text-slate-900 dark:text-slate-100 tabular-nums">
                   {formatNumberAr(restoreState.backup.cars.length)}
                 </span>
                 <span className="text-base font-extrabold text-slate-500 dark:text-slate-400">سيارة</span>
               </div>
-              <div className="flex items-center justify-between rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-5 py-4">
+              <div className="flex items-center justify-between rounded-[20px] border border-[rgba(13,23,34,0.22)] dark:border-slate-800 bg-white dark:bg-slate-900 px-5 py-4 shadow-[0_4px_12px_rgba(13,23,34,0.16)]">
                 <span className="text-4xl font-black text-slate-900 dark:text-slate-100 tabular-nums">
                   {formatNumberAr(restoreState.backup.subscribers.length)}
                 </span>
                 <span className="text-base font-extrabold text-slate-500 dark:text-slate-400">مشتركين</span>
               </div>
-              <div className="flex items-center justify-between rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-5 py-4">
+              <div className="flex items-center justify-between rounded-[20px] border border-[rgba(13,23,34,0.22)] dark:border-slate-800 bg-white dark:bg-slate-900 px-5 py-4 shadow-[0_4px_12px_rgba(13,23,34,0.16)]">
                 <span className="text-xl font-black text-slate-900 dark:text-slate-100">
                   {formatBackupDate(restoreState.backup.createdAt)}
                 </span>
@@ -347,7 +347,7 @@ export const GarageBackupView = memo(
               type="button"
               onClick={() => fileInputRef.current?.click()}
               disabled={isBusy}
-              className="min-h-[100px] w-full rounded-2xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 outline-none disabled:opacity-60 flex flex-col items-center justify-center gap-1.5 px-4 py-4"
+              className="min-h-[100px] w-full rounded-[20px] border-2 border-[rgba(13,23,34,0.22)] dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 outline-none disabled:opacity-60 flex flex-col items-center justify-center gap-1.5 px-4 py-4 shadow-[0_4px_12px_rgba(13,23,34,0.16)]"
             >
               <span className="text-3xl font-black leading-none" aria-hidden="true">↑</span>
               <span className="font-black text-base">{'ارفع نسخة مختلفة'}</span>

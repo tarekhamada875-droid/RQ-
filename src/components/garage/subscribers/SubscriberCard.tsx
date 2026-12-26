@@ -25,7 +25,7 @@ export const SubscriberCard = memo(
   ({ subscriber, status, onRenew, onEdit, onDelete }: SubscriberCardProps) => {
     return (
       <div
-        className={`self-contained bg-[#faf9f6] dark:bg-slate-900 rounded-2xl border flex flex-col md:flex-row md:items-center justify-between gap-4 relative overflow-hidden elev-tile ${
+        className={`self-contained bg-white dark:bg-slate-900 rounded-[20px] border flex flex-col md:flex-row md:items-center justify-between gap-4 relative overflow-hidden elev-tile ${
           status.isAlert
             ? 'border-red-500/90 dark:border-red-500/70 shadow-[0_4px_20px_rgba(239,68,68,0.12)] bg-red-50/5 dark:bg-red-950/5 pt-6 pb-4 px-4'
             : 'border-slate-200 dark:border-slate-800 p-4'
@@ -92,7 +92,7 @@ export const SubscriberCard = memo(
             <div className="flex items-center gap-2">
               <button
                 onClick={() => onRenew(subscriber)}
-                className="px-3.5 py-2 bg-amber-600 text-white rounded-xl text-xs font-black flex items-center gap-1.5 outline-none h-8 shadow-sm "
+                className="px-3.5 py-2 bg-[#16A34A] text-white rounded-xl text-xs font-black flex items-center gap-1.5 outline-none h-8 shadow-sm "
               >
                 <RefreshCw className="w-3.5 h-3.5 stroke-[2.5]" />
                 <span>تجديد الاشتراك</span>

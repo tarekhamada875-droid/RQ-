@@ -122,22 +122,22 @@ export const SubscribersView = memo(({ garage, onClose, showToast, subscriberPag
   }, [todayDateObj]);
 
   return (
-    <div className="fixed inset-0 bg-[#faf9f6] dark:bg-slate-950 z-[100] flex flex-col pt-safe px-safe overflow-hidden screen-slide" dir="rtl">
+    <div className="fixed inset-0 bg-[#f3eee5] dark:bg-slate-950 z-[100] flex flex-col pt-safe px-safe overflow-hidden screen-slide" dir="rtl">
       {/* Header */}
-      <header className="relative bg-[#faf9f6] dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-6 py-3 z-40 w-full shrink-0">
+      <header className="relative bg-[#0d1722] border-b border-[#0d1722] px-6 py-3 z-40 w-full shrink-0">
         <div className="max-w-4xl mx-auto flex items-center gap-4 w-full">
           <button
             type="button"
             onClick={onClose}
-            className="w-10 h-10 bg-slate-900 dark:bg-amber-400 text-amber-400 dark:text-slate-950 rounded-xl flex items-center justify-center outline-none shrink-0"
+            className="w-10 h-10 bg-white/10 border border-[#74e38c]/40 text-[#74e38c] rounded-xl flex items-center justify-center outline-none shrink-0"
             aria-label="الرجوع"
             title="رجوع"
           >
-            <ChevronRight className="w-5.5 h-5.5 text-amber-400 dark:text-slate-950 stroke-[3.5]" />
+            <ChevronRight className="w-5.5 h-5.5 text-[#74e38c] stroke-[3.5]" />
           </button>
           <div className="flex items-center gap-3">
             <div className="flex flex-col">
-              <h1 className="text-xl font-black text-slate-900 dark:text-slate-100 tracking-tight leading-none">الاشتراكات</h1>
+              <h1 className="text-xl font-black text-white tracking-tight leading-none">الاشتراكات</h1>
             </div>
           </div>
         </div>
@@ -148,7 +148,7 @@ export const SubscribersView = memo(({ garage, onClose, showToast, subscriberPag
         {/* Add Subscriber Button */}
         <button
           onClick={form.handleOpenAdd}
-          className="w-full bg-blue-600 text-white py-4 rounded-2xl font-black text-base flex items-center justify-center gap-2 outline-none mb-5 shadow-sm shadow-blue-500/10"
+          className="w-full bg-[#16A34A] text-white py-4 rounded-2xl font-black text-base flex items-center justify-center gap-2 outline-none mb-5 shadow-sm shadow-emerald-500/10"
         >
           <Plus className="w-5 h-5 stroke-[3]" />
           <span>إضافة مشترك جديد</span>
@@ -165,7 +165,7 @@ export const SubscribersView = memo(({ garage, onClose, showToast, subscriberPag
             onCommit={setSearchQuery}
             onLiveValue={setSearchQuery}
             placeholder="بحث باللوحة أو الاسم أو رقم الهاتف..."
-            className="w-full pl-4 pr-12 py-3.5 bg-[#faf9f6] dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl focus:border-slate-400 dark:focus:border-slate-600 text-sm font-bold text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 font-medium"
+            className="w-full pl-4 pr-12 py-3.5 bg-white dark:bg-slate-900 border border-[rgba(13,23,34,0.22)] dark:border-slate-800 rounded-2xl focus:border-[#16A34A] dark:focus:border-emerald-500 text-sm font-bold text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 font-medium"
             aria-label="البحث عن مشترك باللوحة أو الاسم أو رقم الهاتف"
           />
         </div>
@@ -182,7 +182,7 @@ export const SubscribersView = memo(({ garage, onClose, showToast, subscriberPag
               ))}
             </div>
           ) : filteredSubscribers.length === 0 ? (
-            <div className="text-center py-12 bg-[#faf9f6] dark:bg-slate-900 rounded-2xl border border-dashed border-slate-300 dark:border-slate-800">
+            <div className="text-center py-12 bg-white dark:bg-slate-900 rounded-2xl border border-dashed border-slate-300 dark:border-slate-800">
               <div className="w-16 h-16 bg-slate-50 dark:bg-slate-800 rounded-2xl flex items-center justify-center mx-auto mb-4">
                 <Users className="w-8 h-8 text-slate-400 dark:text-slate-500" />
               </div>

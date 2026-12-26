@@ -58,7 +58,7 @@ export const GarageReportStatCard = memo(function GarageReportStatCard({
 }: GarageReportStatCardProps) {
   const Icon = ICONS[variant];
   return (
-    <div className={`p-3.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl flex flex-col ${variant === 'revenue' ? 'justify-between ' : ''}`}>
+    <div className={`p-3.5 bg-white dark:bg-slate-900 border border-[rgba(13,23,34,0.22)] dark:border-slate-800 rounded-[20px] shadow-[0_4px_12px_rgba(13,23,34,0.16)] flex flex-col ${variant === 'revenue' ? 'justify-between ' : ''}`}>
       <div className="flex items-center justify-between mb-2">
         <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">{LABELS[variant]}</span>
         <div className={`w-7 h-7 rounded-lg flex items-center justify-center ${ICON_COLORS[variant]}`}>
