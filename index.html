@@ -59,9 +59,13 @@
         }
       })();
 
-      // Register the service worker after load so it never blocks first paint.
+      // Register the service worker immediately, not on window load: older
+      // Chrome versions require an active worker with a fetch handler before
+      // they will offer a real app install, and waiting for full page load can
+      // take seconds on slow phones. register() is async and never blocks
+      // first paint, so this does not slow the page down.
       if ('serviceWorker' in navigator) {
-        window.addEventListener('load', function() {
+        (function() {
           navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).then(function(reg) {
             // Reload once when an update takes over an older controller
             // (an upgrade already in flight) — never on first install,
@@ -139,7 +143,7 @@
           }).catch(function(err) {
             console.warn('PWA ServiceWorker registration failed:', err);
           });
-        });
+        })();
       }
 
       // In-app install toast: beforeinstallprompt fires only when the site
