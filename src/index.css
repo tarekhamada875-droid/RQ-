@@ -84,7 +84,7 @@
   }
 
   :root {
-    --bg-main: #faf9f6; /* alabaster */
+    --bg-main: #e9edf2; /* soft gray — page background, cards stay near-white for contrast (G5) */
     --text-main: #0f172a; /* slate-900 */
     --card-bg: #ffffff;
     --card-border: #cbd5e1; /* slate-300 (high contrast) */
@@ -723,12 +723,16 @@ input[type="number"]::-webkit-outer-spin-button {
    phones — the owner literally could not see it. Rebalanced into a
    3-layer physical stack (contact shadow + close diffusion + wide
    ambient). Still static box-shadows: painted once per surface, cached,
-   no per-frame cost, no filters. */
+   no per-frame cost, no filters.
+   G5 (2026-12-26): owner requested stronger separation — screens looked
+   "melted" because page and card shared one near-white color. Shadows
+   strengthened (still static, painted once) and page/card contrast
+   increased: page roots use --bg-main, main cards use pure white. */
 .elev-panel {
   box-shadow:
-    0 1px 2px rgba(15, 23, 42, 0.07),
-    0 6px 14px -6px rgba(15, 23, 42, 0.09),
-    0 18px 40px -18px rgba(15, 23, 42, 0.35);
+    0 1px 2px rgba(15, 23, 42, 0.1),
+    0 6px 14px -6px rgba(15, 23, 42, 0.14),
+    0 18px 40px -18px rgba(15, 23, 42, 0.45);
 }
 .dark .elev-panel {
   box-shadow:
@@ -738,8 +742,8 @@ input[type="number"]::-webkit-outer-spin-button {
 }
 .elev-tile {
   box-shadow:
-    0 1px 2px rgba(15, 23, 42, 0.06),
-    0 10px 22px -12px rgba(15, 23, 42, 0.28);
+    0 1px 2px rgba(15, 23, 42, 0.09),
+    0 10px 22px -12px rgba(15, 23, 42, 0.38);
 }
 .dark .elev-tile {
   box-shadow:
@@ -752,10 +756,10 @@ input[type="number"]::-webkit-outer-spin-button {
    cached — no per-frame cost, safe on the 2017 2-3GB RAM Androids. Lives
    here, not in index.html, so the pre-React splash stays shadow-free. */
 .rq-update-toast {
-  box-shadow: 0 14px 34px rgba(15, 23, 42, 0.35);
+  box-shadow: 0 14px 34px rgba(15, 23, 42, 0.45);
 }
 .rq-install-toast {
-  box-shadow: 0 14px 34px rgba(15, 23, 42, 0.35);
+  box-shadow: 0 14px 34px rgba(15, 23, 42, 0.45);
 }
 
 /* ── Physics feel (owner request 2026-12-01) ────────────────────────────

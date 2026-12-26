@@ -70,7 +70,7 @@ export const LoginView: React.FC<LoginViewProps> = memo(({
 
   return (
     <div 
-      className="h-screen w-full bg-[#faf9f6] dark:bg-slate-950 flex flex-col items-center justify-center p-4 sm:p-8 md:p-12 font-sans relative overflow-hidden" 
+      className="h-screen w-full bg-[#e9edf2] dark:bg-slate-950 flex flex-col items-center justify-center p-4 sm:p-8 md:p-12 font-sans relative overflow-hidden"
       dir="rtl"
       onClick={closeKeyboard}
     >
