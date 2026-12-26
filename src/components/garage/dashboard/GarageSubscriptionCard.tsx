@@ -58,7 +58,7 @@ export const GarageSubscriptionCard = memo(({ garage, notebookHasProfile, notebo
   return (
     <div className="flex gap-4 shrink-0 w-full select-none" id="persistent_balance_card">
       <div
-        className={`flex-1 rounded-[1.75rem] border flex flex-col items-center justify-center text-center relative overflow-hidden bg-[#faf9f6] dark:bg-slate-900 elev-panel ${borderClass}`}
+        className={`flex-1 rounded-[1.75rem] border flex flex-col items-center justify-center text-center relative overflow-hidden bg-white dark:bg-slate-900 elev-panel ${borderClass}`}
         role="status"
       >
         {bannerText && (

@@ -149,7 +149,7 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
 
   return (
     <div
-      className="h-screen h-[100dvh] bg-[#faf9f6] dark:bg-transparent font-sans w-full flex flex-col items-center overflow-hidden relative screen-arrive"
+      className="h-screen h-[100dvh] bg-[#e9edf2] dark:bg-transparent font-sans w-full flex flex-col items-center overflow-hidden relative screen-arrive"
       dir="rtl"
     >
       {/* Header and Slide-Out Drawer Navigation */}
