@@ -3,10 +3,12 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { GaragePackagesView } from './GaragePackagesView';
 import { garageService } from '../../services/garageService';
+import { soundManager } from '../../utils/sounds';
+import { sweepAllRenewalCoins } from './renewalCoinFlight';
 import { formatNumberAr } from '../../utils/money';
 import type { Garage } from '../../types';
 
@@ -18,6 +20,10 @@ vi.mock('../../hooks/useBodyScrollLock', () => ({ useBodyScrollLock: () => {} })
 
 vi.mock('../../hooks/useSystemConfig', () => ({
   useSystemConfig: () => mockConfig.current,
+}));
+
+vi.mock('../../utils/sounds', () => ({
+  soundManager: { play: vi.fn(), resume: vi.fn() },
 }));
 
 vi.mock('../../services/garageService', () => ({
@@ -62,6 +68,11 @@ beforeEach(() => {
     nextCursor: null,
   });
   vi.mocked(garageService.getReferrer).mockResolvedValue(null);
+});
+
+afterEach(() => {
+  // The coin pool is module-level; park everything between tests.
+  sweepAllRenewalCoins();
 });
 
 describe('GaragePackagesView (view-only)', () => {
@@ -160,7 +171,12 @@ describe('GaragePackagesView (view-only)', () => {
     renderView();
     fireEvent.click(screen.getByRole('tab', { name: 'الأسعار' }));
 
-    expect(await screen.findByText('٤٥٠ ج.م')).toBeInTheDocument();
+    const receipt = await screen.findByLabelText('تجديد الباقة');
+    // The auto-select lands on the garage's own package (p3) one render after
+    // the catalog arrives — wait for the stable price, not the transient one.
+    await waitFor(() =>
+      expect(receipt.querySelector('[data-renewal-price-slot]')?.textContent).toBe(formatNumberAr(450)),
+    );
     const monthly = screen.getByRole('button', { name: /باقة شهرية/ });
     const daily = screen.getByRole('button', { name: /باقة يومية/ });
     expect(monthly).toHaveAttribute('aria-pressed', 'true');
@@ -170,8 +186,94 @@ describe('GaragePackagesView (view-only)', () => {
 
     expect(daily).toHaveAttribute('aria-pressed', 'true');
     expect(monthly).toHaveAttribute('aria-pressed', 'false');
-    expect(screen.getByText('٢٠ ج.م')).toHaveClass('arrive-in');
-    expect(screen.queryByText('٤٥٠ ج.م')).not.toBeInTheDocument();
-    expect(screen.getByLabelText('تجديد الباقة')).toHaveClass('arrive-in');
+    // The new price renders in the same receipt with its arrival animation,
+    // number in the coin slot and the currency beside it.
+    const freshReceipt = screen.getByLabelText('تجديد الباقة');
+    expect(freshReceipt.querySelector('strong')).toHaveClass('arrive-in');
+    expect(freshReceipt.textContent).toContain(`${formatNumberAr(20)} ج.م`);
+    expect(freshReceipt.querySelector('[data-renewal-price-slot]')?.textContent).toBe(formatNumberAr(20));
+  });
+
+  it('plays the kalimba cue on every package tap — including re-taps', async () => {
+    mockConfig.current = { paymentWalletNumber: '01009876543', supportPhone: '01055556666' };
+    renderView();
+    fireEvent.click(screen.getByRole('tab', { name: 'الأسعار' }));
+
+    await screen.findByLabelText('تجديد الباقة');
+    expect(soundManager.play).not.toHaveBeenCalled();
+
+    const daily = screen.getByRole('button', { name: /باقة يومية/ });
+    fireEvent.click(daily);
+    expect(soundManager.play).toHaveBeenCalledTimes(1);
+    expect(soundManager.play).toHaveBeenCalledWith('kalimba');
+
+    // The prototype replays identically on every tap.
+    fireEvent.click(daily);
+    expect(soundManager.play).toHaveBeenCalledTimes(2);
+  });
+
+  it('flies 5 coins into the renewal slot, climbs the amount, and lands the full price', async () => {
+    mockConfig.current = { paymentWalletNumber: '01009876543', supportPhone: '01055556666' };
+    renderView();
+    fireEvent.click(screen.getByRole('tab', { name: 'الأسعار' }));
+    await screen.findByLabelText('تجديد الباقة');
+
+    const animateStub = vi.fn(() => ({ cancel: vi.fn(), onfinish: null, oncancel: null }));
+    (HTMLElement.prototype as unknown as { animate?: unknown }).animate = animateStub;
+    vi.useFakeTimers();
+    try {
+      fireEvent.click(screen.getByRole('button', { name: /باقة يومية/ }));
+
+      // Beat 0: the flight launched, the slot is zeroed, 5 pooled coins exist.
+      const slot = document.querySelector<HTMLElement>('[data-renewal-price-slot]');
+      expect(slot).not.toBeNull();
+      expect(slot!.textContent).toBe(formatNumberAr(0));
+      expect(animateStub).toHaveBeenCalledTimes(5);
+      expect(document.querySelectorAll('[data-rq-flight="renewal-coin"]')).toHaveLength(5);
+
+      // Each landing climbs a fifth of the price (20 EGP → ٤ → ٨ → ١٢ → ١٦ → ٢٠).
+      vi.advanceTimersByTime(400);
+      expect(slot!.textContent).toBe(formatNumberAr(4));
+      vi.advanceTimersByTime(65);
+      expect(slot!.textContent).toBe(formatNumberAr(8));
+      vi.advanceTimersByTime(65);
+      expect(slot!.textContent).toBe(formatNumberAr(12));
+      vi.advanceTimersByTime(65);
+      expect(slot!.textContent).toBe(formatNumberAr(16));
+      vi.advanceTimersByTime(65);
+      expect(slot!.textContent).toBe(formatNumberAr(20));
+
+      // The final landing snaps the mint fill and plays the squash-pop.
+      expect(slot).toHaveClass('renewal-price-landed', 'renewal-price-pop');
+      vi.advanceTimersByTime(380);
+      expect(slot).not.toHaveClass('renewal-price-landed');
+      expect(slot).not.toHaveClass('renewal-price-pop');
+    } finally {
+      vi.useRealTimers();
+      delete (HTMLElement.prototype as unknown as { animate?: unknown }).animate;
+    }
+  });
+
+  it('keeps the full price rendered with no coin beats when Web Animations are unavailable', async () => {
+    mockConfig.current = { paymentWalletNumber: '01009876543', supportPhone: '01055556666' };
+    renderView();
+    fireEvent.click(screen.getByRole('tab', { name: 'الأسعار' }));
+    await screen.findByLabelText('تجديد الباقة');
+
+    // Force the no-WAAPI path regardless of the jsdom build.
+    const proto = HTMLElement.prototype as unknown as { animate?: unknown };
+    const original = proto.animate;
+    delete proto.animate;
+    try {
+      fireEvent.click(screen.getByRole('button', { name: /باقة يومية/ }));
+
+      const receipt = screen.getByLabelText('تجديد الباقة');
+      expect(receipt.textContent).toContain(`${formatNumberAr(20)} ج.م`);
+      const slot = receipt.querySelector<HTMLElement>('[data-renewal-price-slot]');
+      expect(slot?.textContent).toBe(formatNumberAr(20));
+      expect(slot).not.toHaveClass('renewal-price-landed');
+    } finally {
+      if (typeof original === 'function') proto.animate = original;
+    }
   });
 });

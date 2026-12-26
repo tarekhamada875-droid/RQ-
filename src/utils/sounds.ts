@@ -42,12 +42,48 @@ class SoundManager {
     osc.stop(startTime + duration);
   }
 
-  play(name: 'checkIn' | 'checkOut' | 'error' | 'setting') {
+  /**
+   * A warm kalimba pluck (the owner prototype's playWarmNote): triangle body
+   * with a fast attack and exponential decay, plus an optional half-volume
+   * sub-octave sine that gives the outer notes their warmth.
+   */
+  private createPluck(freq: number, startTime: number, duration: number, volume: number, includeSubOctave: boolean) {
+    this.initContext();
+    if (!this.context) return;
+
+    const body = this.context.createOscillator();
+    const bodyGain = this.context.createGain();
+    body.type = 'triangle';
+    body.frequency.setValueAtTime(freq, startTime);
+    bodyGain.gain.setValueAtTime(0.0001, startTime);
+    bodyGain.gain.linearRampToValueAtTime(volume, startTime + 0.01);
+    bodyGain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+    body.connect(bodyGain);
+    bodyGain.connect(this.context.destination);
+    body.start(startTime);
+    body.stop(startTime + duration + 0.02);
+
+    if (!includeSubOctave) return;
+
+    const sub = this.context.createOscillator();
+    const subGain = this.context.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(freq * 0.5, startTime);
+    subGain.gain.setValueAtTime(0.0001, startTime);
+    subGain.gain.linearRampToValueAtTime(volume * 0.55, startTime + 0.01);
+    subGain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration * 0.85);
+    sub.connect(subGain);
+    subGain.connect(this.context.destination);
+    sub.start(startTime);
+    sub.stop(startTime + duration * 0.85 + 0.02);
+  }
+
+  play(name: 'checkIn' | 'checkOut' | 'error' | 'setting' | 'kalimba') {
     setTimeout(() => {
       try {
         this.initContext();
         if (!this.context) return;
-        
+
         const now = this.context.currentTime;
 
         if (name === 'setting') {
@@ -56,7 +92,18 @@ class SoundManager {
           this.createOscillator(659.25, 'sine', now + 0.08, 0.25, 0.3); // E5
           return;
         }
-        
+
+        if (name === 'kalimba') {
+          // The owner's renewal prototype ("5 coins kalimba", ported
+          // 2026-12-26): a bright kalimba pluck F5 → A5 → C6, identical on
+          // every tap. Warm exponential-decay triangle bodies, the outer
+          // notes carry a half-volume sub-octave sine for warmth.
+          this.createPluck(698.46, now, 0.2, 0.25, true); // F5
+          this.createPluck(880.0, now + 0.075, 0.22, 0.25, false); // A5
+          this.createPluck(1046.5, now + 0.15, 0.36, 0.27, true); // C6
+          return;
+        }
+
         if (name === 'checkIn' || name === 'checkOut') {
           // The one you liked (Triple High Alert) - Sharp & Clear for street
           // Using precise scheduling to ensure zero lag

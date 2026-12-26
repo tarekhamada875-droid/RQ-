@@ -825,6 +825,24 @@ input[type="number"]::-webkit-outer-spin-button {
   100% { opacity: 0; transform: translate3d(-8px, 0, 0); }
 }
 
+/* Renewal price slot: the 5-coin landing pad (owner pick 2026-12-26). The
+   mint fill SNAPS on the final landing — colors are never animated (the
+   GPU contract); only the squash-pop is an animation, and it is
+   transform-only. */
+.renewal-price-landed {
+  background-color: #74e38c;
+  color: #0d1722;
+}
+.renewal-price-pop {
+  animation: renewal-price-pop-kf 360ms ease-out;
+}
+@keyframes renewal-price-pop-kf {
+  0% { transform: scale3d(1.38, 0.74, 1); }
+  45% { transform: scale3d(0.93, 1.14, 1); }
+  75% { transform: scale3d(1.07, 0.96, 1); }
+  100% { transform: scale3d(1, 1, 1); }
+}
+
 /* Dialogs: spring overshoot via a single cubic-bezier (the slight scale
    overshoot is what reads as "physics" — no JS spring loop needed).
    Backdrop fades in on the compositor. Applied once in ModalShell, so

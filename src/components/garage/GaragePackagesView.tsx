@@ -3,8 +3,14 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { memo, useCallback, useEffect, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
+import { soundManager } from '../../utils/sounds';
+import {
+  launchRenewalCoinFlight,
+  sweepAllRenewalCoins,
+  RENEWAL_COIN_COUNT,
+} from './renewalCoinFlight';
 import {
   garageService,
   type GaragePackageOption,
@@ -63,8 +69,11 @@ const TABS: { id: PackagesTab; label: string }[] = [
  * Garage owners cannot charge packages themselves (admin/delegate do that),
  * so there are deliberately no charge actions here. The owner-requested
  * renewal-page motion uses transform/opacity only: no will-change, no
- * backdrop blur, or color/layout animations. The only repeating motion is
- * the renewal-arrow flow; the «باقتي» tab works offline from the stored garage.
+ * backdrop blur, or color/layout animations. The repeating motion is the
+ * renewal-arrow flow; the one-shot extras (owner pick 2026-12-26, ported
+ * from the owner's prototype) are the 5-coin price flight into the step-1
+ * slot (./renewalCoinFlight.ts) and the kalimba tap cue (soundManager
+ * 'kalimba'). The «باقتي» tab works offline from the stored garage.
  */
 export const GaragePackagesView = memo(({ garage, onClose }: GaragePackagesViewProps) => {
   const [tab, setTab] = useState<PackagesTab>('mine');
@@ -74,9 +83,54 @@ export const GaragePackagesView = memo(({ garage, onClose }: GaragePackagesViewP
   const [salesState, setSalesState] = useState<LoadState>('loading');
   const [referrer, setReferrer] = useState<GarageReferrer | null>(null);
   const [selectedPackageId, setSelectedPackageId] = useState<string | null>(null);
+  // The one-shot 5-coin flight (owner pick 2026-12-26): tapping a card plays
+  // the kalimba cue and flies 5 coins from the card's price to the step-1
+  // slot. The source element is captured at tap time; the flight starts in
+  // the effect below, after React commits the newly selected receipt.
+  const rootRef = useRef<HTMLDivElement>(null);
+  const pendingFlightRef = useRef<{ sourceEl: HTMLElement } | null>(null);
+  // The pulse (not the option id) marks owner taps — re-tapping the same
+  // card replays the flight, exactly like the prototype.
+  const [selectionPulse, setSelectionPulse] = useState(0);
   const systemConfig = useSystemConfig();
 
   useBodyScrollLock();
+
+  const selectOption = useCallback((option: GaragePackageOption, card: HTMLElement) => {
+    soundManager.play('kalimba');
+    const priceEl = card.querySelector<HTMLElement>('[data-pkg-price]');
+    pendingFlightRef.current = priceEl ? { sourceEl: priceEl } : null;
+    setSelectedPackageId(option.id);
+    setSelectionPulse((pulse) => pulse + 1);
+  }, []);
+
+  useEffect(() => {
+    const pending = pendingFlightRef.current;
+    pendingFlightRef.current = null;
+    if (!pending || !selectedOption) return;
+    const slot = rootRef.current?.querySelector<HTMLElement>('[data-renewal-price-slot]');
+    if (!slot) return; // no wallet/contact configured → receipt hidden → cue only
+    const price = selectedOption.priceEgp;
+    const source = pending.sourceEl.getBoundingClientRect();
+    const target = slot.getBoundingClientRect();
+    launchRenewalCoinFlight({
+      source: { top: source.top, left: source.left, width: source.width, height: source.height },
+      target: { top: target.top, left: target.left, width: target.width, height: target.height },
+      onBeat: (landedCount) => {
+        const amount = landedCount === 0 ? 0 : Math.round((price * landedCount) / RENEWAL_COIN_COUNT);
+        slot.textContent = formatNumberAr(amount);
+        if (landedCount === RENEWAL_COIN_COUNT) {
+          slot.classList.add('renewal-price-landed', 'renewal-price-pop');
+          window.setTimeout(() => slot.classList.remove('renewal-price-landed', 'renewal-price-pop'), 380);
+        }
+      },
+    });
+    // Deps intentionally narrow: only owner taps (the pulse) launch flights;
+    // option identity inside comes from the same committed render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectionPulse]);
+
+  useEffect(() => () => sweepAllRenewalCoins(), []);
 
   const loadOptions = useCallback(() => {
     setOptionsState('loading');
@@ -162,7 +216,7 @@ export const GaragePackagesView = memo(({ garage, onClose }: GaragePackagesViewP
   };
 
   return (
-    <div className="fixed inset-0 bg-[#f3f5f3] dark:bg-slate-950 z-[100] flex flex-col pt-safe px-safe overflow-hidden screen-slide" dir="rtl">
+    <div ref={rootRef} className="fixed inset-0 bg-[#f3f5f3] dark:bg-slate-950 z-[100] flex flex-col pt-safe px-safe overflow-hidden screen-slide" dir="rtl">
       <header className="relative bg-[#f3f5f3] dark:bg-slate-900 border-b border-[#e4e9e5] dark:border-slate-800 px-4 sm:px-6 py-3.5 z-40 w-full shrink-0">
         <div className="max-w-2xl mx-auto flex items-center gap-3 w-full">
           <button
@@ -239,7 +293,7 @@ export const GaragePackagesView = memo(({ garage, onClose }: GaragePackagesViewP
                         type="button"
                         key={option.id}
                         aria-pressed={isSelected}
-                        onClick={() => setSelectedPackageId(option.id)}
+                        onClick={(event) => selectOption(option, event.currentTarget)}
                         className={`tactile-press touch-manipulation relative overflow-hidden rounded-[20px] border-[1.5px] px-2 pb-[18px] pt-7 flex flex-col items-center gap-[7px] text-center ${
                           isSelected
                             ? 'bg-[#0d1722] border-[#74e38c] text-white'
@@ -252,7 +306,7 @@ export const GaragePackagesView = memo(({ garage, onClose }: GaragePackagesViewP
                           </span>
                         )}
                         <span className="mt-1 text-[12.5px] font-bold">{option.name}</span>
-                        <span className="text-[27px] font-extrabold leading-none tabular-nums">{formatNumberAr(option.priceEgp)}</span>
+                        <span className="text-[27px] font-extrabold leading-none tabular-nums" data-pkg-price>{formatNumberAr(option.priceEgp)}</span>
                         <span className={`text-[11px] font-semibold leading-relaxed ${isSelected ? 'text-[#bdd0df]' : 'text-[#65717e]'}`}>
                           {'ج.م'}
                           {showDaysSeparately && (
