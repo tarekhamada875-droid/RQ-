@@ -15,7 +15,7 @@ import {
  */
 
 const validManifest = {
-  id: '/',
+  id: '/rq',
   name: 'RQ',
   short_name: 'RQ',
   description: 'نظام ذكى لإدارة جراجات السيارات فى مصر',
@@ -69,14 +69,14 @@ describe('describeManifestInstallProblems', () => {
       short_name: undefined,
       start_url: '/app/',
       scope: '/app/',
-      id: '/app',
+      id: '/wrong',
       display: 'browser'
     });
     expect(problems).toContain('name is missing or empty');
     expect(problems).toContain('short_name is missing or empty');
     expect(problems).toContain('start_url must be "/"');
     expect(problems).toContain('scope must be "/"');
-    expect(problems).toContain('id must be "/" so the installed-app identity stays stable');
+    expect(problems).toContain('id must be "/rq" so the installed-app identity stays stable');
     expect(problems).toContain('display must be "standalone" (any other value makes Chrome fall back to a shortcut)');
   });
 
