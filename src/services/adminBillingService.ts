@@ -15,6 +15,7 @@ export interface PackageDefLike {
   days: number;
   priceEgp: number;
   availableToDelegates: boolean;
+  golden?: boolean;
 }
 
 export interface AdminGarageSale {

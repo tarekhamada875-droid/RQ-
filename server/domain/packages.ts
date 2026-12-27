@@ -21,6 +21,7 @@ export interface PackageDef {
   days: number;
   priceEgp: number;
   availableToDelegates: boolean;
+  golden?: boolean;
 }
 
 export const PACKAGES_MAX_COUNT = 20;
@@ -134,7 +135,10 @@ export function parsePackageCatalog(
       name,
       days,
       priceEgp: Math.round(priceEgp * 100) / 100,
-      availableToDelegates: item.availableToDelegates !== false
+      availableToDelegates: item.availableToDelegates !== false,
+      // Only include `golden` when set, so existing stored catalogs (which
+      // have no such field) round-trip byte-for-byte unchanged.
+      ...(item.golden === true ? { golden: true } : {})
     } satisfies PackageDef;
   });
 }

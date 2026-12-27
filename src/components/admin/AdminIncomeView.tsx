@@ -143,42 +143,39 @@ export const AdminIncomeView: React.FC<AdminIncomeViewProps> = ({ showToast }) =
         </div>
       ) : (
         <div className="rounded-3xl bg-slate-900 text-white p-6 sm:p-8 relative overflow-hidden elev-panel">
-          <div className="absolute top-0 left-0 w-40 h-40 bg-white/10 rounded-full -ml-12 -mt-12 pointer-events-none" />
           <div className="flex items-center justify-between relative z-10">
             <p className="text-sm font-black text-slate-400">{'إجمالي الدخل'}</p>
             <div className="w-11 h-11 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
               <Banknote className="w-5 h-5" />
             </div>
           </div>
-          <p className="mt-4 text-4xl sm:text-5xl font-black font-mono leading-none relative z-10">
-            {formatNumberEn(total)}
-            <span className="text-lg font-black font-sans mr-2">{'ج.م'}</span>
-          </p>
+          <div className="mt-4 flex items-end justify-between gap-3 relative z-10" aria-label="أدوات التصدير">
+            <p className="text-4xl sm:text-5xl font-black font-mono leading-none">
+              {formatNumberEn(total)}
+              <span className="text-lg font-black font-sans mr-2">{'ج.م'}</span>
+            </p>
+            <button
+              type="button"
+              onClick={() => void runExport()}
+              disabled={exporting !== null}
+              className="h-10 px-4 border border-white/25 bg-white/10 text-white font-extrabold text-xs rounded-xl cursor-pointer flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
+            >
+              {exporting === 'csv' ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Download className="w-4 h-4" />
+              )}
+              <span>{'تنزيل ملف CSV'}</span>
+            </button>
+          </div>
+          {exporting !== null ? (
+            <p className="mt-2 text-xs font-bold text-slate-400 relative z-10">{'بيجهّز الكشف...'}</p>
+          ) : null}
         </div>
       )}
 
       {/* History */}
       <h3 className="mt-8 mb-4 text-sm font-black text-slate-900 dark:text-white">{'سجل الدخل'}</h3>
-      {historyState === 'ready' ? (
-        <div className="mb-4 flex items-center gap-2" aria-label="أدوات التصدير">
-          <button
-            type="button"
-            onClick={() => void runExport()}
-            disabled={exporting !== null}
-            className="h-10 px-4 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 font-extrabold text-xs rounded-xl cursor-pointer flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {exporting === 'csv' ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
-            ) : (
-              <Download className="w-4 h-4" />
-            )}
-            <span>{'تنزيل ملف CSV'}</span>
-          </button>
-          {exporting !== null ? (
-            <span className="text-xs font-bold text-slate-400">{'بيجهّز الكشف...'}</span>
-          ) : null}
-        </div>
-      ) : null}
       {historyState === 'loading' ? (
         <div className="space-y-3" aria-label="بيتحمل سجل الدخل">
           {[1, 2, 3].map((item) => (

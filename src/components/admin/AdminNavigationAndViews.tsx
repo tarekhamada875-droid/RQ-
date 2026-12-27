@@ -115,7 +115,7 @@ export const AdminNavigationAndViews: React.FC<AdminNavigationAndViewsProps> = (
               }`}
             >
               <Car className={`w-4 h-4 ${activeTab === 'garages' ? 'text-current' : 'text-amber-500'}`} />
-              <span>{'الجراجات'}</span>
+              <span className="whitespace-nowrap">{'الجراجات'}</span>
               <span className={`px-2 py-0.5 rounded-full text-[10px] font-black shrink-0 ${
                 activeTab === 'garages'
                   ? 'bg-amber-400 text-slate-900 dark:bg-slate-950 dark:text-amber-400'

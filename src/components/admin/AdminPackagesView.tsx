@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Loader2, Package, Plus, Save, Trash2 } from 'lucide-react';
+import { Loader2, Package, Plus, Save, Star, Trash2 } from 'lucide-react';
 import { adminBillingService, type PackageDefLike } from '../../services/adminBillingService';
 import { useBackHandler } from '../../hooks/backHandler';
 import { formatNumberEn } from '../../utils/money';
@@ -111,6 +111,16 @@ export const AdminPackagesView: React.FC<AdminPackagesViewProps> = ({ onBack, sh
     void persistPackages(next, 'تم حذف الباقة').then((saved) => { if (!saved) void load(); });
   };
 
+  // Owner request: a per-package toggle that marks a package as "golden"
+  // (a special gold appearance for the best long-term deal). Persisted with
+  // the whole catalog so it survives reloads.
+  const handleToggleGolden = (pkg: PackageDefLike) => {
+    if (isSaving) return;
+    const next = packages.map((p) => (p.id === pkg.id ? { ...p, golden: !p.golden } : p));
+    setPackages(next);
+    void persistPackages(next, pkg.golden ? 'تم إلغاء الباقة الذهبية' : 'تم تفعيل الباقة الذهبية').then((saved) => { if (!saved) void load(); });
+  };
+
   return (
     <div className="p-4 space-y-4" dir="rtl">
 
@@ -185,12 +195,12 @@ export const AdminPackagesView: React.FC<AdminPackagesViewProps> = ({ onBack, sh
         ) : packages.length === 0 ? (
           <p className="text-center text-sm font-bold text-slate-400 py-10">لا توجد باقات — أضف أول باقة</p>
         ) : (
-          packages.map((p) => (
+          [...packages].sort((a, b) => a.priceEgp - b.priceEgp).map((p) => (
             <div
               key={p.id}
-              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 flex items-center gap-3"
+              className={`rounded-2xl p-4 flex items-center gap-3 border ${p.golden ? 'border-amber-400 bg-gradient-to-br from-amber-50 via-yellow-50 to-amber-100 dark:from-amber-950/40 dark:to-yellow-950/30 dark:border-amber-800' : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'}`}
             >
-              <div className="w-10 h-10 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 flex items-center justify-center shrink-0">
+              <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${p.golden ? 'bg-amber-400 text-amber-950' : 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'}`}>
                 <Package className="w-5 h-5" />
               </div>
               <div className="flex-1 min-w-0">
@@ -200,6 +210,16 @@ export const AdminPackagesView: React.FC<AdminPackagesViewProps> = ({ onBack, sh
                   {!p.availableToDelegates ? ' — غير متاحة للمندوبين' : ''}
                 </p>
               </div>
+              <button
+                type="button"
+                onClick={() => handleToggleGolden(p)}
+                disabled={isSaving}
+                aria-label={p.golden ? 'إلغاء الباقة الذهبية' : 'تفعيل الباقة الذهبية'}
+                aria-pressed={!!p.golden}
+                className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 cursor-pointer disabled:opacity-50 ${p.golden ? 'bg-amber-400 text-amber-950' : 'bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500'}`}
+              >
+                <Star className="w-4 h-4" fill={p.golden ? 'currentColor' : 'none'} />
+              </button>
               <button
                 type="button"
                 onClick={() => setDraft(p)}

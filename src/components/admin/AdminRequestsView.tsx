@@ -174,12 +174,14 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
     <div className="max-w-4xl mx-auto space-y-4 dir-rtl text-right font-sans arrive-group" dir="rtl">
       {/* One slim header for the whole queue — both counters inline next to
           the title instead of two full-width cards with floating badges. */}
-      <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-900">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-          <ClipboardList className="h-5 w-5" />
-        </div>
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+      <div className="rounded-2xl border border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+            <ClipboardList className="h-5 w-5" />
+          </div>
           <h2 className="text-base font-black text-slate-900 dark:text-white">طلبات معلقة</h2>
+        </div>
+        <div className="mt-3 flex flex-row items-center gap-2">
           <span className="flex items-center gap-1.5 rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-black text-slate-600 dark:bg-slate-800 dark:text-slate-300">
             <span>طلبات تسجيل الجراجات</span>
             <span className="font-mono">{pendingGarages.length}</span>

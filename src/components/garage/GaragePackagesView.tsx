@@ -159,6 +159,36 @@ export const GaragePackagesView = memo(({ garage, onClose }: GaragePackagesViewP
   const adminPhone = normalizePhone(systemConfig?.supportPhone ?? '');
   const selectedOption = options.find((option) => option.id === selectedPackageId) ?? options[0] ?? null;
 
+  // Owner request: when the garage owner opens this page, play the renewal
+  // coin flight once automatically, from their current package. Guarded by a
+  // ref so it plays only once per page open (not on every re-render). Waits
+  // until the receipt and the selected card are actually rendered (the receipt
+  // needs a wallet/contact configured).
+  const autoFlightPlayedRef = useRef(false);
+  const receiptReady = Boolean(selectedOption && (walletNumber || adminPhone || referrer?.phone));
+  useEffect(() => {
+    if (autoFlightPlayedRef.current || !receiptReady || !selectedOption) return;
+    const slot = rootRef.current?.querySelector<HTMLElement>('[data-renewal-price-slot]');
+    const sourceEl = rootRef.current?.querySelector<HTMLElement>('[aria-pressed="true"] [data-pkg-price]');
+    if (!slot || !sourceEl) return;
+    autoFlightPlayedRef.current = true;
+    const price = selectedOption.priceEgp;
+    const source = sourceEl.getBoundingClientRect();
+    const target = slot.getBoundingClientRect();
+    launchRenewalCoinFlight({
+      source: { top: source.top, left: source.left, width: source.width, height: source.height },
+      target: { top: target.top, left: target.left, width: target.width, height: target.height },
+      onBeat: (landedCount) => {
+        const amount = landedCount === 0 ? 0 : Math.round((price * landedCount) / RENEWAL_COIN_COUNT);
+        slot.textContent = formatNumberAr(amount);
+        if (landedCount === RENEWAL_COIN_COUNT) {
+          slot.classList.add('renewal-price-landed', 'renewal-price-pop');
+          window.setTimeout(() => slot.classList.remove('renewal-price-landed', 'renewal-price-pop'), 380);
+        }
+      },
+    });
+  }, [receiptReady, selectedOption]);
+
   const renderState = (
     state: LoadState,
     isEmpty: boolean,
@@ -239,7 +269,7 @@ export const GaragePackagesView = memo(({ garage, onClose }: GaragePackagesViewP
           <div role="tabpanel" className="arrive-in">
             {renderState(optionsState, options.length === 0, 'لا توجد باقات في الكتالوج حالياً.', loadOptions) ?? (
               <>
-                <div className="grid grid-cols-3 gap-2.5 pt-1 arrive-group">
+                <div className="grid grid-cols-2 gap-3 pt-1 arrive-group">
                   {options.map((option) => {
                     const isCurrent = option.id === garage.packageId;
                     const isSelected = option.id === selectedOption?.id;
@@ -251,7 +281,7 @@ export const GaragePackagesView = memo(({ garage, onClose }: GaragePackagesViewP
                         key={option.id}
                         aria-pressed={isSelected}
                         onClick={(event) => selectOption(option, event.currentTarget)}
-                        className={`tactile-press touch-manipulation relative overflow-hidden rounded-[20px] border-[1.5px] px-2 pb-[18px] pt-7 flex flex-col items-center gap-[7px] text-center ${
+                        className={`tactile-press touch-manipulation relative overflow-hidden rounded-[20px] border-[1.5px] px-3 pb-5 pt-8 flex flex-col items-center gap-2 text-center ${
                           isSelected
                             ? 'bg-[#0d1722] border-[#74e38c] text-white'
                             : 'bg-white border-[rgba(13,23,34,0.22)] text-[#0d1722] shadow-[0_4px_12px_rgba(13,23,34,0.16)]'
@@ -262,8 +292,8 @@ export const GaragePackagesView = memo(({ garage, onClose }: GaragePackagesViewP
                             {'✓ باقتك'}
                           </span>
                         )}
-                        <span className="mt-1 text-[12.5px] font-bold">{option.name}</span>
-                        <span className="text-[27px] font-extrabold leading-none tabular-nums" data-pkg-price>{formatNumberAr(option.priceEgp)}</span>
+                        <span className="mt-1 text-[13.5px] font-bold">{option.name}</span>
+                        <span className="text-[32px] font-extrabold leading-none tabular-nums" data-pkg-price>{formatNumberAr(option.priceEgp)}</span>
                         <span className={`text-[11px] font-semibold leading-relaxed ${isSelected ? 'text-[#bdd0df]' : 'text-[#65717e]'}`}>
                           {'ج.م'}
                           {showDaysSeparately && (
