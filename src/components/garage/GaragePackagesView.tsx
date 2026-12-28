@@ -4,7 +4,7 @@
  */
 
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, Star } from 'lucide-react';
 import { soundManager } from '../../utils/sounds';
 import {
   launchRenewalCoinFlight,
@@ -230,23 +230,23 @@ export const GaragePackagesView = memo(({ garage, onClose }: GaragePackagesViewP
 
   return (
     <div ref={rootRef} className="fixed inset-0 bg-[#f3eee5] dark:bg-slate-950 z-[100] flex flex-col pt-safe px-safe overflow-hidden screen-slide" dir="rtl">
-      <header className="relative bg-[#0d1722] border-b border-[#0d1722] px-4 sm:px-6 py-3.5 z-40 w-full shrink-0">
-        <div className="max-w-2xl mx-auto flex items-center gap-3 w-full">
+      <header className="relative bg-[#0d1722] border-b border-[#0d1722] px-4 py-3 z-40 w-full shrink-0">
+        <div className="max-w-2xl mx-auto flex items-center gap-2.5 w-full">
           <button
             type="button"
             onClick={onClose}
-            className="tactile-press touch-manipulation w-[42px] h-[42px] bg-white/10 border border-[#74e38c]/40 text-[#74e38c] rounded-[14px] flex items-center justify-center outline-none shrink-0"
+            className="tactile-press touch-manipulation w-10 h-10 bg-white/10 border border-[#74e38c]/40 text-[#74e38c] rounded-[14px] flex items-center justify-center outline-none shrink-0"
             aria-label="الرجوع"
             title="رجوع"
           >
             <ChevronRight className="w-[18px] h-[18px] text-[#74e38c] stroke-[2.8]" />
           </button>
-          <h1 className="text-[21px] font-extrabold text-white tracking-[-0.25px] leading-tight">{'الباقات'}</h1>
+          <h1 className="text-lg font-extrabold text-white tracking-[-0.25px] leading-tight">{'الباقات'}</h1>
         </div>
       </header>
 
-      <main className="flex-1 w-full max-w-2xl mx-auto p-4 sm:p-6 pb-10 overflow-y-auto custom-scrollbar stable-scrollbar">
-        <div className="grid grid-cols-2 gap-1 bg-white border border-[rgba(13,23,34,0.22)] rounded-2xl p-1 mb-5" role="tablist" aria-label="الباقات">
+      <main className="flex-1 w-full max-w-2xl mx-auto p-4 sm:p-6 pb-4 overflow-hidden custom-scrollbar stable-scrollbar flex flex-col min-h-0">
+        <div className="grid grid-cols-2 gap-1 bg-white border border-[rgba(13,23,34,0.22)] rounded-2xl p-1 mb-5 shrink-0" role="tablist" aria-label="الباقات">
           {TABS.map((item) => (
             <button
               key={item.id}
@@ -266,10 +266,10 @@ export const GaragePackagesView = memo(({ garage, onClose }: GaragePackagesViewP
         </div>
 
         {tab === 'prices' && (
-          <div role="tabpanel" className="arrive-in">
+          <div role="tabpanel" className="arrive-in flex-1 flex flex-col overflow-hidden min-h-0">
             {renderState(optionsState, options.length === 0, 'لا توجد باقات في الكتالوج حالياً.', loadOptions) ?? (
               <>
-                <div className="grid grid-cols-2 gap-3 pt-1 arrive-group">
+                <div className="grid grid-cols-2 gap-3 pt-1 arrive-group flex-1 content-start min-h-0 overflow-hidden">
                   {options.map((option) => {
                     const isCurrent = option.id === garage.packageId;
                     const isSelected = option.id === selectedOption?.id;
@@ -281,10 +281,12 @@ export const GaragePackagesView = memo(({ garage, onClose }: GaragePackagesViewP
                         key={option.id}
                         aria-pressed={isSelected}
                         onClick={(event) => selectOption(option, event.currentTarget)}
-                        className={`tactile-press touch-manipulation relative overflow-hidden rounded-[20px] border-[1.5px] px-3 pb-5 pt-8 flex flex-col items-center gap-2 text-center ${
+                        className={`tactile-press touch-manipulation relative overflow-hidden rounded-[20px] border-[1.5px] px-2 pb-[18px] pt-7 flex flex-col items-center gap-[7px] text-center ${
                           isSelected
-                            ? 'bg-[#0d1722] border-[#74e38c] text-white'
-                            : 'bg-white border-[rgba(13,23,34,0.22)] text-[#0d1722] shadow-[0_4px_12px_rgba(13,23,34,0.16)]'
+                            ? `bg-[#0d1722] text-white ${option.golden ? 'border-amber-400' : 'border-[#74e38c]'}`
+                            : option.golden
+                              ? 'bg-gradient-to-br from-amber-50 via-yellow-50 to-amber-100 border-amber-400 text-[#0d1722] shadow-[0_4px_12px_rgba(13,23,34,0.16)]'
+                              : 'bg-white border-[rgba(13,23,34,0.22)] text-[#0d1722] shadow-[0_4px_12px_rgba(13,23,34,0.16)]'
                         }`}
                       >
                         {isCurrent && (
@@ -292,8 +294,11 @@ export const GaragePackagesView = memo(({ garage, onClose }: GaragePackagesViewP
                             {'✓ باقتك'}
                           </span>
                         )}
-                        <span className="mt-1 text-[13.5px] font-bold">{option.name}</span>
-                        <span className="text-[32px] font-extrabold leading-none tabular-nums" data-pkg-price>{formatNumberAr(option.priceEgp)}</span>
+                        <span className="mt-1 text-[12.5px] font-bold inline-flex items-center justify-center gap-1">
+                          {option.golden && <Star className="w-3.5 h-3.5 text-amber-500 shrink-0" fill="currentColor" aria-hidden="true" />}
+                          {option.name}
+                        </span>
+                        <span className={`text-[27px] font-extrabold leading-none tabular-nums ${option.golden ? 'bg-gradient-to-b from-amber-500 via-yellow-500 to-amber-600 bg-clip-text text-transparent' : ''}`} data-pkg-price>{formatNumberAr(option.priceEgp)}</span>
                         <span className={`text-[11px] font-semibold leading-relaxed ${isSelected ? 'text-[#bdd0df]' : 'text-[#65717e]'}`}>
                           {'ج.م'}
                           {showDaysSeparately && (
@@ -305,12 +310,14 @@ export const GaragePackagesView = memo(({ garage, onClose }: GaragePackagesViewP
                   })}
                 </div>
                 {selectedOption && (walletNumber || adminPhone || referrer?.phone) && (
-                  <GarageRenewalReceipt
-                    option={selectedOption}
-                    walletNumber={walletNumber}
-                    adminPhone={adminPhone}
-                    referrer={referrer}
-                  />
+                  <div className="shrink-0">
+                    <GarageRenewalReceipt
+                      option={selectedOption}
+                      walletNumber={walletNumber}
+                      adminPhone={adminPhone}
+                      referrer={referrer}
+                    />
+                  </div>
                 )}
               </>
             )}
@@ -318,7 +325,7 @@ export const GaragePackagesView = memo(({ garage, onClose }: GaragePackagesViewP
         )}
 
         {tab === 'history' && (
-          <div role="tabpanel">
+          <div role="tabpanel" className="flex-1 overflow-y-auto min-h-0">
             <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
               <div className="text-sm font-black text-slate-500 dark:text-slate-400 pb-2 mb-3 border-b-2 border-dashed border-slate-200 dark:border-slate-700">
                 {'مرات الشحن السابقة'}

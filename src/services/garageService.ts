@@ -18,6 +18,7 @@ export interface GaragePackageOption {
   name: string;
   days: number;
   priceEgp: number;
+  golden?: boolean;
 }
 
 export interface GarageReferrer {
