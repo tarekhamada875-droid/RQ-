@@ -7,15 +7,9 @@ const garageIn = {
   isDeleting: false,
   isLocked: false,
   isSuspended: false,
-  balanceExpiryMs: Date.parse('2026-10-01T00:00:00.000Z'),
-  dailyCapacity: 20,
-  todayCount: 1,
-  lastTransactionDate: '2026-09-25',
-  activePackageName: 'Standard',
-  prepaidCreditsEnabled: true,
 };
 
-const garageOut = { exists: true, lastTransactionDate: '2026-09-25' };
+const garageOut = { exists: true };
 
 /**
  * C4 policy contract:
@@ -29,7 +23,7 @@ describe('vehicle authorization policy', () => {
     ['suspended', { ...garageIn, isSuspended: true }],
     ['locked and suspended', { ...garageIn, isLocked: true, isSuspended: true }],
   ])('blocks check-in for a %s garage at the decision boundary', (_label, garage) => {
-    expect(decideVehicleCheckIn({ today: '2026-09-25' }, garage, { exists: false })).toEqual({
+    expect(decideVehicleCheckIn(garage, { exists: false })).toEqual({
       ok: false,
       error: 'GARAGE_CHECK_IN_LOCKED',
     });
@@ -37,19 +31,19 @@ describe('vehicle authorization policy', () => {
 
   it('allows checkout of an existing vehicle while the garage is locked or suspended', () => {
     expect(decideVehicleCheckOut(
-      { today: '2026-09-25', cost: 125 },
+      { cost: 125 },
       garageOut,
       { exists: true, status: 'inside' },
-    )).toEqual({ ok: true, value: { cost: 125, isNewDay: false } });
+    )).toEqual({ ok: true, value: { cost: 125 } });
   });
 
   it('rejects invalid vehicle transitions before any route adapter can write', () => {
-    expect(decideVehicleCheckIn({ today: '2026-09-25' }, garageIn, { exists: true, status: 'inside' })).toEqual({
+    expect(decideVehicleCheckIn(garageIn, { exists: true, status: 'inside' })).toEqual({
       ok: false,
       error: 'VEHICLE_ALREADY_INSIDE',
     });
     expect(decideVehicleCheckOut(
-      { today: '2026-09-25', cost: 125 },
+      { cost: 125 },
       garageOut,
       { exists: true, status: 'outside' },
     )).toEqual({ ok: false, error: 'VEHICLE_ALREADY_OUTSIDE' });

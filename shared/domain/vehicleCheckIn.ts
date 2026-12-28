@@ -4,20 +4,15 @@ export type VehicleCheckInError =
   | 'GARAGE_CHECK_IN_LOCKED'
   | 'VEHICLE_ALREADY_INSIDE';
 
-export type VehicleCheckInResult<T> =
-  | { readonly ok: true; readonly value: T }
+export type VehicleCheckInResult =
+  | { readonly ok: true }
   | { readonly ok: false; readonly error: VehicleCheckInError };
-
-export interface VehicleCheckInCommand {
-  readonly today: string;
-}
 
 export interface VehicleCheckInGarageState {
   readonly exists: boolean;
   readonly isDeleting: boolean;
   readonly isLocked: boolean;
   readonly isSuspended: boolean;
-  readonly lastTransactionDate?: string;
 }
 
 export interface VehicleCheckInVehicleState {
@@ -25,16 +20,10 @@ export interface VehicleCheckInVehicleState {
   readonly status?: string;
 }
 
-export interface VehicleCheckInDecision {
-  readonly isUnlimited: true;
-  readonly isNewDay: boolean;
-}
-
 export function decideVehicleCheckIn(
-  command: VehicleCheckInCommand,
   garage: VehicleCheckInGarageState,
   vehicle: VehicleCheckInVehicleState,
-): VehicleCheckInResult<VehicleCheckInDecision> {
+): VehicleCheckInResult {
   if (!garage.exists) return { ok: false, error: 'GARAGE_NOT_FOUND' };
   if (garage.isDeleting) return { ok: false, error: 'GARAGE_DELETION_IN_PROGRESS' };
   if (garage.isLocked || garage.isSuspended) return { ok: false, error: 'GARAGE_CHECK_IN_LOCKED' };
@@ -43,16 +32,5 @@ export function decideVehicleCheckIn(
   if (vehicle.exists && vehicle.status !== 'outside') {
     return { ok: false, error: 'VEHICLE_ALREADY_INSIDE' };
   }
-
-  // A new Cairo day begins when the garage's last transaction was on a different
-  // date. The first check-in of the new day must reset the garage-doc today
-  // accumulators (todayRevenue, todayCount) so they don't carry yesterday's
-  // totals into the new day — mirrors decideVehicleCheckOut's logic.
-  return {
-    ok: true,
-    value: {
-      isUnlimited: true,
-      isNewDay: garage.lastTransactionDate !== command.today,
-    },
-  };
+  return { ok: true };
 }
