@@ -189,6 +189,37 @@ describe('GaragePackagesView (view-only)', () => {
     expect(freshReceipt.querySelector('[data-renewal-price-slot]')?.textContent).toBe(formatNumberAr(20));
   });
 
+  it('keeps the cards and the renewal receipt height stable across selections', async () => {
+    mockConfig.current = { paymentWalletNumber: '01009876543', supportPhone: '01055556666' };
+    renderView();
+    fireEvent.click(screen.getByRole('tab', { name: 'الأسعار' }));
+
+    const daily = await screen.findByRole('button', { name: /باقة يومية/ });
+    const monthly = screen.getByRole('button', { name: /باقة شهرية/ });
+    // Grid rows are content-sized, so receipt height changes never resize cards.
+    expect(daily.parentElement).toHaveClass('auto-rows-max');
+
+    // Step 1 is always the same two lines — «حوّل <price> ج.م» then «للمحفظة» —
+    // so its height cannot change with the price or the coin beats.
+    const assertStep1 = (price: number) => {
+      const receipt = screen.getByLabelText('تجديد الباقة');
+      const slot = receipt.querySelector('[data-renewal-price-slot]');
+      expect(slot?.textContent).toBe(formatNumberAr(price));
+      const priceLine = slot?.parentElement?.parentElement;
+      expect(priceLine).toHaveClass('block', 'whitespace-nowrap');
+      expect(priceLine?.textContent).toBe(`حوّل ${formatNumberAr(price)} ج.م`);
+      const step1 = priceLine?.parentElement;
+      expect(step1?.textContent).toBe(`حوّل ${formatNumberAr(price)} ج.م للمحفظة`);
+      expect(step1?.lastElementChild).toHaveClass('block');
+      expect(step1?.lastElementChild?.textContent).toBe('للمحفظة');
+    };
+
+    fireEvent.click(daily);
+    assertStep1(20);
+    fireEvent.click(monthly);
+    assertStep1(450);
+  });
+
   it('plays the kalimba cue on every package tap — including re-taps', async () => {
     mockConfig.current = { paymentWalletNumber: '01009876543', supportPhone: '01055556666' };
     renderView();
