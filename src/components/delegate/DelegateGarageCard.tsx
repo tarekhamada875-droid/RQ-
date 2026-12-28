@@ -36,7 +36,7 @@ export const DelegateGarageCard = ({ garage: g, latestRequest, onRequestPackage 
         </span>
       ) : (
         <>
-          <span className="self-start text-[11px] font-bold px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-400">
+          <span className="self-start text-[11px] font-bold px-2.5 py-1 rounded-lg bg-[#16A34A]/15 text-[#12813C] dark:text-[#4ADE80]">
             نشط
           </span>
 
@@ -62,7 +62,7 @@ export const DelegateGarageCard = ({ garage: g, latestRequest, onRequestPackage 
             <button
               type="button"
               onClick={() => onRequestPackage(g)}
-              className="self-start inline-flex items-center gap-1.5 text-xs font-black px-3 py-2 rounded-xl bg-slate-900 dark:bg-amber-500 text-amber-400 dark:text-slate-950 cursor-pointer"
+              className="self-start inline-flex items-center gap-1.5 text-xs font-black px-3 py-2 rounded-xl bg-slate-900 dark:bg-[#16A34A] text-[#4ADE80] dark:text-slate-950 cursor-pointer"
             >
               <Package className="w-3.5 h-3.5" />
               طلب باقة

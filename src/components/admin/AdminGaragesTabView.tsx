@@ -38,7 +38,7 @@ const daysTone = (days: number): 'critical' | 'warning' | 'soon' | 'ok' =>
 const TONE_TEXT: Record<'critical' | 'warning' | 'soon' | 'ok', string> = {
   critical: 'text-red-600 dark:text-red-400',
   warning: 'text-orange-600 dark:text-orange-400',
-  soon: 'text-amber-600 dark:text-amber-400',
+  soon: 'text-[#12813C] dark:text-[#4ADE80]',
   ok: 'text-emerald-600 dark:text-emerald-400',
 };
 

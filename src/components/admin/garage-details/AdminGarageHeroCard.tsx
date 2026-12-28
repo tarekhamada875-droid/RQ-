@@ -46,7 +46,7 @@ export const AdminGarageHeroCard = ({ garage, onOpenEditPin }: AdminGarageHeroCa
     : isExpired
       ? 'text-rose-400'
       : daysRemaining !== null && daysRemaining <= 5
-        ? 'text-amber-300'
+        ? 'text-[#86EFAC]'
         : 'text-emerald-400';
   const rates = selectGarageRates(garage.hourlyRate, garage.overnightRate);
 

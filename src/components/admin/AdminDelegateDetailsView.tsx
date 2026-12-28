@@ -94,12 +94,12 @@ export const AdminDelegateDetailsView = memo(({
                 setSelectedDelegate(null);
                 setView('admin_dashboard');
               }}
-              className="flex items-center justify-center w-10 h-10 bg-slate-900 dark:bg-amber-400 text-amber-400 dark:text-slate-950 rounded-xl outline-none cursor-pointer shrink-0"
+              className="flex items-center justify-center w-10 h-10 bg-slate-900 dark:bg-[#4ADE80] text-[#4ADE80] dark:text-slate-950 rounded-xl outline-none cursor-pointer shrink-0"
             >
               <ChevronRight className="w-5 h-5 stroke-[3.5]" />
             </button>
             <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 bg-amber-500/15 border border-amber-500/30 text-amber-500 dark:text-amber-400 rounded-xl flex items-center justify-center">
+              <div className="w-9 h-9 bg-[#16A34A]/15 border border-[#16A34A]/30 text-[#16A34A] dark:text-[#4ADE80] rounded-xl flex items-center justify-center">
                 <Users className="w-5 h-5" />
               </div>
               <h1 className="text-base font-black text-slate-900 dark:text-white">{delegate.name}</h1>
@@ -118,28 +118,28 @@ export const AdminDelegateDetailsView = memo(({
       <main className="flex-1 overflow-y-auto w-full p-4 sm:p-6 pb-24">
         <div className="max-w-2xl mx-auto space-y-5">
           {/* HERO — two commission numbers (same pattern as delegate's own view) */}
-          <div className="rounded-3xl border border-amber-200 bg-gradient-to-br from-amber-50 to-white p-6 dark:border-amber-900 dark:from-amber-950/40 dark:to-slate-900">
+          <div className="rounded-3xl border border-[#BBF7D0] bg-gradient-to-br from-[#F0FDF4] to-white p-6 dark:border-[#0B3D20] dark:from-[#052E16]/40 dark:to-slate-900">
             <div className="grid grid-cols-2 gap-4 text-center">
               <div>
-                <p className="text-[11px] font-bold text-amber-700 dark:text-amber-300 mb-1.5">
+                <p className="text-[11px] font-bold text-[#166534] dark:text-[#86EFAC] mb-1.5">
                   إجمالي العمولات
                 </p>
                 <div className="flex items-baseline justify-center gap-1 font-mono leading-none">
-                  <span className="text-2xl font-black text-amber-600 dark:text-amber-400">
+                  <span className="text-2xl font-black text-[#12813C] dark:text-[#4ADE80]">
                     {formatNumberEn(displayedLifetimeCommission, { maximumFractionDigits: 0 })}
                   </span>
-                  <span className="text-sm font-black text-amber-600 dark:text-amber-400">ج.م</span>
+                  <span className="text-sm font-black text-[#12813C] dark:text-[#4ADE80]">ج.م</span>
                 </div>
               </div>
-              <div className="border-r border-amber-200/60 dark:border-amber-900/60">
-                <p className="text-[11px] font-bold text-amber-700 dark:text-amber-300 mb-1.5">
+              <div className="border-r border-[#BBF7D0]/60 dark:border-[#0B3D20]/60">
+                <p className="text-[11px] font-bold text-[#166534] dark:text-[#86EFAC] mb-1.5">
                   غير مُصرف
                 </p>
                 <div className="flex items-baseline justify-center gap-1 font-mono leading-none">
-                  <span className="text-2xl font-black text-amber-600 dark:text-amber-400">
+                  <span className="text-2xl font-black text-[#12813C] dark:text-[#4ADE80]">
                     {formatNumberEn(unsettledCommission, { maximumFractionDigits: 0 })}
                   </span>
-                  <span className="text-sm font-black text-amber-600 dark:text-amber-400">ج.م</span>
+                  <span className="text-sm font-black text-[#12813C] dark:text-[#4ADE80]">ج.م</span>
                 </div>
               </div>
             </div>
@@ -151,7 +151,7 @@ export const AdminDelegateDetailsView = memo(({
               type="button"
               onClick={() => setConfirmSettle(true)}
               disabled={isLoading}
-              className="w-full bg-slate-900 dark:bg-amber-500 text-amber-400 dark:text-slate-950 p-3.5 rounded-2xl font-black text-sm flex items-center justify-center gap-2.5 shadow-sm cursor-pointer disabled:opacity-50"
+              className="w-full bg-slate-900 dark:bg-[#16A34A] text-[#4ADE80] dark:text-slate-950 p-3.5 rounded-2xl font-black text-sm flex items-center justify-center gap-2.5 shadow-sm cursor-pointer disabled:opacity-50"
             >
               {isLoading ? <Loader2 className="w-5 h-5 animate-spin" /> : <Coins className="w-5 h-5" />}
               <span>صرف وتسوية العمولة</span>

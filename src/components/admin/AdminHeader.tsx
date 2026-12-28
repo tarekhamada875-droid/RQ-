@@ -158,7 +158,7 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
           money tabs it was pure repeated noise on every screen. */}
       {activeTab === 'garages' && (
         <div className="w-full text-center py-2.5 bg-slate-50/50 dark:bg-slate-900/30 border-b border-slate-200 dark:border-slate-800/80 hidden-on-print shrink-0 z-10">
-          <p className="text-[11px] sm:text-xs md:text-sm font-semibold text-amber-600 dark:text-amber-400 tracking-wide font-serif leading-tight dir-rtl">
+          <p className="text-[11px] sm:text-xs md:text-sm font-semibold text-[#12813C] dark:text-[#4ADE80] tracking-wide font-serif leading-tight dir-rtl">
             « إِنَّا فَتَحْنَا لَكَ فَتْحًا مُبِينًا ۝ لِيَغْفِرَ لَكَ اللَّهُ مَا تَقَدَّمَ مِنْ ذَنْبِكَ وَمَا تَأَخَّرَ »
           </p>
         </div>

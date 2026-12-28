@@ -19,7 +19,7 @@ export const MySalesList = ({ mySales }: MySalesListProps) => {
               <p className="text-[11px] font-bold text-slate-400 truncate">{sale.garageName}</p>
             </div>
             <div className="text-left shrink-0">
-              <p className="text-sm font-black font-mono text-amber-600 dark:text-amber-400 leading-none">{`${formatNumberEn(sale.priceEgp)} ج.م`}</p>
+              <p className="text-sm font-black font-mono text-[#12813C] dark:text-[#4ADE80] leading-none">{`${formatNumberEn(sale.priceEgp)} ج.م`}</p>
               <p className="text-[10px] font-bold text-slate-400 mt-1">
                 {new Date(sale.createdAt).toLocaleDateString('ar-EG')}
               </p>

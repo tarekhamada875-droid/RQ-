@@ -198,9 +198,9 @@ export const AdminPackagesView: React.FC<AdminPackagesViewProps> = ({ onBack, sh
           [...packages].sort((a, b) => a.priceEgp - b.priceEgp).map((p) => (
             <div
               key={p.id}
-              className={`rounded-2xl p-4 flex items-center gap-3 border ${p.golden ? 'border-amber-400 bg-gradient-to-br from-amber-50 via-yellow-50 to-amber-100 dark:from-amber-950/40 dark:to-yellow-950/30 dark:border-amber-800' : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'}`}
+              className={`rounded-2xl p-4 flex items-center gap-3 border ${p.golden ? 'border-yellow-400 bg-gradient-to-br from-yellow-50 via-yellow-100 to-yellow-200 dark:from-yellow-950/40 dark:to-yellow-900/30 dark:border-yellow-700' : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'}`}
             >
-              <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${p.golden ? 'bg-amber-400 text-amber-950' : 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'}`}>
+              <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${p.golden ? 'bg-yellow-400 text-yellow-950' : 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'}`}>
                 <Package className="w-5 h-5" />
               </div>
               <div className="flex-1 min-w-0">
@@ -216,7 +216,7 @@ export const AdminPackagesView: React.FC<AdminPackagesViewProps> = ({ onBack, sh
                 disabled={isSaving}
                 aria-label={p.golden ? 'إلغاء الباقة الذهبية' : 'تفعيل الباقة الذهبية'}
                 aria-pressed={!!p.golden}
-                className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 cursor-pointer disabled:opacity-50 ${p.golden ? 'bg-amber-400 text-amber-950' : 'bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500'}`}
+                className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 cursor-pointer disabled:opacity-50 ${p.golden ? 'bg-yellow-400 text-yellow-950' : 'bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500'}`}
               >
                 <Star className="w-4 h-4" fill={p.golden ? 'currentColor' : 'none'} />
               </button>

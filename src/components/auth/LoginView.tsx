@@ -152,9 +152,9 @@ export const LoginView: React.FC<LoginViewProps> = memo(({
           <button
             disabled={isLoading || deferredPin.length === 0}
             onClick={handleDelete}
-            className="h-12 sm:h-16 rounded-xl bg-amber-500/10 dark:bg-amber-500/15 border border-amber-500/30 text-amber-600 dark:text-amber-400 flex items-center justify-center active:bg-amber-500/30 outline-none disabled:opacity-40 disabled:pointer-events-none select-none touch-manipulation shadow-xs"
+            className="h-12 sm:h-16 rounded-xl bg-[#16A34A]/10 dark:bg-[#16A34A]/15 border border-[#16A34A]/30 text-[#12813C] dark:text-[#4ADE80] flex items-center justify-center active:bg-[#16A34A]/30 outline-none disabled:opacity-40 disabled:pointer-events-none select-none touch-manipulation shadow-xs"
           >
-            <Delete className="w-5 h-5 sm:w-6 sm:h-6 text-amber-600 dark:text-amber-400" />
+            <Delete className="w-5 h-5 sm:w-6 sm:h-6 text-[#12813C] dark:text-[#4ADE80]" />
           </button>
         </div>
 

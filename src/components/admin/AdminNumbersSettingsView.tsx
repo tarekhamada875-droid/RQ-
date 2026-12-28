@@ -106,7 +106,7 @@ export const AdminNumbersSettingsView = ({ onCancel }: AdminNumbersSettingsViewP
   };
 
   const inputClass =
-    'mt-1 w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2.5 text-sm font-bold text-slate-900 dark:text-white outline-none focus:ring-1 focus:ring-slate-900 dark:focus:ring-amber-400';
+    'mt-1 w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2.5 text-sm font-bold text-slate-900 dark:text-white outline-none focus:ring-1 focus:ring-slate-900 dark:focus:ring-[#4ADE80]';
 
   return (
     <div className="max-w-2xl mx-auto font-sans">
@@ -114,11 +114,11 @@ export const AdminNumbersSettingsView = ({ onCancel }: AdminNumbersSettingsViewP
         <button
           type="button"
           onClick={onCancel}
-          className="w-10 h-10 bg-slate-900 dark:bg-amber-400 text-amber-400 dark:text-slate-950 rounded-xl flex items-center justify-center outline-none shrink-0"
+          className="w-10 h-10 bg-slate-900 dark:bg-[#4ADE80] text-[#4ADE80] dark:text-slate-950 rounded-xl flex items-center justify-center outline-none shrink-0"
           aria-label="الرجوع"
           title="رجوع"
         >
-          <ChevronRight className="w-5 h-5 text-amber-400 dark:text-slate-950 stroke-[3]" />
+          <ChevronRight className="w-5 h-5 text-[#4ADE80] dark:text-slate-950 stroke-[3]" />
         </button>
         <div>
           <h2 className="text-xl font-black text-slate-900 dark:text-white">{'أرقام المحفظة والأدمن'}</h2>
@@ -164,7 +164,7 @@ export const AdminNumbersSettingsView = ({ onCancel }: AdminNumbersSettingsViewP
         <button
           type="submit"
           disabled={isSaving}
-          className="w-full min-h-11 rounded-xl bg-slate-900 dark:bg-amber-400 text-white dark:text-slate-950 font-black text-sm outline-none disabled:opacity-60"
+          className="w-full min-h-11 rounded-xl bg-slate-900 dark:bg-[#4ADE80] text-white dark:text-slate-950 font-black text-sm outline-none disabled:opacity-60"
         >
           {isSaving ? 'جاري الحفظ...' : 'حفظ الأرقام'}
         </button>

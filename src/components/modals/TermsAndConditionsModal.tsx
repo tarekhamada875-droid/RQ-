@@ -62,14 +62,14 @@ export const TermsAndConditionsModal: React.FC<TermsAndConditionsModalProps> = m
           <button
             type="button"
             onClick={handleClose}
-            className="w-10 h-10 bg-slate-900 dark:bg-amber-400 text-amber-400 dark:text-slate-950 rounded-xl flex items-center justify-center outline-none shrink-0"
+            className="w-10 h-10 bg-slate-900 dark:bg-[#4ADE80] text-[#4ADE80] dark:text-slate-950 rounded-xl flex items-center justify-center outline-none shrink-0"
             aria-label="الرجوع"
             title="رجوع"
           >
-            <ChevronRight className="w-5.5 h-5.5 text-amber-400 dark:text-slate-950 stroke-[3.5]" />
+            <ChevronRight className="w-5.5 h-5.5 text-[#4ADE80] dark:text-slate-950 stroke-[3.5]" />
           </button>
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-amber-500/10 dark:bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+            <div className="w-9 h-9 rounded-xl bg-[#16A34A]/10 dark:bg-[#16A34A]/20 text-[#12813C] dark:text-[#4ADE80] flex items-center justify-center shrink-0">
               <Scale className="w-5 h-5" />
             </div>
             <div className="flex flex-col">
@@ -102,7 +102,7 @@ export const TermsAndConditionsModal: React.FC<TermsAndConditionsModalProps> = m
 });
 
 const NoticeBox: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <div className="p-3.5 sm:p-4 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-900 dark:text-amber-200 flex items-start gap-3">
+  <div className="p-3.5 sm:p-4 rounded-2xl bg-[#16A34A]/10 border border-[#16A34A]/20 text-[#0B3D20] dark:text-[#BBF7D0] flex items-start gap-3">
     <p className="text-[11px] sm:text-xs opacity-90 leading-normal">{children}</p>
   </div>
 );
@@ -110,7 +110,7 @@ const NoticeBox: React.FC<{ children: React.ReactNode }> = ({ children }) => (
 const Article: React.FC<{ num: string; title: string; children: React.ReactNode }> = ({ num, title, children }) => (
   <section className="space-y-2">
     <div className="flex items-center gap-2 text-slate-900 dark:text-white font-black text-sm">
-      <span className="w-6 h-6 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-xs font-mono text-amber-600 dark:text-amber-400">{num}</span>
+      <span className="w-6 h-6 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-xs font-mono text-[#12813C] dark:text-[#4ADE80]">{num}</span>
       <h4>{title}</h4>
     </div>
     {children}
@@ -207,9 +207,9 @@ const DelegateTerms: React.FC = () => (
     </NoticeBox>
 
     {/* What's in it for the delegate */}
-    <div className="p-3.5 sm:p-4 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-900 dark:text-amber-200">
+    <div className="p-3.5 sm:p-4 rounded-2xl bg-[#16A34A]/10 border border-[#16A34A]/20 text-[#0B3D20] dark:text-[#BBF7D0]">
       <h4 className="text-sm font-black mb-1.5 flex items-center gap-2">
-        <span className="w-6 h-6 rounded-lg bg-amber-500/20 flex items-center justify-center text-xs">مندوب</span>
+        <span className="w-6 h-6 rounded-lg bg-[#16A34A]/20 flex items-center justify-center text-xs">مندوب</span>
         دورك وعمولتك
       </h4>
       <p className="text-[11px] sm:text-xs opacity-90 leading-normal">
