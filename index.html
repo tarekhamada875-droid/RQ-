@@ -93,12 +93,11 @@
             };
             document.addEventListener('visibilitychange', updateOnForeground);
             window.addEventListener('pageshow', updateOnForeground);
-            // "New version ready" pop-up: offers an explicit "update now"
-            // button (posts SKIP_WAITING -> the worker activates, clientsClaim
-            // takes over, and the guarded controllerchange listener reloads),
-            // plus a close button that keeps the update-on-next-open path so a
-            // running session is never interrupted unless the user chooses to
-            // update now.
+            // "New version ready" pop-up (owner request 2026-12-28): a single
+            // "update now" action — posts SKIP_WAITING -> the worker activates,
+            // clientsClaim takes over, and the guarded controllerchange
+            // listener reloads. No dismiss action and no entrance animation:
+            // the modal stays up until the user updates.
             var updateToastShown = false;
             var showUpdateToast = function() {
               if (updateToastShown || !document.body) return;
@@ -127,20 +126,8 @@
                 // to the new version.
                 if (reg.waiting) reg.waiting.postMessage({ type: 'SKIP_WAITING' });
               });
-              var apply = document.createElement('button');
-              apply.className = 'rq-update-pill-action';
-              apply.type = 'button';
-              apply.textContent = 'إغلاق';
-              apply.style.cssText = 'background:transparent;color:#0f172a;border:1.5px solid #cbd5e1;border-radius:12px;padding:10px 16px;font-size:14px;font-weight:800;font-family:inherit;cursor:pointer;';
-              apply.addEventListener('click', function() {
-                // Close: the waiting worker stays waiting and activates on the
-                // next full app open, so the current screen and typed input are
-                // kept (no mid-session reload).
-                rqRemovePopup(bar);
-              });
               bar.appendChild(msg);
               bar.appendChild(updateNow);
-              bar.appendChild(apply);
               var layer = document.getElementById('rq-popup-layer');
               if (!layer) {
                 layer = document.createElement('div');
@@ -149,15 +136,6 @@
                 document.body.appendChild(layer);
               }
               layer.appendChild(bar);
-              if (typeof bar.animate === 'function') {
-                bar.animate(
-                  [
-                    { opacity: 0, transform: 'perspective(600px) rotateX(70deg) translateY(60px)' },
-                    { opacity: 1, transform: 'perspective(600px) rotateX(0deg) translateY(0)' }
-                  ],
-                  { duration: 1000, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1.1)', fill: 'both' }
-                );
-              }
             };
             // A waiting worker may already exist when this script runs
             // (an update installed during an earlier session).
