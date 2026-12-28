@@ -209,8 +209,12 @@ describe('GaragePackagesView (view-only)', () => {
 
     const daily = await screen.findByRole('button', { name: /باقة يومية/ });
     const monthly = screen.getByRole('button', { name: /باقة شهرية/ });
-    // Grid rows are content-sized, so receipt height changes never resize cards.
-    expect(daily.parentElement).toHaveClass('auto-rows-max');
+    // Rows are content-sized and the grid never shrinks below its content, so
+    // receipt height changes never resize or clip cards; the tab panel scrolls
+    // instead when the screen is too short to fit everything.
+    const grid = daily.parentElement;
+    expect(grid).toHaveClass('auto-rows-max', 'grow', 'shrink-0');
+    expect(grid?.parentElement).toHaveClass('overflow-y-auto');
 
     // Step 1 is always the same two lines — «حوّل <price> ج.م» then «للمحفظة» —
     // so its height cannot change with the price or the coin beats.

@@ -266,10 +266,10 @@ export const GaragePackagesView = memo(({ garage, onClose }: GaragePackagesViewP
         </div>
 
         {tab === 'prices' && (
-          <div role="tabpanel" className="arrive-in flex-1 flex flex-col overflow-hidden min-h-0">
+          <div role="tabpanel" className="arrive-in flex-1 flex flex-col overflow-y-auto min-h-0">
             {renderState(optionsState, options.length === 0, 'لا توجد باقات في الكتالوج حالياً.', loadOptions) ?? (
               <>
-                <div className="grid grid-cols-2 auto-rows-max gap-3 pt-1 arrive-group flex-1 content-start min-h-0 overflow-hidden">
+                <div className="grid grid-cols-2 auto-rows-max gap-3 pt-1 arrive-group grow shrink-0 content-start">
                   {options.map((option) => {
                     const isCurrent = option.id === garage.packageId;
                     const isSelected = option.id === selectedOption?.id;
