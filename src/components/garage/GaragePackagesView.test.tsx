@@ -114,6 +114,32 @@ describe('GaragePackagesView (view-only)', () => {
     expect(currency).toHaveClass('text-[11px]');
   });
 
+  it('gives every card the same structure so row heights never differ', async () => {
+    vi.mocked(garageService.getPackages).mockResolvedValue([
+      { id: 'p1', name: 'اشتراك ١ يوم', days: 1, priceEgp: 20 },
+      { id: 'p2', name: 'باقة مخصصة', days: 7, priceEgp: 100 },
+    ]);
+    const { container } = renderView();
+    expect(await screen.findByText('اشتراك ١ يوم')).toBeInTheDocument();
+
+    const cards = container.querySelectorAll('button[aria-pressed]');
+    expect(cards).toHaveLength(2);
+    // Both cards reserve the days line — as visible text or an invisible
+    // placeholder — so no card can become taller than another and no row
+    // can be bigger than another.
+    const daysInName = cards[0].lastElementChild;
+    expect(daysInName).toHaveClass('leading-relaxed');
+    expect(daysInName).toHaveAttribute('aria-hidden', 'true');
+    expect(daysInName?.textContent).toBe('\u00a0');
+    const custom = cards[1].lastElementChild;
+    expect(custom).toHaveClass('leading-relaxed');
+    expect(custom).not.toHaveAttribute('aria-hidden');
+    expect(custom?.textContent).toBe('٧ يوم');
+    // Names stay on one line, so a long custom name cannot grow a card either.
+    expect(cards[0].querySelector('.truncate')).not.toBeNull();
+    expect(cards[1].querySelector('.truncate')).not.toBeNull();
+  });
+
   it('shows a duplicated package duration only once and keeps it for custom names', async () => {
     vi.mocked(garageService.getPackages).mockResolvedValue([
       { id: 'p1', name: 'اشتراك ١ يوم', days: 1, priceEgp: 20 },
