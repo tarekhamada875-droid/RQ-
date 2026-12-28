@@ -1,13 +1,12 @@
 /**
- * Server-authoritative vehicle cost calculation.
- *
- * The client has its own copy in src/utils/cost.ts for live previews.
- * Keep the two in sync if either changes. Both must return 0 for:
+ * Vehicle cost calculation. The client's live preview (src/utils/cost.ts)
+ * imports this module, so there is only one implementation.
+ * Returns 0 for:
  *   - missing/null/falsy entryTime (treat as "no entry recorded yet")
  *   - invalid entryTime (NaN timestamp)
  *   - entryTime within the 5-minute grace period
  *   - subscriber vehicles
- * Both must also clamp the final amount to MAX_STAY_COST_EGP.
+ * Also clamps the final amount to MAX_STAY_COST_EGP.
  */
 
 import { VEHICLE_COST_GRACE_WINDOW_MS } from './limits';
