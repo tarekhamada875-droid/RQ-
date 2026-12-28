@@ -62,13 +62,11 @@ export async function notebookCheckIn(
 
   const existingCar = await storage.getCar(input.plateRaw);
   const decision = decideVehicleCheckIn(
-    { today: input.today },
     {
       exists: true,
       isDeleting: profile.isDeleting,
       isLocked: profile.isLocked,
-      isSuspended: profile.isSuspended,
-      lastTransactionDate: profile.lastTransactionDate ?? undefined
+      isSuspended: profile.isSuspended
     },
     { exists: existingCar !== null, status: existingCar?.status }
   );
@@ -121,8 +119,8 @@ export async function notebookCheckOut(
 
   const car = await storage.getCar(input.plateRaw);
   const preflight = decideVehicleCheckOut(
-    { today: input.today, cost: 0 },
-    { exists: true, isDeleting: profile.isDeleting, lastTransactionDate: profile.lastTransactionDate ?? undefined },
+    { cost: 0 },
+    { exists: true, isDeleting: profile.isDeleting },
     { exists: car !== null, status: car?.status }
   );
   if (preflight.ok === false) return { ok: false, error: preflight.error };
@@ -132,8 +130,8 @@ export async function notebookCheckOut(
     overnightRate: profile.overnightRate
   }, input.now);
   const decision = decideVehicleCheckOut(
-    { today: input.today, cost },
-    { exists: true, isDeleting: profile.isDeleting, lastTransactionDate: profile.lastTransactionDate ?? undefined },
+    { cost },
+    { exists: true, isDeleting: profile.isDeleting },
     { exists: car !== null, status: car?.status }
   );
   if (decision.ok === false) return { ok: false, error: decision.error };
