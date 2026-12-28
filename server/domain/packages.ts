@@ -81,23 +81,6 @@ export function packageDaysRemaining(packageEndsAt: unknown, now: number = Date.
   return Math.max(0, Math.ceil((end.getTime() - now) / (24 * 60 * 60 * 1000)));
 }
 
-/** A package is alive while now < packageEndsAt (end-of-day expiry). */
-export function isPackageActive(packageEndsAt: unknown, now: number = Date.now()): boolean {
-  const end = toValidDate(packageEndsAt);
-  return end !== null && end.getTime() > now;
-}
-
-/**
- * Renewal stacking (owner decision): renewing BEFORE expiry stacks the new
- * days on top of the remaining time — no waste. Renewing after expiry (or a
- * garage with no package) starts from now.
- */
-export function nextPackageExpiry(currentEndsAt: unknown, days: number, now: number = Date.now()): number {
-  const current = toValidDate(currentEndsAt);
-  const base = current && current.getTime() > now ? current.getTime() : now;
-  return packageExpiryFrom(base, days);
-}
-
 /** Parses and validates a whole catalog from the admin panel. Throws Error with a code. */
 export function parsePackageCatalog(
   input: unknown,
