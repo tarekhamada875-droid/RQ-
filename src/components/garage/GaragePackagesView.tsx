@@ -23,6 +23,7 @@ import { useSystemConfig } from '../../hooks/useSystemConfig';
 import { formatNumberAr } from '../../utils/money';
 import { normalizePhone } from '../../utils/plates';
 import { GarageRenewalReceipt } from './GarageRenewalReceipt';
+import { useScaleToFit } from './useScaleToFit';
 import type { Garage } from '../../types';
 
 interface GaragePackagesViewProps {
@@ -72,6 +73,7 @@ export const GaragePackagesView = memo(({ garage, onClose }: GaragePackagesViewP
   // slot. The source element is captured at tap time; the flight starts in
   // the effect below, after React commits the newly selected receipt.
   const rootRef = useRef<HTMLDivElement>(null);
+  const { outerRef: gridOuterRef, innerRef: gridInnerRef } = useScaleToFit();
   const pendingFlightRef = useRef<{ sourceEl: HTMLElement } | null>(null);
   // The pulse (not the option id) marks owner taps — re-tapping the same
   // card replays the flight, exactly like the prototype.
@@ -266,10 +268,11 @@ export const GaragePackagesView = memo(({ garage, onClose }: GaragePackagesViewP
         </div>
 
         {tab === 'prices' && (
-          <div role="tabpanel" className="arrive-in flex-1 flex flex-col overflow-y-auto min-h-0">
+          <div role="tabpanel" className="arrive-in flex-1 flex flex-col overflow-hidden min-h-0">
             {renderState(optionsState, options.length === 0, 'لا توجد باقات في الكتالوج حالياً.', loadOptions) ?? (
               <>
-                <div className="grid grid-cols-2 auto-rows-max gap-3 pt-1 arrive-group grow shrink-0 content-start">
+                <div ref={gridOuterRef} className="flex-1 min-h-0 overflow-hidden">
+                <div ref={gridInnerRef} className="grid grid-cols-2 auto-rows-max gap-3 pt-1 arrive-group content-start origin-top">
                   {options.map((option) => {
                     const isCurrent = option.id === garage.packageId;
                     const isSelected = option.id === selectedOption?.id;
@@ -308,6 +311,7 @@ export const GaragePackagesView = memo(({ garage, onClose }: GaragePackagesViewP
                       </button>
                     );
                   })}
+                </div>
                 </div>
                 {selectedOption && (walletNumber || adminPhone || referrer?.phone) && (
                   <div className="shrink-0">
