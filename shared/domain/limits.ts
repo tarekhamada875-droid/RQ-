@@ -19,7 +19,7 @@ export const SUPPORT_PHONE_MAX_LENGTH = 20;
 /**
  * Cost grace window: a stay shorter than this costs 0 EGP (protection
  * against accidental instant check-ins). Applied inside
- * shared/domain/vehicleCost.ts and mirrored as the live cost preview in
+ * shared/domain/vehicleCost.ts and used by the live cost preview in
  * src/utils/cost.ts.
  */
 export const VEHICLE_COST_GRACE_WINDOW_MS = 5 * 60 * 1000;
