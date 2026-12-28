@@ -25,7 +25,7 @@ export const DelegateHeader = ({
   <header className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 sm:px-6 py-3 sticky top-0 z-40 ">
     <div className="max-w-4xl mx-auto flex justify-between items-center">
       <div className="flex items-center gap-2.5">
-        <div className="w-9 h-9 bg-amber-500/15 border border-amber-500/30 text-amber-500 dark:text-amber-400 rounded-xl flex items-center justify-center">
+        <div className="w-9 h-9 bg-[#16A34A]/15 border border-[#16A34A]/30 text-[#16A34A] dark:text-[#4ADE80] rounded-xl flex items-center justify-center">
           <Users className="w-5 h-5" />
         </div>
         <h1 className="text-base sm:text-lg font-black text-slate-900 dark:text-white leading-none">لوحة المندوب</h1>
@@ -56,7 +56,7 @@ export const DelegateHeader = ({
                     onClick={() => onSelectTheme('light')}
                     className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl border outline-none font-bold text-xs ${
                       theme === 'light'
-                        ? 'bg-amber-500 border-amber-500 text-slate-950 font-black'
+                        ? 'bg-[#16A34A] border-[#16A34A] text-slate-950 font-black'
                         : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400'
                     }`}
                   >
@@ -69,7 +69,7 @@ export const DelegateHeader = ({
                     onClick={() => onSelectTheme('dark')}
                     className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl border outline-none font-bold text-xs ${
                       theme === 'dark'
-                        ? 'bg-amber-500 border-amber-500 text-slate-950 font-black'
+                        ? 'bg-[#16A34A] border-[#16A34A] text-slate-950 font-black'
                         : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400'
                     }`}
                   >
@@ -85,7 +85,7 @@ export const DelegateHeader = ({
                   onClick={onShowTerms}
                   className="w-full flex items-center gap-2.5 px-3 py-2 text-right text-slate-700 dark:text-slate-300 rounded-xl font-bold text-xs cursor-pointer"
                 >
-                  <FileText className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                  <FileText className="w-4 h-4 text-[#12813C] dark:text-[#4ADE80]" />
                   <span>الشروط والأحكام</span>
                 </button>
               </div>

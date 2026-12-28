@@ -33,7 +33,7 @@ export const PackageRequestModal = ({
   >
     <div className="flex justify-between items-center mb-6">
       <div className="flex items-center gap-3">
-        <div className="w-10 h-10 bg-amber-500/15 border border-amber-500/30 text-amber-500 dark:text-amber-400 rounded-xl flex items-center justify-center">
+        <div className="w-10 h-10 bg-[#16A34A]/15 border border-[#16A34A]/30 text-[#16A34A] dark:text-[#4ADE80] rounded-xl flex items-center justify-center">
           <Package className="w-5 h-5" />
         </div>
         <div>
@@ -50,7 +50,7 @@ export const PackageRequestModal = ({
       </button>
     </div>
 
-    <p className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-right text-xs font-bold leading-relaxed text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-300">
+    <p className="mb-4 rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] px-4 py-3 text-right text-xs font-bold leading-relaxed text-[#14532D] dark:border-[#0B3D20]/50 dark:bg-[#052E16]/30 dark:text-[#86EFAC]">
       اختر الباقة اللي الجراج دفع فيها. الطلب بيروح للإدارة للمراجعة، والباقة تنفّع بعد الموافقة.
     </p>
 
@@ -70,7 +70,7 @@ export const PackageRequestModal = ({
                 onClick={() => onSelectPackage(p.id)}
                 className={`w-full flex items-center justify-between px-4 py-3 rounded-xl border text-right ${
                   selectedPackageId === p.id
-                    ? 'border-amber-500 bg-amber-50 dark:bg-amber-950/30'
+                    ? 'border-[#16A34A] bg-[#F0FDF4] dark:bg-[#052E16]/30'
                     : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950'
                 }`}
               >
@@ -92,7 +92,7 @@ export const PackageRequestModal = ({
       <button
         type="submit"
         disabled={submitting || availablePackages.length === 0}
-        className="w-full bg-slate-900 dark:bg-amber-500 text-amber-400 dark:text-slate-950 rounded-xl py-3.5 font-black text-base disabled:opacity-50 mt-2 flex items-center justify-center gap-2"
+        className="w-full bg-slate-900 dark:bg-[#16A34A] text-[#4ADE80] dark:text-slate-950 rounded-xl py-3.5 font-black text-base disabled:opacity-50 mt-2 flex items-center justify-center gap-2"
       >
         {submitting ? <Loader2 className="w-5 h-5 animate-spin" /> : (
           <>

@@ -32,7 +32,7 @@ describe('AdminGaragesTabView signal row', () => {
   it.each([
     [5, 'text-red-600'],
     [12, 'text-orange-600'],
-    [25, 'text-amber-600'],
+    [25, 'text-[#12813C]'],
     [120, 'text-emerald-600'],
   ])('shows %i days left in color %s with no progress bar', (days, colorClass) => {
     renderList([{ ...garageBase, packageEndsAt: inDays(days) }]);

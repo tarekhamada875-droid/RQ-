@@ -27,11 +27,11 @@ export const AppearanceSettingsModal: React.FC<AppearanceSettingsModalProps> = m
           <button
             type="button"
             onClick={onClose}
-            className="w-10 h-10 bg-slate-900 dark:bg-amber-400 text-amber-400 dark:text-slate-950 rounded-xl flex items-center justify-center outline-none cursor-pointer shrink-0 "
+            className="w-10 h-10 bg-slate-900 dark:bg-[#4ADE80] text-[#4ADE80] dark:text-slate-950 rounded-xl flex items-center justify-center outline-none cursor-pointer shrink-0 "
             aria-label="الرجوع"
             title="رجوع"
           >
-            <ChevronRight className="w-5.5 h-5.5 text-amber-400 dark:text-slate-950 stroke-[3.5]" />
+            <ChevronRight className="w-5.5 h-5.5 text-[#4ADE80] dark:text-slate-950 stroke-[3.5]" />
           </button>
           <div>
             <h1 className="text-xl font-black text-slate-900 dark:text-slate-100 tracking-tight leading-none">إعدادات المظهر</h1>

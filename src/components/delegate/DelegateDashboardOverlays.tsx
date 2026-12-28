@@ -49,7 +49,7 @@ export const DelegateDashboardOverlays = ({
           >
               <div className="flex justify-between items-center mb-6">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 bg-amber-500/15 border border-amber-500/30 text-amber-500 dark:text-amber-400 rounded-xl flex items-center justify-center">
+                  <div className="w-10 h-10 bg-[#16A34A]/15 border border-[#16A34A]/30 text-[#16A34A] dark:text-[#4ADE80] rounded-xl flex items-center justify-center">
                     <PlusCircle className="w-5 h-5" />
                   </div>
                   <h2 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white">طلب إنشاء جراج جديد</h2>
@@ -63,7 +63,7 @@ export const DelegateDashboardOverlays = ({
                 </button>
               </div>
 
-              <p className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-right text-xs font-bold leading-relaxed text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-300">
+              <p className="mb-4 rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] px-4 py-3 text-right text-xs font-bold leading-relaxed text-[#14532D] dark:border-[#0B3D20]/50 dark:bg-[#052E16]/30 dark:text-[#86EFAC]">
                 الطلب هيروح للإدارة للمراجعة، والجراج مش هيتفعّل غير بعد الموافقة.
               </p>
 
@@ -78,7 +78,7 @@ export const DelegateDashboardOverlays = ({
               >
                 <div className="space-y-1.5">
                   <label className="text-xs font-bold text-slate-500 dark:text-slate-400 mr-1">اسم الجراج</label>
-                  <input name="name" placeholder="جراج التوفيق" required className="w-full p-3.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white font-bold outline-none focus:border-amber-500 placeholder:text-slate-400 dark:placeholder:text-slate-500" dir="rtl" />
+                  <input name="name" placeholder="جراج التوفيق" required className="w-full p-3.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white font-bold outline-none focus:border-[#16A34A] placeholder:text-slate-400 dark:placeholder:text-slate-500" dir="rtl" />
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
@@ -91,7 +91,7 @@ export const DelegateDashboardOverlays = ({
                         inputMode="numeric"
                         pattern="[0-9]*"
                         placeholder="10 ج.م"
-                        className="w-full p-3.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 font-bold text-center outline-none focus:border-amber-500 font-mono text-lg"
+                        className="w-full p-3.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 font-bold text-center outline-none focus:border-[#16A34A] font-mono text-lg"
                         dir="ltr"
                       />
                     </div>
@@ -105,7 +105,7 @@ export const DelegateDashboardOverlays = ({
                         inputMode="numeric"
                         pattern="[0-9]*"
                         placeholder="50 ج.م"
-                        className="w-full p-3.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 font-bold text-center outline-none focus:border-amber-500 font-mono text-lg"
+                        className="w-full p-3.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 font-bold text-center outline-none focus:border-[#16A34A] font-mono text-lg"
                         dir="ltr"
                       />
                     </div>
@@ -118,7 +118,7 @@ export const DelegateDashboardOverlays = ({
                 <button
                   type="submit"
                   disabled={isLoading}
-                  className="w-full bg-slate-900 dark:bg-amber-500 text-amber-400 dark:text-slate-950 tactile-press touch-manipulation rounded-xl py-3.5 font-black text-base hover:opacity-95 disabled:opacity-50 mt-2 flex items-center justify-center gap-2"
+                  className="w-full bg-slate-900 dark:bg-[#16A34A] text-[#4ADE80] dark:text-slate-950 tactile-press touch-manipulation rounded-xl py-3.5 font-black text-base hover:opacity-95 disabled:opacity-50 mt-2 flex items-center justify-center gap-2"
                 >
                   {isLoading ? <Loader2 className="w-5 h-5 animate-spin" /> : (
                     <>

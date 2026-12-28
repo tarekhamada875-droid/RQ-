@@ -14,7 +14,6 @@ import { DEFAULT_ACCENT_COLOR } from '../../../shared/domain/theme';
 import { useSystemConfig } from '../../hooks/useSystemConfig';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 import { lazyWithRetry } from '../../utils/lazyWithRetry';
-import '../../styles/admin-custom-theme.css';
 
 import { AdminHeader } from './AdminHeader';
 import { AdminNavigationAndViews } from './AdminNavigationAndViews';

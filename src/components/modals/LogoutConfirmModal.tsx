@@ -151,7 +151,7 @@ export const LogoutConfirmModal: React.FC<LogoutConfirmModalProps> = memo(({
             className={`${getBoxSize()} rounded-2xl border-2 flex items-center justify-center font-black relative overflow-hidden shrink-0 ${
               error 
                 ? 'border-red-500 text-red-500 bg-red-50 dark:bg-red-950/30' 
-                : (deferredPin[i] ? 'border-amber-500 text-white bg-amber-600' : 'border-slate-200 dark:border-slate-800 text-transparent bg-slate-50/50 dark:bg-slate-800/50')
+                : (deferredPin[i] ? 'border-[#16A34A] text-white bg-[#12813C]' : 'border-slate-200 dark:border-slate-800 text-transparent bg-slate-50/50 dark:bg-slate-800/50')
             }`}
           >
             <span className="relative z-10">{deferredPin[i] ? '•' : ''}</span>
@@ -192,9 +192,9 @@ export const LogoutConfirmModal: React.FC<LogoutConfirmModalProps> = memo(({
           type="button"
           disabled={isLoggingOut}
           onClick={handleBackspace}
-          className="h-16 rounded-2xl bg-amber-500/10 dark:bg-amber-500/15 border-2 border-amber-500/30 text-amber-600 dark:text-amber-400 flex items-center justify-center outline-none disabled:opacity-50 shadow-sm"
+          className="h-16 rounded-2xl bg-[#16A34A]/10 dark:bg-[#16A34A]/15 border-2 border-[#16A34A]/30 text-[#12813C] dark:text-[#4ADE80] flex items-center justify-center outline-none disabled:opacity-50 shadow-sm"
         >
-          <Delete className="w-6 h-6 text-amber-600 dark:text-amber-400" />
+          <Delete className="w-6 h-6 text-[#12813C] dark:text-[#4ADE80]" />
         </button>
       </div>
 
@@ -204,7 +204,7 @@ export const LogoutConfirmModal: React.FC<LogoutConfirmModalProps> = memo(({
           type="button"
           onClick={handleLogoutSubmit}
           disabled={pin.length < 4 || isLoggingOut}
-          className="w-full h-14 bg-amber-600 disabled:bg-slate-100 dark:disabled:bg-slate-800 disabled:text-slate-400 dark:disabled:text-slate-600 text-white font-black text-base rounded-2xl flex items-center justify-center gap-2 outline-none cursor-pointer"
+          className="w-full h-14 bg-[#12813C] disabled:bg-slate-100 dark:disabled:bg-slate-800 disabled:text-slate-400 dark:disabled:text-slate-600 text-white font-black text-base rounded-2xl flex items-center justify-center gap-2 outline-none cursor-pointer"
         >
           {isLoggingOut ? (
             <Loader2 className="w-5 h-5 animate-spin" />

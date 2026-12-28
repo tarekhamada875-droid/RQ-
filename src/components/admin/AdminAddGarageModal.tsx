@@ -94,7 +94,7 @@ export const AdminAddGarageModal: React.FC<AdminAddGarageModalProps> = ({
         {/* Header — lighter, cleaner */}
         <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex justify-between items-center bg-white dark:bg-slate-900 z-20 ">
           <div className="flex items-center gap-2.5">
-            <div className="w-11 h-11 bg-amber-500/10 rounded-xl flex items-center justify-center text-amber-600 dark:text-amber-400">
+            <div className="w-11 h-11 bg-[#16A34A]/10 rounded-xl flex items-center justify-center text-[#12813C] dark:text-[#4ADE80]">
               <Plus className="w-5 h-5 stroke-[3]" />
             </div>
             <div className="text-right">
@@ -155,9 +155,9 @@ export const AdminAddGarageModal: React.FC<AdminAddGarageModalProps> = ({
           >
             {/* Trial package info banner (replaces the toggle) */}
             <input type="hidden" name="isTrial" value="true" />
-            <div className="flex items-center gap-2.5 p-3 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 rounded-xl">
-              <Gift className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-              <p className="text-xs font-bold text-amber-700 dark:text-amber-300 leading-snug">
+            <div className="flex items-center gap-2.5 p-3 bg-[#F0FDF4] dark:bg-[#052E16]/30 border border-[#BBF7D0] dark:border-[#0B3D20]/50 rounded-xl">
+              <Gift className="w-4 h-4 text-[#12813C] dark:text-[#4ADE80] shrink-0" />
+              <p className="text-xs font-bold text-[#166534] dark:text-[#86EFAC] leading-snug">
                 {'باقة تجربة مجانية يومين تُفعّل تلقائيًا عند الإنشاء'}
               </p>
             </div>
@@ -174,7 +174,7 @@ export const AdminAddGarageModal: React.FC<AdminAddGarageModalProps> = ({
                   onLiveValue={(v) => setLocalForm(prev => ({ ...prev, name: v }))}
                   placeholder={'اسم الجراج...'}
                   required
-                  className="w-full p-3.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 font-bold focus:border-amber-500 dark:focus:border-amber-500 outline-none text-base"
+                  className="w-full p-3.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 font-bold focus:border-[#16A34A] dark:focus:border-[#16A34A] outline-none text-base"
                 />
               </div>
               <div className="space-y-1.5">
@@ -187,7 +187,7 @@ export const AdminAddGarageModal: React.FC<AdminAddGarageModalProps> = ({
                   onLiveValue={(v) => setLocalForm(prev => ({ ...prev, phone: sanitizeNumeric(v) }))}
                   mask={sanitizeNumeric}
                   placeholder="01xxxxxxxxx"
-                  className="w-full p-3.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-amber-500 dark:focus:border-amber-500 outline-none font-mono font-bold tracking-wider"
+                  className="w-full p-3.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-[#16A34A] dark:focus:border-[#16A34A] outline-none font-mono font-bold tracking-wider"
                   dir="ltr"
                 />
               </div>
@@ -210,7 +210,7 @@ export const AdminAddGarageModal: React.FC<AdminAddGarageModalProps> = ({
                     mask={sanitizeNumeric}
                     aria-label={'سعر الساعة'}
                     placeholder="10 ج.م"
-                    className="w-full p-3.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 font-bold text-center focus:border-amber-500 dark:focus:border-amber-500 outline-none font-mono text-lg"
+                    className="w-full p-3.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 font-bold text-center focus:border-[#16A34A] dark:focus:border-[#16A34A] outline-none font-mono text-lg"
                   />
                 </div>
                 <div className="space-y-1">
@@ -226,7 +226,7 @@ export const AdminAddGarageModal: React.FC<AdminAddGarageModalProps> = ({
                     mask={sanitizeNumeric}
                     aria-label={'سعر المبيت'}
                     placeholder="50 ج.م"
-                    className="w-full p-3.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 font-bold text-center focus:border-amber-500 dark:focus:border-amber-500 outline-none font-mono text-lg"
+                    className="w-full p-3.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 font-bold text-center focus:border-[#16A34A] dark:focus:border-[#16A34A] outline-none font-mono text-lg"
                   />
                 </div>
               </div>
@@ -258,7 +258,7 @@ export const AdminAddGarageModal: React.FC<AdminAddGarageModalProps> = ({
                   minLength={5}
                   maxLength={5}
                   required
-                  className="w-full p-3.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-amber-500 dark:focus:border-amber-500 outline-none font-mono font-bold tracking-[0.3em] text-center text-lg pl-12"
+                  className="w-full p-3.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-[#16A34A] dark:focus:border-[#16A34A] outline-none font-mono font-bold tracking-[0.3em] text-center text-lg pl-12"
                   dir="ltr"
                 />
                 <IconButton
@@ -282,7 +282,7 @@ export const AdminAddGarageModal: React.FC<AdminAddGarageModalProps> = ({
             <button
               type="submit"
               disabled={isLoading}
-              className="w-full bg-amber-600 dark:bg-amber-600 text-white py-3.5 rounded-xl font-bold text-sm disabled:opacity-50 flex items-center justify-center gap-2 outline-none cursor-pointer shadow-sm"
+              className="w-full bg-[#12813C] dark:bg-[#12813C] text-white py-3.5 rounded-xl font-bold text-sm disabled:opacity-50 flex items-center justify-center gap-2 outline-none cursor-pointer shadow-sm"
             >
               {isLoading ? <Spinner /> : (
                 <>

@@ -80,7 +80,7 @@ const PaperContent = memo(function PaperContent({ vehicle, computedCost, duratio
           It never scales — the paper only changes color when armed. */}
       {vehicle.isSubscriber ? (
         <div className="flex flex-col items-center leading-none">
-          <span className="text-4xl font-black text-amber-600">
+          <span className="text-4xl font-black text-[#12813C]">
             {'مشترك شهري'}
           </span>
         </div>
@@ -99,7 +99,7 @@ const PaperContent = memo(function PaperContent({ vehicle, computedCost, duratio
 
       {/* Duration pill stands alone, centered — owner meta pick ٤ (2026-12-05). */}
       <div className="flex justify-center">
-        <span className="inline-flex items-center rounded-full px-4 py-2 text-[17px] font-black tabular-nums shadow-sm bg-amber-600 text-white">
+        <span className="inline-flex items-center rounded-full px-4 py-2 text-[17px] font-black tabular-nums shadow-sm bg-[#12813C] text-white">
           {duration}
         </span>
       </div>

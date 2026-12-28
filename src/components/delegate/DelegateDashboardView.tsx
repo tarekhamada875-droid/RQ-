@@ -236,7 +236,7 @@ export const DelegateDashboardView = memo(({
         <button
           type="button"
           onClick={handleOpenAddGarage}
-          className="w-full bg-slate-900 dark:bg-amber-500 text-amber-400 dark:text-slate-950 p-4 rounded-2xl font-black text-base flex items-center justify-center gap-2.5 shadow-sm cursor-pointer"
+          className="w-full bg-slate-900 dark:bg-[#16A34A] text-[#4ADE80] dark:text-slate-950 p-4 rounded-2xl font-black text-base flex items-center justify-center gap-2.5 shadow-sm cursor-pointer"
         >
           <PlusCircle className="w-6 h-6" />
           <span>افتح جراج جديد</span>
@@ -248,7 +248,7 @@ export const DelegateDashboardView = memo(({
 
           {delegateDashboardLoading && myGarages.length === 0 && (
             <div role="status" aria-live="polite" className="text-center py-12 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800">
-              <Loader2 className="w-8 h-8 animate-spin text-amber-500 mx-auto mb-3" />
+              <Loader2 className="w-8 h-8 animate-spin text-[#16A34A] mx-auto mb-3" />
               <p className="text-slate-500 dark:text-slate-400 font-bold text-sm">بنجيب جراجاتك...</p>
             </div>
           )}
@@ -260,7 +260,7 @@ export const DelegateDashboardView = memo(({
                 <button
                   type="button"
                   onClick={onRetryDelegateDashboard}
-                  className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 rounded-xl bg-slate-900 dark:bg-amber-500 text-white dark:text-slate-950 font-bold text-sm"
+                  className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 rounded-xl bg-slate-900 dark:bg-[#16A34A] text-white dark:text-slate-950 font-bold text-sm"
                 >
                   <RefreshCw className="w-4 h-4" />
                   إعادة المحاولة
@@ -270,14 +270,14 @@ export const DelegateDashboardView = memo(({
           )}
 
           {packageRequestsError && !delegateDashboardError && (
-            <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 dark:border-amber-900/60 dark:bg-amber-950/30">
-              <p className="text-xs font-black text-amber-800 dark:text-amber-300">
+            <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#BBF7D0] bg-[#F0FDF4] px-4 py-3 dark:border-[#0B3D20]/60 dark:bg-[#052E16]/30">
+              <p className="text-xs font-black text-[#14532D] dark:text-[#86EFAC]">
                 {'تعذّر تحميل حالة طلبات الباقات — قد تكون اللوائح المعروضة قديمة.'}
               </p>
               <button
                 type="button"
                 onClick={() => void refreshPackageRequests()}
-                className="cursor-pointer rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-black text-white"
+                className="cursor-pointer rounded-lg bg-[#12813C] px-3 py-1.5 text-xs font-black text-white"
               >
                 {'إعادة المحاولة'}
               </button>

@@ -240,7 +240,7 @@ export const GarageBackupView = memo(
             {restoreState.isRepeat && (
               <div
                 role="status"
-                className="rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 p-4 text-sm font-black text-amber-600 dark:text-amber-400 text-center"
+                className="rounded-xl border border-[#86EFAC] dark:border-[#166534] bg-[#F0FDF4] dark:bg-[#052E16]/40 p-4 text-sm font-black text-[#12813C] dark:text-[#4ADE80] text-center"
               >
                 {'دي نفس آخر نسخة استعادتها — تأكد قبل ما تستبدل تاني'}
               </div>
@@ -322,7 +322,7 @@ export const GarageBackupView = memo(
               {saved ? (
                 <span className="text-base font-bold text-center text-white/85">{asleepLine}</span>
               ) : urgentLine ? (
-                <span className="text-base font-bold text-center text-amber-300 dark:text-amber-300">
+                <span className="text-base font-bold text-center text-[#86EFAC] dark:text-[#86EFAC]">
                   {urgentLine}
                 </span>
               ) : counts ? (

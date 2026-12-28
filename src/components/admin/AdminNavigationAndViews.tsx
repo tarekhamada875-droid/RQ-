@@ -110,15 +110,15 @@ export const AdminNavigationAndViews: React.FC<AdminNavigationAndViewsProps> = (
               onClick={() => setActiveTab('garages')}
               className={`flex shrink-0 snap-start items-center justify-center sm:flex-1 gap-2.5 px-4 py-2.5 rounded-xl font-black text-xs cursor-pointer ${
                 activeTab === 'garages'
-                  ? 'bg-slate-900 dark:bg-amber-400 text-amber-400 dark:text-slate-950 '
+                  ? 'bg-slate-900 dark:bg-[#4ADE80] text-[#4ADE80] dark:text-slate-950 '
                   : 'text-slate-500 '
               }`}
             >
-              <Car className={`w-4 h-4 ${activeTab === 'garages' ? 'text-current' : 'text-amber-500'}`} />
+              <Car className={`w-4 h-4 ${activeTab === 'garages' ? 'text-current' : 'text-[#16A34A]'}`} />
               <span className="whitespace-nowrap">{'الجراجات'}</span>
               <span className={`px-2 py-0.5 rounded-full text-[10px] font-black shrink-0 ${
                 activeTab === 'garages'
-                  ? 'bg-amber-400 text-slate-900 dark:bg-slate-950 dark:text-amber-400'
+                  ? 'bg-[#4ADE80] text-slate-900 dark:bg-slate-950 dark:text-[#4ADE80]'
                   : 'bg-slate-300/70 text-slate-600 dark:bg-slate-700 dark:text-slate-300'
               }`}>
                 {approvedGarages.length}
@@ -131,7 +131,7 @@ export const AdminNavigationAndViews: React.FC<AdminNavigationAndViewsProps> = (
               onClick={() => setActiveTab('requests')}
               className={`flex shrink-0 snap-start items-center justify-center sm:flex-1 gap-2 px-4 py-2.5 rounded-xl font-black text-xs cursor-pointer ${
                 activeTab === 'requests'
-                  ? 'bg-slate-900 dark:bg-amber-400 text-amber-400 dark:text-slate-950 '
+                  ? 'bg-slate-900 dark:bg-[#4ADE80] text-[#4ADE80] dark:text-slate-950 '
                   : 'text-slate-500 '
               }`}
             >
@@ -140,7 +140,7 @@ export const AdminNavigationAndViews: React.FC<AdminNavigationAndViewsProps> = (
               {pendingGarages.length + packageRequests.length > 0 && (
                 <span className={`px-2 py-0.5 rounded-full text-[10px] font-black shrink-0 ${
                   activeTab === 'requests'
-                    ? 'bg-amber-400 text-slate-900 dark:bg-slate-950 dark:text-amber-400'
+                    ? 'bg-[#4ADE80] text-slate-900 dark:bg-slate-950 dark:text-[#4ADE80]'
                     : 'bg-rose-500 text-white'
                 }`}>
                   {pendingGarages.length + packageRequests.length}
@@ -154,7 +154,7 @@ export const AdminNavigationAndViews: React.FC<AdminNavigationAndViewsProps> = (
               onClick={() => setActiveTab('people')}
               className={`flex shrink-0 snap-start items-center justify-center sm:flex-1 gap-2.5 px-4 py-2.5 rounded-xl font-black text-xs cursor-pointer ${
                 activeTab === 'people'
-                  ? 'bg-slate-900 dark:bg-amber-400 text-amber-400 dark:text-slate-950 '
+                  ? 'bg-slate-900 dark:bg-[#4ADE80] text-[#4ADE80] dark:text-slate-950 '
                   : 'text-slate-500 '
               }`}
             >
@@ -168,11 +168,11 @@ export const AdminNavigationAndViews: React.FC<AdminNavigationAndViewsProps> = (
               onClick={() => setActiveTab('packages')}
               className={`flex shrink-0 snap-start items-center justify-center sm:flex-1 gap-2.5 px-4 py-2.5 rounded-xl font-black text-xs cursor-pointer ${
                 activeTab === 'packages'
-                  ? 'bg-slate-900 dark:bg-amber-400 text-amber-400 dark:text-slate-950 '
+                  ? 'bg-slate-900 dark:bg-[#4ADE80] text-[#4ADE80] dark:text-slate-950 '
                   : 'text-slate-500 '
               }`}
             >
-              <Package className={`w-4 h-4 ${activeTab === 'packages' ? 'text-current' : 'text-amber-500'}`} />
+              <Package className={`w-4 h-4 ${activeTab === 'packages' ? 'text-current' : 'text-[#16A34A]'}`} />
               <span>{'الباقات'}</span>
             </button>
 
@@ -182,7 +182,7 @@ export const AdminNavigationAndViews: React.FC<AdminNavigationAndViewsProps> = (
               onClick={() => setActiveTab('income')}
               className={`flex shrink-0 snap-start items-center justify-center sm:flex-1 gap-2.5 px-4 py-2.5 rounded-xl font-black text-xs cursor-pointer ${
                 activeTab === 'income'
-                  ? 'bg-slate-900 dark:bg-amber-400 text-amber-400 dark:text-slate-950 '
+                  ? 'bg-slate-900 dark:bg-[#4ADE80] text-[#4ADE80] dark:text-slate-950 '
                   : 'text-slate-500 '
               }`}
             >
@@ -196,7 +196,7 @@ export const AdminNavigationAndViews: React.FC<AdminNavigationAndViewsProps> = (
               onClick={() => setActiveTab('catalog_settings')}
               className={`flex shrink-0 snap-start items-center justify-center sm:flex-1 gap-2.5 px-4 py-2.5 rounded-xl font-black text-xs cursor-pointer ${
                   activeTab === 'catalog_settings' || activeTab === 'admin-pin' || activeTab === 'active_sessions' || activeTab === 'admin-numbers'
-                  ? 'bg-slate-900 dark:bg-amber-400 text-amber-400 dark:text-slate-950 '
+                  ? 'bg-slate-900 dark:bg-[#4ADE80] text-[#4ADE80] dark:text-slate-950 '
                   : 'text-slate-500 '
               }`}
             >
@@ -236,7 +236,7 @@ export const AdminNavigationAndViews: React.FC<AdminNavigationAndViewsProps> = (
             >
               <div className="flex items-center justify-between">
                 <h3 className="font-black text-slate-900 dark:text-white text-base">{'رمز دخول الآدمن'}</h3>
-                <div className="w-11 h-11 rounded-xl bg-slate-900 dark:bg-amber-400 text-amber-400 dark:text-slate-950 flex items-center justify-center shrink-0">
+                <div className="w-11 h-11 rounded-xl bg-slate-900 dark:bg-[#4ADE80] text-[#4ADE80] dark:text-slate-950 flex items-center justify-center shrink-0">
                   <Key className="w-5 h-5" />
                 </div>
               </div>
@@ -253,7 +253,7 @@ export const AdminNavigationAndViews: React.FC<AdminNavigationAndViewsProps> = (
             >
               <div className="flex items-center justify-between">
                 <h3 className="font-black text-slate-900 dark:text-white text-base">الأجهزة والجلسات</h3>
-                <div className="w-11 h-11 rounded-xl bg-slate-900 dark:bg-amber-400 text-amber-400 dark:text-slate-950 flex items-center justify-center shrink-0">
+                <div className="w-11 h-11 rounded-xl bg-slate-900 dark:bg-[#4ADE80] text-[#4ADE80] dark:text-slate-950 flex items-center justify-center shrink-0">
                   <ShieldCheck className="w-5 h-5" />
                 </div>
               </div>
@@ -269,7 +269,7 @@ export const AdminNavigationAndViews: React.FC<AdminNavigationAndViewsProps> = (
             >
               <div className="flex items-center justify-between">
                 <h3 className="font-black text-slate-900 dark:text-white text-base">{'أرقام المحفظة والأدمن'}</h3>
-                <div className="w-11 h-11 rounded-xl bg-slate-900 dark:bg-amber-400 text-amber-400 dark:text-slate-950 flex items-center justify-center shrink-0">
+                <div className="w-11 h-11 rounded-xl bg-slate-900 dark:bg-[#4ADE80] text-[#4ADE80] dark:text-slate-950 flex items-center justify-center shrink-0">
                   <Banknote className="w-5 h-5" />
                 </div>
               </div>

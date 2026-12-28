@@ -45,13 +45,13 @@ const TONE_CONFIG: Record<FullScreenStatusTone, {
 }> = {
   loading: {
     container: 'bg-[#faf9f6] dark:bg-slate-950',
-    icon: <div className="w-12 h-12 border-4 border-amber-500 border-t-transparent rounded-full animate-spin mb-4" />,
+    icon: <div className="w-12 h-12 border-4 border-[#16A34A] border-t-transparent rounded-full animate-spin mb-4" />,
   },
   reloading: {
     container: 'bg-slate-900',
     icon: (
-      <div className="w-16 h-16 bg-amber-500/10 rounded-full flex items-center justify-center mx-auto mb-6">
-        <RefreshCw className="w-8 h-8 text-amber-400 animate-spin" />
+      <div className="w-16 h-16 bg-[#16A34A]/10 rounded-full flex items-center justify-center mx-auto mb-6">
+        <RefreshCw className="w-8 h-8 text-[#4ADE80] animate-spin" />
       </div>
     ),
   },

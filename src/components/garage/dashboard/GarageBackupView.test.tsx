@@ -57,20 +57,20 @@ describe('GarageBackupView', () => {
     Object.defineProperty(URL, 'revokeObjectURL', { value: revokeObjectUrl, writable: true });
   });
 
-  it('shows the one giant save button with the never-backed-up reminder in amber', () => {
+  it('shows the one giant save button with the never-backed-up reminder in green', () => {
     render(<GarageBackupView garage={garage} onClose={() => {}} />);
     expect(giantSaveButton()).toBeInTheDocument();
     const reminder = screen.getByText('عمر ما حفظت');
-    expect(reminder.className).toContain('text-amber-300');
+    expect(reminder.className).toContain('text-[#86EFAC]');
     expect(screen.queryByRole('button', { name: /ابعت واتساب/ })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /ارفع نسخة مختلفة/ })).toBeInTheDocument();
   });
 
-  it('shows the stale reminder in amber when the last backup is older than a week', () => {
+  it('shows the stale reminder in green when the last backup is older than a week', () => {
     window.localStorage.setItem('rq-last-backup-at', String(Date.now() - 9 * 24 * 60 * 60 * 1000));
     render(<GarageBackupView garage={garage} onClose={() => {}} />);
     const reminder = screen.getByText(/متسجلش من/);
-    expect(reminder.className).toContain('text-amber-300');
+    expect(reminder.className).toContain('text-[#86EFAC]');
   });
 
   it('saves through the giant button with a smart-named file and stamps the last backup time and fingerprint', async () => {

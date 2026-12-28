@@ -49,14 +49,14 @@ interface ConfirmDialogProps {
 
 const TONE_ICON_CLASSES: Record<ConfirmTone, string> = {
   danger: 'bg-red-50 dark:bg-red-950/50 text-red-600 dark:text-red-400',
-  warning: 'bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400',
-  success: 'bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400',
+  warning: 'bg-[#F0FDF4] dark:bg-[#052E16]/50 text-[#12813C] dark:text-[#4ADE80]',
+  success: 'bg-[#F0FDF4] dark:bg-[#052E16]/50 text-[#12813C] dark:text-[#4ADE80]',
 };
 
 const TONE_CONFIRM_CLASSES: Record<ConfirmTone, string> = {
   danger: 'bg-red-600 active:bg-red-800',
-  warning: 'bg-amber-600 active:bg-amber-800',
-  success: 'bg-amber-600 active:bg-amber-800',
+  warning: 'bg-[#12813C] active:bg-[#14532D]',
+  success: 'bg-[#12813C] active:bg-[#14532D]',
 };
 
 const DEFAULT_ICONS: Record<ConfirmTone, React.ReactNode> = {
@@ -121,7 +121,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
       active={isOpen}
       closeOnBackdrop={!isProcessing}
       zIndex={zIndex}
-      panelClassName={`bg-white dark:bg-slate-900 w-full max-w-sm rounded-2xl overflow-hidden border border-slate-100 dark:border-slate-800 shadow-2xl focus-visible:ring-2 focus-visible:ring-amber-500 ${panelClassName}`}
+      panelClassName={`bg-white dark:bg-slate-900 w-full max-w-sm rounded-2xl overflow-hidden border border-slate-100 dark:border-slate-800 shadow-2xl focus-visible:ring-2 focus-visible:ring-[#16A34A] ${panelClassName}`}
       backdropClassName={backdropClassName}
     >
       <div className="p-8 text-center">
