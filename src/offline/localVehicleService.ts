@@ -15,7 +15,6 @@
  */
 
 import { getCairoDateKey } from '../../shared/domain/cairoDate';
-import { calculateVehicleCost } from '../../shared/domain/vehicleCost';
 import { getDeviceSessionUser } from '../services/deviceSession';
 import type { Vehicle } from '../types';
 import {
@@ -158,18 +157,6 @@ export function createLocalVehicleService(getStorage: () => Promise<NotebookStor
       return true;
     }
   };
-}
-
-/** Live cost preview against the notebook's stamped rates. */
-export async function notebookCostPreview(plateRaw: string): Promise<number | null> {
-  const storage = await getNotebook();
-  const [car, profile] = await Promise.all([storage.getCar(plateRaw), storage.getGarageProfile()]);
-  if (!car || car.status !== 'inside') return null;
-  if (!profile) return null;
-  return calculateVehicleCost(car as unknown as Parameters<typeof calculateVehicleCost>[0], {
-    hourlyRate: profile.hourlyRate,
-    overnightRate: profile.overnightRate
-  });
 }
 
 /**
