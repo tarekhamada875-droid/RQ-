@@ -101,6 +101,19 @@ describe('GaragePackagesView (view-only)', () => {
     expect(screen.getByText(formatNumberAr(450))).toBeInTheDocument();
   });
 
+  it('shows the currency small and beside the price on each card', async () => {
+    renderView();
+    expect(await screen.findByText('باقة يومية')).toBeInTheDocument();
+
+    const price = screen.getByText(formatNumberAr(20));
+    const priceLine = price.parentElement;
+    expect(priceLine).toHaveClass('inline-flex', 'items-baseline');
+    expect(priceLine?.textContent).toBe(`${formatNumberAr(20)} ج.م`);
+    const currency = priceLine?.lastElementChild;
+    expect(currency).toHaveTextContent('ج.م');
+    expect(currency).toHaveClass('text-[11px]');
+  });
+
   it('shows a duplicated package duration only once and keeps it for custom names', async () => {
     vi.mocked(garageService.getPackages).mockResolvedValue([
       { id: 'p1', name: 'اشتراك ١ يوم', days: 1, priceEgp: 20 },

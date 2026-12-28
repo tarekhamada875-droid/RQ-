@@ -298,13 +298,13 @@ export const GaragePackagesView = memo(({ garage, onClose }: GaragePackagesViewP
                           {option.golden && <Star className="w-3.5 h-3.5 text-amber-500 shrink-0" fill="currentColor" aria-hidden="true" />}
                           {option.name}
                         </span>
-                        <span className={`text-[27px] font-extrabold leading-none tabular-nums ${option.golden ? 'bg-gradient-to-b from-amber-500 via-yellow-500 to-amber-600 bg-clip-text text-transparent' : ''}`} data-pkg-price>{formatNumberAr(option.priceEgp)}</span>
-                        <span className={`text-[11px] font-semibold leading-relaxed ${isSelected ? 'text-[#bdd0df]' : 'text-[#65717e]'}`}>
-                          {'ج.م'}
-                          {showDaysSeparately && (
-                            <span className="block">{`${formatNumberAr(option.days)} يوم`}</span>
-                          )}
+                        <span className="inline-flex items-baseline justify-center gap-1">
+                          <span className={`text-[27px] font-extrabold leading-none tabular-nums ${option.golden ? 'bg-gradient-to-b from-amber-500 via-yellow-500 to-amber-600 bg-clip-text text-transparent' : ''}`} data-pkg-price>{formatNumberAr(option.priceEgp)}</span>{' '}
+                          <span className={`text-[11px] font-semibold ${isSelected ? 'text-[#bdd0df]' : 'text-[#65717e]'}`}>{'ج.م'}</span>
                         </span>
+                        {showDaysSeparately && (
+                          <span className={`text-[11px] font-semibold leading-relaxed ${isSelected ? 'text-[#bdd0df]' : 'text-[#65717e]'}`}>{`${formatNumberAr(option.days)} يوم`}</span>
+                        )}
                       </button>
                     );
                   })}
