@@ -403,14 +403,14 @@ jobs:
           projects="$(mktemp)"
           curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
             "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects" > "$projects"
-          read -r project_name production_branch < <(jq -r '.result[] | select((.subdomain // "") | contains("rq-acg.pages.dev")) | "\(.name) \(.production_branch // "main")"' "$projects" | head -n 1) || true
+          read -r project_name < <(jq -r '.result[] | select((.subdomain // "") | contains("rq-acg.pages.dev")) | .name' "$projects" | head -n 1) || true
           if [[ -z "${project_name:-}" ]]; then
             echo "No Pages project serves rq-acg.pages.dev in this account. Projects found:" >&2
             jq -r '.result[] | "  \(.name) -> \(.subdomain)"' "$projects" >&2 || true
             exit 1
           fi
-          echo "Deploying frontend to Pages project '$project_name' (production branch: $production_branch)"
-          npx --yes --package=wrangler@4.147.0 wrangler pages deploy dist --project-name="$project_name" --branch="$production_branch"
+          echo "Deploying frontend to Pages project '$project_name' as a production deployment"
+          npx --yes --package=wrangler@4.147.0 wrangler pages deploy dist --project-name="$project_name"
 
       - name: Deploy and smoke-test verified Worker artifact
         env:
@@ -556,14 +556,14 @@ jobs:
           projects="$(mktemp)"
           curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
             "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects" > "$projects"
-          read -r project_name production_branch < <(jq -r '.result[] | select((.subdomain // "") | contains("rq-acg.pages.dev")) | "\(.name) \(.production_branch // "main")"' "$projects" | head -n 1) || true
+          read -r project_name < <(jq -r '.result[] | select((.subdomain // "") | contains("rq-acg.pages.dev")) | .name' "$projects" | head -n 1) || true
           if [[ -z "${project_name:-}" ]]; then
             echo "No Pages project serves rq-acg.pages.dev in this account. Projects found:" >&2
             jq -r '.result[] | "  \(.name) -> \(.subdomain)"' "$projects" >&2 || true
             exit 1
           fi
-          echo "Deploying frontend to Pages project '$project_name' (production branch: $production_branch)"
-          npx --yes --package=wrangler@4.147.0 wrangler pages deploy dist --project-name="$project_name" --branch="$production_branch"
+          echo "Deploying frontend to Pages project '$project_name' as a production deployment"
+          npx --yes --package=wrangler@4.147.0 wrangler pages deploy dist --project-name="$project_name"
 
       - name: Deploy and live-smoke reused Worker artifact
         env:
