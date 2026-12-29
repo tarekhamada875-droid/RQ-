@@ -35,12 +35,6 @@ export const DAILY_STATS_DOC_SPEC: TableDocSpec = {
   renames: { limitValue: 'limit' }
 };
 
-export const ACTIVITY_LOG_DOC_SPEC: TableDocSpec = {
-  timestamps: ['timestamp', 'expireAt', 'createdAt'],
-  booleans: [],
-  jsonSpread: ['payloadJson', 'extraJson']
-};
-
 export const ADMIN_SUMMARY_DOC_SPEC: TableDocSpec = {
   timestamps: ['updatedAt'],
   booleans: ['stale'],

@@ -540,9 +540,7 @@ export async function rejectPackageRequestDoor(
  * boundary: the page returned the first one as its last row, emitted
  * `nextCursor = createdAt`, and the next page's `WHERE createdAt < cursor`
  * excluded ALL remaining rows at that same millisecond — they were silently
- * dropped from the history forever. The sibling `listActivityLogsInRange`
- * repo already used the correct composite pattern; the package_sales repos
- * didn't and are now aligned with it.
+ * dropped from the history forever.
  *
  * The cursor is opaque to the client (it round-trips `nextCursor`
  * unchanged). Format: `${createdAt}.${id}`.
