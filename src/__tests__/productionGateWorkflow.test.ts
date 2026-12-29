@@ -16,11 +16,12 @@ describe('production gate pull request triggers', () => {
 });
 
 describe('production gate Pages deployment', () => {
-  it('uses production deployments instead of branch previews', () => {
+  it('uses the configured production branch instead of preview deployments', () => {
     const commands = releaseWorkflow.match(/wrangler pages deploy dist[^\n]*/g) ?? [];
     expect(commands).toHaveLength(2);
     for (const command of commands) {
-      expect(command).not.toContain('--branch');
+      expect(command).toContain('--branch="$production_branch"');
     }
+    expect(releaseWorkflow).not.toContain('production_branch // "main"');
   });
 });
