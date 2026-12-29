@@ -47,6 +47,10 @@ const subscriber: NotebookSubscriber = {
   plateNumber: 'أ ب ج',
   plateNumberRaw: 'ابج123',
   name: 'عميل',
+  ownerName: 'عميل',
+  phone: '01000000000',
+  garageId: GARAGE_ID,
+  createdAt: 1766000000000,
   startDate: '2026-12-01',
   endDate: '2027-01-01',
 };

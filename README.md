@@ -7,11 +7,12 @@ RQ is an Arabic-only garage-management PWA. Garages manage vehicle entry/exit **
 ```text
 Cloudflare Pages frontend -> Cloudflare Worker API (Hono) -> Cloudflare D1 (SQLite)
              ^
-             └── the garage phone's offline notebook (IndexedDB) — visits, counts, revenue
+             └── the garage phone's offline notebook (IndexedDB) — visits, counts, revenue, monthly subscribers
 ```
 
 - **Visits are local.** Check-in, check-out, and deletion run on the phone and never touch the server. The notebook runs the same canonical rules the server doors run (`shared/domain/`).
-- **Online moments** (app open / reconnect / foreground) sync garage flags, prices, the immutable package expiry, and the subscriber list via a watermark delta (only what changed).
+- **Online moments** (app open / reconnect / foreground) sync garage flags, prices, and the immutable package expiry only.
+- **Monthly subscribers are local.** Add, renew, edit, and delete run offline in the notebook, are isolated by garage ID, and are included in offline backup/restore. No subscriber API or delta sync is used.
 - **Money is server-owned.** The admin defines the package catalog and activates packages (extending `garages.packageEndsAt`, Cairo-midnight expiry); the phone learns only that expiry date and refuses new check-ins once it passes — check-outs always work. Delegates onboard garages and sell packages; a delegate-created garage earns its creating delegate **50 EGP for every 400 EGP of cumulative package spending** — there is no separate per-package commission.
 - The Worker owns authentication (HMAC sessions, 5-digit PINs, DO-backed rate limiting), authorization, garage scope, and every financial write through idempotent D1 write doors. The browser performs zero direct database access.
 

@@ -6,7 +6,6 @@ import { GarageBackupView } from "./dashboard/GarageBackupView";
 import { lazyWithRetry } from "../../utils/lazyWithRetry";
 import { ModalSuspenseBackdrop } from "../layout/LoadingFallbacks";
 import type { Garage } from "../../types";
-import type { SharedSubscriberPage } from "../../hooks/useGarageDashboardLiveData";
 
 const GarageReportsLazy = lazyWithRetry(() => import("./GarageReportsView").then((module) => ({ default: module.GarageReportsView })));
 // lazy-load TermsAndConditionsModal
@@ -16,7 +15,6 @@ interface GarageDashboardOverlaysProps {
   garage: Garage;
   isLocked: boolean;
   isSubscribersOpen: boolean;
-  subscriberPage: SharedSubscriberPage | null;
   isReportsOpen: boolean;
   isPackageHistoryOpen: boolean;
   showTermsModal: boolean;
@@ -33,7 +31,6 @@ export const GarageDashboardOverlays = ({
   garage,
   isLocked,
   isSubscribersOpen,
-  subscriberPage,
   isReportsOpen,
   isPackageHistoryOpen,
   showTermsModal,
@@ -64,7 +61,7 @@ export const GarageDashboardOverlays = ({
         </div>
       )}
       {isSubscribersOpen && garage?.hasMonthlySubscribers && (
-        <SubscribersView garage={garage} onClose={onCloseSubscribers} showToast={showToast} subscriberPage={subscriberPage ?? undefined} />
+        <SubscribersView garage={garage} onClose={onCloseSubscribers} showToast={showToast} />
       )}
       {isReportsOpen && (
         <Suspense fallback={null}>

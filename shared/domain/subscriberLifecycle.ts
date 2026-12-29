@@ -1,6 +1,6 @@
-import { isValidSubscriberDateRange } from '../../shared/domain/subscriberDates';
+import { isValidSubscriberDateRange } from './subscriberDates';
 
-export { isValidSubscriberDateRange } from '../../shared/domain/subscriberDates';
+export { isValidSubscriberDateRange } from './subscriberDates';
 
 export type SubscriberLifecycleError =
   | 'SUBSCRIBER_ALREADY_EXISTS'

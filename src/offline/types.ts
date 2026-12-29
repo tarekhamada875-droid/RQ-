@@ -65,6 +65,10 @@ export interface NotebookSubscriber {
   readonly plateNumber: string;
   readonly plateNumberRaw: string;
   readonly name?: string;
+  readonly ownerName?: string;
+  readonly phone?: string;
+  readonly garageId?: string;
+  readonly createdAt?: number;
   readonly startDate: string;
   readonly endDate: string;
 }

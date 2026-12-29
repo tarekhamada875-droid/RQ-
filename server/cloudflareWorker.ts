@@ -3,7 +3,6 @@ import { cors } from 'hono/cors';
 import { isGrowthCleanupWindow } from './growthCleanup';
 import { withTraceContext } from './operationTrace';
 import { registerReadRoutes } from './readRoutes';
-import { registerSubscriberRoutes } from './subscriberRoutes';
 import { registerFinancialRoutes } from './financialRoutes';
 import { registerGarageRoutes } from './garageRoutes';
 import { registerGarageDetail } from './garageRoutes/detail';
@@ -219,8 +218,6 @@ registerSessionRoutes(workerApp);
 // 6. Public and read-heavy routes are registered from a focused module.
 registerReadRoutes(workerApp);
 
-// 8. Subscriber Lifecycle Management (CF6)
-registerSubscriberRoutes(workerApp);
 // 9. Financial Transactions, Recharge Requests, Delegate Commissions & Reporting (CF7)
 registerFinancialRoutes(workerApp);
 // 10. Garage Management & System Hardening (CF8)

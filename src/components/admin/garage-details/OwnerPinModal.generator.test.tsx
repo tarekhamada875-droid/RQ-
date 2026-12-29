@@ -18,7 +18,6 @@ vi.mock('../../../services', () => {
     getDashboardSummary: vi.fn().mockResolvedValue({ entriesToday: 0 }),
     isPinTaken: vi.fn(),
     checkPinAvailability: vi.fn(),
-    subscribeToSubscribers: vi.fn(() => () => {}),
     subscribeToSystemConfig: vi.fn((cb) => {
       cb({ adminColor: '#16A34A' });
       return () => {};

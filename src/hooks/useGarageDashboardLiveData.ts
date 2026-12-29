@@ -1,15 +1,13 @@
-import { useEffect, useMemo, useState } from 'react';
-import { adminService } from '../services';
+import { useMemo } from 'react';
 import type { SubscriberPageInfo } from '../services/adminService';
 import type { Subscriber } from '../types';
+import { useNotebookSubscribers } from './useNotebookSubscribers';
 
 export interface SharedSubscriberPage extends SubscriberPageInfo {
   garageId: string | null;
   subscribers: Subscriber[];
   hasSnapshot: boolean;
 }
-
-interface SubscriberState extends SharedSubscriberPage {}
 
 const EMPTY_SUBSCRIBER_PAGE: SharedSubscriberPage = {
   garageId: null,
@@ -25,65 +23,26 @@ interface UseGarageDashboardLiveDataOptions {
   shouldSubscribeToSubscribers: boolean;
 }
 
-/**
- * Owns the garage dashboard's on-demand first subscriber-page data.
- * The package history page fetches its own data over the Worker API
- * (single data source — the duplicate activity-log listener was removed).
- */
 export function useGarageDashboardLiveData({
   garageId,
   isAuthenticated,
   shouldSubscribeToSubscribers,
 }: UseGarageDashboardLiveDataOptions) {
-  const [subscriberState, setSubscriberState] = useState<SubscriberState>(EMPTY_SUBSCRIBER_PAGE);
+  const enabled = Boolean(garageId && isAuthenticated && shouldSubscribeToSubscribers);
+  const { subscribers, isInitialLoad } = useNotebookSubscribers(garageId, enabled);
 
-  useEffect(() => {
-    if (!garageId || !isAuthenticated || !shouldSubscribeToSubscribers) {
-      setSubscriberState({
-        ...EMPTY_SUBSCRIBER_PAGE,
-        garageId: garageId ?? null,
-      });
-      return;
+  const subscriberPage = useMemo<SharedSubscriberPage>(() => {
+    if (!enabled || !garageId) {
+      return { ...EMPTY_SUBSCRIBER_PAGE, garageId: garageId ?? null };
     }
-
-    let active = true;
-    setSubscriberState({
-      ...EMPTY_SUBSCRIBER_PAGE,
+    return {
       garageId,
-    });
-
-    const unsubscribe = adminService.subscribeToSubscribers(garageId, (subscribers, page) => {
-      if (!active) return;
-      setSubscriberState({
-        garageId,
-        subscribers,
-        lastDoc: page.lastDoc,
-        hasMore: page.hasMore,
-        hasSnapshot: true,
-      });
-    });
-
-    return () => {
-      active = false;
-      unsubscribe();
+      subscribers,
+      lastDoc: null,
+      hasMore: false,
+      hasSnapshot: !isInitialLoad,
     };
-  }, [garageId, isAuthenticated, shouldSubscribeToSubscribers]);
+  }, [enabled, garageId, subscribers, isInitialLoad]);
 
-  const subscriberPage = useMemo(() => {
-    if (
-      !isAuthenticated ||
-      !shouldSubscribeToSubscribers ||
-      subscriberState.garageId !== garageId
-    ) {
-      return {
-        ...EMPTY_SUBSCRIBER_PAGE,
-        garageId: garageId ?? null,
-      };
-    }
-    return subscriberState;
-  }, [garageId, isAuthenticated, shouldSubscribeToSubscribers, subscriberState]);
-
-  return {
-    subscriberPage,
-  };
+  return { subscriberPage };
 }

@@ -15,6 +15,7 @@
 import { decideVehicleCheckIn } from '../../shared/domain/vehicleCheckIn';
 import { decideVehicleCheckOut } from '../../shared/domain/vehicleCheckOut';
 import { calculateVehicleCost } from '../../shared/domain/vehicleCost';
+import { listSubscribersForGarage } from './subscriberScope';
 import type {
   NotebookActor,
   NotebookCarRecord,
@@ -56,7 +57,9 @@ export async function notebookCheckIn(
   const profile = await storage.getGarageProfile();
   if (!profile) return { ok: false, error: 'GARAGE_NOT_FOUND' };
 
-  const subscribers = await storage.listSubscribers();
+  const subscribers = input.actor.entityId
+    ? await listSubscribersForGarage(storage, input.actor.entityId)
+    : [];
   const subscriber = findSubscriberByPlate(subscribers, input.plateRaw, input.plateNumber);
   if (isSubscriberAuthoritative(subscriber, input.today)) return { ok: true, ignored: true };
 

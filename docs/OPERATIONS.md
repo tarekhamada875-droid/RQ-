@@ -4,26 +4,26 @@
 
 Frontend operations may send operation and correlation identifiers. The Worker operation trace records endpoint, authenticated role, garage scope, result, duration, and timestamps without storing passwords, tokens, PINs, request bodies, full plate data, payment details, or IP addresses.
 
-The trace is diagnostic evidence, not the business authority. The authoritative effect is represented by the transaction, subscriber/package records, ledger, domain event, and activity record.
+The trace is diagnostic evidence, not the business authority. The authoritative effect is represented by the transaction, package records, ledger, domain event, and activity record. Monthly subscriber records are phone-local and are not part of the server trace.
 
 ## The load model (package + offline-notebook model, 2026-12-19)
 
 Vehicle visits never reach the server — they live in the garage phone's notebook. The server's traffic is therefore:
 
-- **Online moments** (garage dashboard mount / reconnect / foreground): one `GET /api/garages/:id` for flags+expiry, plus the subscriber **delta** sync — normally a handful of rows; a first-ever sync pulls the full subscriber list page by page (no cap).
+- **Online moments** (garage dashboard mount / reconnect / foreground): one `GET /api/garages/:id` for flags+expiry. Subscriber records are not synchronized.
 - **Session writes** for those moments (device session docs + `session_index`).
-- **Money ops** (package activations, requests, subscriber add/renew/update/delete, settlements) — the only idempotency-record writers.
+- **Money ops** (package activations, requests, settlements) — the only idempotency-record writers.
 - **Admin + delegate panel usage** (lists, income pages, pending queues) — on demand only, no always-on listeners.
 
 Example at 100 garages × 100 cars/day: the 250,000 monthly visits cost the server **zero writes**. Even a heavy sync pattern (every garage opening the app ~20×/day online) lands around ~300K D1 rows read/day against the 5M/day free quota, and a few thousand writes/day against 100K/day. The free tier serves this plan with roughly 90%+ headroom; reads become the first binding constraint only around several thousand garages.
 
-Monitor: route latency, D1 reads/writes, transaction retries, authentication and authorization failures, rate limits, delta-sync page counts, and missing operation traces. Set Cloudflare request limits and D1 usage alerts before public launch.
+Monitor: route latency, D1 reads/writes, transaction retries, authentication and authorization failures, rate limits, and missing operation traces. Set Cloudflare request limits and D1 usage alerts before public launch.
 
 ## Backup and recovery
 
 Before destructive data work, export the exact affected collections and verify that the export is readable. Destructive operations must be bounded, resumable, authorized, and followed by a count/residue check. Test restoration before treating backups as production-ready.
 
-The notebook is **device-local by design**: a wiped or lost phone loses that garage's visit history (accepted owner decision; the app warns on persistence refusal and detected wipes). Server-side data (garages, subscribers, packages, sales, events, sessions) follows the D1 backup procedures above.
+The notebook is **device-local by design**: a wiped or lost phone loses that garage's visit history and monthly subscribers unless the offline backup is restored (accepted owner decision; the app warns on persistence refusal and detected wipes). Server-side data (garages, packages, sales, events, sessions, and retained legacy rows) follows the D1 backup procedures above.
 
 ## Production checks
 
@@ -55,7 +55,7 @@ Run this the day the D1 free plan starts pinching. Nothing else in the app needs
 1. **Monitor D1 usage** in the Cloudflare dashboard (Workers & Pages → D1 → rq database → Metrics). Watch reads/day and writes/day against the free quotas (5M reads, 100K writes).
 2. **Raise the cleanup budget** in `wrangler.deploy.toml` env (`CLEANUP_DELETE_BUDGET_PER_RUN`, e.g. `1200` → `12000`) and redeploy the Worker so a backlog drains faster.
 3. **Verify within a day**: the `[Worker Cleanup]` log line shows no `CAP REACHED`; D1 metrics show the nightly sweep deletions — none of this changes what phones download.
-4. **Do not enable D1 read replication for subscriber sync** without redesigning the delta route around D1 Sessions API bookmarks. The event cursor assumes primary-only reads.
+4. **Do not reintroduce subscriber delta sync or read replication for it.** Subscriber records are phone-local; no server subscriber synchronization route exists.
 
 ## Historical measurements
 
