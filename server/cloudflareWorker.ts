@@ -260,9 +260,7 @@ export { workerApp };
 //
 // Firebase erasure PR 1 (2026-12-08): the Firestore growth-cleanup fallback
 // that lived here was deleted. The project is committed to D1; if D1 is not
-// bound the cron is a no-op. The old Firestore path
-// (runGrowthCleanupOncePerDay) is dead code — growthCleanup.ts and its
-// Firestore calls will be deleted in PR 2 of the Firebase erasure.
+// bound the cron is a no-op.
 export async function scheduled(_event: unknown, env: { CLEANUP_DELETE_BUDGET_PER_RUN?: string; DB?: D1Db }, ctx: { waitUntil: (p: Promise<unknown>) => void }, now: Date = new Date()) {
   if (!isGrowthCleanupWindow(now)) return;
 

@@ -3,9 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 // Firebase erasure PR 1 (2026-12-08): the vi.mock('./firebaseAdmin', ...) that
 // lived here was deleted — cloudflareWorker.ts no longer imports from
 // ./firebaseAdmin (the per-request initializeFirebaseAdmin call and the
-// Firestore-based rate limiter are both gone). The growthCleanup module still
-// imports adminDb, but cloudflareWorker.ts now imports only the pure
-// isGrowthCleanupWindow function from it — no Firestore path is exercised.
+// Firestore-based rate limiter are both gone).
 
 import { scheduled } from './cloudflareWorker';
 import { createTestD1 } from './db/testD1';
