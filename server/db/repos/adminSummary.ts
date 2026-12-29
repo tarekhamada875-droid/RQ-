@@ -1,7 +1,3 @@
-/**
- * Admin summary repo — D1 access for the admin_summary table (Phase 3 PR 6).
- * admin_summary is a single 'global' doc in Firestore; keyed by id here.
- */
 import { firstRow, type D1Db, type Row } from './rows';
 import { ADMIN_SUMMARY_DOC_SPEC, rowToDoc } from '../docShape';
 
@@ -16,11 +12,6 @@ export async function sumGarageTotalAdminRevenue(db: D1Db): Promise<number> {
   return row ? Number(row.total) : 0;
 }
 
-/**
- * Merge-write mirroring `summaryRef.set(payload, { merge: true })`.
- * `extra` merges into extraJson (read-modify-write inside the caller — the
- * single-writer alignment stamp makes the race window harmless).
- */
 export async function updateAdminSummary(db: D1Db, id: string, fields: Row): Promise<void> {
   const existing = await firstRow(db, 'SELECT extraJson FROM admin_summary WHERE id = ?', id);
   let extra: Row = {};
@@ -44,8 +35,6 @@ export async function updateAdminSummary(db: D1Db, id: string, fields: Row): Pro
   ).bind(id, JSON.stringify(extra), ...params).run();
 }
 
-
-/** Test/seed helper: write an explicit summary row (no merge) — replaces any existing row, like mockDb.seed. */
 export async function insertAdminSummary(db: D1Db, fields: Row, id = 'global'): Promise<void> {
   const stamped = { ...fields };
   const extra = (stamped.extra as Row | undefined) ?? {};

@@ -1,19 +1,3 @@
-/**
- * Row → Firestore-doc shape mapper (Phase 3 PR 6).
- *
- * The read routes spread raw document data into their responses
- * (`{ id: doc.id, ...doc.data() }`), and the Firestore Worker path returns
- * Date objects that Hono serializes to ISO strings. For byte-identical
- * responses the D1 read port must reproduce that exact shape:
- *   * INTEGER epoch-ms timestamp columns come back as Date objects
- *     (serialized as ISO strings — same as Firestore timestamps).
- *   * INTEGER 0/1 boolean columns come back as real booleans.
- *   * JSON TEXT columns are parsed and SPREAD into the doc — the arbitrary
- *     fields that have no dedicated column live there (migration 0001
- *     header), and `doc.data()` exposed them as top-level fields.
- *   * `limitValue` maps back to the Firestore field name `limit` (reserved
- *     SQL word — see the daily_stats table).
- */
 import type { Row } from './repos/rows';
 
 export interface TableDocSpec {

@@ -1,11 +1,3 @@
-/**
- * D1 read port — admin doors (Phase 3 PR 6).
- *
- * Each function returns EXACTLY the payload object its Firestore route
- * returns, so the route handler only chooses the backend and wraps it in
- * c.json. Shapes are produced by the repos + rowToDoc (Date objects for
- * timestamps, booleans, JSON columns spread back into the doc).
- */
 import type { D1Db } from '../repos/rows';
 import { listDelegatesPage } from '../repos/delegates';
 import { getAdminSummary, sumGarageTotalAdminRevenue, updateAdminSummary } from '../repos/adminSummary';
