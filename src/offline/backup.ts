@@ -128,12 +128,16 @@ function isValidCar(value: unknown): boolean {
 
 function isValidSubscriber(value: unknown): boolean {
   if (!isRecord(value)) return false;
-  const { id, plateNumberRaw, plateNumber, startDate, endDate, name } = value;
+  const { id, plateNumberRaw, plateNumber, startDate, endDate, name, ownerName, phone, garageId, createdAt } = value;
   if (typeof id !== 'string' || id.length === 0
     || typeof plateNumberRaw !== 'string' || plateNumberRaw.length === 0
     || typeof plateNumber !== 'string' || plateNumber.length === 0) return false;
   if (typeof startDate !== 'string' || typeof endDate !== 'string') return false;
   if (name !== undefined && typeof name !== 'string') return false;
+  if (ownerName !== undefined && typeof ownerName !== 'string') return false;
+  if (phone !== undefined && typeof phone !== 'string') return false;
+  if (garageId !== undefined && typeof garageId !== 'string') return false;
+  if (createdAt !== undefined && !isNonNegativeFiniteNumber(createdAt)) return false;
   return isValidSubscriberDateRange({ startDate, endDate });
 }
 

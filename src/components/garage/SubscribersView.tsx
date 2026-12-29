@@ -1,12 +1,11 @@
 import { memo, useCallback, useMemo, useRef } from 'react';
-import { Users, Plus, Search, ChevronRight, ChevronDown } from 'lucide-react';
+import { Users, Plus, Search, ChevronRight } from 'lucide-react';
 import { Garage, Subscriber } from '../../types';
 import { getCairoDateKey } from '../../../shared/domain/cairoDate';
 import { parseDateKey } from '../../utils/dates';
 import { arabicDaysAfter } from '../../utils/arabicPlurals';
 import { SubscriberModals } from './SubscriberModals';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
-import type { SharedSubscriberPage } from '../../hooks/useGarageDashboardLiveData';
 import { SubscriberCard } from './subscribers/SubscriberCard';
 import { useSubscriberList } from './subscribers/useSubscriberList';
 import { useSubscriberForm } from './subscribers/useSubscriberForm';
@@ -53,14 +52,13 @@ interface SubscribersViewProps {
   garage: Garage;
   onClose: () => void;
   showToast: (msg: string, type?: 'success' | 'error' | 'info') => void;
-  subscriberPage?: SharedSubscriberPage;
 }
 
 /**
  * Orchestrator for the subscribers fullscreen view.
  *
  * Split (Tier-2 refactor #3) from a 678-line god component into:
- * - useSubscriberList: list state + Firestore subscription + pagination
+ * - useSubscriberList: local notebook list state and search
  * - useSubscriberForm: form draft state + add/edit/renew/delete handlers
  * - SubscriberCard: per-item render with its own memo boundary
  * - this file: composition + header + search + list layout
@@ -69,19 +67,16 @@ interface SubscribersViewProps {
  * isolated from the form hook's state). Each subscriber card has its own
  * React.memo boundary so editing one card's state doesn't re-render the others.
  */
-export const SubscribersView = memo(({ garage, onClose, showToast, subscriberPage }: SubscribersViewProps) => {
+export const SubscribersView = memo(({ garage, onClose, showToast }: SubscribersViewProps) => {
   useBodyScrollLock();
 
   const {
     subscribers,
     filteredSubscribers,
-    hasMoreSubscribers,
-    isLoadingMoreSubscribers,
     isInitialLoad,
     searchQuery,
     setSearchQuery,
-    handleLoadMoreSubscribers,
-  } = useSubscriberList(garage.id, subscriberPage ?? null, showToast);
+  } = useSubscriberList(garage.id);
 
   const form = useSubscriberForm(garage, showToast, () => {});
 
@@ -173,9 +168,8 @@ export const SubscribersView = memo(({ garage, onClose, showToast, subscriberPag
         {/* List */}
         <div className="space-y-3">
           {isInitialLoad ? (
-            // First-page hydration skeleton. Shown only until the first
-            // Firestore snapshot (or shared subscriber page) lands, so the
-            // user doesn't see a blank list area during initial load.
+            // Notebook hydration skeleton. Shown only until the local subscriber
+            // list lands, so the user doesn't see a blank list area.
             <div className="space-y-3" aria-label="بيتحمل المشتركين">
               {[1, 2, 3, 4].map((item) => (
                 <div key={item} className="h-28 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900" />
@@ -186,8 +180,8 @@ export const SubscribersView = memo(({ garage, onClose, showToast, subscriberPag
               <div className="w-16 h-16 bg-slate-50 dark:bg-slate-800 rounded-2xl flex items-center justify-center mx-auto mb-4">
                 <Users className="w-8 h-8 text-slate-400 dark:text-slate-500" />
               </div>
-              <p className="text-sm font-bold text-slate-900 dark:text-slate-100">{searchQuery ? 'لا توجد نتائج في القائمة المحمّلة' : 'لا يوجد مشتركون'}</p>
-              <p className="text-xs text-slate-500 mt-1">{searchQuery && hasMoreSubscribers ? 'حمّل المزيد للبحث في السجلات الأقدم' : 'اضغط على زر "إضافة مشترك جديد" بالأعلى'}</p>
+              <p className="text-sm font-bold text-slate-900 dark:text-slate-100">{searchQuery ? 'لا توجد نتائج' : 'لا يوجد مشتركون'}</p>
+              <p className="text-xs text-slate-500 mt-1">اضغط على زر "إضافة مشترك جديد" بالأعلى</p>
             </div>
           ) : (
             filteredSubscribers.map((subscriber: Subscriber, index: number) => (
@@ -205,19 +199,8 @@ export const SubscribersView = memo(({ garage, onClose, showToast, subscriberPag
         </div>
         {subscribers.length > 0 && (
           <p className="text-center text-xs text-slate-500 dark:text-slate-400 mt-5" aria-live="polite">
-            يتم البحث في {subscribers.length} مشترك محمّل{hasMoreSubscribers ? 'ين؛ حمّل المزيد للبحث في السجلات الأقدم.' : '.'}
+            يتم البحث في {subscribers.length} مشترك محفوظ على هذا الجهاز.
           </p>
-        )}
-        {hasMoreSubscribers && (
-          <button
-            type="button"
-            onClick={handleLoadMoreSubscribers}
-            disabled={isLoadingMoreSubscribers}
-            className="w-full min-h-11 mt-3 px-4 py-3 bg-slate-100 dark:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl text-sm font-bold text-slate-700 dark:text-slate-200 flex items-center justify-center gap-2 "
-          >
-            <ChevronDown className="w-4 h-4" />
-            <span>{isLoadingMoreSubscribers ? 'جارٍ تحميل المزيد...' : 'تحميل 50 مشتركاً أقدم'}</span>
-          </button>
         )}
       </main>
 

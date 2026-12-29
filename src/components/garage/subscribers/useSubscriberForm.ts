@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { adminService } from '../../../services';
 import type { Subscriber, Garage } from '../../../types';
 import { getCleanPlate, getRawPlate } from '../../../utils/plates';
 import { getCairoDateKey } from '../../../../shared/domain/cairoDate';
@@ -12,7 +11,7 @@ import {
 } from '../../../utils/storageKeys';
 import { parseDateKey, formatDateKey } from '../../../utils/dates';
 import { useAsyncAction } from '../../../hooks/useAsyncAction';
-import { runOnlineMoment } from '../../../offline/onlineMoments';
+import { localSubscriberErrorMessage, localSubscriberService } from '../../../offline/subscriberService';
 
 // PR-I: debounce interval for draft persistence. 400ms balances the user's
 // typing speed against localStorage write cost. The timer is cleaned up on
@@ -147,7 +146,7 @@ export function useSubscriberForm(
 
   const handleVirtualKeyPress = (key: string) => {
     // Use getCleanPlate (display-safe, preserves Alef variants like أ)
-    // NOT getRawPlate (which normalizes أ → ا for server-side matching).
+    // NOT getRawPlate (which normalizes أ → ا for canonical plate matching).
     const clean = getCleanPlate(plateNumber + key);
     setPlateNumber(clean);
   };
@@ -235,15 +234,14 @@ export function useSubscriberForm(
         endDate: formatDateKey(newEndDate),
       };
 
-      await adminService.renewSubscriber(garage.id, activeSubscriberForRenew.id, newDates);
-      runOnlineMoment(garage.id);
+      await localSubscriberService.renew(garage.id, activeSubscriberForRenew.id, newDates);
 
       const label = type === 'week' ? 'أسبوع' : type === 'two_weeks' ? 'أسبوعين' : 'شهر واحد';
       showToast(`تم تجديد الاشتراك بنجاح لمدة ${label}`, 'success');
       setShowRenewModal(false);
       setActiveSubscriberForRenew(null);
-    }, () => {
-      showToast('حصل خطأ في تجديد الاشتراك', 'error');
+    }, (error: unknown) => {
+      showToast(localSubscriberErrorMessage(error), 'error');
     });
   };
 
@@ -279,11 +277,10 @@ export function useSubscriberForm(
           };
 
       if (editingSubscriber) {
-        await adminService.updateSubscriber(garage.id, editingSubscriber.id, subscriberData);
+        await localSubscriberService.update(garage.id, editingSubscriber.id, subscriberData);
         showToast('تم تحديث بيانات المشترك بنجاح', 'success');
       } else {
-        await adminService.addSubscriber(garage.id, subscriberData);
-        runOnlineMoment(garage.id);
+        await localSubscriberService.add(garage.id, subscriberData);
         showToast('تمت إضافة المشترك بنجاح', 'success');
         clearDraft();
       }
@@ -293,19 +290,7 @@ export function useSubscriberForm(
       setShowAddModal(false);
       onFormClose();
     }, (error: unknown) => {
-      let errorMsg = 'حدث خطأ أثناء الحفظ';
-
-      try {
-        const msg = typeof error === 'string' ? error : (error as { message?: string })?.message;
-        if (msg && msg.startsWith('{') && msg.endsWith('}')) {
-          const detailed = JSON.parse(msg);
-          errorMsg = `خطأ: ${detailed.error || 'غير معروف'}`;
-        }
-      } catch {
-        // ignore parsing error
-      }
-
-      showToast(errorMsg, 'error');
+      showToast(localSubscriberErrorMessage(error), 'error');
     });
   };
 
@@ -316,10 +301,10 @@ export function useSubscriberForm(
   const confirmDelete = async () => {
     if (!subscriberToDelete) return;
     try {
-      await adminService.deleteSubscriber(garage.id, subscriberToDelete);
+      await localSubscriberService.delete(garage.id, subscriberToDelete);
       showToast('تم حذف المشترك بنجاح', 'success');
-    } catch {
-      showToast('حدث خطأ أثناء الحذف', 'error');
+    } catch (error) {
+      showToast(localSubscriberErrorMessage(error), 'error');
     } finally {
       setSubscriberToDelete(null);
     }

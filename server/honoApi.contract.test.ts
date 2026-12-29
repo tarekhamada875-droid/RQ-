@@ -44,7 +44,6 @@ describe('Hono API contracts', () => {
 
   it('requires authentication for protected mutation routes', async () => {
     const paths = [
-      '/api/subscribers/add', '/api/subscribers/renew', '/api/subscribers/update', '/api/subscribers/delete',
       '/api/auth/verify-pin',
       '/api/auth/check-pin-availability', '/api/auth/verify-admin-pin', '/api/auth/claim-admin-session',
       '/api/auth/release-admin-session', '/api/admin/update-pin'
@@ -67,7 +66,7 @@ describe('Hono API contracts', () => {
     }
   });
 
-  it('does not let the backend operator credential bypass normal route authorization', async () => {
+  it('retires subscriber plate management routes even with the operator credential', async () => {
     const originalToken = process.env.BACKEND_OPERATOR_TOKEN;
     process.env.BACKEND_OPERATOR_TOKEN = 'hono-synthetic-operator-token';
     try {
@@ -78,10 +77,9 @@ describe('Hono API contracts', () => {
           'x-backend-operator-token': 'hono-synthetic-operator-token'
         }
       };
-      for (const path of ['/api/subscribers/add', '/api/subscribers/renew']) {
+      for (const path of ['/api/subscribers/add', '/api/subscribers/renew', '/api/garages/g1/subscribers', '/api/garages/g1/subscribers/delta']) {
         const response = await honoRequest(path, init);
-        expect(response.status, path).toBe(403);
-        expect(response.body).toMatchObject({ success: false });
+        expect(response.status, path).toBe(404);
       }
     } finally {
       if (originalToken === undefined) delete process.env.BACKEND_OPERATOR_TOKEN;
@@ -112,7 +110,7 @@ describe('Hono API contracts', () => {
         'x-operation-id': 'hono_error_operation'
       }
     };
-    const protectedResponse = await honoRequest('/api/subscribers/add', init);
+    const protectedResponse = await honoRequest('/api/auth/verify-pin', init);
     expect(protectedResponse.status).toBe(401);
     expect(protectedResponse.headers['x-correlation-id']).toBe('hono_error_corr');
     expect(protectedResponse.headers['x-operation-id']).toBe('hono_error_operation');

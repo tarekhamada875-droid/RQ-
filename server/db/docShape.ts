@@ -22,12 +22,6 @@ export const DELEGATE_DOC_SPEC: TableDocSpec = {
   jsonSpread: ['extraJson']
 };
 
-export const SUBSCRIBER_DOC_SPEC: TableDocSpec = {
-  timestamps: ['createdAt', 'updatedAt'],
-  booleans: [],
-  jsonSpread: ['extraJson']
-};
-
 export const DAILY_STATS_DOC_SPEC: TableDocSpec = {
   timestamps: ['createdAt'],
   booleans: [],

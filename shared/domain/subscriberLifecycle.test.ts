@@ -5,7 +5,7 @@ import {
   decideSubscriberRenew,
   decideSubscriberUpdate,
   type SubscriberState,
-} from './domain/subscriberLifecycle';
+} from './subscriberLifecycle';
 
 const existing: SubscriberState = {
   plateNumber: 'ABC 123',
@@ -15,7 +15,7 @@ const existing: SubscriberState = {
   ownerName: 'Owner',
 };
 
-describe('V3 subscriber lifecycle decisions', () => {
+describe('subscriber lifecycle decisions', () => {
   it('creates a subscriber from a valid command', () => {
     expect(decideSubscriberAdd(null, {
       plateNumber: 'ABC 123', plateNumberRaw: 'ABC123', startDate: '2026-09-01', endDate: '2026-09-30', ownerName: 'Owner',

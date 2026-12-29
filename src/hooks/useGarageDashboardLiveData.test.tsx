@@ -1,89 +1,73 @@
-import { act, cleanup, renderHook } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { renderHook, waitFor } from '@testing-library/react';
+import { createMemoryNotebookStorage } from '../offline/memoryStorage';
+import { setNotebookForTests } from '../offline/notebookInstance';
+import type { NotebookStorage, NotebookSubscriber } from '../offline/types';
 import { useGarageDashboardLiveData } from './useGarageDashboardLiveData';
 
-const serviceMocks = vi.hoisted(() => ({
-  subscribeToSubscribers: vi.fn(),
-}));
+function subscriber(id: string, garageId: string): NotebookSubscriber {
+  return {
+    id,
+    garageId,
+    plateNumber: `Plate ${id}`,
+    plateNumberRaw: `Plate${id}`,
+    ownerName: `Owner ${id}`,
+    phone: '01000000000',
+    startDate: '2026-10-01',
+    endDate: '2026-10-18',
+    createdAt: 1,
+  };
+}
 
-vi.mock('../services', () => ({
-  garageService: serviceMocks,
-  garageDeletionService: serviceMocks,
-  delegateService: serviceMocks,
-  adminService: serviceMocks,
-  authService: serviceMocks,
-}));
+describe('useGarageDashboardLiveData local subscribers', () => {
+  let storage: NotebookStorage;
 
-const createSubscriber = (id: string) => ({
-  id,
-  garageId: 'garage-1',
-  plateNumber: `Plate ${id}`,
-  endDate: '2026-10-18',
-});
-
-const baseOptions = {
-  garageId: 'garage-1',
-  isAuthenticated: true,
-  shouldSubscribeToSubscribers: true,
-};
-
-beforeEach(() => {
-  vi.useFakeTimers();
-  serviceMocks.subscribeToSubscribers.mockReset();
-  serviceMocks.subscribeToSubscribers.mockImplementation(() => vi.fn());
-});
-
-afterEach(() => {
-  cleanup();
-  vi.useRealTimers();
-  vi.restoreAllMocks();
-});
-
-describe('useGarageDashboardLiveData (on-demand subscriber listener)', () => {
-  it('unsubscribes the subscriber listener when the dashboard no longer needs its badge data', () => {
-    const unsubscribeSubscribers = vi.fn();
-    serviceMocks.subscribeToSubscribers.mockReturnValue(unsubscribeSubscribers);
-
-    const { rerender, unmount } = renderHook(
-      (options) => useGarageDashboardLiveData(options),
-      { initialProps: baseOptions },
-    );
-
-    rerender({ ...baseOptions, shouldSubscribeToSubscribers: false });
-    expect(unsubscribeSubscribers).toHaveBeenCalledTimes(1);
-    expect(serviceMocks.subscribeToSubscribers).toHaveBeenCalledTimes(1);
-
-    unmount();
-    expect(unsubscribeSubscribers).toHaveBeenCalledTimes(1);
+  beforeEach(async () => {
+    storage = createMemoryNotebookStorage();
+    setNotebookForTests(storage);
+    await storage.replaceSubscribers([
+      subscriber('garage-1-subscriber', 'garage-1'),
+      subscriber('garage-2-subscriber', 'garage-2'),
+    ]);
   });
 
-  it('does not accept callbacks from a previous garage after switching garages (subscriber path)', () => {
-    const subscriberCallbacks: Array<(subscribers: any[], page: any) => void> = [];
-    serviceMocks.subscribeToSubscribers.mockImplementation((_garageId, callback) => {
-      subscriberCallbacks.push(callback);
-      return vi.fn();
-    });
-    const { result, rerender, unmount } = renderHook(
-      (options) => useGarageDashboardLiveData(options),
-      { initialProps: baseOptions },
+  it('loads only the current garage local subscribers without server pagination', async () => {
+    const { result } = renderHook(() => useGarageDashboardLiveData({
+      garageId: 'garage-1',
+      isAuthenticated: true,
+      shouldSubscribeToSubscribers: true,
+    }));
+
+    await waitFor(() => expect(result.current.subscriberPage.hasSnapshot).toBe(true));
+    expect(result.current.subscriberPage.subscribers.map((entry) => entry.id)).toEqual(['garage-1-subscriber']);
+    expect(result.current.subscriberPage.lastDoc).toBeNull();
+    expect(result.current.subscriberPage.hasMore).toBe(false);
+  });
+
+  it('does not load subscribers while the subscriber view is disabled', () => {
+    const { result } = renderHook(() => useGarageDashboardLiveData({
+      garageId: 'garage-1',
+      isAuthenticated: true,
+      shouldSubscribeToSubscribers: false,
+    }));
+
+    expect(result.current.subscriberPage.hasSnapshot).toBe(false);
+    expect(result.current.subscriberPage.subscribers).toEqual([]);
+  });
+
+  it('switches the visible list when the garage changes', async () => {
+    const { result, rerender } = renderHook(
+      ({ garageId }) => useGarageDashboardLiveData({
+        garageId,
+        isAuthenticated: true,
+        shouldSubscribeToSubscribers: true,
+      }),
+      { initialProps: { garageId: 'garage-1' } },
     );
 
-    rerender({ ...baseOptions, garageId: 'garage-2' });
-
-    act(() => {
-      subscriberCallbacks[0]([createSubscriber('stale')], { lastDoc: { id: 'old-cursor' }, hasMore: true });
-      subscriberCallbacks[1]([{ ...createSubscriber('current'), garageId: 'garage-2' }], {
-        lastDoc: { id: 'new-cursor' },
-        hasMore: false,
-      });
-    });
-
-    expect(result.current.subscriberPage).toMatchObject({
-      garageId: 'garage-2',
-      subscribers: [{ id: 'current', garageId: 'garage-2' }],
-      lastDoc: { id: 'new-cursor' },
-      hasSnapshot: true,
-    });
-    unmount();
+    await waitFor(() => expect(result.current.subscriberPage.subscribers[0]?.id).toBe('garage-1-subscriber'));
+    rerender({ garageId: 'garage-2' });
+    await waitFor(() => expect(result.current.subscriberPage.subscribers[0]?.id).toBe('garage-2-subscriber'));
+    expect(result.current.subscriberPage.garageId).toBe('garage-2');
   });
 });

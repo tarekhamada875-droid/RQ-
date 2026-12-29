@@ -92,6 +92,17 @@ describe('notebook engine — check-in', () => {
     expect(await storage.getGarageProfile()).toEqual(profile);
   });
 
+  it('keeps an active monthly subscriber independent of an expired RQ package', async () => {
+    await seedProfile(storage, { packageEndsAt: now - DAY_MS });
+    await storage.replaceSubscribers([
+      { id: 'sub-expired-rq', garageId: 'garage-1', plateNumber: 'SUB 12', plateNumberRaw: 'SUB12', startDate: '2026-12-01', endDate: '2026-12-31' }
+    ]);
+
+    const result = await checkIn(storage, 'SUB12', 'SUB 12');
+    expect(result).toEqual({ ok: true, ignored: true });
+    expect(await storage.getCar('SUB12')).toBeNull();
+  });
+
   it('treats an EXPIRED subscriber plate as a regular paid car', async () => {
     await seedProfile(storage);
     await storage.replaceSubscribers([

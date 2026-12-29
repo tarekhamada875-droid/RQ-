@@ -52,7 +52,6 @@ vi.mock('../services', () => { const _svc = {
     updateGarage: vi.fn().mockResolvedValue(true),
     getGarageById: vi.fn().mockResolvedValue(null),
     isPinTaken: vi.fn().mockResolvedValue({ taken: false }),
-    subscribeToSubscribers: vi.fn(() => () => {}),
     subscribeToSystemConfig: vi.fn((cb) => {
       cb({ adminColor: '#16A34A' });
       return () => {};

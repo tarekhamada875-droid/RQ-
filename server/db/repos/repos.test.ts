@@ -13,7 +13,6 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { createTestD1 } from '../testD1';
 import type { TestD1 } from '../testD1';
 import * as garages from './garages';
-import * as subscribers from './subscribers';
 import * as dailyStats from './dailyStats';
 import * as idempotency from './idempotency';
 import * as sessions from './sessions';
@@ -107,51 +106,6 @@ describe('garages repo', () => {
 
 });
 
-describe('subscribers repo', () => {
-  it('looks a subscriber up by plateRaw first, then by normalized number', async () => {
-    await seedGarage();
-    await subscribers.insertSubscriber(db, {
-      garageId: 'g1',
-      id: 'sub1',
-      plateNumber: 'ABC 123',
-      plateNumberRaw: 'ABC123',
-      startDate: '2026-12-01',
-      endDate: '2026-12-31',
-      status: 'active'
-    });
-    const byRaw = await subscribers.lookupSubscriberByPlate(db, 'g1', { plateRaw: 'ABC123', plateNumber: 'ABC 123' });
-    expect(byRaw!.id).toBe('sub1');
-    const byNumber = await subscribers.lookupSubscriberByPlate(db, 'g1', { plateRaw: 'OTHER', plateNumber: 'ABC 123' });
-    expect(byNumber!.id).toBe('sub1');
-    expect(await subscribers.lookupSubscriberByPlate(db, 'g1', { plateRaw: 'X', plateNumber: 'Y' })).toBeNull();
-  });
-
-  it('updateSubscriberFields merges fields', async () => {
-    await seedGarage();
-    await subscribers.insertSubscriber(db, { garageId: 'g1', id: 'sub1', status: 'active', startDate: '2026-12-01' });
-    await subscribers.updateSubscriberFields(db, 'g1', 'sub1', { endDate: '2027-01-31', status: 'expired' });
-    const sub = await subscribers.getSubscriber(db, 'g1', 'sub1');
-    expect(sub!.endDate).toBe('2027-01-31');
-    expect(sub!.status).toBe('expired');
-    expect(sub!.startDate).toBe('2026-12-01');
-  });
-
-  it('uses the event cursor index without a temporary sort', async () => {
-    const result = await db.prepare(
-      `EXPLAIN QUERY PLAN
-       SELECT e.rowid AS eventRowId, e.eventId, e.eventType, e.aggregateId, s.*
-       FROM events e
-       LEFT JOIN subscribers s ON s.garageId = e.garageId AND s.id = e.aggregateId
-       WHERE e.garageId = ? AND e.aggregateType = 'subscriber' AND e.rowid > ?
-       ORDER BY e.rowid ASC
-       LIMIT ?`
-    ).bind('g1', 0, 51).all();
-    const details = (result.results || []).map((row) => String(row.detail)).join('\n');
-    expect(details).toContain('idx_events_garageAggregate');
-    expect(details).not.toContain('USE TEMP B-TREE FOR ORDER BY');
-  });
-});
-
 describe('dailyStats repo', () => {
   it('bumpDailyStats creates the row on first touch and accumulates after', async () => {
     await dailyStats.bumpDailyStats(db, 'g1', '2026-12-07', { countDelta: 1, revenueDelta: 20, limitValue: 100 });
@@ -180,7 +134,7 @@ describe('dailyStats repo', () => {
 });
 
 describe('idempotency repo — the concurrency guard', () => {
-  const endpoint = '/api/subscribers/add';
+  const endpoint = '/api/packages/activate';
 
   it('claims a fresh key and returns the duplicate with the cached result afterwards', async () => {
     const id = idempotency.idempotencyRecordId('key-1', endpoint, 'user-1');
@@ -393,7 +347,7 @@ describe('activityLogs repo', () => {
 });
 
 describe('the check-in write batch — full transaction discipline', () => {
-  const endpoint = '/api/subscribers/add';
+  const endpoint = '/api/packages/activate';
 
   it('commits the whole guarded write set when every guard passes', async () => {
     await seedGarage();
