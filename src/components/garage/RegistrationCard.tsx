@@ -242,8 +242,7 @@ export const RegistrationCard = memo(({
     if (submittedPlate && plateOrigin) {
       launchWindFall(submittedPlate, plateOrigin);
     }
-    const restorePlate = await handleCheckIn(type, submittedPlate);
-    isSubmittingRef.current = false;
+    const restorePlate = await handleCheckIn(type, submittedPlate).finally(() => { isSubmittingRef.current = false; });
     if (restorePlate) {
       const pending = windFallPendingRef.current;
       if (pending && !pending.launched) {
