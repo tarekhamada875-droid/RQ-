@@ -41,12 +41,17 @@ describe('subscriber renewal dates', () => {
     });
   });
 
-  it('uses the same calendar-month rule at month boundaries', () => {
+  it('clamps month-end renewals to the last day of the target month', () => {
     expect(calculateSubscriberRenewalDates(
       { startDate: '2026-01-01', endDate: '2026-01-31' },
       '2026-01-15',
       'month',
-    )).toEqual({ startDate: '2026-01-01', endDate: '2026-03-03' });
+    )).toEqual({ startDate: '2026-01-01', endDate: '2026-02-28' });
+    expect(calculateSubscriberRenewalDates(
+      { startDate: '2024-01-01', endDate: '2024-01-31' },
+      '2024-01-15',
+      'month',
+    )).toEqual({ startDate: '2024-01-01', endDate: '2024-02-29' });
   });
 
   it('rejects invalid date keys instead of guessing a renewal date', () => {
