@@ -15,7 +15,7 @@ export function registerReadRoutes(app: WorkerApp): void {
 // Public-shape route (same JSON for admin/garage/delegate — see
 // systemConfigCache.ts): served from the version-keyed edge cache. The role
 // gate stays here so unauthenticated/unauthorized requests never touch the
-// cache or Firestore (foundation test 3 pins this).
+// cache (foundation test 3 pins this).
 app.get('/api/system-config', requireWorkerAuth, withErrorHandler(async (c) => {
   const user = c.get('user') as WorkerUser | undefined;
   if (!user || !['admin', 'garage', 'delegate'].includes(user.role)) {
@@ -79,7 +79,6 @@ app.post('/api/admin/update-system-config', requireWorkerAuth, withAdmin(async (
       updatePayload.adminColor = body.adminColor.trim();
     }
 
-    // Firebase erasure PR 2 (2026-12-08): the Firestore fallback branch was
     // deleted. D1 is the only backend; the system_config/global doc is now
     // the system_config/global row in D1.
     if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
@@ -135,7 +134,6 @@ app.get('/api/admin/delegates', requireWorkerAuth, withErrorHandler(withAdmin(as
     }
   }
 
-  // Firebase erasure PR 2 (2026-12-08): the Firestore fallback branch was
   // deleted. D1 is the only backend; the delegates collection is now the
   // delegates table in D1.
   if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);

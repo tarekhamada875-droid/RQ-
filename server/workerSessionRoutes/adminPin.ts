@@ -2,7 +2,6 @@
  * PIN verification & management routes — admin PIN check, PIN availability
  * probe, admin PIN change, admin session claim.
  *
- * Firebase erasure PR 2 batch 9 (2026-12-08): the Firestore fallback
  * branches were deleted. D1 is the only backend.
  */
 import type { WorkerApp } from '../cloudflareWorker';
@@ -33,7 +32,6 @@ export function registerAdminPinRoutes(workerApp: WorkerApp): void {
       const clientIp = c.req.header('cf-connecting-ip') || 'unknown';
       const limit = await checkWorkerPinRateLimit(c.env?.PIN_RATE_LIMITER, c.get('user')?.uid || '', clientIp, normalizedPin);
       if (limit.allowed === false) return c.json({ valid: false, error: 'RATE_LIMIT_EXCEEDED', resetAt: limit.resetAt }, 429);
-      // Firebase erasure PR 2 batch 9 (2026-12-08): D1 is the only backend.
       const d1 = c.env.DB;
       if (!d1) return c.json({ valid: false, error: 'D1_NOT_CONFIGURED' }, 500);
       const check = verifyPinMatch(normalizedPin, await getAdminPinD1(d1));
@@ -55,7 +53,6 @@ export function registerAdminPinRoutes(workerApp: WorkerApp): void {
       const clientIp = c.req.header('cf-connecting-ip') || 'unknown';
       const limit = await checkWorkerPinRateLimit(c.env?.PIN_RATE_LIMITER, c.get('user')?.uid || '', clientIp, normalizedPin);
       if (limit.allowed === false) return c.json({ taken: false, error: 'RATE_LIMIT_EXCEEDED', resetAt: limit.resetAt }, 429);
-      // Firebase erasure PR 2 batch 9 (2026-12-08): D1 is the only backend.
       const d1 = c.env.DB;
       if (!d1) return c.json({ taken: false, error: 'D1_NOT_CONFIGURED' }, 500);
       const excludeId = typeof body.excludeId === 'string' ? body.excludeId : undefined;
@@ -76,7 +73,6 @@ export function registerAdminPinRoutes(workerApp: WorkerApp): void {
       const normalizedNewPin = validateNewPin(body.newPin, 'newPin');
       const normalizedCurrentPin = cleanPin(body.currentPin);
       if (!normalizedCurrentPin) return c.json({ success: false, error: 'CURRENT_PIN_REQUIRED' }, 400);
-      // Firebase erasure PR 2 batch 9 (2026-12-08): D1 is the only backend.
       const d1 = c.env.DB;
       if (!d1) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
       const storedPin = await getAdminPinD1(d1);
@@ -115,7 +111,6 @@ export function registerAdminPinRoutes(workerApp: WorkerApp): void {
       if (!effectiveUid || !uid || !sessionId) return c.json({ success: false, error: 'INVALID_PARAMS' }, 400);
       if (!isValidSessionId(sessionId)) return c.json({ success: false, error: 'INVALID_SESSION_ID' }, 400);
       if (uid !== effectiveUid) return c.json({ success: false, error: 'UID_MISMATCH' }, 401);
-      // Firebase erasure PR 2 batch 9 (2026-12-08): D1 is the only backend.
       const d1 = c.env.DB;
       if (!d1) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
       const ownDeviceRow = await getSession(d1, 'admin', effectiveUid, sessionId);

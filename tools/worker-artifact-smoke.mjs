@@ -23,7 +23,7 @@ async function readJson(response, label) {
 const artifactStat = await stat(artifactPath).catch(() => null);
 assert(artifactStat?.isFile() && artifactStat.size > 0, 'dist/worker.js is missing or empty.');
 
-// Import the actual production bundle; no Firebase credentials or live bindings are supplied.
+// Import the actual production bundle; no legacy credentials or live bindings are supplied.
 const workerModule = await import(pathToFileURL(artifactPath).href);
 const worker = workerModule.default;
 assert(worker && typeof worker.fetch === 'function', 'dist/worker.js does not export a default fetch handler.');

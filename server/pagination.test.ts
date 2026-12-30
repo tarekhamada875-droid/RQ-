@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { encodePageCursor, parsePageRequest } from './pagination';
 
-describe('Worker Firestore page tokens', () => {
+describe('Worker page tokens', () => {
   it('uses the default limit and clamps oversized limits to the maximum', () => {
     expect(parsePageRequest(undefined, undefined, 'route').pageSize).toBe(50);
     expect(parsePageRequest('1000', undefined, 'route').pageSize).toBe(100);

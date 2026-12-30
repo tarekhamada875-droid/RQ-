@@ -4,7 +4,6 @@
  * opens (no listener, no polling — read-economy rule, docs/PROJECT.md).
  *
  * The income total is a single SUM(priceEgp) over package_sales (D1); the
- * history is a paginated walk of the same table. The old Firestore-era
  * income-recount/alignment machinery and the `recounted` flag were removed
  * when the package model replaced credits — the route no longer returns
  * them.

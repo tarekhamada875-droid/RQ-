@@ -1,7 +1,7 @@
 /**
  * Daily stats repo — D1 access for the daily_stats table (Phase 2 PR 5).
  * PK (garageId, dateId) where dateId is the Cairo day key. The `limitValue`
- * column maps the Firestore field `limit` (a reserved SQL word) — the repo
+ * column maps the legacy field `limit` (a reserved SQL word) — the repo
  * is the only place that knows about the rename.
  */
 import { decodeEpochMs, decodeJson, decodeNumber, firstRow, runStmt, type D1Db, type Row } from './rows';
@@ -92,7 +92,7 @@ export async function writeDailyReport(
   );
 }
 
-// ── Read-port helpers (Phase 3 PR 6) — return Firestore doc shapes ──────────
+// ── Read-port helpers (Phase 3 PR 6) — return row shapes ──────────
 
 /** Doc-shaped daily_stats read (the report doors). Null when the day has no doc. */
 export async function getDailyStatsDoc(
@@ -118,7 +118,7 @@ export async function listDailyStatsSince(
   return (result.results || []).map((row) => ({ dateId: String(row.dateId), ...rowToDoc(row, DAILY_STATS_DOC_SPEC) }));
 }
 
-/** Test/seed helper: write an explicit daily_stats row (Firestore field names). */
+/** Test/seed helper: write an explicit daily_stats row (column names). */
 export async function insertDailyStats(
   db: D1Db,
   garageId: string,

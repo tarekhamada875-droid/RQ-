@@ -1,8 +1,7 @@
 /**
  * Maintained-summary helpers (pure, backend-agnostic).
  *
- * The Firestore write-side helpers (FieldValue.increment summary deltas) were
- * deleted with the Firebase erasure (PR 2 step 2): the D1 write ports maintain
+ * The previous write-side helpers (summary deltas) were
  * the same counters with explicit UPDATE statements, and the nightly TTL sweep
  * runs through server/db/writePort/ttlCleanupWrites.ts. What survives is the
  * shared contract the D1 readers and writers agree on.

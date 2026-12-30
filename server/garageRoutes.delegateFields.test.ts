@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
 // Mock the module delegateRoutes used to import directly; the D1-only route
-// no longer touches Firestore.
 
 import { registerDelegateRoutes } from './delegateRoutes';
 import { createTestD1 } from './db/testD1';

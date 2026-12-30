@@ -133,7 +133,6 @@ describe('CF3 — Cloudflare Worker HTTP Foundation', () => {
     expect(opBody.success).toBe(false);
 
     // 2. Should allow valid admin token
-    // Firebase erasure PR 2 (2026-12-08): update-system-config is D1-only.
     d1State.db = createTestD1();
     const adminRes = await api.fetch(new Request('http://localhost/api/admin/update-system-config', {
       method: 'POST',

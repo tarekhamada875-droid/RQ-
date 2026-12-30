@@ -453,7 +453,7 @@ describe('useGarageSync Delegate dashboard polling (FE-003)', () => {
     unmount();
   });
 
-  it('unsubscribes all garage-sync Firestore listeners on unmount and does not accumulate them after remount', () => {
+  it('unsubscribes all garage-sync listeners on unmount and does not accumulate them after remount', () => {
     const subscriptions: Array<{ key: string; active: boolean; unsubscribe: ReturnType<typeof vi.fn> }> = [];
     const register = (key: string) => {
       const subscription = { key, active: true, unsubscribe: vi.fn() };

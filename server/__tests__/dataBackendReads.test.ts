@@ -1,7 +1,5 @@
 /**
- * Phase 3 PR 6 — read-only admin doors (D1-only after Firebase erasure).
  *
- * Firebase erasure PR 2 (2026-12-08): the Firestore fallback branches were
  * deleted, so the scenarios run against D1 only. The pinned values are the
  * ones the deleted fs legs used to produce.
  */
@@ -63,7 +61,6 @@ describe('Phase 3 PR 6 — admin read doors (D1-only)', () => {
 
   describe('GET /api/admin/delegates', () => {
     it('returns identical pages, order, sanitization, and pagination on both backends', async () => {
-      // Firebase erasure PR 2 (2026-12-08): the delegates-list route is
       // D1-only, so the scenario runs against D1 only. The pinned values are
       // the ones the deleted fs leg used to produce.
       const db = createTestD1();

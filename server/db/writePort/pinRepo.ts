@@ -58,7 +58,7 @@ async function retirePin(db: D1Db, lookupHash: string, lastEntityId: string, las
 
 /**
  * D1 counterpart of saveEntityPinInTransaction — assigns (or rotates) the PIN
- * for one entity. Throws the SAME error strings as the Firestore version so
+ * for one entity. Throws the SAME error strings as the previous version so
  * the route error handlers stay identical.
  *
  * pinFastSecret (optional): when a server secret is provided, the fast-PIN

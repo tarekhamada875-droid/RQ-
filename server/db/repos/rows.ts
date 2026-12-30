@@ -1,6 +1,5 @@
 /**
  * Row decode helpers for the D1 repo layer (Phase 2 PR 5 of the
- * Firebase-to-Cloudflare migration).
  *
  * D1 returns every column as number | string | null. The storage
  * conventions (migration 0001 header) are:
@@ -9,8 +8,8 @@
  *   * money (EGP) -> REAL (fractional)
  *   * nested maps -> JSON TEXT (`*Json` columns)
  * These helpers convert raw rows into the shapes the route layer knows
- * from Firestore documents. Conversion lives ONLY here and in the bind
- * helpers — route code keeps speaking Firestore-ish shapes.
+ * from document rows. Conversion lives ONLY here and in the bind
+ * helpers — route code keeps speaking row shapes.
  */
 import type { D1TestDatabase } from '../testD1';
 

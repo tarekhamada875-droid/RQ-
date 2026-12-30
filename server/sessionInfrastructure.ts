@@ -2,17 +2,15 @@
  * Session infrastructure — auth middleware, session resolution helpers,
  * and worker session definitions.
  *
- * Firebase erasure PR 2 batch 11 (2026-12-08): the Firestore fallback paths
  * were deleted. D1 is the only backend.
  *   - Role resolution (worker → admin/garage) now queries D1's admins/garages
- *     tables instead of Firestore docs.
- *   - resolveWorkerSessionUser is now D1-only (the Firestore session-index
+ * tables instead of document records.
+ * - resolveWorkerSessionUser is now D1-only (the previous session-index
  *     walk and legacy device-doc fallback were deleted).
  *   - writeSessionIndex / updateSessionIndex were deleted (dead code — session
  *     routes use D1's claimWorkerSessionD1 / revokeWorkerSessionD1 / touchWorker-
  *     SessionD1).
  *   - sessionIndexPath was deleted (only used by the deleted index helpers).
- *   - The legacy Firestore pin-repo imports were removed (dead code — route
  *     handlers use the D1 pin repo in server/db/writePort/pinRepo.ts directly).
  */
 import type { WorkerUser } from './cloudflareWorker';
@@ -99,7 +97,7 @@ export const requireWorkerAuth: WorkerAuthMiddleware = async function requireWor
     return c.json({ success: false, error: 'SESSION_TOKEN_SECRET_MISSING' }, 503);
   }
   if (!looksLikeSessionToken(token)) {
-    return c.json({ success: false, error: 'INVALID_TOKEN', message: 'Legacy Firebase credentials are no longer accepted' }, 401);
+    return c.json({ success: false, error: 'INVALID_TOKEN', message: 'Legacy credentials are no longer accepted' }, 401);
   }
   const sessionClaims: SessionTokenClaims | null = await verifySessionToken(token, tokenSecret);
   if (!sessionClaims) {
@@ -115,8 +113,6 @@ export const requireWorkerAuth: WorkerAuthMiddleware = async function requireWor
     const entityId = claims.entityId || decodedUid;
     const iat = typeof claims.iat === 'number' ? claims.iat : 0;
 
-    // Firebase erasure PR 2 batch 11 (2026-12-08): role resolution now uses
-    // D1 instead of Firestore. Only runs for 'worker' role tokens (pre-login
     // bootstrap) — after PIN login the token carries the real role.
     if (!options.skipRoleResolution && (!role || role === 'worker')) {
       const cached = getCachedRole({ uid: decodedUid, iat });
@@ -152,7 +148,6 @@ export const requireWorkerAuth: WorkerAuthMiddleware = async function requireWor
         c.set('user', cachedSession.user);
         return next();
       }
-      // Firebase erasure PR 2 batch 11: D1-only session resolution.
       const d1Database = (c.env?.DB as D1Db) ?? null;
       const resolution = await resolveWorkerSessionUser(decodedUid, sessionId, workerSessionDefinition(role) ? role : undefined, d1Database);
       if (!resolution.user) {

@@ -1,7 +1,7 @@
 /**
  * D1 read port — garage detail and list/search (Phase 3 PR 6).
  *
- * Each door returns EXACTLY the payload its Firestore route returns (or a
+ * Each door returns EXACTLY the payload its previous route returned (or a
  * discriminated not-found the route maps to the same 404 body), so the route
  * handler only chooses the backend and wraps it in c.json.
  */
@@ -50,10 +50,9 @@ export async function garageSearchDoor(
 
 /**
  * GET /api/garages page mode — the paged list plus the two per-garage
- * touches the Firestore path applies: the bounded nameKey backfill
- * for pre-#990 docs, and the maintained-summary carsInside override
- * (ISSUE 3 — the doc-stored counter drifts; the transactionally maintained
- * one is authoritative, floored at zero).
+ * adjustments: the bounded nameKey backfill for pre-#990 docs, and the
+ * maintained-summary carsInside override (ISSUE 3 — the doc-stored counter
+ * drifts; the transactionally maintained one is authoritative, floored at zero).
  */
 export async function garageListPageDoor(
   db: D1Db,

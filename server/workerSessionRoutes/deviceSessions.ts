@@ -2,7 +2,6 @@
  * Device session routes — list the caller's devices and revoke one device
  * by its hashed session key.
  *
- * Firebase erasure PR 2 batch 9 (2026-12-08): the Firestore fallback
  * branches were deleted. D1 is the only backend.
  */
 import type { WorkerApp } from '../cloudflareWorker';
@@ -31,7 +30,6 @@ export function registerDeviceSessionRoutes(workerApp: WorkerApp): void {
       const user = c.get('user');
       const sessionId = (c.req.header('x-session-id') || '').trim();
       const definition = workerSessionDefinition(user?.role);
-      // Firebase erasure PR 2 batch 9 (2026-12-08): D1 is the only backend.
       const d1 = c.env.DB;
       if (!user?.uid || !sessionId || !definition || !d1) return c.json({ success: false, error: 'SESSION_MANAGEMENT_REQUIRES_USER_SESSION' }, 403);
       const callerRow = await getSession(d1, user.role, user.uid, sessionId);
@@ -56,7 +54,6 @@ export function registerDeviceSessionRoutes(workerApp: WorkerApp): void {
       const callerSessionId = (c.req.header('x-session-id') || '').trim();
       const sessionKey = (c.req.param('sessionKey') || '').trim();
       const definition = workerSessionDefinition(user?.role);
-      // Firebase erasure PR 2 batch 9 (2026-12-08): D1 is the only backend.
       const d1 = c.env.DB;
       if (!user?.uid || !callerSessionId || !definition || !/^[a-f0-9]{64}$/.test(sessionKey) || !d1) return c.json({ success: false, error: 'INVALID_SESSION_KEY' }, 400);
       const callerRow = await getSession(d1, user.role, user.uid, callerSessionId);

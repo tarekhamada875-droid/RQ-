@@ -43,7 +43,6 @@ describe('Phase 3 completion — dual-backend settle-account parity', () => {
   });
 
   it('settles a delegate commission identically', async () => {
-    // Firebase erasure PR 2 (2026-12-08): settle-account is D1-only; the fs
     // leg's pinned expectations are asserted directly below.
     const db = createTestD1();
     await seedD1Delegate(db, 'del-a', 300);

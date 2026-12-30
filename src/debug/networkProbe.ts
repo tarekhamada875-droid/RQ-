@@ -1,11 +1,8 @@
 /**
  * networkProbe — PerformanceObserver-based network monitor.
  *
- * Originally built to detect Firestore channel long-polling storms
- * (owner bandwidth report, 2026-12-02). After the Firebase-to-D1
- * migration the browser does zero Firestore I/O, so the Firestore
- * channel bucket was removed. What remains is a lightweight Worker
- * API + other-traffic monitor for the debug HUD.
+ * A lightweight Worker API + other-traffic monitor for the debug HUD
+ * (owner bandwidth report, 2026-12-02).
  *
  * COST when enabled: one observer callback per completed resource —
  * O(1) bookkeeping per entry, ring-capped at MAX_ENTRIES. Cost when

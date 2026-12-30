@@ -105,7 +105,7 @@ describe('Worker-issued session tokens (Phase 1 PR 1)', () => {
     expect(Number(deviceRow?.isActive)).toBe(1);
   });
 
-  it('rejects a tampered token with INVALID_TOKEN and never falls through to Firebase', async () => {
+  it('rejects a tampered token with INVALID_TOKEN and never falls through to legacy auth', async () => {
     const login = await loginRequest('device-tamper-1', { SESSION_TOKEN_SECRET: TOKEN_SECRET });
     const { sessionToken } = await login.json();
     const [, signature] = sessionToken.split('.');

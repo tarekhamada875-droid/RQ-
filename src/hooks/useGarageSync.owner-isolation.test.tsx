@@ -72,7 +72,6 @@ describe('useGarageSync owner data isolation', () => {
 
     rerender({ garage: { id: 'garage-b' } });
 
-    // Simulate a Firestore callback that was queued before unsubscribe but delivered
     // after the new garage became active — the stale-guard must drop it.
     act(() => callbacks['garage-a']({ id: 'garage-a', name: 'stale' }));
     expect(setGarage).not.toHaveBeenCalled();

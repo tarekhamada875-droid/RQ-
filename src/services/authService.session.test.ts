@@ -33,7 +33,7 @@ const garageParams = {
   role: 'garage' as const,
   entityId: 'garage-1',
   sessionId: 'session-1',
-  uid: 'firebase-uid-1',
+  uid: 'test-uid-1',
 };
 
 beforeEach(() => {
@@ -42,7 +42,7 @@ beforeEach(() => {
 });
 
 describe('session lifecycle — server authority', () => {
-  it('refreshes the session through the server and never writes Firestore from the browser', async () => {
+  it('refreshes the session through the server without direct database writes from the browser', async () => {
     serviceMocks.apiFetch.mockResolvedValue({ valid: true });
 
     await expect(refreshEntitySession(garageParams)).resolves.toBe(true);
@@ -51,7 +51,7 @@ describe('session lifecycle — server authority', () => {
     expect(serviceMocks.apiFetch).toHaveBeenCalledWith('/api/auth/validate-or-refresh-session', {
       method: 'POST',
       body: expect.objectContaining({
-        uid: 'firebase-uid-1',
+        uid: 'test-uid-1',
         sessionId: 'session-1',
         role: 'garage',
         entityId: 'garage-1',
@@ -116,7 +116,7 @@ describe('session lifecycle — server authority', () => {
     expect(serviceMocks.apiFetch).toHaveBeenCalledWith('/api/auth/release-session', {
       method: 'POST',
       body: expect.objectContaining({
-        uid: 'firebase-uid-1',
+        uid: 'test-uid-1',
         sessionId: 'session-1',
         role: 'garage',
         entityId: 'garage-1',

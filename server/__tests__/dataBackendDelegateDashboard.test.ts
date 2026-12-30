@@ -1,9 +1,7 @@
 /**
- * Phase 3 completion — delegate dashboard (D1-only after Firebase erasure).
  * (financialRoutes Handler 7: GET /api/delegates/dashboard and
  * GET /api/delegate/commission-earnings).
  *
- * Firebase erasure PR 2 (2026-12-08): the Firestore fallback branches were
  * deleted, so the scenarios run against D1 only. The pinned values are the
  * ones the deleted fs legs used to produce.
  */
@@ -72,7 +70,6 @@ describe('Phase 3 completion — delegate dashboard (D1-only)', () => {
   });
 
   it('serves the merged dashboard identically on both backends', async () => {
-    // Firebase erasure PR 2 (2026-12-08): the dashboard routes are D1-only;
     // the fs leg's pinned expectations are asserted directly below.
     const db = createTestD1();
     await seedD1(db);

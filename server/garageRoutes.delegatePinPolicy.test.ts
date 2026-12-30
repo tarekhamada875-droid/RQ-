@@ -5,7 +5,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 // its scrypt hash + lookup hash, and surfaces it to admin in the approval
 // queue. An admin caller keeps supplying their own PIN.
 //
-// Firebase erasure PR 2 batch 4 (2026-12-08): the Firestore transaction was
 // deleted — PIN reservation now runs against real D1 rows (pin_reservations /
 // private_pins) through createGarageDoor, so the harness seeds TestD1 instead
 // of mocking the pin repository. Candidate PINs are scripted via the

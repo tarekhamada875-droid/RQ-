@@ -621,7 +621,7 @@ describe('RegistrationCard instant echo checkout (owner perf plan 2026-12-01)', 
   });
 
   it('keeps the keyboard render-stable across background garage updates', () => {
-    // Background Firestore snapshots give the garage prop a new object
+    // Background garage refreshes give the garage prop a new object
     // identity. The keyboard must NOT re-render for those — its props
     // (onKeyPress identity, currentValue) must stay referentially stable.
     const { view } = renderRegistrationCard({ isInputFocused: true });

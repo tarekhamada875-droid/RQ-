@@ -1,7 +1,5 @@
 /**
- * Phase 3 completion — people update-pin (D1-only after Firebase erasure).
  *
- * Firebase erasure PR 2 batch 7 (2026-12-08): the fs leg was deleted;
  * the D1 leg is the only leg.
  */
 import { describe, it, expect, beforeEach } from 'vitest';

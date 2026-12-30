@@ -63,7 +63,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('useGarageSession Firestore listener lifecycle', () => {
+describe('useGarageSession listener lifecycle', () => {
   it.each([
     ['malformed JSON', '{invalid-json'],
     ['an object without an ID', JSON.stringify({ name: 'stale garage' })],
@@ -153,7 +153,7 @@ describe('useGarageSession Firestore listener lifecycle', () => {
     hook.unmount();
   });
 
-  it('Audit F-4: attaches no Firestore listeners — session state is server-heartbeat only', async () => {
+  it('Audit F-4: attaches no listeners — session state is server-heartbeat only', async () => {
     const hook = renderHook(() => useGarageSession(createProps()));
     await waitFor(() => expect(hook.result.current.isSessionReady).toBe(true));
     expect(listenerTracker.getActiveListenerCount()).toBe(0);
@@ -322,9 +322,7 @@ describe('useGarageSession Firestore listener lifecycle', () => {
   });
 
   it('PERF: keeps the device session after logout so the next login skips the bootstrap round-trip', async () => {
-    // Device-session successor of the 2026-11-20 PERF rule (the Firebase
-    // anonymous account was kept alive so next login skipped the ~2s account
-    // round-trip). The Worker-issued device session token is kept after
+    // The Worker-issued device session token is kept after
     // logout — it stays inert (worker-role gate) — so the next login's
     // runCoordinator reuses the stored credential instead of bootstrapping.
     const props = createProps();

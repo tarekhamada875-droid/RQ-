@@ -1,7 +1,6 @@
 /**
- * Repo-layer contract tests (Phase 2 PR 5 of the Firebase-to-Cloudflare
- * migration). These encode the D1 transaction discipline that replaces
- * Firestore runTransaction:
+ * Repo-layer contract tests for the D1 data layer. These encode the D1
+ * transaction discipline:
  *   * guarded credit mutation (check in the WHERE clause, not in memory)
  *   * idempotency-key UNIQUE claim as the concurrency guard
  *   * batch atomicity — a failed guard rolls back the whole write set

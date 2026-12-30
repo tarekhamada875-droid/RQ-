@@ -1,10 +1,10 @@
 /**
  * D1 read port — the delegate dashboard (financialRoutes Handler 7).
  *
- * Each door returns EXACTLY the payload its Firestore route returns, so the
+ * Each door returns EXACTLY the payload its previous route returned, so the
  * route handler only chooses the backend and wraps it in c.json. The garage
- * page mirrors the Firestore `orderBy('createdAt','desc').orderBy('__name__',
- * 'desc')` cursor contract: cursor is (createdAtMillis, id).
+ * page mirrors the previous createdAt-descending, id-descending cursor
+ * contract: cursor is (createdAtMillis, id).
  */
 import type { D1Db, Row } from '../repos/rows';
 import { getDelegate } from '../repos/delegates';

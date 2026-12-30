@@ -136,7 +136,6 @@ describe('Worker role and garage-scope authorization matrix', () => {
   });
 
   it('authenticates an active garage session through the D1 session tables', async () => {
-    // The legacy-probe spy assertions went away with the Firestore backend:
     // the auth middleware is D1-only, so probing retired role collections is
     // impossible by construction.
     const response = await call('/api/garages/garage-a', tokens.garage);
@@ -226,7 +225,7 @@ describe('Worker role and garage-scope authorization matrix', () => {
     expect(response.status).toBe(200);
   });
 
-  it('rejects an anonymous Firebase token without a session identity', async () => {
+  it('rejects an anonymous legacy token without a session identity', async () => {
     const response = await call('/api/admin/delegates', 'valid-worker-token');
     expect(response.status).toBe(401);
     expect(await response.json()).toMatchObject({ success: false, error: 'SESSION_REVOKED' });

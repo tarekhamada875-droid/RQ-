@@ -168,7 +168,6 @@ describe('device-doc session authority (2026-11-13 incident)', () => {
     // gone. New logins need the NEW PIN; existing sessions stay bounded by the
     // 24h idle expiry and remain revocable per device
     // (DELETE /api/auth/sessions/:key) or fleet-wide (invalidate-all-sessions).
-    // Firebase erasure PR 2 batch 7: update-pin is D1-only — arm D1, mirror
     // the admin and device sessions as D1 rows, and pin the no-kick contract
     // against the D1 session tables.
     const db = createTestD1();

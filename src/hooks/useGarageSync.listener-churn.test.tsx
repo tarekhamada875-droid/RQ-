@@ -10,7 +10,7 @@
  * The loop (production wiring, useGarageApp.ts + useGarageSession/
  * useLogoutFlow.ts + useGarageSync/garageFeed.ts):
  *   1. the feed effect subscribes to garages/{id};
- *   2. Firestore (persistentLocalCache) delivers the first snapshot of
+ * 2. the subscription delivers the first snapshot of
  *      every fresh subscription almost immediately, from cache;
  *   3. the snapshot callback calls setGarage with a NEW object — both
  *      branches return a fresh object, so every snapshot re-renders;
@@ -22,8 +22,7 @@
  *
  * The test harness mirrors that exact chain: real useState-backed
  * setGarage, a handleLogout-shaped useCallback over `garage`, and a
- * subscribe mock that delivers a cached snapshot per attach (what the
- * Firestore SDK does with persistentLocalCache). Healthy behavior is
+ * subscribe mock that delivers a cached snapshot per attach. Healthy behavior is
  * ONE attach for a stable subscription target; the churn storm is
  * hundreds.
  */
@@ -57,10 +56,9 @@ afterEach(() => {
 const CURRENT_DOC = { id: 'garage-a', name: 'My Garage', credits: 19, carsInside: 1 };
 
 /**
- * The Firestore contract the real persistentLocalCache gives us: every
- * attach delivers the current view of the doc as an immediate cached
- * snapshot (a NEW object each time — the real service wraps snapshots as
- * `callback({ id: snapshot.id, ...snapshot.data() })`).
+ * The subscription contract the harness mirrors: every attach delivers
+ * the current view of the doc as an immediate cached snapshot (a NEW
+ * object each time).
  */
 function installCachedSnapshotDelivery() {
   serviceMocks.subscribeToGarage.mockImplementation(

@@ -1,10 +1,8 @@
 /**
- * Financial rate-limit repo tests — the D1 replacement for the Firestore
- * transaction limiter on every money-path route (2026-12-08 prod incident:
- * the fs limiter read frozen Firestore and returned 503
- * RATE_LIMITER_UNAVAILABLE for all financial routes). These lock the
- * observable fs contract: 30 allowed per fixed 60s window per key, deny
- * until resetAt, fresh window after reset, expiry-only cleanup.
+ * Financial rate-limit repo tests — the D1 transaction limiter used on
+ * every money-path route. These lock the observable contract: 30 allowed
+ * per fixed 60s window per key, deny until resetAt, fresh window after
+ * reset, expiry-only cleanup.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { createTestD1 } from '../testD1';

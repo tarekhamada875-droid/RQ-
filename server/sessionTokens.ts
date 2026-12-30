@@ -1,14 +1,12 @@
 /**
  * Worker-issued session tokens — HMAC-SHA256 signed, WebCrypto only.
  *
- * Migration plan Phase 1 / PR 1 (2026-12-06): Firebase Auth is being removed
- * (F3). Firebase was only ever a token dispenser on top of the device-doc +
  * session_index model; this module replaces the dispenser. Tokens are minted
  * by the Worker on successful PIN login and verified by requireWorkerAuth.
  *
  * Format: base64url(JSON payload) + "." + base64url(HMAC-SHA256(payload))
  * — two dot-separated segments, so a session token is always distinguishable
- * from a three-segment Firebase JWT.
+ * from a three-segment JWT.
  *
  * The token is a credential, not the authorization record: the device session
  * doc remains the single source of truth (device-doc authority, 2026-11-13).
@@ -24,8 +22,7 @@ export interface SessionTokenClaims {
   /**
    * 'worker' tokens are pre-login device credentials (PR 2): they carry no
    * role session, resolve to no device doc, and can only reach
-   * /api/auth/verify-pin — the same inertness the Firebase anonymous token
-   * had. All other roles are the post-login session roles.
+ * /api/auth/verify-pin only. All other roles are the post-login session roles.
    */
   role: SessionTokenRole;
   garageId: string | null;
@@ -78,10 +75,9 @@ export function getSessionTokenSecret(env: { SESSION_TOKEN_SECRET?: string } | n
 }
 
 /**
- * A token in OUR wire format (two segments). Firebase JWTs have three
+ * A token in our wire format (two segments). Legacy JWTs have three
  * segments, so this reliably separates the two schemes during the Phase 1
- * transition — a two-segment token that fails HMAC is rejected, never
- * fallen through to Firebase verification.
+ * transition — a two-segment token that fails HMAC is rejected outright.
  */
 export function looksLikeSessionToken(token: string): boolean {
   const segments = token.split('.');

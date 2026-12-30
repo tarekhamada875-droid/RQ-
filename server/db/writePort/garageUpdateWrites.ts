@@ -1,6 +1,6 @@
 /**
  * Garage update write port — the D1 door for POST /api/garages/update
- * (garageRoutes/update.ts Handler 2). Mirrors the Firestore transaction
+ * (garageRoutes/update.ts Handler 2). Mirrors the previous transaction
  * statement by statement: existence check → deletion fence → server-side
  * 30-day rate-change cooldown (read from the stored row, never the
  * request) → name/phone identity conflict (excluding this garage) →

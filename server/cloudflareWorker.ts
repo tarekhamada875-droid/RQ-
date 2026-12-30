@@ -69,9 +69,7 @@ function isAllowedWorkerOrigin(origin: string | undefined): boolean {
 }
 
 // 1. Per-request middleware: CORS origin config only.
-// Firebase erasure PR 1 (2026-12-08): the initializeFirebaseAdmin(c.env) call
 // that lived here was deleted. No route touches adminDb, so the lazy init
-// never fires. The Firestore rollback path is removed — the project is
 // committed to D1.
 workerApp.use('*', async (c, next) => {
   if (c.env) {
@@ -255,11 +253,8 @@ export { workerApp };
 // keep-warm self-ping was removed on 2026-12-03; the cron itself stays —
 // the D1 session-expiry sweep and TTL cleanup depend on it.
 //
-// Firebase erasure PR 1 (2026-12-08): the Firestore growth-cleanup fallback
 // that lived here was deleted. The project is committed to D1; if D1 is not
-// bound the cron is a no-op. The old Firestore path
 // (runGrowthCleanupOncePerDay) is dead code — growthCleanup.ts and its
-// Firestore calls will be deleted in PR 2 of the Firebase erasure.
 export async function scheduled(_event: unknown, env: { CLEANUP_DELETE_BUDGET_PER_RUN?: string; DB?: D1Db }, ctx: { waitUntil: (p: Promise<unknown>) => void }, now: Date = new Date()) {
   if (!isGrowthCleanupWindow(now)) return;
 

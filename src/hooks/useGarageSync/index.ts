@@ -134,14 +134,6 @@ export function useGarageSync({
   // 73 cars inside went from ~73 reads per login to 0; each checkout costs
   // exactly 1 lookup read instead.
 
-  // Subscribe to completed transactions — REMOVED (2026-11-15, owner decision).
-  // The always-on Firestore listener cost ~50 reads/garage/day for every
-  // garage, even when nobody was looking at the reports page. The reports
-  // view now manages its own on-demand listener (started when the user
-  // clicks the "load data" button, stopped when they navigate away).
-  // (2026-11-23): the now-consumerless todayTransactions global state was
-  // removed entirely along with the vehicles state.
-
   const delegateGarages = useMemo(() => {
     if (!delegate) return [];
     return allGarages.filter(g => g.createdByDelegateId === delegate.id || g.referrerId === delegate.id);

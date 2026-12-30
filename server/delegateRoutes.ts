@@ -1,7 +1,6 @@
 /**
  * delegate route handlers.
  *
- * Firebase erasure PR 2 batch 6 (2026-12-08): the Firestore fallback
  * branches were deleted. D1 is the only backend.
  */
 import type { WorkerApp } from './cloudflareWorker';
@@ -44,7 +43,6 @@ app.post('/api/delegates/create', requireWorkerAuth, withAdmin(async (c) => {
     const normPhone = phone ? normalizePhone(phone) : '';
     const normPin = validateNewPin(pin);
 
-    // Firebase erasure PR 2 batch 6 (2026-12-08): the Firestore fallback
     // branch was deleted. D1 is the only backend.
     if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
     const doorArgs = {
@@ -105,7 +103,6 @@ app.post('/api/delegates/update', requireWorkerAuth, async (c) => {
 
     const normalizedPin = pin ? validateNewPin(pin, 'newPin') : null;
     if (normalizedPin) {
-      // Firebase erasure PR 2 batch 6 (2026-12-08): D1-only pin availability check.
       if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
       const pinCheck = await checkPinAvailabilityAcrossAllD1(c.env.DB, normalizedPin, delegateId);
       if (pinCheck.taken) return c.json({ success: false, error: 'PIN_ALREADY_TAKEN', takenBy: { name: pinCheck.name || '', role: pinCheck.role } }, 409);
@@ -115,7 +112,6 @@ app.post('/api/delegates/update', requireWorkerAuth, async (c) => {
     if (name) updates.name = String(name).trim();
     if (phone !== undefined) updates.phone = normalizePhone(phone);
 
-    // Firebase erasure PR 2 batch 6 (2026-12-08): the Firestore fallback
     // branch was deleted. D1 is the only backend.
     if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
     const outcome = await updateDelegateDoor(c.env.DB, {
@@ -146,7 +142,6 @@ app.post('/api/delegates/delete', requireWorkerAuth, withErrorHandler(async (c) 
   const { id } = body;
   if (!id) return c.json({ success: false, error: 'INVALID_REQUEST' }, 400);
   const delegateId = validateId(id, 'id', true);
-  // Firebase erasure PR 2 batch 6 (2026-12-08): the Firestore fallback
   // branch was deleted. D1 is the only backend.
   if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
   const outcome = await deleteDelegateDoor(c.env.DB, delegateId);

@@ -1,19 +1,14 @@
 /**
  * Financial rate-limit repo — D1 access for the rate_limits table. The
- * D1 counterpart of consumeWorkerFinancialRateLimit in cloudflareWorker.ts,
- * which used a Firestore transaction per financial request (the last
- * Firebase read on every money-path route; on the flipped Worker the
- * frozen Firestore read threw and every financial route returned 503
- * RATE_LIMITER_UNAVAILABLE).
+ * Mirrors the financial rate-limit decision of cloudflareWorker.ts.
  *
- * Same observable contract as the fs version: fixed 60s window per actor
- * key, the first hit opens the window with count 1, requests while
- * count < max are allowed and increment, at max the window denies until
- * resetAt passes. The whole decision is one atomic upsert: D1 serializes
- * writes to the same row, so the PRIMARY KEY conflict replaces the fs
- * transaction's conflict retry. Allowed = the post-upsert count is still
+ * Fixed 60s window per actor key: the first hit opens the window with
+ * count 1, requests while count < max are allowed and increment, at max
+ * the window denies until resetAt passes. The whole decision is one atomic
+ * upsert: D1 serializes writes to the same row, so the PRIMARY KEY conflict
+ * replaces a transaction's conflict retry. Allowed = the post-upsert count is still
  * within the cap (denied requests keep counting past the cap, pinned by
- * the resetAt window, exactly where the fs version left count at max).
+ * the resetAt window, once the request count reaches the cap).
  */
 import type { D1Db } from './rows';
 

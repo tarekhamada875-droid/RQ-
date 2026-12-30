@@ -30,7 +30,6 @@ describe('CF8 — Cloudflare Worker Garage Management & Final Hardening Routes',
     d1State.db = null;
   });
 
-  /** Firebase erasure PR 2 batch 8: the deletion routes are D1-only — arm a fresh D1 per test. */
   const armD1 = (): TestD1 => {
     const db = createTestD1();
     d1State.db = db;

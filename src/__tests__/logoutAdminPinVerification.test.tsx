@@ -179,7 +179,7 @@ describe('v165 — Logout Admin PIN Verification & Modal Isolation', () => {
     expect(screen.getByText('(متبقي لك 3 محاولات)')).toBeInTheDocument();
   });
 
-  it('5. Verifies the PIN through the Worker HTTP endpoint only — no Cloud Function, no Firestore read', async () => {
+  it('5. Verifies the PIN through the Worker HTTP endpoint only — no Cloud Function, no direct database read', async () => {
     // The old client-side fallback (callable Cloud Function + direct doc read)
     // is gone: verifyAdminPinForLogout is a pure POST to
     // /api/auth/verify-admin-pin and the browser never reads PIN documents.

@@ -11,7 +11,7 @@ export interface DelegatesPage {
 
 /**
  * Paginated delegates list ordered by (createdAt DESC, id DESC) — the same
- * cursor contract as the Firestore `orderBy('createdAt','desc').orderBy('__name__','desc')`
+ * cursor contract as the previous createdAt-descending, id-descending ordering
  * page: cursor is (createdAtMillis, id), page size N fetches N+1 to probe.
  */
 export async function listDelegatesPage(

@@ -1,8 +1,6 @@
 /**
  * Phase 3 PR 7 — delegate write routes
- * (D1-only after Firebase erasure).
  *
- * Firebase erasure PR 2 (2026-12-08): the Firestore fallback branches were
  * deleted, so the scenarios run against D1 only. The pinned values are the
  * ones the deleted fs legs used to produce.
  */
@@ -69,7 +67,6 @@ describe('Phase 3 PR 7 — delegate writes (D1-only)', () => {
   });
 
   it('creates a delegate identically and rejects a taken PIN identically', async () => {
-    // Firebase erasure PR 2 (2026-12-08): the delegates-list route is D1-only,
     // so this scenario runs against D1 only. The pinned taken-PIN response is
     // the one the deleted fs leg used to produce.
     const db = createTestD1();
@@ -86,7 +83,6 @@ describe('Phase 3 PR 7 — delegate writes (D1-only)', () => {
   });
 
   it('rotates a PIN past the grace window identically (permanent retirement)', async () => {
-    // Firebase erasure PR 2 batch 6: the delegate write routes are D1-only.
     const seeds: DelegatePinSeed[] = [{ id: 'del-1', name: 'مندوب دوران', phone: '01000000009', pin: '33344', backdateReservation: true }];
     const db = createTestD1();
     await seedD1Delegates(db, seeds);
@@ -100,7 +96,6 @@ describe('Phase 3 PR 7 — delegate writes (D1-only)', () => {
   });
 
   it('enforces the unsettled-commission delete fence identically', async () => {
-    // Firebase erasure PR 2 batch 6: the delegate write routes are D1-only.
     const seeds: DelegatePinSeed[] = [
       { id: 'del-unsettled', name: 'مندوب له رصيد', phone: '01000000011', pin: '12121', totalRechargedAmount: 250 },
       { id: 'del-clean', name: 'مندوب نظيف', phone: '01000000012', pin: '13131', totalRechargedAmount: 0 }

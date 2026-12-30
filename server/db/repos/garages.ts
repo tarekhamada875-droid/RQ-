@@ -179,7 +179,7 @@ export async function insertGarage(db: D1Db, garage: GarageInsert): Promise<void
 }
 
 /**
- * Partial update mirroring Firestore's `set(..., { merge: true })`.
+ * Partial update mirroring the previous `set(..., { merge: true })`.
  * Only the listed columns are touched; booleans/epochs/objects convert here.
  * `updatedAt` is stamped automatically when the caller does not pass it.
  */
@@ -225,7 +225,7 @@ function convertGarageValue(column: string, value: unknown): unknown {
   return value === undefined ? null : value;
 }
 
-// ── Read-port helpers (Phase 3 PR 6) — return Firestore doc shapes ──────────
+// ── Read-port helpers (Phase 3 PR 6) — return row shapes ──────────
 
 export async function getGarageDoc(db: D1Db, id: string): Promise<(Row & { id: string }) | null> {
   const row = await firstRow(db, 'SELECT * FROM garages WHERE id = ?', id);
@@ -238,9 +238,8 @@ export interface GaragesPage {
 }
 
 /**
- * The admin/delegate garage list page. Firestore orders by __name__ desc, so
- * the D1 page walks ids descending; createdByDelegateId mirrors the
- * delegate-scoped `where('createdByDelegateId','==',...)` filter.
+ * The admin/delegate garage list page, ordered by id descending;
+ * createdByDelegateId mirrors the delegate-scoped equality filter.
  */
 export async function listGaragesPage(
   db: D1Db,
@@ -276,8 +275,8 @@ export async function listGaragesPage(
 /**
  * The delegate-dashboard garage page (financialRoutes Handler 7): garages
  * filtered by createdByDelegateId or referrerId, ordered by
- * (createdAt DESC, id DESC) — the same cursor contract as the Firestore
- * `orderBy('createdAt','desc').orderBy('__name__','desc')` page.
+ * (createdAt DESC, id DESC) — the same cursor contract as the previous
+ * page.
  */
 export async function listGaragesByDelegateFieldPage(
   db: D1Db,

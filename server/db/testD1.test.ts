@@ -10,7 +10,7 @@ import { createTestD1, TestD1 } from './testD1';
  *   2. first() returns null for a missing row (never throws).
  *   3. batch() is ATOMIC — a failing statement rolls back every earlier
  *      statement in the same batch. This is the money-invariant guarantee
- *      that replaces Firestore transactions.
+ * that replaces interactive transactions.
  *   4. Bind rules: boolean/undefined/Date/object binds THROW (real D1 only
  *      accepts number | string | null | blobs) so conversion bugs surface
  *      in tests, not in production.

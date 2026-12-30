@@ -204,7 +204,6 @@ describe('Worker PIN rate limiter', () => {
 
     it('verifies an anonymous identity and claims a PIN role without prior-role lookups', async () => {
       const db = await armD1();
-      // The legacy doc-probe spy assertions went away with the Firestore
       // backend; the D1 row assertions below pin the same contract: exactly
       // one device session + index entry is claimed, for one identity only.
       const response = await verifyPin('12345678', 'anonymous-login-session', undefined, undefined, 'valid-worker-token');

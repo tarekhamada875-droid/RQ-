@@ -63,7 +63,7 @@ export function canManageGarageScopedData(
  * This intentionally mirrors the pre-H2 route behavior: an explicit garageId
  * wins, while garage principals may fall back to their entityId. It is kept
  * pure so Hono handlers and tests can share the decision without
- * importing HTTP or Firestore code.
+ * importing HTTP or external SDK code.
  */
 function resolveGarageOwnerGarageId(
   principal: AuthorizationPrincipal | null | undefined,
