@@ -21,15 +21,15 @@ export const NEW_PIN_LENGTH = 5;
  */
 function secureRandomInt(max: number): number {
   if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
-    // Rejection sampling to avoid modulo bias. The max value we ever pass
-    // is 10 (single digit), so this loop terminates in ~1 iteration on
-    // average.
-    const upperBound = 256 - (256 % max);
-    const buf = new Uint8Array(1);
-    let x = 256;
+    // Rejection sampling over a 32-bit random value avoids modulo bias.
+    const buf = new Uint8Array(4);
+    const view = new DataView(buf.buffer);
+    const range = 0x100000000;
+    const upperBound = range - (range % max);
+    let x = range;
     while (x >= upperBound) {
       crypto.getRandomValues(buf);
-      x = buf[0];
+      x = view.getUint32(0, true);
     }
     return x % max;
   }
@@ -75,7 +75,11 @@ export const generateSafePin = (existingPins: Set<string> | string[] = new Set()
     // Fallback: a random 5-digit number using the same secure source.
     // Range [10000, 99999] = 90000 possibilities. secureRandomInt(90000)
     // gives [0, 89999]; add 10000.
-    pin = (10000 + secureRandomInt(90000)).toString();
+    for (let fallbackAttempt = 0; fallbackAttempt < 100; fallbackAttempt++) {
+      const candidate = (10000 + secureRandomInt(90000)).toString();
+      if (!pins.has(candidate)) return candidate;
+    }
+    throw new Error('PIN_GENERATION_EXHAUSTED');
   }
   return pin;
 };
