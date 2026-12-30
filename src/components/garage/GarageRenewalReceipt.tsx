@@ -6,6 +6,7 @@
 import { ArrowLeft, Phone } from 'lucide-react';
 import type { GaragePackageOption, GarageReferrer } from '../../services/garageService';
 import { formatNumberAr } from '../../utils/money';
+import { normalizePhone } from '../../utils/plates';
 
 interface GarageRenewalReceiptProps {
   option: GaragePackageOption;
@@ -58,7 +59,7 @@ export const GarageRenewalReceipt = ({
   const contactPhone = referrer?.phone || adminPhone;
   const contactLabel = referrer ? 'رقم المندوب' : 'رقم الإدارة';
   const step2Label = referrer ? 'اتصل بمندوبك للتفعيل' : 'اتصل بالإدارة للتفعيل';
-  const dialablePhone = contactPhone.replace(/\D/g, '');
+  const dialablePhone = normalizePhone(contactPhone);
 
   return (
     <section
