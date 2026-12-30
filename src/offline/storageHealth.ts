@@ -58,6 +58,6 @@ export async function detectNotebookWipe(): Promise<boolean> {
     const profile = await storage.getGarageProfile();
     return !profile?.exists;
   } catch {
-    return true;
+    return false;
   }
 }

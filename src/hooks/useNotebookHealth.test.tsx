@@ -65,6 +65,15 @@ describe('storageHealth', () => {
     expect(await detectNotebookWipe()).toBe(false);
   });
 
+  it('does not report a wipe when notebook storage fails', async () => {
+    markNotebookBootstrapped();
+    const storage = createMemoryNotebookStorage();
+    vi.spyOn(storage, 'getGarageProfile').mockRejectedValue(new Error('storage unavailable'));
+    setNotebookForTests(storage);
+
+    expect(await detectNotebookWipe()).toBe(false);
+  });
+
   it('requestPersistentStorage returns the browser verdict', async () => {
     const persist = vi.fn().mockResolvedValue(true);
     Object.defineProperty(navigator, 'storage', { value: { persist }, configurable: true });
