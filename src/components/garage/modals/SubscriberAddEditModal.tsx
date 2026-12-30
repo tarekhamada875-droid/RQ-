@@ -1,8 +1,8 @@
-import React, { memo } from 'react';
+import React, { memo, useEffect, useRef } from 'react';
 import { Delete, Phone, Save, User, X } from 'lucide-react';
 import { EgyptianPlate } from '../../ui/EgyptianPlate';
 import { LicensePlateKeyboard } from '../LicensePlateKeyboard';
-import { formatPlateNumber, getCleanPlate } from '../../../utils/plates';
+import { formatPlateNumber, getCleanPlate, normalizePhone } from '../../../utils/plates';
 import type { Subscriber } from '../../../types';
 import { FastInput } from '../../ui/FastInput';
 import { ModalShell } from '../../ui/ModalShell';
@@ -53,6 +53,17 @@ const DURATION_OPTIONS: ReadonlyArray<{ id: SubscriberDuration; label: string; d
   { id: '1m', label: 'شهر واحد', durationLabel: '٣٠ يوم' },
 ];
 
+const isDigitChar = (char: string) => /[0-9\u0660-\u0669\u06F0-\u06F9]/.test(char);
+
+const removeLastPlateCharacter = (plate: string, type: 'n' | 'l') => {
+  for (let index = plate.length - 1; index >= 0; index -= 1) {
+    if ((type === 'n') === isDigitChar(plate[index])) {
+      return plate.slice(0, index) + plate.slice(index + 1);
+    }
+  }
+  return plate;
+};
+
 export const SubscriberAddEditModal = memo(function SubscriberAddEditModal({
   isOpen,
   onClose,
@@ -76,9 +87,38 @@ export const SubscriberAddEditModal = memo(function SubscriberAddEditModal({
   handleSubmit,
   formatDisplayDate,
 }: SubscriberAddEditModalProps) {
+  const plateTypeOrderRef = useRef<Array<'n' | 'l'>>([]);
+
+  useEffect(() => {
+    if (!isOpen || editingSubscriber || !plateNumber) {
+      plateTypeOrderRef.current = [];
+    }
+  }, [isOpen, editingSubscriber, plateNumber]);
+
   // The component stays mounted while hidden (parent renders it always);
   // `active={isOpen}` below keeps the a11y armed only while visible.
   if (!isOpen) return null;
+
+  const handleKeyPress = (key: string) => {
+    const next = getCleanPlate(plateNumber + key);
+    if (next !== plateNumber) {
+      plateTypeOrderRef.current.push(isDigitChar(key) ? 'n' : 'l');
+    }
+    handleVirtualKeyPress(key);
+  };
+
+  const handlePlateInput = (value: string) => {
+    plateTypeOrderRef.current = [];
+    setPlateNumber(getCleanPlate(value));
+  };
+
+  const handleDeletePlate = () => {
+    if (!plateNumber) return;
+    const poppedType = plateTypeOrderRef.current.pop()
+      ?? (isDigitChar(plateNumber[plateNumber.length - 1]) ? 'n' : 'l');
+    const next = removeLastPlateCharacter(plateNumber, poppedType);
+    if (next !== plateNumber) setPlateNumber(next);
+  };
 
   return (
     <ModalShell
@@ -122,13 +162,14 @@ export const SubscriberAddEditModal = memo(function SubscriberAddEditModal({
                  {plateNumber && (
                    <button
                      type="button"
+                     aria-label="حذف آخر حرف"
                      onMouseDown={(e) => {
                        e.preventDefault();
                        e.stopPropagation();
                      }}
                      onClick={(e) => {
                        e.stopPropagation();
-                       setPlateNumber(plateNumber.slice(0, -1));
+                       handleDeletePlate();
                      }}
                      className="absolute bg-red-500 text-white rounded-xl flex items-center justify-center outline-none -top-2 -left-2 w-8 h-8 z-40 "
                    >
@@ -142,8 +183,8 @@ export const SubscriberAddEditModal = memo(function SubscriberAddEditModal({
                    autoCorrect="off"
                    spellCheck="false"
                    defaultValue={plateNumber}
-                   onCommit={(v) => setPlateNumber(getCleanPlate(v))}
-                   onLiveValue={(v) => setPlateNumber(getCleanPlate(v))}
+                   onCommit={handlePlateInput}
+                   onLiveValue={handlePlateInput}
                    mask={getCleanPlate}
                    onFocus={() => setIsPlateFocused(true)}
                    className="absolute inset-0 w-full h-full opacity-0 z-30 cursor-text"
@@ -171,7 +212,7 @@ export const SubscriberAddEditModal = memo(function SubscriberAddEditModal({
           {!editingSubscriber && isPlateFocused && (
              <div ref={keypadContainerRef} className="mt-2 shrink-0">
                <LicensePlateKeyboard
-                 onKeyPress={handleVirtualKeyPress}
+                 onKeyPress={handleKeyPress}
                  currentValue={plateNumber}
                />
              </div>
@@ -201,11 +242,11 @@ export const SubscriberAddEditModal = memo(function SubscriberAddEditModal({
               <Phone className="absolute right-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
               <FastInput
                 type="tel"
-                inputMode="numeric"
+                inputMode="tel"
                 defaultValue={phone}
-                onCommit={(v) => setPhone(v.replace(/\D/g, ''))}
-                onLiveValue={(v) => setPhone(v.replace(/\D/g, ''))}
-                mask={(v) => v.replace(/\D/g, '')}
+                onCommit={(v) => setPhone(normalizePhone(v))}
+                onLiveValue={(v) => setPhone(normalizePhone(v))}
+                mask={normalizePhone}
                 onFocus={() => setIsPlateFocused(false)}
                 className="w-full pl-4 pr-12 py-3.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl focus:border-slate-400 dark:focus:border-slate-500 text-sm font-bold text-slate-900 dark:text-slate-100 placeholder:text-slate-400 text-left "
                 placeholder="رقم الهاتف"
