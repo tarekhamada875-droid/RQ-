@@ -89,7 +89,7 @@ function isNullableFiniteNumber(value: unknown): boolean {
   return value === null || isFiniteNumber(value);
 }
 
-function isNonNegativeFiniteNumber(value: unknown): boolean {
+function isNonNegativeFiniteNumber(value: unknown): value is number {
   return isFiniteNumber(value) && value >= 0;
 }
 
@@ -110,20 +110,24 @@ function isValidCar(value: unknown): boolean {
     enteredByRole,
     enteredByName,
   } = value;
-  return typeof id === 'string' && id.length > 0
-    && typeof plateNumberRaw === 'string' && plateNumberRaw.length > 0
-    && id === plateNumberRaw
-    && typeof plateNumber === 'string' && plateNumber.length > 0
-    && typeof type === 'string' && type.length > 0
-    && (status === 'inside' || status === 'outside')
-    && typeof isSubscriber === 'boolean'
-    && isFiniteNumber(entryTime)
-    && isNullableFiniteNumber(exitTime)
-    && isNullableFiniteNumber(totalCost)
-    && typeof enteredByUid === 'string'
-    && (enteredByEntityId === null || typeof enteredByEntityId === 'string')
-    && typeof enteredByRole === 'string'
-    && typeof enteredByName === 'string';
+  if (
+    typeof id !== 'string' || id.length === 0
+    || typeof plateNumberRaw !== 'string' || plateNumberRaw.length === 0
+    || id !== plateNumberRaw
+    || typeof plateNumber !== 'string' || plateNumber.length === 0
+    || typeof type !== 'string' || type.length === 0
+    || (status !== 'inside' && status !== 'outside')
+    || typeof isSubscriber !== 'boolean'
+    || !isNonNegativeFiniteNumber(entryTime)
+    || typeof enteredByUid !== 'string'
+    || (enteredByEntityId !== null && typeof enteredByEntityId !== 'string')
+    || typeof enteredByRole !== 'string'
+    || typeof enteredByName !== 'string'
+  ) return false;
+  if (status === 'inside') return exitTime === null && totalCost === null;
+  return isNonNegativeFiniteNumber(exitTime)
+    && isNonNegativeFiniteNumber(totalCost)
+    && exitTime >= entryTime;
 }
 
 function isValidSubscriber(value: unknown): boolean {

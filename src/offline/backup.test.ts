@@ -206,6 +206,39 @@ describe('parseBackup', () => {
     }
   });
 
+  it('rejects negative car timestamps/costs and inconsistent visit states', async () => {
+    const storage = createMemoryNotebookStorage();
+    await storage.putCar(car('abc123', 'outside'));
+    const backup = await buildBackup(storage, GARAGE_ID);
+    const malformedCars = [
+      { ...car('abc123', 'inside'), entryTime: -1 },
+      { ...car('abc123', 'outside'), exitTime: -1 },
+      { ...car('abc123', 'outside'), totalCost: -1 },
+      { ...car('abc123', 'inside'), exitTime: 1766003600000 },
+      { ...car('abc123', 'inside'), totalCost: 10 },
+      { ...car('abc123', 'outside'), exitTime: null },
+      { ...car('abc123', 'outside'), totalCost: null },
+      { ...car('abc123', 'outside'), exitTime: 1765999999999 },
+    ];
+    for (const malformedCar of malformedCars) {
+      const result = parseBackup(JSON.stringify({ ...backup, cars: [malformedCar] }), GARAGE_ID);
+      expect(result).toEqual({ ok: false, error: 'not-backup' });
+    }
+  });
+
+  it('accepts an immediate zero-cost checkout', async () => {
+    const storage = createMemoryNotebookStorage();
+    await storage.putCar({
+      ...car('abc123', 'outside'),
+      entryTime: 1000,
+      exitTime: 1000,
+      totalCost: 0,
+    });
+    const backup = await buildBackup(storage, GARAGE_ID);
+
+    expect(parseBackup(JSON.stringify(backup), GARAGE_ID).ok).toBe(true);
+  });
+
   it('rejects invalid subscriber date ranges', async () => {
     const storage = createMemoryNotebookStorage();
     const backup = await buildBackup(storage, GARAGE_ID);
