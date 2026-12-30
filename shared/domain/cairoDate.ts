@@ -61,7 +61,11 @@ export function shiftCairoDateKeyMonths(dateKey: string, months: number): string
   if (!Number.isInteger(months)) return '';
   const date = parseCairoDateKey(dateKey);
   if (!date) return '';
+  const day = date.getUTCDate();
+  date.setUTCDate(1);
   date.setUTCMonth(date.getUTCMonth() + months);
+  const lastDayOfMonth = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate();
+  date.setUTCDate(Math.min(day, lastDayOfMonth));
   return formatCairoDateKey(date);
 }
 

@@ -54,8 +54,16 @@ describe('Cairo calendar-date arithmetic', () => {
     expect(shiftCairoDateKeyMonths('2026-01-15', 1)).toBe('2026-02-15');
     expect(shiftCairoDateKeyMonths('2024-02-15', 12)).toBe('2025-02-15');
     expect(shiftCairoDateKeyMonths('2026-03-01', -1)).toBe('2026-02-01');
-    expect(shiftCairoDateKeyMonths('2026-01-31', 1)).toBe('2026-03-03');
     expect(shiftCairoDateKeyMonths('not-a-date', 1)).toBe('');
+  });
+
+  it('clamps month-end dates to the last day of the target month', () => {
+    expect(shiftCairoDateKeyMonths('2026-01-31', 1)).toBe('2026-02-28');
+    expect(shiftCairoDateKeyMonths('2024-01-31', 1)).toBe('2024-02-29');
+    expect(shiftCairoDateKeyMonths('2026-03-31', -1)).toBe('2026-02-28');
+    expect(shiftCairoDateKeyMonths('2026-12-31', 1)).toBe('2027-01-31');
+    expect(shiftCairoDateKeyMonths('2026-01-31', 2)).toBe('2026-03-31');
+    expect(shiftCairoDateKeyMonths('2026-09-30', 1)).toBe('2026-10-30');
   });
 
   it('measures whole Cairo calendar days across DST transitions', () => {

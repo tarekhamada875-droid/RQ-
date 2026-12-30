@@ -41,7 +41,7 @@ Subscriber records are not synchronized. They remain in the phone's notebook and
 
 ## Subscribers
 
-Monthly subscribers are stored in the garage phone's notebook through `src/offline/subscriberService.ts`: plate (immutable), owner name, phone, and start/end dates (Cairo day strings). Add, renew, edit, and delete run offline using the shared lifecycle rules in `shared/domain/subscriberLifecycle.ts`. Records are isolated by garage ID and included in notebook backup/restore. No `/api/subscribers/*` routes or subscriber delta sync are registered, and RQ package expiry does not block subscriber management.
+Monthly subscribers are stored in the garage phone's notebook through `src/offline/subscriberService.ts`: plate (immutable), owner name, phone, and start/end dates (Cairo day strings). Add, renew, edit, and delete run offline using the shared lifecycle rules in `shared/domain/subscriberLifecycle.ts`. Records are isolated by garage ID and included in notebook backup/restore. No `/api/subscribers/*` routes or subscriber delta sync are registered, and RQ package expiry does not block subscriber management. Month renewals clamp to the last day of the target month (owner decision 2026-12-30): Jan 31 + 1 month → Feb 28, leap years → Feb 29 — never overflow into the following month.
 
 ## Engineering authority
 
