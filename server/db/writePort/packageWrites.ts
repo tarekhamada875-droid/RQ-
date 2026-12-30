@@ -166,6 +166,8 @@ async function buildReferralRewardStatements(
           `UPDATE garages SET packageEndsAt = ?, updatedAt = ?
            WHERE id = ? AND ${referrerCasClause} AND EXISTS (SELECT 1 FROM package_sales WHERE id = ?)`
         ).bind(...referrerCasParams));
+        // Tripwire: if the referrer CAS updated 0 rows, re-inserting the claimed
+        // sale id forces a UNIQUE-error rollback so activation retries instead.
         statements.push(db.prepare(
           `INSERT INTO package_sales (id, garageId, delegateId, packageId, packageName, days, priceEgp, createdAt)
            SELECT ?, ?, NULL, ?, ?, ?, ?, ?
