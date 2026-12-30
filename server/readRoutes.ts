@@ -117,13 +117,19 @@ app.get('/api/admin/delegates', requireWorkerAuth, withErrorHandler(withAdmin(as
   let cursorCreatedAt: number | null = null;
   let cursorId: string | null = null;
   if (cursor) {
+    if (cursor.length > 4096) {
+      return c.json({ success: false, error: 'INVALID_PAGE_CURSOR' }, 400);
+    }
     try {
       const decoded = atob(cursor);
       const commaIdx = decoded.lastIndexOf(',');
-      if (commaIdx > 0) {
-        cursorCreatedAt = Number(decoded.substring(0, commaIdx));
-        cursorId = decoded.substring(commaIdx + 1);
+      const parsedCreatedAt = commaIdx > 0 ? Number(decoded.substring(0, commaIdx)) : NaN;
+      const parsedId = commaIdx > 0 ? decoded.substring(commaIdx + 1) : '';
+      if (!Number.isFinite(parsedCreatedAt) || !parsedId) {
+        return c.json({ success: false, error: 'INVALID_PAGE_CURSOR' }, 400);
       }
+      cursorCreatedAt = parsedCreatedAt;
+      cursorId = parsedId;
     } catch {
       return c.json({ success: false, error: 'INVALID_PAGE_CURSOR' }, 400);
     }
