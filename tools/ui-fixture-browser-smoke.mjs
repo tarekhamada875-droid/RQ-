@@ -170,11 +170,11 @@ async function main() {
         ? window.__RQ_LISTENER_DIAGNOSTICS__()
         : null;
       const activeListenersByKey = diagnostics?.activeListenersByKey ?? null;
-      const firestoreListenerKeys = activeListenersByKey
+      const trackedListenerKeys = activeListenersByKey
         ? Object.fromEntries(Object.entries(activeListenersByKey).filter(([key]) => key !== 'system_config_worker_api'))
         : null;
-      const firestoreListenerCount = firestoreListenerKeys
-        ? Object.values(firestoreListenerKeys).reduce((total, count) => total + count, 0)
+      const trackedListenerCount = trackedListenerKeys
+        ? Object.values(trackedListenerKeys).reduce((total, count) => total + count, 0)
         : null;
       return {
         url: location.href,
@@ -190,14 +190,14 @@ async function main() {
           completedApiRequests: apiResources.map((resource) => ({ path: pathOf(resource), durationMs: resource.duration, transferSize: resource.transferSize })),
           totalTransferSize: resources.reduce((total, resource) => total + (resource.transferSize || 0), 0),
         },
-        firestoreListenerCount,
-        firestoreListenerKeys,
-        nonFirestoreTrackedSubscriptions: activeListenersByKey?.system_config_worker_api ?? null,
+        trackedListenerCount,
+        trackedListenerKeys,
+        workerApiTrackedSubscriptions: activeListenersByKey?.system_config_worker_api ?? null,
         listenerTrackerTelemetry: diagnostics?.telemetry ?? null,
       };
     })()`);
     result.loginToDashboardMs = loginToDashboardMs;
-    if (role === 'garage' && result.firestoreListenerCount === null) {
+    if (role === 'garage' && result.trackedListenerCount === null) {
       throw new Error('Garage fixture listener diagnostics are unavailable; refusing to record an incomplete baseline');
     }
     const outputName = scenario.output.replace('mobile', viewportName);
