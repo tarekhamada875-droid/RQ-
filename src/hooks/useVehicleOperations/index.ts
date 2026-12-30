@@ -165,7 +165,7 @@ export function useVehicleOperations({
       return null; // success — RegistrationCard clears the plate
     } catch (error: unknown) {
       if ((error as { message?: string } | null | undefined)?.message === 'Operation already in progress') {
-        return null;
+        return formatted;
       }
 
       let message = (error as { message?: string } | null | undefined)?.message || '';

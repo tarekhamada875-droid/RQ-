@@ -86,6 +86,28 @@ describe('LicensePlateKeyboard interaction styling', () => {
     expect(onKeyPress).not.toHaveBeenCalled();
   });
 
+  it('counts Arabic-Indic digits toward the number limit', () => {
+    const onKeyPress = vi.fn();
+    const onBlockedPress = vi.fn();
+    render(<LicensePlateKeyboard onKeyPress={onKeyPress} onBlockedPress={onBlockedPress} currentValue="س١٢٣٤" />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'رقم ٥' }));
+
+    expect(onBlockedPress).toHaveBeenCalledWith('n');
+    expect(onKeyPress).not.toHaveBeenCalled();
+  });
+
+  it('does not count Arabic-Indic digits as letters', () => {
+    const onKeyPress = vi.fn();
+    const onBlockedPress = vi.fn();
+    render(<LicensePlateKeyboard onKeyPress={onKeyPress} onBlockedPress={onBlockedPress} currentValue="سصط١٢" />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'حرف ع' }));
+
+    expect(onKeyPress).toHaveBeenCalledWith('ع', expect.anything());
+    expect(onBlockedPress).not.toHaveBeenCalled();
+  });
+
   it('keeps blocked taps silent when no plate host listens (existing consumers)', () => {
     const onKeyPress = vi.fn();
     render(<LicensePlateKeyboard onKeyPress={onKeyPress} currentValue="سصطع" />);

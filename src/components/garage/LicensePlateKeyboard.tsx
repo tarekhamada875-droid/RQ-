@@ -1,5 +1,5 @@
 import React, { memo, useMemo } from 'react';
-import { formatArabicDigits } from '../../utils/plates';
+import { formatArabicDigits, getPlateParts } from '../../utils/plates';
 
 interface LicensePlateKeyboardProps {
   /** sourceRect: the released key's bounding box — the fly-to-plate flight origin
@@ -136,10 +136,10 @@ export const LicensePlateKeyboard: React.FC<LicensePlateKeyboardProps> = memo(({
   onBlockedPress
 }) => {
   // Compute counts once per render instead of running regex inside each key.
-  const { numbersCount, lettersCount } = useMemo(() => ({
-    numbersCount: (currentValue.match(/[0-9]/g) || []).length,
-    lettersCount: (currentValue.match(/[^0-9]/g) || []).length,
-  }), [currentValue]);
+  const { numbersCount, lettersCount } = useMemo(() => {
+    const parts = getPlateParts(currentValue);
+    return { numbersCount: parts.numbers.length, lettersCount: parts.letters.length };
+  }, [currentValue]);
 
   const renderKey = (char: string, isNumber: boolean) => {
     const isSelected = currentValue.includes(char);
