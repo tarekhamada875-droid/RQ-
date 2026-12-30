@@ -1,4 +1,5 @@
-import { isValidSubscriberDateRange } from './subscriberDates';
+import { isCalendarDate, isValidSubscriberDateRange } from './subscriberDates';
+import { shiftCairoDateKey, shiftCairoDateKeyMonths } from './cairoDate';
 
 export { isValidSubscriberDateRange } from './subscriberDates';
 
@@ -25,6 +26,28 @@ export interface SubscriberState {
 export interface SubscriberDates {
   readonly startDate: string;
   readonly endDate: string;
+}
+
+export type SubscriberRenewalType = 'week' | 'two_weeks' | 'month';
+
+export function calculateSubscriberRenewalDates(
+  current: SubscriberDates,
+  todayDateKey: string,
+  type: SubscriberRenewalType,
+): SubscriberDates | null {
+  if (!isValidSubscriberDateRange(current) || !isCalendarDate(todayDateKey)) return null;
+  const extendsCurrent = current.endDate >= todayDateKey;
+  const baseDate = extendsCurrent ? current.endDate : todayDateKey;
+  let endDate: string;
+  if (type === 'week') endDate = shiftCairoDateKey(baseDate, 7);
+  else if (type === 'two_weeks') endDate = shiftCairoDateKey(baseDate, 14);
+  else if (type === 'month') endDate = shiftCairoDateKeyMonths(baseDate, 1);
+  else return null;
+  if (!endDate) return null;
+  return {
+    startDate: extendsCurrent ? current.startDate : todayDateKey,
+    endDate,
+  };
 }
 
 export interface AddSubscriberCommand extends SubscriberDates {

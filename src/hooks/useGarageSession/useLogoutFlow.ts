@@ -8,7 +8,10 @@ import { useState, useRef, useCallback, useEffect } from 'react';
 import { getDeviceSessionUser } from '../../services/deviceSession';
 import type { Delegate, Garage, View } from '../../types';
 import { releaseEntitySession, type EntityRole } from '../../services/authService';
-import { LEGACY_APP_SESSION_ID_STORAGE_KEY } from '../../utils/storageKeys';
+import {
+  LEGACY_APP_SESSION_ID_STORAGE_KEY,
+  SUBSCRIBER_DRAFT_SHOW_MODAL_STORAGE_KEY,
+} from '../../utils/storageKeys';
 
 interface UseLogoutFlowProps {
   view: string;
@@ -78,7 +81,10 @@ export function useLogoutFlow({
         // login starts a fresh attempt budget, so at session teardown every
         // logout_attempts:* key on this device is dead weight.
         const isLogoutAttemptKey = key.startsWith('logout_attempts:');
-        const isSubscriberDraftKey = key === 'sub_plate' || key === 'sub_name' || key === 'sub_phone';
+        const isSubscriberDraftKey = key === 'sub_plate'
+          || key === 'sub_name'
+          || key === 'sub_phone'
+          || key === SUBSCRIBER_DRAFT_SHOW_MODAL_STORAGE_KEY;
         if (isAppKey || isLogoutAttemptKey || isSubscriberDraftKey) {
           try { localStorage.removeItem(key); } catch { /* Continue clearing other keys. */ }
         }

@@ -28,16 +28,46 @@ export function getCairoDateKey(value: unknown = new Date()): string {
   }).format(date);
 }
 
-export function shiftCairoDateKey(dateKey: string, days: number): string {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey);
-  if (!match || !Number.isInteger(days)) return '';
+const DATE_KEY = /^(\d{4})-(\d{2})-(\d{2})$/;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function parseCairoDateKey(dateKey: string): Date | null {
+  const match = DATE_KEY.exec(dateKey);
+  if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
   const date = new Date(0);
   date.setUTCHours(0, 0, 0, 0);
   date.setUTCFullYear(year, month - 1, day);
-  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return '';
-  date.setUTCDate(date.getUTCDate() + days);
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null;
+  return date;
+}
+
+function formatCairoDateKey(date: Date): string {
+  if (!Number.isFinite(date.getTime())) return '';
   return date.toISOString().slice(0, 10);
+}
+
+export function shiftCairoDateKey(dateKey: string, days: number): string {
+  if (!Number.isInteger(days)) return '';
+  const date = parseCairoDateKey(dateKey);
+  if (!date) return '';
+  date.setUTCDate(date.getUTCDate() + days);
+  return formatCairoDateKey(date);
+}
+
+export function shiftCairoDateKeyMonths(dateKey: string, months: number): string {
+  if (!Number.isInteger(months)) return '';
+  const date = parseCairoDateKey(dateKey);
+  if (!date) return '';
+  date.setUTCMonth(date.getUTCMonth() + months);
+  return formatCairoDateKey(date);
+}
+
+export function diffCairoDateKeys(startDateKey: string, endDateKey: string): number | null {
+  const start = parseCairoDateKey(startDateKey);
+  const end = parseCairoDateKey(endDateKey);
+  if (!start || !end) return null;
+  return Math.round((end.getTime() - start.getTime()) / DAY_MS);
 }

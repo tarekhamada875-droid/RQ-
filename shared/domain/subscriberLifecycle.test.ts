@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  calculateSubscriberRenewalDates,
   decideSubscriberAdd,
   decideSubscriberDelete,
   decideSubscriberRenew,
@@ -14,6 +15,49 @@ const existing: SubscriberState = {
   endDate: '2026-09-30',
   ownerName: 'Owner',
 };
+
+describe('subscriber renewal dates', () => {
+  const current = { startDate: '2026-09-01', endDate: '2026-09-30' };
+
+  it('extends an active subscription from its current end date', () => {
+    expect(calculateSubscriberRenewalDates(current, '2026-09-15', 'week')).toEqual({
+      startDate: '2026-09-01',
+      endDate: '2026-10-07',
+    });
+    expect(calculateSubscriberRenewalDates(current, '2026-09-15', 'two_weeks')).toEqual({
+      startDate: '2026-09-01',
+      endDate: '2026-10-14',
+    });
+    expect(calculateSubscriberRenewalDates(current, '2026-09-15', 'month')).toEqual({
+      startDate: '2026-09-01',
+      endDate: '2026-10-30',
+    });
+  });
+
+  it('restarts an expired subscription on the Cairo business day', () => {
+    expect(calculateSubscriberRenewalDates(current, '2026-10-05', 'week')).toEqual({
+      startDate: '2026-10-05',
+      endDate: '2026-10-12',
+    });
+  });
+
+  it('uses the same calendar-month rule at month boundaries', () => {
+    expect(calculateSubscriberRenewalDates(
+      { startDate: '2026-01-01', endDate: '2026-01-31' },
+      '2026-01-15',
+      'month',
+    )).toEqual({ startDate: '2026-01-01', endDate: '2026-03-03' });
+  });
+
+  it('rejects invalid date keys instead of guessing a renewal date', () => {
+    expect(calculateSubscriberRenewalDates(current, 'not-a-date', 'week')).toBeNull();
+    expect(calculateSubscriberRenewalDates(
+      { startDate: '2026-09-01', endDate: 'not-a-date' },
+      '2026-09-15',
+      'week',
+    )).toBeNull();
+  });
+});
 
 describe('subscriber lifecycle decisions', () => {
   it('creates a subscriber from a valid command', () => {
