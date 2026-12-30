@@ -94,7 +94,7 @@ export async function claimIdempotencyRecord(
   if (changes > 0) return { status: 'claimed', id };
 
   const row = await firstRow(db, 'SELECT * FROM idempotency_records WHERE id = ?', id);
-  if (!row) return { status: 'claimed', id };
+  if (!row) return { status: 'reuse-error' };
   return classifyIdempotencyRow(row, args, now, id);
 }
 
