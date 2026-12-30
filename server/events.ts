@@ -62,7 +62,7 @@ const EVENT_AGGREGATE_TYPES: Record<DomainEventType, AggregateType> = {
   delegate_settled: 'delegate', commission_earned: 'delegate',
   package_activated: 'garage'
 };
-const SENSITIVE_KEYS = /^(pin|password|token|secret|privatekey|serviceaccount|authorization)$/i;
+const SENSITIVE_KEYS = /pin|password|token|secret|privatekey|serviceaccount|authorization|cookie|salt/i;
 
 type MoneyEventRule = {
   required: readonly string[];

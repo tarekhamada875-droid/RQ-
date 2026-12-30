@@ -81,6 +81,23 @@ describe('Phase 3 PR 6 — admin read doors (D1-only)', () => {
       expect(d1Page2.delegates.map((d: any) => d.id)).toEqual(['del-3', 'del-4']);
       expect(d1Page2.hasMore).toBe(true);
     });
+
+    it('rejects malformed page cursors with INVALID_PAGE_CURSOR', async () => {
+      const db = createTestD1();
+      await seedD1Delegates(db);
+      d1State.db = db;
+      const malformedCursors = [
+        'not-base64!!',
+        btoa('no-comma-here'),
+        btoa('not-a-number,del-1'),
+        btoa('1234,')
+      ];
+      for (const cursor of malformedCursors) {
+        const res = await adminGet(`/api/admin/delegates?cursor=${encodeURIComponent(cursor)}`);
+        expect(res.status).toBe(400);
+        expect(await res.json()).toEqual({ success: false, error: 'INVALID_PAGE_CURSOR' });
+      }
+    });
   });
 
 });
