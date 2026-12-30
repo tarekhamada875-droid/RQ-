@@ -82,7 +82,7 @@ export const listenerTracker = new ListenerTracker();
 // Guarded `?.` because this module is also imported by plain-Node tooling
 // (tools/ten-garage-load-readiness.ts via tsx), where Vite does not inject
 // import.meta.env. Same pattern as authDiagnosticLogger.ts.
-if (import.meta.env?.VITE_RQ_USE_EMULATORS === 'true' && typeof window !== 'undefined') {
+if (import.meta.env?.VITE_RQ_LISTENER_DIAGNOSTICS === 'true' && typeof window !== 'undefined') {
   const diagnosticWindow = window as Window & {
     __RQ_LISTENER_DIAGNOSTICS__?: () => {
       telemetry: ReturnType<ListenerTracker['getTelemetrySnapshot']>;

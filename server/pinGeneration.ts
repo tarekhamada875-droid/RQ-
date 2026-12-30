@@ -14,7 +14,7 @@
  * Why not share the client code? Because the Worker bundle must not
  * import from src/. And the client's helper takes a Set of existing
  * PINs (which it has, locally); the server checks uniqueness against
- * Firestore via checkPinAvailabilityAcrossAll, which is async.
+ * D1 via checkPinAvailabilityAcrossAllD1, which is async.
  */
 
 const PIN_LENGTH = 5;
@@ -77,7 +77,7 @@ export interface PinGenerationResult {
  * collection (garages, delegates, retired_pins).
  *
  * Caller passes the existing checkPinAvailabilityAcrossAll helper so
- * this module stays free of Firestore imports (easier to unit-test).
+ * this module stays free of direct database imports (easier to unit-test).
  *
  * Throws if even the fallback cannot find a unique PIN — practically
  * impossible with ~90,000 possible PINs and <10K existing accounts,

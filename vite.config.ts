@@ -161,7 +161,7 @@ export default defineConfig(() => {
       minify: 'esbuild',
       // F-20: 2000 → 600. The old limit sat above every real chunk, so a
       // bundle regression (a fat dependency sneaking into the boot graph,
-      // a module losing its tree-shaking) surfaced nowhere. The Firestore
+      // a module losing its tree-shaking) surfaced nowhere. The previous
       // SDK (~400 KB, once the largest legitimate chunk) left the bundle
       // entirely in #936; the largest chunk is now vendor at ~216 KB.
       // Anything past 600 is a loud warning in CI logs instead of silent
@@ -183,10 +183,8 @@ export default defineConfig(() => {
         output: {
           manualChunks(id) {
             if (id.includes('node_modules')) {
-              // Firebase erasure step 3 (2026-12): the firebase manualChunks
-              // branches (and their re2js tripwire) are gone — the browser
-              // bundle has zero Firebase imports; all data flows through the
-              // Worker API. 'vendor' is the only intentional grouping;
+              // The browser bundle has zero legacy auth imports; all data
+              // flows through the Worker API. 'vendor' is the only intentional grouping;
               // anything else falls to Rollup's default splitting, which
               // puts boot-only modules in the entry chain and lazy-only
               // modules in their async chunks automatically.

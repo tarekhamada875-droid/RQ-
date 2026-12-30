@@ -58,7 +58,7 @@ vi.mock('../services', () => { const _svc = {
     }),
   }; return { garageService: _svc, garageDeletionService: _svc, delegateService: _svc, adminService: _svc, authService: _svc }; });
 
-// Mock firebase auth
+// Mock auth
 vi.mock('../services/deviceSession', () => ({
   getDeviceSessionUser: () => null,
   getStoredSessionToken: () => '',

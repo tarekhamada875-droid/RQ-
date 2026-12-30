@@ -3,7 +3,6 @@ import { getCairoDayBounds } from './projections';
 
 // Delegate daily garage-creation limit (3 per Cairo-local calendar day).
 //
-// Firebase erasure PR 2 batch 4 (2026-12-08): the Firestore count query was
 // deleted — the quota is now counted against real D1 rows inside
 // createGarageDoor (createdByDelegateId + Cairo day bounds supplied by the
 // route), so the harness seeds TestD1 instead of mocking collections.

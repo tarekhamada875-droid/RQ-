@@ -1,8 +1,6 @@
 /**
  * Phase 3 PR 7 — session lifecycle coverage for the Worker session routes.
  *
- * Firebase erasure PR 2 batch 9 (2026-12-08): the session routes are
- * D1-only, so the former Firestore parity legs were
  * deleted and the D1 responses are pinned literals.
  *
  * The device record is the authentication record, and the entity row gates
@@ -76,7 +74,7 @@ async function seedD1GarageWithPin(
   await saveEntityPinD1(db, 'garages', id, pin, fastHash ? WORKER_TEST_SESSION_TOKEN_SECRET : null);
 }
 
-/** Volatile-field normalization: D1 NULL = Firestore absent; Date stamps differ per run. */
+/** Volatile-field normalization: D1 NULL = absent field; Date stamps differ per run. */
 function normalizeAccount(account: Record<string, unknown> | undefined): Record<string, unknown> {
   const dropped = new Set(['createdAt', 'updatedAt', 'lastSettledAt']);
   return Object.fromEntries(

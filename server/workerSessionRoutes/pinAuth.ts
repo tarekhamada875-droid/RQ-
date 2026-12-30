@@ -1,7 +1,6 @@
 /**
  * PIN login route — POST /api/auth/verify-pin.
  *
- * Firebase erasure PR 2 batch 9 (2026-12-08): the Firestore fallback
  * branch was deleted. D1 is the only backend.
  */
 import type { WorkerApp } from '../cloudflareWorker';
@@ -75,7 +74,6 @@ export function registerPinAuthRoutes(workerApp: WorkerApp): void {
         { name: 'delegates', role: 'delegate' }
       ];
       const pinLookupStartedAt = Date.now();
-      // Firebase erasure PR 2 batch 9 (2026-12-08): D1 is the only backend.
       const d1 = c.env.DB;
       if (!d1) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
 
@@ -160,7 +158,6 @@ export function registerPinAuthRoutes(workerApp: WorkerApp): void {
           console.error('[Worker Auth] session token mint failed:', (tokenError as ErrorLike | null | undefined)?.message || 'unknown');
         }
       }
-      // Firebase erasure PR 2 batch 9 (2026-12-08): D1-only session claim.
       await claimWorkerSessionD1(d1, {
         uid: effectiveUid,
         role: match.role,

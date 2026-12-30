@@ -1,7 +1,7 @@
 /**
  * Device session — the browser's Worker-issued credential (Phase 1 PR 2).
  *
- * Replaces Firebase anonymous sign-in: on boot the app calls
+ * On boot the app calls
  * POST /api/auth/device-session, which mints an inert pre-login session
  * token (role 'worker' — reaches /api/auth/verify-pin only, resolves no
  * device doc). A successful PIN login upgrades the stored token in place

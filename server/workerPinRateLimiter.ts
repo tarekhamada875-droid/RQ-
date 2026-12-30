@@ -43,7 +43,7 @@ const RECORD_KEY = 'pin-limit-record';
 // System-config cache version board (perf, owner-approved plan 2026-11-21):
 // this Durable Object class hosts a SECOND serialized singleton — the
 // "version board" for the edge-cached GET /api/system-config response. All
-// Worker colos read the version (cheap DO call, no Firestore) to derive
+// Worker colos read the version (cheap DO call, no D1 read) to derive
 // their cache key; bumping it makes every colo treat its cached copy as
 // stale immediately (DO reads are strongly consistent — no propagation
 // delay). Reusing this class (instead of a new one) is deliberate: a new DO

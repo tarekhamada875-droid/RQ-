@@ -68,7 +68,7 @@ export function isDebugMode(): boolean {
 }
 
 // Keys whose values are NEVER kept regardless of shape.
-const FORBIDDEN_KEY_RE = /token|pin|password|secret|salt|authorization|cookie|firebaseidtoken/i;
+const FORBIDDEN_KEY_RE = /token|pin|password|secret|salt|authorization|cookie/i;
 // Keys whose string VALUES are personal data even if they look technically
 // safe (a phone number is just digits; a name is a short string). AUDIT FIX
 // (2026-11-17): `number` singular was added after the owner's debug file

@@ -2,7 +2,7 @@
  * Sessions repo — D1 access for the sessions + session_index tables
  * (Phase 2 PR 5).
  *
- * Phase 1 collapsed the three Firestore session collections
+ * Phase 1 collapsed the three session collections
  * (admin_sessions, delegate_sessions, garage_sessions) into ONE table with
  * a `role` column: PK (role, uid, sessionId). session_index remains the
  * resolution index the auth middleware reads.

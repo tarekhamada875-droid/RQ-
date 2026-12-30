@@ -2,7 +2,6 @@
  * Session lifecycle routes — validate-or-refresh, release (self/admin),
  * and the fleet-wide invalidate-all sweep.
  *
- * Firebase erasure PR 2 batch 9 (2026-12-08): the Firestore fallback
  * branches were deleted. D1 is the only backend.
  */
 import type { WorkerApp } from '../cloudflareWorker';
@@ -38,7 +37,6 @@ export function registerSessionLifecycleRoutes(workerApp: WorkerApp): void {
       const entityColl = sessionDef?.entity || '';
       if (!sessionDef?.sessions || !entityColl) return c.json({ success: false, valid: false, error: 'INVALID_ROLE' });
 
-      // Firebase erasure PR 2 batch 9 (2026-12-08): D1 is the only backend.
       const d1 = c.env.DB;
       if (!d1) return c.json({ success: false, valid: false, error: 'D1_NOT_CONFIGURED' }, 500);
       const deviceRow = await getSession(d1, role, effectiveUid, sessionId);
@@ -90,7 +88,6 @@ export function registerSessionLifecycleRoutes(workerApp: WorkerApp): void {
       if (!verifiedUid || !targetUid || !sessionId || !role) return c.json({ success: false, error: 'MISSING_PARAMETERS' }, 400);
       if (!isValidSessionId(sessionId)) return c.json({ success: false, error: 'INVALID_SESSION_ID' }, 400);
 
-      // Firebase erasure PR 2 batch 9 (2026-12-08): D1 is the only backend.
       const d1 = c.env.DB;
       if (!d1) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
       let authorized = verifiedUid === targetUid;
@@ -119,7 +116,6 @@ export function registerSessionLifecycleRoutes(workerApp: WorkerApp): void {
       if (!verifiedUid || !targetUid || !sessionId) return c.json({ success: false, error: 'MISSING_PARAMETERS' }, 400);
       if (!isValidSessionId(sessionId)) return c.json({ success: false, error: 'INVALID_SESSION_ID' }, 400);
       if (verifiedUid !== targetUid || c.get('user')?.role !== 'admin') return c.json({ success: false, error: 'FORBIDDEN' }, 403);
-      // Firebase erasure PR 2 batch 9 (2026-12-08): D1 is the only backend.
       const d1 = c.env.DB;
       if (!d1) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
       await revokeWorkerSessionD1(d1, 'admin', targetUid, sessionId, Date.now());
@@ -137,7 +133,6 @@ export function registerSessionLifecycleRoutes(workerApp: WorkerApp): void {
       if (!canInvalidateAllSessions(c.get('user'))) {
         return c.json({ success: false, error: 'FORBIDDEN: Admin role required' }, 403);
       }
-      // Firebase erasure PR 2 batch 9 (2026-12-08): D1 is the only backend.
       const d1 = c.env.DB;
       if (!d1) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
       const invalidatedSessions = await invalidateAllSessionsD1(d1, Date.now());

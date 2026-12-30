@@ -1,9 +1,7 @@
 /**
  * Network probe aggregator tests.
  *
- * Tests the Worker API and other-traffic bucketing. The Firestore channel
- * bucket was removed after the Firebase-to-D1 migration (the browser does
- * zero Firestore I/O).
+ * Tests the Worker API and other-traffic bucketing (zero legacy I/O).
  */
 import { describe, expect, it } from 'vitest';
 import { summarizeProbeEntries, toProbeEntry, type ProbeEntry } from './networkProbe';

@@ -1,6 +1,6 @@
 /**
  * System config repo — D1 access for the system_config table (Phase 3 PR 7).
- * Single 'global' row mirroring the Firestore system_config/global doc.
+ * Single 'global' row in the system_config table.
  */
 import { firstRow, type D1Db, type Row } from './rows';
 

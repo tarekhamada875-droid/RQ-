@@ -1,5 +1,4 @@
 /**
- * Firebase erasure PR 2 batch 8 (2026-12-08): the Firestore fallback
  * branches were deleted. D1 is the only backend.
  */
 import { mapDomainErrorToStatus } from './routes/helpers';
@@ -27,7 +26,6 @@ export async function startGarageDeletionRoute(context: WorkerContext) {
     const body = await context.req.json().catch(() => ({}));
     const garageId = validateId(body?.garageId, 'garageId', true);
 
-    // Firebase erasure PR 2 batch 8 (2026-12-08): the Firestore fallback
     // branch was deleted. D1 is the only backend.
     if (!context.env.DB) return context.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
     const claim = await claimGarageDeletionDoor(context.env.DB, {
@@ -95,7 +93,6 @@ export async function advanceGarageDeletionRoute(context: WorkerContext) {
   }
 
   try {
-    // Firebase erasure PR 2 batch 8 (2026-12-08): the Firestore fallback
     // branch was deleted. D1 is the only backend.
     if (!context.env.DB) return context.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
     const step = await processGarageDeletionStepDoor(context.env.DB, garageId, jobToken, {
@@ -114,7 +111,6 @@ export async function advanceGarageDeletionRoute(context: WorkerContext) {
       ? 'GARAGE_DELETION_TARGET_CHANGED'
       : 'GARAGE_DELETION_FAILED';
     console.error('[Worker GarageDeletion] Step failed:', errorCode, error);
-    // Firebase erasure PR 2 batch 8 (2026-12-08): D1-only failure marker.
     if (context.env.DB) {
       await markGarageDeletionFailedDoor(context.env.DB, garageId, jobToken, errorCode).catch((markError) => {
         console.error('[Worker GarageDeletion] Failed to persist failure state:', markError);
@@ -128,7 +124,6 @@ export async function advanceGarageDeletionRoute(context: WorkerContext) {
 export async function readGarageDeletionStatusRoute(context: WorkerContext) {
   try {
     const garageId = validateId(context.req.query('garageId'), 'garageId', true);
-    // Firebase erasure PR 2 batch 8 (2026-12-08): the Firestore fallback
     // branch was deleted. D1 is the only backend.
     if (!context.env.DB) return context.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
     const row = await firstRow(context.env.DB, 'SELECT * FROM garage_deletion_jobs WHERE id = ?', garageId);

@@ -34,7 +34,6 @@ describe('Worker Route Parity Suite', () => {
 
   describe('0. Delegate dashboard replacement', () => {
     it('serves the scoped dashboard through Hono without exposing PIN fields', async () => {
-      // Firebase erasure PR 2 (2026-12-08): the dashboard routes are D1-only.
       const db = createTestD1();
       const now = Date.now();
       await insertDelegate(db, {
@@ -66,7 +65,6 @@ describe('Worker Route Parity Suite', () => {
 
   describe('0.1. Retired trial decision workflow', () => {
     it('rejects the old route without writing a garage or activity log', async () => {
-      // Firebase erasure: the no-write contract is pinned against D1 rows.
       const db = createTestD1();
       const now = Date.now();
       await insertGarage(db, { id: 'garage-a', name: 'Garage Alpha', status: 'active', createdAt: now, updatedAt: now });
@@ -87,7 +85,6 @@ describe('Worker Route Parity Suite', () => {
 
   describe('3. Delegate Management', () => {
     it('allows admin to create delegate and enforces unsettled commission guard on delete', async () => {
-      // Firebase erasure PR 2 batch 6: the delegate write routes are D1-only.
       const db = createTestD1();
       d1State.db = db;
 
@@ -160,7 +157,6 @@ describe('Worker Route Parity Suite', () => {
     });
 
     it('settles a delegate cycle atomically and replays the same idempotency result', async () => {
-      // Firebase erasure PR 2 (2026-12-08): settle-account is D1-only.
       const db = createTestD1();
       const now = Date.now();
       await insertDelegate(db, {
@@ -189,7 +185,6 @@ describe('Worker Route Parity Suite', () => {
 
   describe('6. Transactions: Self-Subscribe, Direct Recharge, Referral Reward', () => {
     it('updates garage referredByGarageId and persists in database', async () => {
-      // Firebase erasure PR 2 batch 4 (2026-12-09): the route is D1-only.
       const db = createTestD1();
       const now = Date.now();
       await insertGarage(db, {

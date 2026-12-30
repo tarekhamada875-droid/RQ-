@@ -2,16 +2,16 @@
  * Idempotency repo — D1 access for the idempotency_records table
  * (Phase 2 PR 5).
  *
- * This is the concurrency guard that replaces Firestore transactions:
+ * This is the concurrency guard that replaces interactive transactions:
  * every money-path write batch starts with an idempotency claim. The
  * claim is a single INSERT whose PRIMARY KEY conflict is the guard — a
  * concurrent duplicate either inserts first (we see the row) or loses the
  * race (0 changed rows). Fingerprint mismatch means the client reused a
  * key for a DIFFERENT request: IDEMPOTENCY_KEY_REUSE, exactly like the
- * Firestore path in server/idempotency.ts.
+ * legacy path in server/idempotency.ts.
  *
- * Key hashing lives in server/idempotencyKeys.ts (shared with the Firestore
- * implementation) so a record exported from Firestore resolves to the same
+ * Key hashing lives in server/idempotencyKeys.ts (shared with the legacy
+ * implementation) so a record exported from it resolves to the same
  * id after import (migration PR 9).
  */
 import { firstRow, runStmt, type D1Db, type D1PreparedStatement, type Row } from './rows';

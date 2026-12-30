@@ -32,7 +32,7 @@
  *
  * "iat in key" requirement: the cache key includes the token's `iat`
  * (issued-at, Unix seconds) claim. When a client rotates their token
- * (Firebase ID tokens rotate hourly), the new iat produces a new key —
+ * (ID tokens rotate hourly), the new iat produces a new key —
  * so the cache cannot serve stale data from a previous token. The cache
  * value is role/session info that doesn't change with token rotation,
  * but the key includes iat as a defensive invalidation boundary.

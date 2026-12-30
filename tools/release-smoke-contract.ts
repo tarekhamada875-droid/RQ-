@@ -67,7 +67,6 @@ export const isHealthyHealthBody = (body: unknown): body is HealthyHealthBody =>
   if (typeof body !== 'object' || body === null || Array.isArray(body)) return false;
 
   const health = body as HealthBody;
-  // Firebase erasure step 2 (2026-12): the D1-era Worker no longer reports
   // adminSdk at all (server/workerFoundationRoutes.ts), so absence is healthy.
   // Only an explicit false (an explicitly unhealthy admin check) is rejected.
   return (

@@ -2,7 +2,7 @@
  * Activity logs repo — D1 access for the activity_logs table (Phase 2 PR 5).
  * TTL is index-driven: `idx_activity_expire` makes the nightly expiry
  * delete a straight index scan (the migration plan's replacement for the
- * Firestore expireAt scan logic).
+ * D1 expireAt scan logic).
  */
 import { decodeEpochMs, decodeJson, decodeString, firstRow, runStmt, type D1Db, type D1PreparedStatement, type Row } from './rows';
 

@@ -1,7 +1,5 @@
 /**
  * Test double for Cloudflare D1 — the only database double in the test suite
- * (Phase 2 PR 4 of the Firebase-to-Cloudflare migration; the legacy
- * Firestore double was removed after all tests moved to D1).
  *
  * Backed by better-sqlite3 over an in-memory database, it implements the
  * slice of the real D1Database API the repos use:
@@ -17,7 +15,7 @@
  *     applied by the helper.
  *   - batch() is ATOMIC: any failing statement rolls back the whole batch.
  *     This mirrors real D1 (verified in the Phase 2 D1 spike) and is the
- *     replacement for Firestore transactions — there is no interactive
+ * replacement for interactive transactions — there is no interactive
  *     transaction API to port.
  *   - Binding rules match real D1: only number | string | null | Uint8Array
  *     are accepted. Booleans, undefined, Dates and objects THROW — the repo

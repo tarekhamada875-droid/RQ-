@@ -74,7 +74,7 @@ describe('v159 — Sensitive Accounts Isolation & Credentials Security', () => {
     // Verify that checking PIN availability or authentication does not reveal PIN hashes or raw PINs to non-admin calls
     const pinCheck = await authService.isPinTaken('8899');
     expect(pinCheck.taken).toBe(true);
-    // Role is identified cleanly without returning internal Firestore credentials
+    // Role is identified cleanly without returning internal Worker API credentials
     expect(pinCheck.role).toBeDefined();
   });
 

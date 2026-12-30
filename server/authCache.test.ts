@@ -5,7 +5,7 @@
  * for both role and session caches. The caches live in
  * server/authCache.ts and are wired into server/sessionInfrastructure.ts.
  *
- * These are pure unit tests — no Firestore mock needed. They test the cache
+ * These are pure unit tests — no database mock needed. They test the cache
  * logic directly, not the wiring (which is covered by the existing auth
  * matrix tests + the MP-1 read-ledger harness).
  */

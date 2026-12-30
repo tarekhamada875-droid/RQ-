@@ -17,7 +17,6 @@ type GarageCreateBody = {
 /**
  * Handler 1: Create Garage (POST /api/garages/create).
  *
- * Firebase erasure PR 2 batch 4 (2026-12-08): the Firestore fallback
  * branch was deleted. D1 is the only backend.
  */
 
@@ -48,7 +47,6 @@ app.post('/api/garages/create', requireWorkerAuth, enforceWorkerFinancialRateLim
     const callerUid = user?.uid;
     const callerName = user?.displayName || '';
 
-    // Firebase erasure PR 2 batch 4 (2026-12-08): D1 is the only backend.
     const d1 = c.env.DB;
     if (!d1) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
 
@@ -171,7 +169,6 @@ app.post('/api/garages/create', requireWorkerAuth, enforceWorkerFinancialRateLim
       cairoNextDayStartMsD1 = bounds.end.getTime();
     }
 
-    // Firebase erasure PR 2 batch 4 (2026-12-08): the Firestore fallback
     // branch was deleted. D1 is the only backend.
     const outcome = await createGarageDoor(d1, {
       name,

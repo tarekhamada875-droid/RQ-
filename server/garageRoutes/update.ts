@@ -3,7 +3,6 @@
  * server-side 30-day rate-change cooldown and the transactional
  * trial package stamp on approval.
  *
- * Firebase erasure PR 2 batch 4 (2026-12-08): the Firestore fallback
  * branch was deleted. D1 is the only backend.
  */
 
@@ -57,7 +56,6 @@ app.post('/api/garages/update', requireWorkerAuth, withErrorHandler(withAdmin(as
       }
     }
 
-    // Firebase erasure PR 2 batch 4 (2026-12-08): the Firestore fallback
     // branch was deleted. D1 is the only backend.
     const d1 = c.env.DB;
     if (!d1) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);

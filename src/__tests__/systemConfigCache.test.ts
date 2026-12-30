@@ -108,7 +108,6 @@ describe('System-config edge cache (owner plan: 30-day TTL + version board)', ()
   it('auto-syncs on save: update-system-config bumps the board and the next reads serve the NEW values', async () => {
     (globalThis as { caches?: unknown }).caches = { default: new FakeEdgeCache() };
     const env = makeEnv();
-    // Firebase erasure PR 2 (2026-12-08): update-system-config is D1-only,
     // so the whole scenario runs against D1.
     const db = createTestD1();
     await upsertSystemConfigFields(db, { adminColor: '#FF0000' });

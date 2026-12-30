@@ -22,7 +22,6 @@ describe('CF4 — Cloudflare Worker Read-Heavy Business Routes', () => {
   });
 
   it('GET /api/admin/delegates returns paginated delegates without PIN fields', async () => {
-    // Firebase erasure PR 2 (2026-12-08): the delegates list route is D1-only.
     const db = createTestD1();
     const T0 = new Date('2026-10-01').getTime();
     await insertDelegate(db, {

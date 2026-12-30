@@ -1,7 +1,6 @@
 /**
  * Phase 3 PR 8 — the garage deletion engine (claim with resumable lease,
  * bounded client sweep steps, finalize with the audit log and PIN
- * retirement, and the A4 money fence). Firebase erasure PR 2 batch 8: D1 is
  * the only backend, so the parity legs are collapsed onto the D1 assertions
  * with pinned values.
  */

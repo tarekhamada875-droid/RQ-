@@ -1,7 +1,5 @@
 /**
- * Phase 3 PR 6 — garage-scoped read doors (D1-only after Firebase erasure).
  *
- * Firebase erasure PR 2 batch 4 (2026-12-08): the fs leg was deleted;
  * the D1 leg is the only leg. The pinned values from the deleted fs leg
  * are preserved as literal assertions.
  */

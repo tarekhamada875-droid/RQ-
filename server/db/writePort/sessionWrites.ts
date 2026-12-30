@@ -1,6 +1,6 @@
 /**
  * Session write port — D1 access for the Worker session lifecycle
- * (Phase 3 PR 7). Mirrors the Firestore session semantics exactly:
+ * (Phase 3 PR 7). Mirrors the previous session semantics exactly:
  *
  *   - The device row in `sessions` (PK role+uid+sessionId) is THE
  *     authentication record (device-doc authority, 2026-11-13 incident).
@@ -11,7 +11,7 @@
  *   - The entity row must exist and be eligible for authentication — a deleted,
  *     pending, rejected, or deletion-in-progress garage revokes every session under it.
  *
- * D1 NULL column = Firestore absent field. Timestamps are epoch ms.
+ * D1 NULL column = absent field. Timestamps are epoch ms.
  */
 import { runStmt, type D1Db } from '../repos/rows';
 import {
@@ -30,8 +30,8 @@ import type { WorkerUser } from '../../cloudflareWorker';
 import { CleanupDeleteBudget } from './cleanupBudget';
 
 /**
- * Single source of truth for the role → collections mapping (the Firestore
- * module imports this instead of restating it).
+ * Single source of truth for the role → collections mapping, imported by the
+ * Worker session modules instead of restating it.
  */
 export const WORKER_SESSION_DEFINITIONS: Record<string, { sessions: string; entity: string }> = {
   admin: { sessions: 'admin_sessions', entity: 'admin_settings' },

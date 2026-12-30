@@ -1,11 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-// Firebase erasure PR 1 (2026-12-08): the vi.mock('./firebaseAdmin', ...) that
-// lived here was deleted — cloudflareWorker.ts no longer imports from
-// ./firebaseAdmin (the per-request initializeFirebaseAdmin call and the
-// Firestore-based rate limiter are both gone). The growthCleanup module still
-// imports adminDb, but cloudflareWorker.ts now imports only the pure
-// isGrowthCleanupWindow function from it — no Firestore path is exercised.
+// Nightly maintenance cron: with no D1 backend bound the cron is a no-op;
+// with a binding, only the pure window helper runs.
 
 import { scheduled } from './cloudflareWorker';
 import { createTestD1 } from './db/testD1';
@@ -20,9 +16,7 @@ afterEach(() => {
 });
 
 describe('nightly maintenance cron', () => {
-  it('is a no-op in-window when no D1 backend is bound (Firebase erasure)', async () => {
-    // Before the Firebase erasure, the cron fell back to the Firestore growth
-    // cleanup. That fallback is deleted — the project is committed to D1.
+  it('is a no-op in-window when no D1 backend is bound', async () => {
     // With no D1 binding, the cron does nothing.
     const waitUntil = vi.fn();
     const inWindow = new Date(Date.UTC(2026, 0, 15, 2, 2));

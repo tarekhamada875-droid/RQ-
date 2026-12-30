@@ -79,7 +79,7 @@ describe('Worker session tokens', () => {
     expect(await mintSessionToken({ ...claims, deviceId: '' }, SECRET)).toBeNull();
   });
 
-  it('distinguishes session tokens from Firebase JWTs by segment count', () => {
+  it('distinguishes session tokens from legacy JWTs by segment count', () => {
     expect(looksLikeSessionToken('abc.def')).toBe(true);
     expect(looksLikeSessionToken('header.payload.signature')).toBe(false);
     expect(looksLikeSessionToken('.def')).toBe(false);

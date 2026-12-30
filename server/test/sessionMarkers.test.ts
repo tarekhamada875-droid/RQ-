@@ -22,7 +22,7 @@ describe('session summary exposure', () => {
     expect(JSON.stringify(summary)).not.toContain('uid-secret');
   });
 
-  it('serializes Firestore timestamps and strings without leaking raw values', () => {
+  it('serializes timestamp-like values and strings without leaking raw values', () => {
     const summary = toSessionSummary('another-session', {
       isActive: false,
       createdAt: { toDate: () => new Date('2026-10-01T08:00:00.000Z') },

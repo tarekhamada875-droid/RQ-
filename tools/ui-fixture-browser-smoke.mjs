@@ -10,7 +10,6 @@ const root = resolve(new URL('..', import.meta.url).pathname);
 const outputDir = resolve(process.env.RQ_FIXTURE_SMOKE_DIR || join(root, 'tmp/ui-fixture-smoke'));
 const appPort = 4174;
 const apiPort = 8787;
-const projectId = 'demo-rq-ui-fixtures';
 const role = process.env.RQ_FIXTURE_ROLE || 'garage';
 const viewportName = process.env.RQ_FIXTURE_VIEWPORT || 'mobile';
 const viewportProfiles = {
@@ -31,15 +30,11 @@ const scenario = scenarios[role];
 if (!scenario) throw new Error(`Unsupported RQ_FIXTURE_ROLE: ${role}`);
 const harnessEnv = {
   ...process.env,
-  // Firebase erasure step 4 (2026-12): the Firebase emulators are gone — the
   // harness API is the real Worker route graph on local D1 (seeded inside
   // tools/local-api-server.ts at startup). The VITE_RQ_* vars stay: they only
   // switch on the browser-side listener-diagnostics hook that the garage-role
   // evidence below asserts on.
-  VITE_RQ_USE_EMULATORS: 'true',
-  VITE_RQ_EMULATOR_HOST: '127.0.0.1',
-  VITE_RQ_EMULATOR_PROJECT_ID: projectId,
-  VITE_RQ_AUTH_EMULATOR_PORT: '9099',
+  VITE_RQ_LISTENER_DIAGNOSTICS: 'true',
   PORT: String(appPort),
 };
 

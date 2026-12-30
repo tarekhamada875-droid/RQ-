@@ -1,6 +1,5 @@
 // System-config edge cache (perf, owner-approved plan 2026-11-21).
 //
-// Firebase erasure PR 2 batch 10 (2026-12-08): the Firestore fallback in
 // buildConfigBody was deleted. D1 is the only backend.
 //
 // OWNER-APPROVED DESIGN (chat 2026-11-21):
@@ -65,14 +64,10 @@ export async function bumpSystemConfigCacheVersion(ns: PinRateLimiterNamespace):
   return callVersionBoard(ns, 'config_version_bump');
 }
 
-/**
- * D1-only fresh read (Firebase erasure: Firestore fallback deleted).
- */
 async function buildConfigBody(env?: {
   DB?: unknown;
   [key: string]: unknown;
 }): Promise<{ success: true; config: Record<string, unknown> }> {
-  // Firebase erasure PR 2 batch 10 (2026-12-08): D1 is the only backend.
   if (env?.DB) {
     const row = await getSystemConfigRow(env.DB as D1Db, 'global');
     const activeConfig: Record<string, any> = {};

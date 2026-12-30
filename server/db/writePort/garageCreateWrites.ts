@@ -1,6 +1,6 @@
 /**
  * Garage creation write port — the D1 door for POST /api/garages/create
- * (garageRoutes/create.ts Handler 1). Mirrors the Firestore transaction
+ * (garageRoutes/create.ts Handler 1). Mirrors the previous transaction
  * statement by statement in one atomic D1 batch (the idempotency claim and
  * conditional guards protect replay and concurrent retries):
  *   claim → delegate daily-quota count → PIN availability → identity

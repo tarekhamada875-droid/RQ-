@@ -1,7 +1,7 @@
 /**
  * Maintained summary repo — D1 access for the maintained_summary table
  * (Phase 3 PR 6). PK (garageId, docId): docId is 'current' or
- * `daily_${dateId}` — the same doc ids the Firestore subcollection uses.
+ * `daily_${dateId}` — the same doc ids the previous subcollection uses.
  */
 import { firstRow, type D1Db, type Row } from './rows';
 import { MAINTAINED_SUMMARY_DOC_SPEC, rowToDoc } from '../docShape';

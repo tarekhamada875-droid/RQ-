@@ -1,7 +1,5 @@
 /**
- * Phase 3 PR 7 — system-config write route (D1-only after Firebase erasure).
  *
- * Firebase erasure PR 2 (2026-12-08): the Firestore fallback branch was
  * deleted, so the scenario runs against D1 only. The pinned response
  * bytes below are the ones the deleted fs leg used to produce.
  */
@@ -38,7 +36,6 @@ describe('Phase 3 PR 7 — config write (D1-only)', () => {
   });
 
   it('persists an update and serves it back identically on both backends', async () => {
-    // Firebase erasure PR 2 (2026-12-08): the Firestore fallback branch was
     // deleted, so the scenario runs against D1 only. The pinned response
     // bytes below are the ones the deleted fs leg used to produce.
     const db = createTestD1();
@@ -83,7 +80,6 @@ describe('Phase 3 PR 7 — config write (D1-only)', () => {
   });
 
   it('rejects retired and out-of-range fields with the pinned rejection contract', async () => {
-    // Firebase erasure PR 2 (2026-12-08): the Firestore fallback branch was
     // deleted, so the scenario runs against D1 only — and session resolution
     // is D1-only too, so every request needs a live test D1 attached before
     // it fires (the old db-null leg could only pass via a same-second
@@ -102,7 +98,6 @@ describe('Phase 3 PR 7 — config write (D1-only)', () => {
   });
 
   it('serves the default config when nothing was ever written', async () => {
-    // D1-only after the Firebase erasure: a live test D1 must be attached
     // before the first request so session resolution can resolve (see the
     // rejection test above). No config rows are seeded — the defaults are
     // the contract.

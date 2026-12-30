@@ -6,8 +6,6 @@
  * harness exists solely to run the same real Worker route graph under Node,
  * backed by local D1 (createTestD1) instead of the bound D1 database.
  *
- * Firebase erasure step 4 (2026-12): every route is D1-backed (c.env.DB), so
- * the harness no longer needs the Firebase emulators or any FIREBASE_* env —
  * the fixture entities and PINs are seeded into local D1 below at startup.
  *
  * It lives in tools/, is started with `npm run dev:api`, and is never deployed.
@@ -22,7 +20,6 @@ import { saveEntityPinD1 } from '../server/db/writePort/pinRepo';
 const port = Number(process.env.PORT) || 8787;
 const MAX_REQUEST_BODY_BYTES = 1_048_576; // same 1 MiB limit the production Worker enforces
 
-// Firebase erasure PR 2 batch 9: verify-pin and the session lifecycle routes
 // are D1-only, so the harness needs a local D1. The harness D1 is the only
 // backend; no env var gates anything.
 const localD1 = createTestD1();

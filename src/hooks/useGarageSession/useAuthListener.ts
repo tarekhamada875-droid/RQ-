@@ -1,8 +1,7 @@
 /**
  * Device-session bootstrap gate — sets the session user and the auth-ready
  * gate, with a 4.5s fallback timer for boots where the bootstrap never
- * answers. Replaces the Firebase auth-state listener (Phase 1 PR 2,
- * 2026-12-06): the credential is the Worker-issued device session token.
+ * answers. The credential is the Worker-issued device session token.
  */
 import { useEffect } from 'react';
 import { ensureDeviceSession, getDeviceSessionUser, type DeviceSessionUser } from '../../services/deviceSession';

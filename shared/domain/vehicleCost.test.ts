@@ -71,7 +71,7 @@ describe('calculateVehicleCost — hourly billing', () => {
     expect(calculateVehicleCost({ type: 'hourly', entryTime: hoursAgo(3) }, { hourlyRate: 15.25 }, NOW)).toBe(45.75);
   });
 
-  it('accepts Firestore Timestamp-shaped entry times (via .toDate())', () => {
+  it('accepts timestamp-like entry times (via .toDate())', () => {
     const timestampShape = { toDate: () => minutesAgo(90) };
     expect(calculateVehicleCost({ type: 'hourly', entryTime: timestampShape }, rate, NOW)).toBe(20);
   });

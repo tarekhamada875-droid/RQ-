@@ -1,7 +1,6 @@
 /**
  * People PIN change route — POST /api/people/update-pin.
  *
- * Firebase erasure PR 2 batch 7 (2026-12-08): the Firestore fallback
  * branch was deleted. D1 is the only backend.
  */
 import { requireWorkerAuth } from './sessionInfrastructure';
@@ -55,7 +54,6 @@ export function registerPeoplePinRoutes(app: WorkerApp): void {
         return c.json({ success: false, error: 'FORBIDDEN: Insufficient permissions' }, 403);
       }
 
-      // Firebase erasure PR 2 batch 7 (2026-12-08): the Firestore fallback
       // branch was deleted. D1 is the only backend.
       const d1 = c.env.DB;
       if (!d1) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
