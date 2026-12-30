@@ -62,6 +62,11 @@ const MAX_DEPTH = 4;
 const MAX_SAMPLE_ITEMS = 3;
 const MAX_BODY_STRING_FOR_PARSE = 64 * 1024;
 
+export function isDebugMode(): boolean {
+  return typeof window !== 'undefined'
+    && new URLSearchParams(window.location.search).get('debug') === '1';
+}
+
 // Keys whose values are NEVER kept regardless of shape.
 const FORBIDDEN_KEY_RE = /token|pin|password|secret|salt|authorization|cookie|firebaseidtoken/i;
 // Keys whose string VALUES are personal data even if they look technically
@@ -120,7 +125,7 @@ class DebugRecorder {
   init(opts?: { enabled?: boolean }): void {
     if (this.initialized || typeof window === 'undefined') return;
     this.initialized = true;
-    this.enabled = opts?.enabled ?? new URLSearchParams(window.location.search).has('debug');
+    this.enabled = opts?.enabled ?? isDebugMode();
 
     if (!this.enabled) return; // production: no listeners, no restore, no boot record
 
@@ -171,6 +176,7 @@ class DebugRecorder {
       deviceMemory?: number;
     };
     const conn = nav.connection;
+    const sessionId = localStorage.getItem(CANONICAL_SESSION_ID_STORAGE_KEY) || localStorage.getItem(LEGACY_APP_SESSION_ID_STORAGE_KEY);
     const meta: Record<string, unknown> = {
       url: window.location.href.slice(0, 200),
       userAgent: nav.userAgent.slice(0, 200),
@@ -183,7 +189,7 @@ class DebugRecorder {
       rttMs: conn?.rtt ?? null,
       deviceMemoryGb: nav.deviceMemory ?? null,
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-      sessionId: localStorage.getItem(CANONICAL_SESSION_ID_STORAGE_KEY) || localStorage.getItem(LEGACY_APP_SESSION_ID_STORAGE_KEY) || null,
+      sessionId: sessionId ? redactedString(sessionId) : null,
     };
     this.cachedEnvMeta = meta;
     return meta;

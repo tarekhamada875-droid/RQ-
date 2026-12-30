@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { sanitizeValue, debugRecorder } from './debugRecorder';
+import { CANONICAL_SESSION_ID_STORAGE_KEY } from '../utils/storageKeys';
 
 describe('sanitizeValue (PII-safe structural snapshot)', () => {
   it('keeps numbers, booleans and null untouched', () => {
@@ -119,6 +120,36 @@ describe('sanitizeValue (PII-safe structural snapshot)', () => {
       })
     );
     debugRecorder.resetForTests();
+  });
+
+  it('enables recording only for an explicit debug=1 query', () => {
+    const originalUrl = window.location.href;
+    try {
+      for (const [query, expected] of [['?debug=0', false], ['?debug', false], ['?debug=1', true]] as const) {
+        window.history.replaceState({}, '', `/${query}`);
+        debugRecorder.resetForTests();
+        debugRecorder.init();
+        expect(debugRecorder.isEnabled).toBe(expected);
+      }
+    } finally {
+      window.history.replaceState({}, '', originalUrl);
+      debugRecorder.resetForTests();
+    }
+  });
+
+  it('redacts stored session ids from exported metadata', () => {
+    debugRecorder.resetForTests();
+    const sessionId = 'session-secret-123';
+    localStorage.setItem(CANONICAL_SESSION_ID_STORAGE_KEY, sessionId);
+    try {
+      debugRecorder.init({ enabled: true });
+      const exported = debugRecorder.exportJson();
+      expect(exported).not.toContain(sessionId);
+      expect(exported).toContain('«str:');
+    } finally {
+      localStorage.removeItem(CANONICAL_SESSION_ID_STORAGE_KEY);
+      debugRecorder.resetForTests();
+    }
   });
 });
 

@@ -33,6 +33,7 @@ vi.mock('../services/deviceSession', () => ({
 
 import { ApiError, apiFetch, __resetInFlightGetsForTests } from './apiClient';
 import { getApiUrl } from './apiUrl';
+import { CANONICAL_SESSION_ID_STORAGE_KEY } from '../utils/storageKeys';
 
 function response(body: unknown, status = 200, contentType = 'application/json'): Response {
   return new Response(JSON.stringify(body), {
@@ -318,6 +319,68 @@ describe('frontend API boundary', () => {
 
     // Two different users on the same endpoint must never ride each other's
     // response — role-scoped data could differ.
+    expect(fetches).toBe(2);
+  });
+
+  it('repairs a malformed stored session id before sending it', async () => {
+    localStorage.setItem(CANONICAL_SESSION_ID_STORAGE_KEY, 'bad session id!');
+    deviceSession.token = 'stored-token';
+    deviceSession.user = { uid: 'user-1' };
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(response({ success: true }));
+
+    await apiFetch('/api/health');
+
+    const headers = (fetchMock.mock.calls[0][1] as RequestInit).headers as Record<string, string>;
+    expect(headers['X-Session-ID']).toMatch(/^[A-Za-z0-9_-]{8,128}$/);
+    expect(headers['X-Session-ID']).not.toBe('bad session id!');
+  });
+
+  it('does not share an in-flight GET when the same user rotates tokens', async () => {
+    deviceSession.user = { uid: 'same-user' };
+    deviceSession.token = 'token-a';
+    let fetches = 0;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise((resolve) => {
+      fetches += 1;
+      setTimeout(() => resolve(response({ success: true })), 20);
+    }));
+
+    const first = apiFetch('/api/garages?limit=50');
+    deviceSession.token = 'token-b';
+    const second = apiFetch('/api/garages?limit=50');
+    await Promise.all([first, second]);
+
+    expect(fetches).toBe(2);
+  });
+
+  it('does not serve SWR data across token rotation for the same user', async () => {
+    deviceSession.user = { uid: 'same-user' };
+    deviceSession.token = 'token-a';
+    let fetches = 0;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() => {
+      fetches += 1;
+      return Promise.resolve(response({ success: true, fetch: fetches }));
+    });
+
+    const first = await apiFetch('/api/garages?limit=50', { cacheTtlMs: 60_000 });
+    deviceSession.token = 'token-b';
+    const second = await apiFetch('/api/garages?limit=50', { cacheTtlMs: 60_000 });
+
+    expect(fetches).toBe(2);
+    expect(second).not.toEqual(first);
+  });
+
+  it('does not cache a bootstrap response under the anonymous credential', async () => {
+    let fetches = 0;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() => {
+      fetches += 1;
+      return Promise.resolve(response({ success: true, fetch: fetches }));
+    });
+
+    await apiFetch('/api/garages?limit=50', { cacheTtlMs: 60_000 });
+    deviceSession.token = '';
+    deviceSession.user = null;
+    await apiFetch('/api/garages?limit=50', { cacheTtlMs: 60_000 });
+
     expect(fetches).toBe(2);
   });
 

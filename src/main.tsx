@@ -8,7 +8,7 @@ import { ToastProvider } from './hooks/toast.tsx';
 import { GarageInputProvider } from './hooks/garageInput.tsx';
 import { ServerTimeProvider } from './hooks/serverTimeContext.tsx';
 import { reloadIfStaleChunk } from './utils/staleChunkReload.ts';
-import { debugRecorder } from './debug/debugRecorder.ts';
+import { debugRecorder, isDebugMode } from './debug/debugRecorder.ts';
 import { DebugHud } from './debug/DebugHud.tsx';
 import './index.css';
 
@@ -39,7 +39,7 @@ createRoot(document.getElementById('root')!).render(
           rendered for EVERY user (all garage workers, login screen), exposing
           a debug file export containing sessionId / UA / URL to anyone.
           Open the app with ?debug=1 in the URL to show it. */}
-      <DebugHud enabled={new URLSearchParams(window.location.search).has('debug')} />
+      <DebugHud enabled={isDebugMode()} />
       <ThemeProvider>
         <BackHandlerProvider>
           <ToastProvider>

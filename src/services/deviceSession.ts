@@ -11,7 +11,7 @@
  *
  * Storage: localStorage `rq_device_session` = {uid, token, expiresAt}.
  * The canonical per-device sessionId keeps living in
- * `rq_canonical_session_id` (owned here now; authService re-exports it).
+ * `rq_canonical_session_id` (accessor in utils/sessionId; authService re-exports it).
  *
  * This module must not import apiClient — apiClient reads the token from
  * here on every request, so the dependency points one way only. The
@@ -19,7 +19,10 @@
  */
 import { getApiUrl } from '../api/apiUrl';
 import { debugRecorder } from '../debug/debugRecorder';
-import { DEVICE_SESSION_STORAGE_KEY, CANONICAL_SESSION_ID_STORAGE_KEY, LEGACY_GARAGE_DEVICE_ID_STORAGE_KEY } from '../utils/storageKeys';
+import { DEVICE_SESSION_STORAGE_KEY } from '../utils/storageKeys';
+import { getCanonicalSessionId } from '../utils/sessionId';
+
+export { getCanonicalSessionId } from '../utils/sessionId';
 import type { ErrorLike } from '../utils/errors';
 
 export interface DeviceSessionUser {
@@ -85,30 +88,6 @@ export function getStoredSessionToken(): string {
   const session = usableStoredSession();
   return session ? session.token : '';
 }
-
-/**
- * Canonical per-device session id (moved from authService — one owner).
- * Same key, same fallback format, so existing devices keep their id.
- */
-export const getCanonicalSessionId = (): string => {
-  if (typeof window === 'undefined') return 'server_session';
-  try {
-    let sid = localStorage.getItem(CANONICAL_SESSION_ID_STORAGE_KEY);
-    if (!sid) {
-      // Also check rq_garage_device_id for backward compatibility
-      sid = localStorage.getItem(LEGACY_GARAGE_DEVICE_ID_STORAGE_KEY);
-      if (!sid) {
-        sid = typeof crypto !== 'undefined' && crypto.randomUUID
-          ? crypto.randomUUID()
-          : 'sess_' + Math.random().toString(36).substring(2) + Date.now().toString(36);
-      }
-      localStorage.setItem(CANONICAL_SESSION_ID_STORAGE_KEY, sid);
-    }
-    return sid;
-  } catch {
-    return 'fallback_session_' + Date.now();
-  }
-};
 
 export async function ensureDeviceSession(): Promise<DeviceSessionUser> {
   const session = usableStoredSession();
