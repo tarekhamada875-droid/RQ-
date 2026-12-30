@@ -55,6 +55,12 @@ function decodeValue(spec: TableDocSpec, column: string, value: unknown): unknow
 
 export function rowToDoc(row: Row, spec: TableDocSpec): Row {
   const doc: Row = {};
+  const reservedKeys = new Set<string>([
+    'id',
+    ...Object.keys(row),
+    ...Object.values(spec.renames ?? {}),
+    ...Object.values(spec.jsonNested ?? {}),
+  ]);
   for (const [column, value] of Object.entries(row)) {
     if (spec.jsonNested && column in spec.jsonNested) {
       if (value === null || value === undefined) continue;
@@ -70,7 +76,9 @@ export function rowToDoc(row: Row, spec: TableDocSpec): Row {
       try {
         const parsed = JSON.parse(String(value));
         if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-          Object.assign(doc, parsed);
+          for (const [key, value] of Object.entries(parsed)) {
+            if (!reservedKeys.has(key)) doc[key] = value;
+          }
         } else if (Array.isArray(parsed)) {
           doc[spec.renames?.[column] ?? column.replace(/Json$/, '')] = parsed;
         }
