@@ -7,8 +7,8 @@
  * field patch → trial package stamped on first approval →
  * admin-summary stale mark.
  */
-import { runStmt, firstRow, type D1Db } from '../repos/rows';
-import { getGarageDoc, updateGarageFields } from '../repos/garages';
+import { type D1Db, type D1PreparedStatement, type D1Guard } from '../repos/rows';
+import { getGarageDoc, updateGarageFieldsStmt } from '../repos/garages';
 import { findGarageIdentityConflictD1 } from './garageCreateWrites';
 import { canMutateGarageOwnedData } from '../../domain/authorization';
 import { normalizeArabicNameKey } from '../../garageIdentity';
@@ -37,25 +37,29 @@ export interface UpdateGarageDoorArgs {
 }
 
 function parseStoredTimestampMs(value: unknown): number | null {
-  if (!value) return null;
+  if (value === null || value === undefined || value === '') return null;
   if (typeof value === 'object' && value && typeof (value as { toMillis?: () => number }).toMillis === 'function') {
     return (value as { toMillis: () => number }).toMillis();
   }
   if (value instanceof Date) return value.getTime();
-  if (typeof value === 'string' || typeof value === 'number') {
-    const parsed = Date.parse(String(value));
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value === 'string') {
+    const numeric = Number(value);
+    if (value.trim() && Number.isFinite(numeric)) return numeric;
+    const parsed = Date.parse(value);
     return Number.isFinite(parsed) ? parsed : null;
   }
   return null;
 }
 
-export async function updateGarageDoor(db: D1Db, args: UpdateGarageDoorArgs): Promise<UpdateGarageOutcome> {
+export async function updateGarageDoor(db: D1Db, args: UpdateGarageDoorArgs, allowRetry = true): Promise<UpdateGarageOutcome> {
   const now = new Date();
   const garage = await getGarageDoc(db, args.garageId);
   if (!garage) return { status: 'not-found' };
   if (!canMutateGarageOwnedData({ isDeleting: garage.isDeleting })) return { status: 'deletion-in-progress' };
+  const garageVersionMs = parseStoredTimestampMs(garage.updatedAt);
 
-  const updates: Record<string, any> = { ...args.updates };
+  const updates: Record<string, any> = { ...args.updates, updatedAt: now };
 
   if (args.isRateChangeRequest) {
     const hourlyRate = updates.hourlyRate !== undefined ? updates.hourlyRate : garage.hourlyRate;
@@ -88,17 +92,13 @@ export async function updateGarageDoor(db: D1Db, args: UpdateGarageDoorArgs): Pr
     updates.nameKey = normalizeArabicNameKey(updates.name);
   }
 
-  await updateGarageFields(db, args.garageId, updates);
-
   // Nomination reset (owner decision 2026-12-17): the referral reward only
   // counts purchases made after the current nomination was set, so changing
   // (or clearing) the nominated garage restarts that clock and zeroes the
   // reward days already paid to the previous referrer.
   if (updates.referredByGarageId !== undefined && updates.referredByGarageId !== garage.referredByGarageId) {
-    await updateGarageFields(db, args.garageId, {
-      referredAt: updates.referredByGarageId ? now : null,
-      referralRewardDaysGranted: 0
-    });
+    updates.referredAt = updates.referredByGarageId ? now : null;
+    updates.referralRewardDaysGranted = 0;
   }
 
   if (
@@ -108,34 +108,40 @@ export async function updateGarageDoor(db: D1Db, args: UpdateGarageDoorArgs): Pr
     && (garage.packageEndsAt === null || garage.packageEndsAt === undefined)
     && !garage.packageId
   ) {
-    await updateGarageFields(db, args.garageId, {
-      packageEndsAt: packageExpiryFrom(now.getTime(), TRIAL_PACKAGE.days),
-      packageId: TRIAL_PACKAGE.id,
-      packageName: TRIAL_PACKAGE.name,
-      isTrial: true,
-      updatedAt: now
-    });
+    updates.packageEndsAt = packageExpiryFrom(now.getTime(), TRIAL_PACKAGE.days);
+    updates.packageId = TRIAL_PACKAGE.id;
+    updates.packageName = TRIAL_PACKAGE.name;
+    updates.isTrial = true;
   }
 
-  if (args.markSummaryStale) {
-    await markAdminSummaryStale(db, now.getTime());
-  }
-  return { status: 'updated' };
+  const versionGuard: D1Guard = {
+    sql: 'updatedAt IS ? AND COALESCE(isDeleting, 0) = 0',
+    params: [garageVersionMs]
+  };
+  const update = updateGarageFieldsStmt(db, args.garageId, updates, versionGuard);
+  if (!update) return { status: 'updated' };
+  const statements: D1PreparedStatement[] = [update];
+  if (args.markSummaryStale) statements.push(markAdminSummaryStaleStmt(db, now.getTime()));
+  const results = await db.batch(statements);
+  if (Number(results[0]?.meta.changes ?? 0) > 0) return { status: 'updated' };
+
+  const latest = await getGarageDoc(db, args.garageId);
+  if (!latest) return { status: 'not-found' };
+  if (!canMutateGarageOwnedData({ isDeleting: latest.isDeleting })) return { status: 'deletion-in-progress' };
+  if (allowRetry) return updateGarageDoor(db, args, false);
+  const error = new Error('GARAGE_UPDATE_CONFLICT') as Error & { statusCode: number };
+  error.statusCode = 409;
+  throw error;
 }
 
-/** Mirrors the fs stale-mark on admin_summary/global (set merge). */
-async function markAdminSummaryStale(db: D1Db, nowMs: number): Promise<void> {
-  const existing = await firstRow(db, "SELECT id FROM admin_summary WHERE id = 'global'");
-  if (!existing) {
-    await db.prepare(
-      "INSERT INTO admin_summary (id, schemaVersion, summaryScope, stale, updatedAt) VALUES ('global', ?, 'admin', 1, ?)"
-    ).bind(MAINTAINED_SUMMARY_VERSION, nowMs).run();
-    return;
-  }
-  await runStmt(
-    db,
-    "UPDATE admin_summary SET stale = 1, schemaVersion = ?, summaryScope = 'admin', updatedAt = ? WHERE id = 'global'",
-    MAINTAINED_SUMMARY_VERSION,
-    nowMs
-  );
+function markAdminSummaryStaleStmt(db: D1Db, nowMs: number): D1PreparedStatement {
+  return db.prepare(
+    `INSERT INTO admin_summary (id, schemaVersion, summaryScope, stale, updatedAt)
+     SELECT 'global', ?, 'admin', 1, ? WHERE changes() = 1
+     ON CONFLICT (id) DO UPDATE SET
+       stale = 1,
+       schemaVersion = excluded.schemaVersion,
+       summaryScope = excluded.summaryScope,
+       updatedAt = excluded.updatedAt`
+  ).bind(MAINTAINED_SUMMARY_VERSION, nowMs);
 }
