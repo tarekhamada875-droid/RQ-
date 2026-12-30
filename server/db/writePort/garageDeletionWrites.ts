@@ -9,7 +9,7 @@
  * completes the job. Bulk PIN deletion still retires the PIN permanently
  * ("used once, never again" — no grace period for entity deletion).
  */
-import { firstRow, runStmt, type D1Db, type Row } from '../repos/rows';
+import { firstRow, runStmt, type D1Db, type D1PreparedStatement, type Row } from '../repos/rows';
 import {
   decideGarageDeletion,
   GARAGE_DELETION_LEASE_MS,
@@ -17,7 +17,7 @@ import {
   type GarageDeletionGarageState,
   type GarageDeletionJobState
 } from '../../domain/garageDeletion';
-import { insertActivityLog } from '../repos/activityLogs';
+import { insertActivityLogStmt } from '../repos/activityLogs';
 import { buildActivityLogEntry } from '../../activityLogWriter';
 
 export type GarageDeletionClaim =
@@ -54,6 +54,30 @@ function jobRowToState(row: Row | null): GarageDeletionJobState {
   };
 }
 
+function guardedDeletionJobUpdateStmt(
+  db: D1Db,
+  garageId: string,
+  claimToken: string,
+  nowMs: number,
+  setClause: string,
+  params: unknown[],
+): D1PreparedStatement {
+  return db.prepare(
+    `UPDATE garage_deletion_jobs SET ${setClause}
+     WHERE id = ? AND status = 'running' AND leaseToken = ?
+       AND (
+         leaseExpiresAt > ?
+         OR (leaseExpiresAt IS NULL AND updatedAt > ?)
+       )`,
+  ).bind(
+    ...params,
+    garageId,
+    claimToken,
+    nowMs,
+    nowMs - GARAGE_DELETION_LEASE_MS,
+  );
+}
+
 async function updateGuardedDeletionJob(
   db: D1Db,
   garageId: string,
@@ -62,21 +86,8 @@ async function updateGuardedDeletionJob(
   setClause: string,
   params: unknown[],
 ): Promise<void> {
-  const changes = await runStmt(
-    db,
-    `UPDATE garage_deletion_jobs SET ${setClause}
-     WHERE id = ? AND status = 'running' AND leaseToken = ?
-       AND (
-         leaseExpiresAt > ?
-         OR (leaseExpiresAt IS NULL AND updatedAt > ?)
-       )`,
-    ...params,
-    garageId,
-    claimToken,
-    nowMs,
-    nowMs - GARAGE_DELETION_LEASE_MS,
-  );
-  if (changes !== 1) throw new Error('GARAGE_DELETION_IN_PROGRESS');
+  const result = await guardedDeletionJobUpdateStmt(db, garageId, claimToken, nowMs, setClause, params).run();
+  if ((result.meta.changes ?? 0) !== 1) throw new Error('GARAGE_DELETION_IN_PROGRESS');
 }
 
 export async function claimGarageDeletionDoor(
@@ -362,35 +373,52 @@ export async function processGarageDeletionStepDoor(
       deletedByUid: actor.uid || null
     }
   });
-  await insertActivityLog(db, {
-    id: auditLogId,
-    garageId,
-    actionType: 'garage_delete',
-    actorUid: actor.uid || null,
-    actorRole: actor.role || 'admin',
-    timestamp: nowMs,
-    expireAt: activityEntry.expireAt instanceof Date ? activityEntry.expireAt.getTime() : Number(activityEntry.expireAt),
-    payload: {
-      garageName: activityEntry.garageName,
-      staffId: activityEntry.staffId,
-      staffName: activityEntry.staffName,
-      plateNumber: activityEntry.plateNumber,
-      amount: activityEntry.amount,
-      details: activityEntry.details
-    }
-  });
-  await runStmt(db, 'DELETE FROM package_sales WHERE garageId = ?', garageId);
-  await runStmt(db, 'DELETE FROM package_requests WHERE garageId = ?', garageId);
-  await runStmt(db, 'DELETE FROM garages WHERE id = ?', garageId);
-  await updateGuardedDeletionJob(
-    db,
-    garageId,
-    claimToken,
-    nowMs,
-    `status = 'completed', phase = 'complete', processedRecords = ?,
-     errorCode = NULL, updatedAt = ?, leaseToken = NULL, leaseExpiresAt = NULL, extraJson = ?`,
-    [processedRecords, nowMs, JSON.stringify({ completedAt: nowMs, completedBy: actor.uid || null })],
-  );
+  const finalizationGuard = `
+    EXISTS (SELECT 1 FROM garage_deletion_jobs WHERE id = ? AND status = 'completed')
+    AND EXISTS (
+      SELECT 1 FROM activity_logs
+      WHERE id = ? AND garageId = ? AND actionType = 'garage_delete'
+    )
+  `;
+  const finalizationGuardParams = [garageId, auditLogId, garageId];
+  const statements: D1PreparedStatement[] = [
+    guardedDeletionJobUpdateStmt(
+      db,
+      garageId,
+      claimToken,
+      nowMs,
+      `status = 'completed', phase = 'complete', processedRecords = ?,
+       errorCode = NULL, updatedAt = ?, leaseToken = NULL, leaseExpiresAt = NULL, extraJson = ?`,
+      [processedRecords, nowMs, JSON.stringify({ completedAt: nowMs, completedBy: actor.uid || null })],
+    ),
+    insertActivityLogStmt(db, {
+      id: auditLogId,
+      garageId,
+      actionType: 'garage_delete',
+      actorUid: actor.uid || null,
+      actorRole: actor.role || 'admin',
+      timestamp: nowMs,
+      expireAt: activityEntry.expireAt instanceof Date ? activityEntry.expireAt.getTime() : Number(activityEntry.expireAt),
+      payload: {
+        garageName: activityEntry.garageName,
+        staffId: activityEntry.staffId,
+        staffName: activityEntry.staffName,
+        plateNumber: activityEntry.plateNumber,
+        amount: activityEntry.amount,
+        details: activityEntry.details
+      }
+    }, { sql: 'changes() = 1', params: [] }),
+    db.prepare(`DELETE FROM package_sales WHERE garageId = ? AND ${finalizationGuard}`)
+      .bind(garageId, ...finalizationGuardParams),
+    db.prepare(`DELETE FROM package_requests WHERE garageId = ? AND ${finalizationGuard}`)
+      .bind(garageId, ...finalizationGuardParams),
+    db.prepare(`DELETE FROM garages WHERE id = ? AND ${finalizationGuard}`)
+      .bind(garageId, ...finalizationGuardParams),
+  ];
+  const results = await db.batch(statements);
+  if (Number(results[0]?.meta.changes ?? 0) !== 1) {
+    throw new Error('GARAGE_DELETION_IN_PROGRESS');
+  }
 
   return {
     status: 'completed',
