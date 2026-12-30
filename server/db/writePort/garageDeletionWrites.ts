@@ -54,6 +54,31 @@ function jobRowToState(row: Row | null): GarageDeletionJobState {
   };
 }
 
+async function updateGuardedDeletionJob(
+  db: D1Db,
+  garageId: string,
+  claimToken: string,
+  nowMs: number,
+  setClause: string,
+  params: unknown[],
+): Promise<void> {
+  const changes = await runStmt(
+    db,
+    `UPDATE garage_deletion_jobs SET ${setClause}
+     WHERE id = ? AND status = 'running' AND leaseToken = ?
+       AND (
+         leaseExpiresAt > ?
+         OR (leaseExpiresAt IS NULL AND updatedAt > ?)
+       )`,
+    ...params,
+    garageId,
+    claimToken,
+    nowMs,
+    nowMs - GARAGE_DELETION_LEASE_MS,
+  );
+  if (changes !== 1) throw new Error('GARAGE_DELETION_IN_PROGRESS');
+}
+
 export async function claimGarageDeletionDoor(
   db: D1Db,
   args: {
@@ -228,7 +253,11 @@ export async function processGarageDeletionStepDoor(
       sweepTotal: SWEEP_TARGETS.length
     };
   }
-  if (job.status !== 'running' || job.leaseToken !== claimToken) {
+  if (
+    job.status !== 'running'
+    || job.leaseToken !== claimToken
+    || !isGarageDeletionClaimActive(jobRowToState(job), nowMs)
+  ) {
     throw new Error('GARAGE_DELETION_IN_PROGRESS');
   }
 
@@ -274,12 +303,14 @@ export async function processGarageDeletionStepDoor(
       );
     }
     const nextProcessedRecords = processedRecords + rows.length;
-    await runStmt(
+    await updateGuardedDeletionJob(
       db,
-      `UPDATE garage_deletion_jobs SET status = 'running', phase = 'deleting', cleanupCollectionIndex = ?,
-         processedRecords = ?, errorCode = NULL, updatedAt = ?, leaseExpiresAt = ?
-       WHERE id = ?`,
-      collectionIndex, nextProcessedRecords, nowMs, nowMs + GARAGE_DELETE_LEASE_MS, garageId
+      garageId,
+      claimToken,
+      nowMs,
+      `status = 'running', phase = 'deleting', cleanupCollectionIndex = ?,
+       processedRecords = ?, errorCode = NULL, updatedAt = ?, leaseExpiresAt = ?`,
+      [collectionIndex, nextProcessedRecords, nowMs, nowMs + GARAGE_DELETE_LEASE_MS],
     );
     return {
       status: 'running',
@@ -292,12 +323,14 @@ export async function processGarageDeletionStepDoor(
   }
 
   if (job.phase !== 'finalizing') {
-    await runStmt(
+    await updateGuardedDeletionJob(
       db,
-      `UPDATE garage_deletion_jobs SET status = 'running', phase = 'finalizing',
-         cleanupCollectionIndex = ?, updatedAt = ?, leaseExpiresAt = ?
-       WHERE id = ?`,
-      SWEEP_TARGETS.length, nowMs, nowMs + GARAGE_DELETE_LEASE_MS, garageId
+      garageId,
+      claimToken,
+      nowMs,
+      `status = 'running', phase = 'finalizing',
+       cleanupCollectionIndex = ?, updatedAt = ?, leaseExpiresAt = ?`,
+      [SWEEP_TARGETS.length, nowMs, nowMs + GARAGE_DELETE_LEASE_MS],
     );
     return { status: 'running', phase: 'finalizing', processedRecords, deletedThisStep: 0, sweepIndex: SWEEP_TARGETS.length, sweepTotal: SWEEP_TARGETS.length };
   }
@@ -349,12 +382,14 @@ export async function processGarageDeletionStepDoor(
   await runStmt(db, 'DELETE FROM package_sales WHERE garageId = ?', garageId);
   await runStmt(db, 'DELETE FROM package_requests WHERE garageId = ?', garageId);
   await runStmt(db, 'DELETE FROM garages WHERE id = ?', garageId);
-  await runStmt(
+  await updateGuardedDeletionJob(
     db,
-    `UPDATE garage_deletion_jobs SET status = 'completed', phase = 'complete', processedRecords = ?,
-       errorCode = NULL, updatedAt = ?, leaseToken = NULL, leaseExpiresAt = NULL, extraJson = ?
-     WHERE id = ?`,
-    processedRecords, nowMs, JSON.stringify({ completedAt: nowMs, completedBy: actor.uid || null }), garageId
+    garageId,
+    claimToken,
+    nowMs,
+    `status = 'completed', phase = 'complete', processedRecords = ?,
+     errorCode = NULL, updatedAt = ?, leaseToken = NULL, leaseExpiresAt = NULL, extraJson = ?`,
+    [processedRecords, nowMs, JSON.stringify({ completedAt: nowMs, completedBy: actor.uid || null })],
   );
 
   return {
