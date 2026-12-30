@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getCairoDateKey } from './cairoDate';
+import { getCairoDateKey, shiftCairoDateKey } from './cairoDate';
 
 const SAMPLES: Array<[string, string]> = [
   ['2026-01-15T00:00:00Z', '2026-01-15'],
@@ -31,5 +31,15 @@ describe('getCairoDateKey', () => {
     expect(getCairoDateKey('not-a-date')).toBe('');
     expect(getCairoDateKey(NaN)).toBe('');
     expect(getCairoDateKey(null)).toBe('');
+  });
+});
+
+describe('shiftCairoDateKey', () => {
+  it('shifts calendar dates across month and leap-year boundaries', () => {
+    expect(shiftCairoDateKey('2026-12-15', -29)).toBe('2026-11-16');
+    expect(shiftCairoDateKey('2024-03-01', -1)).toBe('2024-02-29');
+    expect(shiftCairoDateKey('2026-03-01', -1)).toBe('2026-02-28');
+    expect(shiftCairoDateKey('2026-01-01', 1)).toBe('2026-01-02');
+    expect(shiftCairoDateKey('not-a-date', 1)).toBe('');
   });
 });

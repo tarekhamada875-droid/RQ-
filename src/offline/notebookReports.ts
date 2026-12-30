@@ -10,7 +10,7 @@
  * 30 Cairo days. No stored "today" counters exist to go stale.
  */
 
-import { getCairoDateKey } from '../../shared/domain/cairoDate';
+import { getCairoDateKey, shiftCairoDateKey } from '../../shared/domain/cairoDate';
 import type { NotebookGarageProfile, NotebookStorage } from './types';
 
 export interface NotebookDailyReport {
@@ -48,16 +48,19 @@ export async function notebookDailyReport(storage: NotebookStorage): Promise<Not
 }
 
 export async function notebookMonthlyReport(storage: NotebookStorage): Promise<NotebookMonthlyReport> {
-  const cutoff = Date.now() - MONTHLY_WINDOW_DAYS * 24 * 60 * 60 * 1000;
+  const today = getCairoDateKey(new Date());
+  const cutoff = shiftCairoDateKey(today, -(MONTHLY_WINDOW_DAYS - 1));
   const cars = await storage.listCars();
   const revenuePerDay = new Map<string, number>();
 
   for (const car of cars) {
+    if (car.status !== 'outside') continue;
     const exitMs = car.exitTime;
-    if (typeof exitMs !== 'number' || !Number.isFinite(exitMs) || exitMs < cutoff) continue;
+    if (typeof exitMs !== 'number' || !Number.isFinite(exitMs)) continue;
+    const day = getCairoDateKey(new Date(exitMs));
+    if (!day || day < cutoff) continue;
     const cost = car.totalCost ?? 0;
     if (cost <= 0) continue;
-    const day = getCairoDateKey(new Date(exitMs));
     revenuePerDay.set(day, (revenuePerDay.get(day) ?? 0) + cost);
   }
 

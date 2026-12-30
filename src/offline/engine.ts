@@ -186,6 +186,15 @@ export async function notebookDeleteCar(
     return { ok: false, error: 'CORRECTION_FORBIDDEN' };
   }
   await storage.deleteCar(input.plateRaw);
+  const profile = await storage.getGarageProfile();
+  if (profile && car.status === 'outside') {
+    const cost = Math.max(0, Number(car.totalCost) || 0);
+    await storage.putGarageProfile({
+      ...profile,
+      totalRevenue: Math.max(0, (profile.totalRevenue ?? 0) - cost),
+      totalVehiclesOut: Math.max(0, (profile.totalVehiclesOut ?? 0) - 1)
+    });
+  }
   return { ok: true };
 }
 

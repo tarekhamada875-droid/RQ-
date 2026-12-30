@@ -211,6 +211,20 @@ describe('notebook engine — delete (entrant-only rule)', () => {
     expect(await storage.getCar('ABC123')).toBeNull();
   });
 
+  it('reverses checkout counters when deleting an outside visit', async () => {
+    await seedProfile(storage);
+    await checkIn(storage, 'ABC123');
+    const later = now + 3 * 60 * 60 * 1000;
+    await notebookCheckOut(storage, { plateRaw: 'ABC123', today, actor, now: later });
+
+    const result = await notebookDeleteCar(storage, { plateRaw: 'ABC123', actor, today, now: later });
+
+    expect(result).toEqual({ ok: true });
+    const profile = await storage.getGarageProfile();
+    expect(profile?.totalRevenue).toBe(0);
+    expect(profile?.totalVehiclesOut).toBe(0);
+  });
+
   it('refuses a different account (entityId + role guard, same as the server door)', async () => {
     await seedProfile(storage);
     await checkIn(storage, 'ABC123');

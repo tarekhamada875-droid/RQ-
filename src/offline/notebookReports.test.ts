@@ -3,7 +3,7 @@
  * phone. Every notebook entry is a PAID entry (active subscribers are
  * refused at check-in), so totalCost sums ARE the collected cash.
  */
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryNotebookStorage } from './memoryStorage';
 import { notebookDailyReport, notebookMonthlyReport } from './notebookReports';
 import { setNotebookForTests } from './notebookInstance';
@@ -104,6 +104,23 @@ describe('notebookMonthlyReport', () => {
 
     expect(report.totalRevenue).toBe(100);
     expect(report.daysWithData).toBe(2);
+  });
+
+  it('uses Cairo calendar days and excludes non-outside visits', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-15T12:00:00Z'));
+    try {
+      await storage.putCar(car({ plateNumberRaw: 'old', exitTime: new Date('2026-11-15T12:00:00Z').getTime(), totalCost: 999 }));
+      await storage.putCar(car({ plateNumberRaw: 'cutoff', exitTime: new Date('2026-11-16T12:00:00Z').getTime(), totalCost: 20 }));
+      await storage.putCar(car({ plateNumberRaw: 'today', exitTime: new Date('2026-12-15T12:00:00Z').getTime(), totalCost: 30 }));
+      await storage.putCar(car({ plateNumberRaw: 'inside', exitTime: new Date('2026-12-14T12:00:00Z').getTime(), status: 'inside', totalCost: 500 }));
+
+      const report = await notebookMonthlyReport(storage);
+
+      expect(report).toEqual({ totalRevenue: 50, daysWithData: 2 });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('returns zeros when the notebook is empty', async () => {
