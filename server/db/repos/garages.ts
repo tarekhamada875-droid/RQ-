@@ -3,7 +3,7 @@
  *
  * D1 has no interactive transactions; mutations are single statements.
  */
-import { decodeBool, decodeEpochMs, decodeJson, decodeNumber, decodeString, encodeBool, encodeEpochMs, encodeJson, firstRow, runStmt, type D1Db, type D1PreparedStatement, type D1Guard, type Row } from './rows';
+import { decodeBool, decodeEpochMs, decodeJson, decodeNumber, decodeString, encodeBool, encodeEpochMs, encodeJson, firstRow, type D1Db, type D1PreparedStatement, type D1Guard, type Row } from './rows';
 import { GARAGE_DOC_SPEC, rowToDoc } from '../docShape';
 import { normalizeArabicNameKey } from '../../garageIdentity';
 
@@ -183,9 +183,14 @@ export async function insertGarage(db: D1Db, garage: GarageInsert): Promise<void
  * Only the listed columns are touched; booleans/epochs/objects convert here.
  * `updatedAt` is stamped automatically when the caller does not pass it.
  */
-export async function updateGarageFields(db: D1Db, id: string, fields: Row): Promise<number> {
+export function updateGarageFieldsStmt(
+  db: D1Db,
+  id: string,
+  fields: Row,
+  guard?: D1Guard
+): D1PreparedStatement | null {
   const columnNames = Object.keys(fields);
-  if (columnNames.length === 0) return 0;
+  if (columnNames.length === 0) return null;
   const stamped = { ...fields };
   if (!columnNames.includes('updatedAt')) stamped.updatedAt = Date.now();
 
@@ -195,8 +200,16 @@ export async function updateGarageFields(db: D1Db, id: string, fields: Row): Pro
     assignments.push(`${column} = ?`);
     params.push(convertGarageValue(column, value));
   }
-  params.push(id);
-  return runStmt(db, `UPDATE garages SET ${assignments.join(', ')} WHERE id = ?`, ...params);
+  params.push(id, ...(guard?.params ?? []));
+  const where = guard ? ` AND ${guard.sql}` : '';
+  return db.prepare(`UPDATE garages SET ${assignments.join(', ')} WHERE id = ?${where}`).bind(...params);
+}
+
+export async function updateGarageFields(db: D1Db, id: string, fields: Row): Promise<number> {
+  const statement = updateGarageFieldsStmt(db, id, fields);
+  if (!statement) return 0;
+  const result = await statement.run();
+  return result.meta.changes ?? 0;
 }
 
 export function nameKeyBackfillStmt(db: D1Db, id: string, nameKey: string): D1PreparedStatement {
