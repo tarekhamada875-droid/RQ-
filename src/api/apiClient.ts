@@ -1,7 +1,7 @@
 import { debugRecorder, sanitizeValue } from '../debug/debugRecorder';
 import { getApiUrl } from './apiUrl';
 import { ensureDeviceSession, getDeviceSessionUser, getStoredSessionToken } from '../services/deviceSession';
-import { CANONICAL_SESSION_ID_STORAGE_KEY, LEGACY_APP_SESSION_ID_STORAGE_KEY } from '../utils/storageKeys';
+import { getCanonicalSessionId } from '../utils/sessionId';
 
 // Debug timing source: performance.now where available (monotonic),
 // Date.now fallback for exotic runtimes.
@@ -92,8 +92,9 @@ const inFlightGets = new Map<string, Promise<unknown>>();
 
 function inFlightGetKey(endpoint: string, options: ApiClientOptions): string {
   const uid = getDeviceSessionUser()?.uid || 'anon';
+  const token = getStoredSessionToken() || 'anon';
   const variant = JSON.stringify({ h: options.headers || {}, t: options.timeoutMs ?? null });
-  return `${swrCacheGeneration}|${uid}|${endpoint}|${variant}`;
+  return JSON.stringify([swrCacheGeneration, uid, token, endpoint, variant]);
 }
 
 function startSharedGet<T>(key: string, endpoint: string, options: ApiClientOptions, ttl: number): Promise<T> {
@@ -102,9 +103,10 @@ function startSharedGet<T>(key: string, endpoint: string, options: ApiClientOpti
   // Cache-write guard: a GET that started before a mutation must never
   // populate the cache after that mutation bumped the generation.
   const generationAtStart = swrCacheGeneration;
+  const credentialAtStart = getStoredSessionToken();
   const request = apiFetchOnce<T>(endpoint, options)
     .then((result) => {
-      if (ttl > 0 && swrCacheGeneration === generationAtStart) {
+      if (ttl > 0 && swrCacheGeneration === generationAtStart && credentialAtStart === getStoredSessionToken()) {
         swrCache.set(key, { value: result, storedAt: nowMs(), revalidatedAt: nowMs() });
       }
       return result;
@@ -179,7 +181,7 @@ async function apiFetchOnce<T = Record<string, any>>(endpoint: string, options: 
     : `ui_${Math.random().toString(36).substring(2)}_${Date.now().toString(36)}`;
   headers['X-Operation-ID'] = operationId;
   if (typeof window !== 'undefined') {
-    const sessionId = localStorage.getItem(CANONICAL_SESSION_ID_STORAGE_KEY) || localStorage.getItem(LEGACY_APP_SESSION_ID_STORAGE_KEY);
+    const sessionId = getCanonicalSessionId();
     if (sessionId) headers['X-Session-ID'] = sessionId;
   }
 

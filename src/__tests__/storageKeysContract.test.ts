@@ -6,7 +6,7 @@ const root = process.cwd();
 const catalogPath = join(root, 'src/utils/storageKeys.ts');
 const consumers = [
   ['src/services/deviceSession.ts', '../utils/storageKeys'],
-  ['src/api/apiClient.ts', '../utils/storageKeys'],
+  ['src/utils/sessionId.ts', './storageKeys'],
   ['src/debug/debugRecorder.ts', '../utils/storageKeys'],
   ['src/hooks/useGarageSession/useLogoutFlow.ts', '../../utils/storageKeys'],
 ] as const;
