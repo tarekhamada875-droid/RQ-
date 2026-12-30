@@ -1,6 +1,7 @@
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { listenerTracker } from '../utils/listenerTracker';
+import { SUBSCRIBER_DRAFT_SHOW_MODAL_STORAGE_KEY } from '../utils/storageKeys';
 
 const sessionMocks = vi.hoisted(() => ({
   deviceUser: null as { uid: string } | null,
@@ -272,6 +273,7 @@ describe('useGarageSession Firestore listener lifecycle', () => {
     localStorage.setItem('app_theme', 'dark');
     localStorage.setItem('app_session_id', 'keep-me');
     localStorage.setItem('rq_canonical_session_id', 'session-lifecycle-test');
+    localStorage.setItem(SUBSCRIBER_DRAFT_SHOW_MODAL_STORAGE_KEY, 'true');
 
     const props = createProps();
     const hook = renderHook(() => useGarageSession(props));
@@ -290,6 +292,7 @@ describe('useGarageSession Firestore listener lifecycle', () => {
     expect(localStorage.getItem('app_theme')).toBeNull();
     expect(localStorage.getItem('app_session_id')).toBe('keep-me');
     expect(localStorage.getItem('rq_canonical_session_id')).toBe('session-lifecycle-test');
+    expect(localStorage.getItem(SUBSCRIBER_DRAFT_SHOW_MODAL_STORAGE_KEY)).toBeNull();
     // The device session (and its canonical session id) survives logout.
     expect(sessionMocks.clearDeviceSession).not.toHaveBeenCalled();
 

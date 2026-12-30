@@ -1,8 +1,8 @@
 import { memo } from 'react';
 import { X } from 'lucide-react';
 import { formatPlateNumber } from '../../../utils/plates';
-import { parseDateKey, formatDateKey } from '../../../utils/dates';
 import { getCairoDateKey } from '../../../../shared/domain/cairoDate';
+import { calculateSubscriberRenewalDates, type SubscriberRenewalType } from '../../../../shared/domain/subscriberLifecycle';
 import type { Subscriber } from '../../../types';
 import { ModalShell } from '../../ui/ModalShell';
 
@@ -13,16 +13,11 @@ import { ModalShell } from '../../ui/ModalShell';
  * (week / two_weeks / month) with a dynamic preview of the new end date
  * computed from the subscriber's current end date.
  *
- * Extracted Stage 3 of the structural refactor. Previously this was
- * ~80 lines of inline JSX in SubscriberModals.tsx, plus the two
- * date-parsing helpers (parseDateKey / formatDateKey) at module scope.
- *
- * Audit F-7 (Phase 3, 2026-11-26): the local date-key helpers were deleted
- * and replaced with the shared exports from utils/dates.ts. Same behavior,
- * one definition.
+ * Renewal previews and confirmation use the same subscriber lifecycle
+ * calculation, so both follow the Cairo calendar-date rules.
  */
 
-export type SubscriberRenewType = 'week' | 'two_weeks' | 'month';
+export type SubscriberRenewType = SubscriberRenewalType;
 
 interface SubscriberRenewModalProps {
   isOpen: boolean;
@@ -32,10 +27,10 @@ interface SubscriberRenewModalProps {
   isSubmitting: boolean;
 }
 
-const RENEW_OPTIONS: ReadonlyArray<{ type: SubscriberRenewType; label: string; days: number | null }> = [
-  { type: 'week', label: 'تجديد لمدة أسبوع', days: 7 },
-  { type: 'two_weeks', label: 'تجديد لمدة أسبوعين', days: 14 },
-  { type: 'month', label: 'تجديد لمدة شهر واحد', days: null },
+const RENEW_OPTIONS: ReadonlyArray<{ type: SubscriberRenewType; label: string }> = [
+  { type: 'week', label: 'تجديد لمدة أسبوع' },
+  { type: 'two_weeks', label: 'تجديد لمدة أسبوعين' },
+  { type: 'month', label: 'تجديد لمدة شهر واحد' },
 ];
 
 export const SubscriberRenewModal = memo(function SubscriberRenewModal({
@@ -47,6 +42,8 @@ export const SubscriberRenewModal = memo(function SubscriberRenewModal({
 }: SubscriberRenewModalProps) {
   // Stays mounted while hidden — re-arm Escape/trap/focus on every open.
   if (!isOpen || !subscriber) return null;
+
+  const todayKey = getCairoDateKey();
 
   return (
     <ModalShell
@@ -94,19 +91,11 @@ export const SubscriberRenewModal = memo(function SubscriberRenewModal({
 
           <div className="space-y-3">
             {RENEW_OPTIONS.map((opt) => {
-
-              // Calculate dynamic future expiration date preview
-              const todayKey = getCairoDateKey();
-              const today = parseDateKey(todayKey);
-              const currentEndDate = parseDateKey(subscriber.endDate);
-              const baseDate = currentEndDate >= today ? currentEndDate : today;
-              const previewNewEndDate = new Date(baseDate);
-              if (opt.days) {
-                previewNewEndDate.setDate(previewNewEndDate.getDate() + opt.days);
-              } else {
-                previewNewEndDate.setMonth(previewNewEndDate.getMonth() + 1);
-              }
-              const previewDateStr = formatDateKey(previewNewEndDate);
+              const previewDateStr = calculateSubscriberRenewalDates(
+                subscriber,
+                todayKey,
+                opt.type,
+              )?.endDate ?? '';
 
               return (
                 <button

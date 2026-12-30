@@ -1,7 +1,13 @@
 import React, { useState, useEffect, useRef } from 'react';
 import type { Subscriber, Garage } from '../../../types';
 import { getCleanPlate, getRawPlate } from '../../../utils/plates';
-import { getCairoDateKey } from '../../../../shared/domain/cairoDate';
+import {
+  diffCairoDateKeys,
+  getCairoDateKey,
+  shiftCairoDateKey,
+  shiftCairoDateKeyMonths,
+} from '../../../../shared/domain/cairoDate';
+import { calculateSubscriberRenewalDates } from '../../../../shared/domain/subscriberLifecycle';
 import { getStorage } from '../../../utils/storage';
 import {
   SUBSCRIBER_DRAFT_PLATE_STORAGE_KEY,
@@ -9,7 +15,6 @@ import {
   SUBSCRIBER_DRAFT_PHONE_STORAGE_KEY,
   SUBSCRIBER_DRAFT_SHOW_MODAL_STORAGE_KEY,
 } from '../../../utils/storageKeys';
-import { parseDateKey, formatDateKey } from '../../../utils/dates';
 import { useAsyncAction } from '../../../hooks/useAsyncAction';
 import { localSubscriberErrorMessage, localSubscriberService } from '../../../offline/subscriberService';
 
@@ -20,6 +25,13 @@ const DRAFT_PERSIST_DEBOUNCE_MS = 400;
 
 
 type Duration = '1w' | '2w' | '1m' | 'custom';
+
+const endDateForDuration = (startDate: string, duration: Duration): string => {
+  if (duration === '1w') return shiftCairoDateKey(startDate, 7);
+  if (duration === '2w') return shiftCairoDateKey(startDate, 14);
+  if (duration === '1m') return shiftCairoDateKeyMonths(startDate, 1);
+  return '';
+};
 
 type ToastFn = (msg: string, type?: 'success' | 'error' | 'info') => void;
 
@@ -33,9 +45,8 @@ type ToastFn = (msg: string, type?: 'success' | 'error' | 'info') => void;
 export function useSubscriberForm(
   garage: Garage,
   showToast: ToastFn,
-  onFormClose: () => void,
 ) {
-  const [showAddModal, setShowAddModal] = useState(false);
+  const [showAddModal, setShowAddModal] = useState(() => getStorage(SUBSCRIBER_DRAFT_SHOW_MODAL_STORAGE_KEY, false));
   const [editingSubscriber, setEditingSubscriber] = useState<Subscriber | null>(null);
   const [showRenewModal, setShowRenewModal] = useState(false);
   const [activeSubscriberForRenew, setActiveSubscriberForRenew] = useState<Subscriber | null>(null);
@@ -48,11 +59,7 @@ export function useSubscriberForm(
   const [ownerName, setOwnerName] = useState(() => getStorage(SUBSCRIBER_DRAFT_NAME_STORAGE_KEY, ''));
   const [phone, setPhone] = useState(() => getStorage(SUBSCRIBER_DRAFT_PHONE_STORAGE_KEY, ''));
   const [startDate, setStartDate] = useState(getCairoDateKey);
-  const [endDate, setEndDate] = useState(() => {
-    const nextMonth = parseDateKey(getCairoDateKey());
-    nextMonth.setMonth(nextMonth.getMonth() + 1);
-    return formatDateKey(nextMonth);
-  });
+  const [endDate, setEndDate] = useState(() => endDateForDuration(getCairoDateKey(), '1m'));
   const [selectedDuration, setSelectedDuration] = useState<Duration>('1m');
 
   const { isLoading: isSubmitting, run: runSubmitAction } = useAsyncAction();
@@ -64,19 +71,9 @@ export function useSubscriberForm(
 
   // Duration → endDate auto-sync
   useEffect(() => {
-    if (selectedDuration === '1w') {
-      const d = parseDateKey(startDate);
-      d.setDate(d.getDate() + 7);
-      setEndDate(formatDateKey(d));
-    } else if (selectedDuration === '2w') {
-      const d = parseDateKey(startDate);
-      d.setDate(d.getDate() + 14);
-      setEndDate(formatDateKey(d));
-    } else if (selectedDuration === '1m') {
-      const d = parseDateKey(startDate);
-      d.setMonth(d.getMonth() + 1);
-      setEndDate(formatDateKey(d));
-    }
+    if (selectedDuration === 'custom') return;
+    const nextEndDate = endDateForDuration(startDate, selectedDuration);
+    if (nextEndDate) setEndDate(nextEndDate);
   }, [startDate, selectedDuration]);
 
   // Close keyboard on outside click
@@ -104,8 +101,8 @@ export function useSubscriberForm(
   // Pre-PR-I: 3 localStorage.setItem calls on every keystroke. Post-PR-I:
   // writes are batched into a single timer that fires 400ms after the
   // last keystroke. The timer is cleared on unmount to prevent writes
-  // after the component is gone. clearDraft() + sub_show_modal writer
-  // (L114-116) are preserved unchanged.
+  // after the component is gone. Draft fields and the add-modal flag use
+  // the canonical storage keys.
   useEffect(() => {
     if (!editingSubscriber) {
       const timer = setTimeout(() => {
@@ -127,11 +124,14 @@ export function useSubscriberForm(
 
   useEffect(() => {
     try {
-      localStorage.setItem(SUBSCRIBER_DRAFT_SHOW_MODAL_STORAGE_KEY, String(showAddModal));
+      localStorage.setItem(
+        SUBSCRIBER_DRAFT_SHOW_MODAL_STORAGE_KEY,
+        String(showAddModal && !editingSubscriber),
+      );
     } catch {
       // Storage blocked — the modal-open flag simply doesn't persist.
     }
-  }, [showAddModal]);
+  }, [showAddModal, editingSubscriber]);
 
   const clearDraft = () => {
     try {
@@ -167,10 +167,8 @@ export function useSubscriberForm(
     setPhone('');
     clearDraft();
     const today = getCairoDateKey();
-    const nextMonth = parseDateKey(today);
-    nextMonth.setMonth(nextMonth.getMonth() + 1);
     setStartDate(today);
-    setEndDate(formatDateKey(nextMonth));
+    setEndDate(endDateForDuration(today, '1m'));
     setSelectedDuration('1m');
     setIsPlateFocused(true);
     setShowAddModal(true);
@@ -185,21 +183,14 @@ export function useSubscriberForm(
     setEndDate(s.endDate);
     setIsPlateFocused(false);
 
-    try {
-      const start = parseDateKey(s.startDate);
-      const end = parseDateKey(s.endDate);
-      const diffTime = end.getTime() - start.getTime();
-      const diffDays = Math.round(diffTime / (1000 * 60 * 60 * 24));
-      if (diffDays === 7) {
-        setSelectedDuration('1w');
-      } else if (diffDays === 14) {
-        setSelectedDuration('2w');
-      } else if (diffDays >= 28 && diffDays <= 32) {
-        setSelectedDuration('1m');
-      } else {
-        setSelectedDuration('custom');
-      }
-    } catch {
+    const diffDays = diffCairoDateKeys(s.startDate, s.endDate);
+    if (diffDays === 7) {
+      setSelectedDuration('1w');
+    } else if (diffDays === 14) {
+      setSelectedDuration('2w');
+    } else if (diffDays !== null && diffDays >= 28 && diffDays <= 32) {
+      setSelectedDuration('1m');
+    } else {
       setSelectedDuration('custom');
     }
 
@@ -215,24 +206,12 @@ export function useSubscriberForm(
     if (!activeSubscriberForRenew) return;
 
     await runSubmitAction(async () => {
-      const todayKey = getCairoDateKey();
-      const today = parseDateKey(todayKey);
-      const currentEndDate = parseDateKey(activeSubscriberForRenew.endDate);
-      const baseDate = currentEndDate >= today ? currentEndDate : today;
-
-      const newEndDate = new Date(baseDate);
-      if (type === 'week') {
-        newEndDate.setDate(newEndDate.getDate() + 7);
-      } else if (type === 'two_weeks') {
-        newEndDate.setDate(newEndDate.getDate() + 14);
-      } else {
-        newEndDate.setMonth(newEndDate.getMonth() + 1);
-      }
-
-      const newDates = {
-        startDate: currentEndDate >= today ? activeSubscriberForRenew.startDate : todayKey,
-        endDate: formatDateKey(newEndDate),
-      };
+      const newDates = calculateSubscriberRenewalDates(
+        activeSubscriberForRenew,
+        getCairoDateKey(),
+        type,
+      );
+      if (!newDates) throw new Error('INVALID_SUBSCRIBER_DATE_RANGE');
 
       await localSubscriberService.renew(garage.id, activeSubscriberForRenew.id, newDates);
 
@@ -288,7 +267,6 @@ export function useSubscriberForm(
       setOwnerName('');
       setPhone('');
       setShowAddModal(false);
-      onFormClose();
     }, (error: unknown) => {
       showToast(localSubscriberErrorMessage(error), 'error');
     });

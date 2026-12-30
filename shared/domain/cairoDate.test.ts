@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { getCairoDateKey, shiftCairoDateKey } from './cairoDate';
+import {
+  diffCairoDateKeys,
+  getCairoDateKey,
+  shiftCairoDateKey,
+  shiftCairoDateKeyMonths,
+} from './cairoDate';
 
 const SAMPLES: Array<[string, string]> = [
   ['2026-01-15T00:00:00Z', '2026-01-15'],
@@ -41,5 +46,22 @@ describe('shiftCairoDateKey', () => {
     expect(shiftCairoDateKey('2026-03-01', -1)).toBe('2026-02-28');
     expect(shiftCairoDateKey('2026-01-01', 1)).toBe('2026-01-02');
     expect(shiftCairoDateKey('not-a-date', 1)).toBe('');
+  });
+});
+
+describe('Cairo calendar-date arithmetic', () => {
+  it('shifts months using calendar dates rather than local time', () => {
+    expect(shiftCairoDateKeyMonths('2026-01-15', 1)).toBe('2026-02-15');
+    expect(shiftCairoDateKeyMonths('2024-02-15', 12)).toBe('2025-02-15');
+    expect(shiftCairoDateKeyMonths('2026-03-01', -1)).toBe('2026-02-01');
+    expect(shiftCairoDateKeyMonths('2026-01-31', 1)).toBe('2026-03-03');
+    expect(shiftCairoDateKeyMonths('not-a-date', 1)).toBe('');
+  });
+
+  it('measures whole Cairo calendar days across DST transitions', () => {
+    expect(diffCairoDateKeys('2026-03-01', '2026-03-08')).toBe(7);
+    expect(diffCairoDateKeys('2026-10-25', '2026-11-01')).toBe(7);
+    expect(diffCairoDateKeys('2026-11-01', '2026-11-01')).toBe(0);
+    expect(diffCairoDateKeys('not-a-date', '2026-11-01')).toBeNull();
   });
 });

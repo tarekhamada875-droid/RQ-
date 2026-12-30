@@ -1,8 +1,7 @@
 import { memo, useCallback, useMemo, useRef } from 'react';
 import { Users, Plus, Search, ChevronRight } from 'lucide-react';
 import { Garage, Subscriber } from '../../types';
-import { getCairoDateKey } from '../../../shared/domain/cairoDate';
-import { parseDateKey } from '../../utils/dates';
+import { diffCairoDateKeys, getCairoDateKey } from '../../../shared/domain/cairoDate';
 import { arabicDaysAfter } from '../../utils/arabicPlurals';
 import { SubscriberModals } from './SubscriberModals';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
@@ -78,12 +77,12 @@ export const SubscribersView = memo(({ garage, onClose, showToast }: Subscribers
     setSearchQuery,
   } = useSubscriberList(garage.id);
 
-  const form = useSubscriberForm(garage, showToast, () => {});
+  const form = useSubscriberForm(garage, showToast);
 
   // Day-granular today reference. Only the calendar day matters for status,
   // so this recomputes at most once per day (not per render — the string is
   // stable across renders within the same day).
-  const todayDateObj = useMemo(() => parseDateKey(getCairoDateKey()), []);
+  const todayKey = useMemo(() => getCairoDateKey(), []);
 
   // Cached per endDate string so the `status` prop handed to SubscriberCard is
   // referentially stable across renders. Without this, the ≤3-days branch
@@ -95,12 +94,10 @@ export const SubscribersView = memo(({ garage, onClose, showToast }: Subscribers
     const cached = statusCacheRef.current.get(endStr);
     if (cached) return cached;
 
-    const end = parseDateKey(endStr);
-    const diffTime = end.getTime() - todayDateObj.getTime();
-    const diffDays = Math.ceil(diffTime / 86400000);
+    const diffDays = diffCairoDateKeys(todayKey, endStr);
 
     let status: SubscriberStatus;
-    if (diffDays < 0) status = STATUS_EXPIRED;
+    if (diffDays === null || diffDays < 0) status = STATUS_EXPIRED;
     else if (diffDays === 0) status = STATUS_EXPIRES_TODAY;
     else if (diffDays <= 3)
       status = {
@@ -114,7 +111,7 @@ export const SubscribersView = memo(({ garage, onClose, showToast }: Subscribers
 
     statusCacheRef.current.set(endStr, status);
     return status;
-  }, [todayDateObj]);
+  }, [todayKey]);
 
   return (
     <div className="fixed inset-0 bg-[#f3eee5] dark:bg-slate-950 z-[100] flex flex-col pt-safe px-safe overflow-hidden screen-slide" dir="rtl">
