@@ -84,7 +84,7 @@ export const garageService = {
   },
 
   // BFF refresh (Phase 5): the current-garage doc is polled from the Worker
-  // (GET /api/garages/:id) instead of a live Firestore onSnapshot. Same
+  // (GET /api/garages/:id) on a fixed cadence. Same
   // callback contract as before, with metadata always reporting a fresh
   // fetch (fromCache: false, hasPendingWrites: false — nothing is written
   // through this path). Null is still delivered when the Worker answers

@@ -1,8 +1,8 @@
 /**
- * Garage feed listener + initial sync gate — the single Firestore listener on
- * garages/{id} for garage-owner sessions, the cache-first open gate, the
- * account-revoked detection, and the 10-second fallback timeout. Split from
- * the original useGarageSync.ts (F1, pure moves).
+ * Garage profile feed + initial sync gate — the garage-owner profile feed
+ * from the Worker API, the initial-sync open gate, the account-revoked
+ * detection, and the 10-second fallback timeout. Split from the original
+ * useGarageSync.ts (F1, pure moves).
  */
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { Garage } from '../../types';
@@ -24,11 +24,10 @@ export function useGarageFeed({
   onAccountRevoked,
 }: UseGarageFeedProps) {
   // ── Initial sync gate (cache-first, perf audit 2026-11-28) ──────────
-  // The dashboard renders as soon as the garage listener delivers its
-  // FIRST snapshot — cached OR fresh. IndexedDB persistence is enabled
-  // (firebase.ts persistentLocalCache), so a cached snapshot represents
-  // valid data from the user's own previous session on this device.
-  // The fresh snapshot upgrades state in the background.
+  // The dashboard renders as soon as the garage profile feed delivers its
+  // FIRST data — cached OR fresh. Locally persisted data represents valid
+  // data from the user's own previous session on this device.
+  // Fresh data upgrades state in the background.
   //
   // History: the gate originally waited for a FRESH (non-cached) snapshot
   // to prevent stale cached data from clobbering optimistic UI writes
@@ -45,17 +44,16 @@ export function useGarageFeed({
   // different listeners and are not affected.
   //
   // RESUME PERF (stale-tab reopen audit 2026-11-17): the garage-view
-  // listener now attaches as soon as the identity is known (restored
+  // feed now attaches as soon as the identity is known (restored
   // localStorage garage + auth ready) instead of after the server session
   // claim. On the owner's 9h-idle reopen that moved first-snapshot
   // delivery INTO the claim's own latency window (token refresh + validate)
   // instead of after it, so the gate is bounded by the claim alone. The
-  // Firestore rules for garages/{id} are satisfied by the same
-  // server-written garage_sessions doc the claim refreshes — still active
-  // on a reopen (24h timeout). If the claim ultimately fails
+  // The feed uses the same server-written garage_sessions doc the claim
+  // refreshes — still active on a reopen (24h timeout). If the claim ultimately fails
   // (occupied/kicked/expired), the same logout flow that always handled it
-  // fires, and this listener is torn down by the identity change; a
-  // permission-denied listener is console noise, never rendered content.
+  // fires, and this feed is torn down by the identity change; a failed
+  // feed request is console noise, never rendered content.
   const [isInitialSyncComplete, setIsInitialSyncComplete] = useState(false);
   const garageFirstSnapshotReceivedRef = useRef(false);
   const initialSyncTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -161,7 +159,7 @@ export function useGarageFeed({
       setIsInitialSyncComplete(true);
     }
 
-    // 10-second safety timeout: if Firestore cannot deliver a fresh snapshot
+    // 10-second safety timeout: if the Worker cannot deliver a fresh profile
     // (e.g. flaky network at reopen), unlock the dashboard anyway so the user
     // is not permanently blocked from working. (Moved here from the retired
     // active-vehicles listener, 2026-11-23.)

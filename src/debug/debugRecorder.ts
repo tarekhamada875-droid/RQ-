@@ -2,8 +2,8 @@
  * RQ Debug Recorder — the app's "black box".
  *
  * Owner request (2026-11-17): "debugging on literally everything". While this
- * instrumentation is active, every API call, global error, Firestore listener
- * registration, navigation and environment change is recorded into an
+ * instrumentation is active, every API call, global error, navigation and
+ * environment change is recorded into an
  * in-memory ring buffer that is periodically mirrored to localStorage. The
  * owner can then download one JSON debug file from the on-screen button and
  * hand it back for audit (correctness, wiring, latency, payload bloat).
@@ -268,11 +268,11 @@ class DebugRecorder {
   /**
    * AUDIT EXTENSION (2026-11-19): Auth + session-coordinator event helpers.
    *
-   * These cover the Firebase Auth + session-coordinator pipeline that lives
-   * outside apiFetch — signInAnonymously, getIdToken, onAuthStateChanged,
-   * claimEntitySession, the runCoordinator state machine. Without these the
-   * recorder could only see apiFetch traffic; a hung Firebase Auth call
-   * produced a debug file with zero events past boot, leaving the hang
+   * These cover the auth + session-coordinator pipeline that lives outside
+   * apiFetch — device-session bootstrap, claimEntitySession, the
+   * runCoordinator state machine. Without these the recorder could only see
+   * apiFetch traffic; a hung auth call produced a debug file with zero events
+   * past boot, leaving the hang
    * invisible (owner incident 2026-11-19, rq-debug-2026-11-19-16-26-39.json).
    *
    * Both helpers stamp `msSinceBoot` so a stuck phase is immediately visible

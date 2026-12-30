@@ -102,9 +102,8 @@ export const claimEntitySession = async ({ role, entityId, sessionId, uid, pin }
 
   // 1. Authoritative server validation. A session claimed server-side by
   // verify-pin moments ago validates here without a second write. A confirmed
-  // invalid result must never fall through to browser writes: a matching
-  // legacy session document can still permit heartbeat-only Firestore
-  // updates even though the Worker has explicitly rejected the session.
+  // invalid result must never fall through to browser writes, even if a
+  // locally stored session would otherwise still look valid.
   let serverConfirmedInvalid = false;
   try {
     if (await validateOrRefreshSessionOnServer(uid, sessionId, role, entityId)) {

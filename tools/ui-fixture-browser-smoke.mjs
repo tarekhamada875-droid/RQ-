@@ -40,7 +40,6 @@ const harnessEnv = {
   VITE_RQ_EMULATOR_HOST: '127.0.0.1',
   VITE_RQ_EMULATOR_PROJECT_ID: projectId,
   VITE_RQ_AUTH_EMULATOR_PORT: '9099',
-  VITE_RQ_FIRESTORE_EMULATOR_PORT: '8080',
   PORT: String(appPort),
 };
 

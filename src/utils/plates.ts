@@ -19,7 +19,7 @@ export { normalizeDigits, normalizePhone };
  * counter, rate displays) so garage attendants see the same digits they see on
  * real Egyptian license plates — no mental translation needed.
  *
- * The data layer (Firestore, Worker API, PINs, phones, money) stays Western.
+ * The data layer (Worker API, PINs, phones, money) stays Western.
  * Conversion is purely display-time. The reverse operation is `normalizeDigits`.
  *
  * Passes through non-digit characters unchanged (Arabic letters, punctuation,

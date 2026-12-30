@@ -7,9 +7,8 @@ import type { DateLike } from '../../shared/domain/dateInput';
 export type { DateInput, DateLike } from '../../shared/domain/dateInput';
 
 // Dates arrive as ISO strings or plain {seconds,nanoseconds} JSON from the
-// Worker (BFF #926-#934) — the client no longer bundles the Firestore SDK, so
-// Timestamp instances are handled structurally (toDate/seconds) instead of
-// via an instanceof check.
+// Worker (BFF #926-#934), so timestamp-like values are handled structurally
+// (toDate/seconds) instead of via an instanceof check.
 export const safeDate = (date: unknown): Date => {
   if (!date) return new Date();
   if (date instanceof Date) {
@@ -19,7 +18,7 @@ export const safeDate = (date: unknown): Date => {
     const like = date as DateLike;
     if (typeof like.toDate === 'function') return like.toDate();
 
-    // Handle Firestore internal object structure if passed directly
+    // Handle a timestamp-like {seconds, nanoseconds} object if passed directly
     const seconds = like.seconds;
     if (typeof seconds === 'number') {
       const millis = seconds * 1000 + Math.floor((like.nanoseconds || 0) / 1000000);

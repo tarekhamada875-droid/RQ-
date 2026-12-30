@@ -4,11 +4,10 @@
  */
 
 /**
- * Union type for Firestore timestamp values as they arrive in the client.
+ * Union of timestamp shapes accepted by the client's date helpers.
  *
- * Firestore can deliver timestamps in several shapes depending on the SDK
- * version, whether the value was read via `onSnapshot` vs `getDoc`, and
- * whether it was serialized through the Worker API (which returns ISO strings).
+ * Values can arrive as a Date, ISO string, epoch millis, or a timestamp-like
+ * object ({ seconds, nanoseconds } / { toDate() }) from the Worker API.
  *
  * The runtime safety net is `safeDate()` in `utils/dates.ts` — it handles
  * all of these shapes and never throws. This type exists so TypeScript can
@@ -139,7 +138,7 @@ export interface Vehicle {
   garageId: string;
   status: 'inside' | 'outside';
   totalCost?: number;
-  staffId?: string | null; // Stable entrant entity ID, not the Firebase UID
+  staffId?: string | null; // Stable entrant entity ID, not an identity-provider UID
   staffName?: string;
   enteredByEntityId?: string | null;
   enteredByRole?: 'admin' | 'garage' | null;

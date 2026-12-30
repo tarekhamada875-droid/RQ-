@@ -13,7 +13,7 @@ import type { Vehicle } from '../../types';
  * login plus a read per change. Re-adding it to power instant lookup would
  * reverse that measured-cost decision. The echo instead reuses data the
  * Worker already returns in the check-in/check-out responses, so it costs
- * ZERO extra Firestore reads.
+ * ZERO extra network reads.
  *
  * Sources of truth, in order:
  *   1. Worker-confirmed check-in  → markCheckedIn (server vehicle payload,

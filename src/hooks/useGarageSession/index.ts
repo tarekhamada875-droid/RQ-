@@ -3,7 +3,7 @@
  * useGarageSession.ts (F1, pure moves, zero logic edits). One module per
  * cluster:
  *   - storedEntity.ts     persisted-entity validation (module helper)
- *   - useAuthListener.ts  Firebase auth state listener + 4.5s fallback
+ *   - useAuthListener.ts  auth state listener + 4.5s fallback
  *   - useLogoutFlow.ts    logout cluster (confirm modal, release, purge,
  *                         api-session-expired listener)
  *   - sessionWatchdog.ts  coordinator-stuck observer
@@ -281,7 +281,7 @@ export function useGarageSession({
       let lastHeartbeatTime = Date.now();
       const sendHeartbeat = async () => {
         if (!activeRole || !activeEntityId || !getDeviceSessionUser()) return;
-        // Skip heartbeat when tab is inactive/minimized to save Firebase Spark write quota
+        // Skip heartbeat when tab is inactive/minimized to save Worker write quota
         if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
         try {
           const refreshResult = await refreshEntitySession({
@@ -293,7 +293,7 @@ export function useGarageSession({
           if (!isMounted) return;
           if (refreshResult === false) {
             // The server explicitly confirmed revocation. Do not leave a
-            // protected screen active until a later Firestore request fails.
+            // protected screen active until a later server request fails.
             showLogoutToastOnce('تم تسجيل خروجك من جهاز آخر');
             handleLogout(true);
             return;
@@ -313,7 +313,7 @@ export function useGarageSession({
         }
       };
 
-      // Each heartbeat costs Firestore writes on the Worker. The session timeout is
+      // Each heartbeat costs a Worker write. The session timeout is
       // 24h, so a 60-minute interval (24 heartbeats/session) is more than enough to
       // keep it fresh. The heartbeat writes the device session doc + session_index
       // (root session docs are retired server-side, #937; entity docs are never
@@ -334,7 +334,8 @@ export function useGarageSession({
         document.addEventListener('visibilitychange', visibilityHandler);
       }
 
-      // BFF session guard (Phase 6): no direct Firestore entity listener.
+      // BFF session guard (Phase 6): no direct entity listener — revoked or
+      // deleted accounts are caught by server session validation instead.
       // The guard's remaining job — detecting a deleted/disabled account —
       // is fully covered server-side: validate-or-refresh-session checks
       // entity EXISTENCE and answers SESSION_REVOKED, which the hourly
