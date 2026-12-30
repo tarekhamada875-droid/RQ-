@@ -6,7 +6,8 @@
  */
 import { requireWorkerAuth } from './sessionInfrastructure';
 import { ValidationError, validateNewPin } from './validation';
-import { checkPinAvailabilityAcrossAllD1, saveEntityPinD1 } from './db/writePort/pinRepo';
+import { checkPinAvailabilityAcrossAllD1, planEntityPinSaveD1 } from './db/writePort/pinRepo';
+import { andGuards, firstRow, type D1Guard } from './db/repos/rows';
 import { getSessionTokenSecret } from './sessionTokens';
 import { checkWorkerPinRateLimit, resetWorkerPinRateLimit } from './workerPinRateLimiter';
 import { canUpdateEntityPin } from './domain/authorization';
@@ -24,11 +25,14 @@ export function registerPeoplePinRoutes(app: WorkerApp): void {
       }
 
       const normNewPin = validateNewPin(newPin, 'newPin');
+      const notFoundError = entityType === 'garages' ? 'GARAGE_NOT_FOUND' : 'DELEGATE_NOT_FOUND';
 
       let pinProbeLimit: { allowed: true } | { allowed: false; resetAt?: number; bucket?: string } | null = null;
       const limiterNamespace = c.env?.PIN_RATE_LIMITER;
+      const isProduction = String(c.env?.ENVIRONMENT || '').trim() === 'production';
       if (!limiterNamespace) {
-        console.warn('[Worker People] PIN_RATE_LIMITER binding missing — update-pin probe is running WITHOUT rate limiting (acceptable in dev/test only)');
+        if (isProduction) return c.json({ success: false, error: 'RATE_LIMITER_UNAVAILABLE' }, 503);
+        console.warn('[Worker People] PIN_RATE_LIMITER binding missing — update-pin probe is running WITHOUT rate limiting (development/test only)');
       } else {
         try {
           pinProbeLimit = await checkWorkerPinRateLimit(
@@ -63,11 +67,32 @@ export function registerPeoplePinRoutes(app: WorkerApp): void {
           takenBy: { name: user?.role === 'admin' ? (pinCheckD1.name || '') : '', role: pinCheckD1.role }
         }, 409);
       }
-      // B1 (2026-12-10): fingerprint the new PIN at set time so its next
-      // login takes the fast path immediately.
-      await saveEntityPinD1(d1, entityType, entityId, normNewPin, getSessionTokenSecret(c.env));
-      // The D1 entities carry no pin columns — only the updatedAt bump applies.
-      await d1.prepare(`UPDATE ${entityType} SET updatedAt = ? WHERE id = ?`).bind(Date.now(), entityId).run();
+      const entity = await firstRow(d1, `SELECT * FROM ${entityType} WHERE id = ?`, entityId);
+      if (!entity) return c.json({ success: false, error: notFoundError }, 404);
+      const now = Date.now();
+      const versionGuard: D1Guard = {
+        sql: `EXISTS (SELECT 1 FROM ${entityType} WHERE id = ? AND updatedAt IS ?)`,
+        params: [entityId, entity.updatedAt ?? null],
+      };
+      const pinPlan = await planEntityPinSaveD1(d1, entityType, entityId, normNewPin, getSessionTokenSecret(c.env), {
+        now,
+        guard: versionGuard,
+        afterGuard: { sql: 'changes() = 1', params: [] },
+      });
+      const updateGuard = andGuards(versionGuard, pinPlan.ownershipGuard);
+      const update = d1.prepare(
+        `UPDATE ${entityType} SET updatedAt = ? WHERE id = ? AND ${updateGuard?.sql ?? '1 = 0'}`
+      ).bind(now, entityId, ...(updateGuard?.params ?? []));
+      const results = await d1.batch([
+        ...pinPlan.before,
+        update,
+        ...pinPlan.after,
+      ]);
+      if (Number(results[pinPlan.before.length]?.meta.changes ?? 0) !== 1) {
+        const latest = await firstRow(d1, `SELECT id FROM ${entityType} WHERE id = ?`, entityId);
+        if (!latest) return c.json({ success: false, error: notFoundError }, 404);
+        return c.json({ success: false, error: 'ENTITY_UPDATE_CONFLICT' }, 409);
+      }
       // Reset the PIN rate limiter on success — mirrors pinAuth.ts and adminPin.ts.
       // Without this, an admin renaming several PINs can throttle their own next login.
       if (limiterNamespace) {
@@ -80,9 +105,11 @@ export function registerPeoplePinRoutes(app: WorkerApp): void {
         return c.json({ success: false, error: `INVALID_NEW_PIN: ${e.message}` }, e.statusCode);
       }
       // PR M10: unified PIN-conflict contract — both events return 409 with
-      // the machine code, never a raw 500. saveEntityPinD1 throws
-      // 'PIN_PREVIOUSLY_USED' when the PIN is in retired_pins (defense-in-
-      // depth behind the pre-check above).
+      // the machine code, never a raw 500. planEntityPinSaveD1 throws these
+      // errors when a concurrent write changes PIN ownership or retirement.
+      if ((e as ErrorLike | null | undefined)?.message === 'PIN_ALREADY_TAKEN') {
+        return c.json({ success: false, error: 'PIN_ALREADY_TAKEN' }, 409);
+      }
       if ((e as ErrorLike | null | undefined)?.message === 'PIN_PREVIOUSLY_USED') {
         return c.json({ success: false, error: 'PIN_PREVIOUSLY_USED' }, 409);
       }

@@ -96,4 +96,41 @@ describe('Phase 3 completion — people update-pin (D1-only)', () => {
     expect(res.success).toBe(false);
     expect(['PIN_ALREADY_TAKEN', 'PIN_PREVIOUSLY_USED']).toContain(res.error);
   });
+
+  it('rejects a missing entity without creating PIN rows', async () => {
+    const db = createTestD1();
+    d1State.db = db;
+    const response = await api.fetch(new Request('http://localhost/api/people/update-pin', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer valid-admin-token', 'content-type': 'application/json' },
+      body: JSON.stringify({ entityType: 'garages', entityId: 'missing-garage', newPin: '55667' }),
+    }), workerEnv);
+
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({ success: false, error: 'GARAGE_NOT_FOUND' });
+    expect(Number((await db.prepare('SELECT COUNT(*) AS n FROM private_pins').first())?.n ?? 0)).toBe(0);
+    expect(Number((await db.prepare('SELECT COUNT(*) AS n FROM pin_reservations').first())?.n ?? 0)).toBe(0);
+  });
+
+  it('does not leave PIN rows when the entity is deleted before the batch', async () => {
+    const db = createTestD1();
+    await seedD1(db, {});
+    d1State.db = db;
+    const originalBatch = db.batch.bind(db);
+    db.batch = async (statements) => {
+      await db.prepare('DELETE FROM garages WHERE id = ?').bind('g1').run();
+      return originalBatch(statements);
+    };
+
+    const response = await api.fetch(new Request('http://localhost/api/people/update-pin', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer valid-admin-token', 'content-type': 'application/json' },
+      body: JSON.stringify({ entityType: 'garages', entityId: 'g1', newPin: '55667' }),
+    }), workerEnv);
+
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({ success: false, error: 'GARAGE_NOT_FOUND' });
+    expect(Number((await db.prepare('SELECT COUNT(*) AS n FROM private_pins').first())?.n ?? 0)).toBe(0);
+    expect(Number((await db.prepare('SELECT COUNT(*) AS n FROM pin_reservations').first())?.n ?? 0)).toBe(0);
+  });
 });

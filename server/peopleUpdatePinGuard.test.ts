@@ -8,7 +8,7 @@ vi.mock('./sessionInfrastructure', () => ({
 }));
 vi.mock('./db/writePort/pinRepo', () => ({
   checkPinAvailabilityAcrossAllD1: vi.fn(),
-  saveEntityPinD1: vi.fn(),
+  planEntityPinSaveD1: vi.fn(),
 }));
 vi.mock('./workerPinRateLimiter', () => ({
   checkWorkerPinRateLimit: vi.fn(),
@@ -16,7 +16,7 @@ vi.mock('./workerPinRateLimiter', () => ({
 }));
 
 import { registerPeoplePinRoutes } from './peoplePinRoutes';
-import { checkPinAvailabilityAcrossAllD1, saveEntityPinD1 } from './db/writePort/pinRepo';
+import { checkPinAvailabilityAcrossAllD1, planEntityPinSaveD1 } from './db/writePort/pinRepo';
 import { checkWorkerPinRateLimit, resetWorkerPinRateLimit } from './workerPinRateLimiter';
 
 afterEach(() => vi.clearAllMocks());
@@ -73,6 +73,17 @@ describe('POST /api/people/update-pin — probe guard (audit 2026-11-21)', () =>
     expect(checkPinAvailabilityAcrossAllD1).toHaveBeenCalled();
   });
 
+  it('fails closed when production has no limiter binding', async () => {
+    const handler = createHarness();
+
+    const response = await handler(buildContext({ role: 'garage', uid: 'u1', entityId: 'garage-1' }, { DB: { fake: true }, ENVIRONMENT: 'production' }));
+
+    expect(response.status).toBe(503);
+    expect(response.data.error).toBe('RATE_LIMITER_UNAVAILABLE');
+    expect(checkWorkerPinRateLimit).not.toHaveBeenCalled();
+    expect(checkPinAvailabilityAcrossAllD1).not.toHaveBeenCalled();
+  });
+
   it('returns 429 when the limiter denies the probe', async () => {
     const handler = createHarness();
     vi.mocked(checkWorkerPinRateLimit).mockResolvedValue({ allowed: false, resetAt: 12345, bucket: 'ip' });
@@ -112,10 +123,19 @@ describe('POST /api/people/update-pin — probe guard (audit 2026-11-21)', () =>
     const handler = createHarness();
     vi.mocked(checkWorkerPinRateLimit).mockResolvedValue({ allowed: true });
     vi.mocked(checkPinAvailabilityAcrossAllD1).mockResolvedValue({ taken: false });
-    vi.mocked(saveEntityPinD1).mockResolvedValue(undefined);
+    vi.mocked(planEntityPinSaveD1).mockResolvedValue({
+      before: [],
+      after: [],
+      ownershipGuard: { sql: '1 = 1', params: [] },
+      lookupHash: 'lookup-hash',
+      pinDocId: 'garage-1',
+    });
     vi.mocked(resetWorkerPinRateLimit).mockResolvedValue(undefined);
 
-    const fakeDb = { prepare: () => ({ bind: () => ({ run: async () => undefined }) }) };
+    const fakeDb = {
+      prepare: () => ({ bind: () => ({ first: async () => ({ id: 'garage-1', updatedAt: null }) }) }),
+      batch: async () => [{ meta: { changes: 1 } }],
+    };
     const response = await handler(buildContext({ role: 'admin', uid: 'admin-1' }, { DB: fakeDb, PIN_RATE_LIMITER: { fake: true }, SESSION_TOKEN_SECRET: 'test-secret-0123456789abcdef' }));
 
     expect(response.status).toBe(200);
@@ -123,5 +143,23 @@ describe('POST /api/people/update-pin — probe guard (audit 2026-11-21)', () =>
     // The limiter must have been reset on the success path.
     expect(resetWorkerPinRateLimit).toHaveBeenCalledTimes(1);
     expect(resetWorkerPinRateLimit).toHaveBeenCalledWith({ fake: true }, 'admin-1', '203.0.113.9', '54321');
+  });
+
+  it('returns not found without writing a PIN for a missing entity', async () => {
+    const handler = createHarness();
+    vi.mocked(checkWorkerPinRateLimit).mockResolvedValue({ allowed: true });
+    vi.mocked(checkPinAvailabilityAcrossAllD1).mockResolvedValue({ taken: false });
+    const batch = vi.fn();
+    const fakeDb = {
+      prepare: () => ({ bind: () => ({ first: async () => null }) }),
+      batch,
+    };
+
+    const response = await handler(buildContext({ role: 'admin', uid: 'admin-1' }, { DB: fakeDb, PIN_RATE_LIMITER: { fake: true }, SESSION_TOKEN_SECRET: 'test-secret-0123456789abcdef' }));
+
+    expect(response.status).toBe(404);
+    expect(response.data.error).toBe('GARAGE_NOT_FOUND');
+    expect(planEntityPinSaveD1).not.toHaveBeenCalled();
+    expect(batch).not.toHaveBeenCalled();
   });
 });
