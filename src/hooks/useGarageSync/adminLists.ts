@@ -132,8 +132,7 @@ export function useAdminLists({
 
   // Sync bounded admin collections. Detail pages retain their own selected-document reads.
   // (Admin list loading stays gated on the server session claim — these are
-  // Worker API calls that need the claimed session, unlike the garage-view
-  // Firestore listeners below which only need a valid garage_sessions doc.)
+  // Worker API calls that need the claimed session.)
   useEffect(() => {
     if (!isSessionReady || !isAuthReady || !user) return;
 

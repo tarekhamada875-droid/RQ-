@@ -3,9 +3,7 @@
  * the debug recorder file (owner debugging session, 2026-11-17).
  *
  * Deliberately kept outside the app's provider tree in main.tsx so it works
- * on every view (login included) and survives provider-level failures. It
- * dynamically imports the firebase module only when exporting, so the app
- * shell bundle is unaffected (see main.tsx app-shell perf notes).
+ * on every view (login included) and survives provider-level failures.
  */
 
 import { useEffect, useRef, useState } from 'react';
@@ -25,7 +23,7 @@ export function DebugHud({ enabled = false }: { enabled?: boolean }) {
   useEffect(() => {
     if (!enabled) return undefined;
     // Bandwidth audit (2026-12-02): with ?debug=1 also arm the network probe
-    // so the owner can watch the Firestore channel without DevTools. The
+    // so the owner can watch the network timeline without DevTools. The
     // observer starts once (idempotent) and buffers the full resource
     // timeline since page load.
     startNetworkProbe();

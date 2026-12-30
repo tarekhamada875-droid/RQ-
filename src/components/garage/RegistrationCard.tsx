@@ -218,7 +218,7 @@ export const RegistrationCard = memo(({
     // UX (owner report 2026-11-12): clear the draft BEFORE the await, not
     // after. During the submit window the vehicles list gains the checked-in
     // car — whichever lands first, the Worker response (setVehicles in
-    // handleCheckIn) or the Firestore snapshot — while the typed plate was
+    // handleCheckIn) or the local notebook update — while the typed plate was
     // still in the draft. existingVehicleForPlate then matched the
     // just-checked-in car and the card flipped to the red
     // "السيارة موجودة حالياً بالداخل" checkout button mid-submit, which

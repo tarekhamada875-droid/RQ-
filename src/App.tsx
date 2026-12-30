@@ -79,12 +79,10 @@ export default function App() {
   if (isLoggingOut) return <FullScreenStatus label="جاري الخروج..." />;
   if (isLandscapeMobile) return <LandscapeMobileView garage={view === 'garage' ? garage : null} />;
   // Initial-sync gate (fixes the reopen-refresh race): for the garage view
-  // only, keep the loading screen up until both Firestore listeners have
-  // delivered their first fresh (non-cached) snapshot, OR the 10s safety
-  // timeout in useGarageSync fires. This prevents the user from starting a
-  // check-in/out during the brief window where stale cached snapshots could
-  // clobber optimistic UI writes. Admin/delegate views are not gated — they
-  // use different listeners and were never affected by the race.
+  // only, keep the loading screen up until the garage's initial sync has
+  // completed (or the safety timeout in useGarageSync fires). This prevents
+  // the user from starting a check-in/out against not-yet-loaded state.
+  // Admin/delegate views are not gated.
   if (isGateActive) {
     logDiagnostic(!isAuthReady ? 'APP_WAITING_FOR_AUTH_READY' : (waitingForInitialSyncEarly ? 'APP_WAITING_FOR_INITIAL_SYNC' : 'APP_WAITING_FOR_SESSION_READY'), { isAuthReady, isSessionReady, view, isInitialSyncComplete: garageData.isInitialSyncComplete });
     const gateScreen = <FullScreenStatus label="جاري التحميل..." />;

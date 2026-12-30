@@ -13,8 +13,8 @@
  * routes through it so the formats can never drift again.
  *
  * Canonical formats (per the codebase's own documented convention —
- * utils/plates.ts: "The data layer (Firestore, Worker API, PINs, phones,
- * money) stays Western" — and the workflow audit's bilingual contract:
+ * utils/plates.ts: "The data layer (Worker API, PINs, phones, money)
+ * stays Western" — and the workflow audit's bilingual contract:
  * numeric fields are intentionally LTR):
  *
  *   - `formatNumberEn` — admin/delegate-facing numbers (money ج.م and credits
