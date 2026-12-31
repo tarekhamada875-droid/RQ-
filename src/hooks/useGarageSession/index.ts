@@ -241,7 +241,10 @@ export function useGarageSession({
           code: (err as { code?: string } | null | undefined)?.code || null,
           msg: String(errMsg).slice(0, 200),
         });
-        if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        const errorCode = (err as { code?: string } | null | undefined)?.code;
+        const isGarageConnectionFailure = activeRole === 'garage'
+          && (errorCode === 'NETWORK_ERROR' || errorCode === 'API_TIMEOUT');
+        if (isGarageConnectionFailure || (typeof navigator !== 'undefined' && !navigator.onLine)) {
           // Offline by design: a connectivity failure is never a reason to log
           // out. Open the gate on the local session for every role and retry
           // the claim when the connection returns (online listener below).
@@ -313,11 +316,10 @@ export function useGarageSession({
         }
       };
 
-      // Each heartbeat costs a Worker write. The session timeout is
-      // 24h, so a 60-minute interval (24 heartbeats/session) is more than enough to
-      // keep it fresh. The heartbeat writes the device session doc + session_index
-      // (root session docs are retired server-side, #937; entity docs are never
-      // touched).
+      // Admin and delegate sessions use the 24h idle window. Garage sessions
+      // are exempt from inactivity expiry so long offline periods are safe.
+      // Each heartbeat costs a Worker write; the existing hourly interval and
+      // visibility resume check remain unchanged.
       const HEARTBEAT_INTERVAL_MS = 60 * 60 * 1000;
       const HEARTBEAT_RESUME_GAP_MS = 30 * 60 * 1000;
       heartbeatTimer = setInterval(sendHeartbeat, HEARTBEAT_INTERVAL_MS);

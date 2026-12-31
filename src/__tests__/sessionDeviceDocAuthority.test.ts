@@ -21,8 +21,8 @@
  *      marker is bookkeeping only and MUST NOT gate authentication.
  *   2. A missing/absent entity marker never 401s a device whose session doc
  *      is active and fresh, and never deactivates that device doc.
- *   3. Real revocation still wins: a deactivated device doc, a deleted
- *      entity, or an idle-expired session all still 401.
+ *   3. Real revocation still wins: a deactivated device doc or a deleted
+ *      entity still 401s. Garage inactivity does not expire the device.
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { hashSessionId } from '../../server/auth/sessionMarkers';
@@ -153,12 +153,11 @@ describe('device-doc session authority (2026-11-13 incident)', () => {
     expect(response.status).toBe(401);
   });
 
-  it('still reports expiry (not revocation) for an idle-expired device doc', async () => {
+  it('keeps a garage device valid after the old idle window', async () => {
     const stale = Date.now() - 25 * 60 * 60 * 1000;
     await seedD1Session({ sessionId: SESSION_A, lastActive: stale });
     const response = await garageRequest('/api/system-config');
-    expect(response.status).toBe(401);
-    expect(await response.json()).toMatchObject({ success: false, error: 'SESSION_EXPIRED' });
+    expect(response.status).toBe(200);
   });
 
   it('keeps live device sessions active when the admin changes the entity PIN', async () => {
@@ -169,7 +168,8 @@ describe('device-doc session authority (2026-11-13 incident)', () => {
     // 24h idle expiry and remain revocable per device
     // (DELETE /api/auth/sessions/:key) or fleet-wide (invalidate-all-sessions).
     // the admin and device sessions as D1 rows, and pin the no-kick contract
-    // against the D1 session tables.
+    // against the D1 session tables. Admin and delegate sessions retain the
+    // 24h idle expiry; garage sessions are exempt for offline use.
     const db = createTestD1();
     d1State.db = db;
     await insertGarage(db, { id: GARAGE_ID, name: 'Garage Alpha', createdAt: Date.now(), updatedAt: Date.now() });

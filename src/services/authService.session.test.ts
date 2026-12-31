@@ -88,10 +88,13 @@ describe('session lifecycle — server authority', () => {
     expect(serviceMocks.apiFetch).toHaveBeenCalledTimes(1);
   });
 
-  it('fails closed with SESSION_SERVER_UNAVAILABLE when validation is unreachable (garage role)', async () => {
-    serviceMocks.apiFetch.mockRejectedValue(new Error('offline'));
+  it('fails closed with SESSION_SERVER_UNAVAILABLE and preserves the network code', async () => {
+    serviceMocks.apiFetch.mockRejectedValue(Object.assign(new Error('offline'), { code: 'NETWORK_ERROR' }));
 
-    await expect(claimEntitySession(garageParams)).rejects.toThrow('SESSION_SERVER_UNAVAILABLE');
+    await expect(claimEntitySession(garageParams)).rejects.toMatchObject({
+      message: 'SESSION_SERVER_UNAVAILABLE',
+      code: 'NETWORK_ERROR',
+    });
   });
 
   it('admin claim falls back to the PIN claim endpoint when validation is unconfirmed', async () => {

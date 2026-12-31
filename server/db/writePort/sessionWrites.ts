@@ -28,6 +28,7 @@ import { hashSessionId } from '../../auth/sessionMarkers';
 import { canAuthenticateGarageAccount } from '../../domain/authorization';
 import type { WorkerUser } from '../../cloudflareWorker';
 import { CleanupDeleteBudget } from './cleanupBudget';
+import { sessionIdleExpiryMsForRole } from '../../../shared/domain/sessionPolicy';
 
 /**
  * Single source of truth for the role → collections mapping, imported by the
@@ -219,9 +220,9 @@ export async function invalidateAllSessionsD1(db: D1Db, now = Date.now()): Promi
 }
 
 /**
- * Nightly cron sweep (D1 backend): flip sessions idle past the window to
- * inactive, deactivate their index rows, then drain the deactivated index
- * rows past retention.
+ * Nightly cron sweep (D1 backend): flip non-garage sessions idle past the
+ * window to inactive, deactivate their index rows, then drain deactivated
+ * index rows past retention. Garage sessions are preserved for offline use.
  */
 export async function sweepExpiredSessionsD1(
   db: D1Db,
@@ -230,10 +231,10 @@ export async function sweepExpiredSessionsD1(
   budget?: CleanupDeleteBudget
 ): Promise<{ deactivated: number; deactivatedIndex: number; deletedIndex: number }> {
   const activeBudget = budget ?? new CleanupDeleteBudget();
-  const deactivated = await deactivateExpiredSessions(db, idleExpiryMs, now);
+  const deactivated = await deactivateExpiredSessions(db, idleExpiryMs, now, { preserveGarage: true });
   const deactivatedIndex = await runStmt(
     db,
-    'UPDATE session_index SET isActive = 0, updatedAt = ? WHERE isActive = 1 AND lastActive IS NOT NULL AND lastActive <= ?',
+    'UPDATE session_index SET isActive = 0, updatedAt = ? WHERE isActive = 1 AND lastActive IS NOT NULL AND lastActive <= ? AND (role IS NULL OR role != \'garage\')',
     now, now - idleExpiryMs
   );
   const deletedIndex = await deleteExpiredSessionIndex(db, now, activeBudget.currentLimit());
@@ -296,7 +297,8 @@ export async function resolveWorkerSessionUserD1(
         const sessionRoleMatches = deviceRow.role ? deviceRow.role === indexedRole : true;
         if (deviceRow.uid === uid && deviceRow.isActive === true && deviceRow.sessionId === sessionId && sessionRoleMatches) {
           const lastActive = deviceRow.lastActive ?? indexRow.lastActive ?? 0;
-          if (!lastActive || Date.now() - lastActive > idleExpiryMs) {
+          const roleIdleExpiryMs = sessionIdleExpiryMsForRole(indexedRole, idleExpiryMs);
+          if (!lastActive || (roleIdleExpiryMs !== null && Date.now() - lastActive > roleIdleExpiryMs)) {
             console.info('[Worker Auth] session resolution', { path: 'indexed', outcome: 'expired', role: indexedRole });
             return { error: 'SESSION_EXPIRED' };
           }
@@ -332,7 +334,8 @@ export async function resolveWorkerSessionUserD1(
     if (deviceRow.uid !== uid || deviceRow.isActive !== true || deviceRow.sessionId !== sessionId || (deviceRow.role && deviceRow.role !== role)) continue;
 
     const lastActive = deviceRow.lastActive ?? 0;
-    if (!lastActive || Date.now() - lastActive > idleExpiryMs) {
+    const roleIdleExpiryMs = sessionIdleExpiryMsForRole(role, idleExpiryMs);
+    if (!lastActive || (roleIdleExpiryMs !== null && Date.now() - lastActive > roleIdleExpiryMs)) {
       return { error: 'SESSION_EXPIRED' };
     }
 

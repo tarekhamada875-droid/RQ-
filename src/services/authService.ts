@@ -76,10 +76,9 @@ async function claimAdminSessionOnServer(uid: string, sessionId: string, pin?: s
 }
 
 /**
- * Fallback TTL for the client-side session token when the server does not
- * return an explicit `sessionTokenExpiresAt`. Mirrors the server's 24-hour
- * session-token idle expiry (SESSION_IDLE_EXPIRY_MS in sessionInfrastructure.ts)
- * plus a 6-hour margin so the client refreshes before the server would expire.
+ * Fallback TTL for non-garage client session tokens when the server does not
+ * return an explicit `sessionTokenExpiresAt`. Garage credentials follow the
+ * offline garage-session policy in deviceSession instead of this fallback.
  */
 const SESSION_TOKEN_FALLBACK_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -105,6 +104,7 @@ export const claimEntitySession = async ({ role, entityId, sessionId, uid, pin }
   // invalid result must never fall through to browser writes, even if a
   // locally stored session would otherwise still look valid.
   let serverConfirmedInvalid = false;
+  let validationErrorCode: string | undefined;
   try {
     if (await validateOrRefreshSessionOnServer(uid, sessionId, role, entityId)) {
       notifyWorkerSessionReady();
@@ -112,6 +112,7 @@ export const claimEntitySession = async ({ role, entityId, sessionId, uid, pin }
     }
     serverConfirmedInvalid = true;
   } catch (err) {
+    validationErrorCode = (err as ErrorLike | null | undefined)?.code;
     // A transport/server error is not proof of revocation, but the session is
     // unconfirmed — fail closed below rather than claiming locally.
     console.warn('Server session validation unavailable; failing closed:', err);
@@ -132,7 +133,10 @@ export const claimEntitySession = async ({ role, entityId, sessionId, uid, pin }
 
   // The Worker is the only session authority. If it could not confirm the session
   // (offline or server error), fail closed; the browser never writes session records.
-  throw new Error(serverConfirmedInvalid ? 'SESSION_INVALID' : 'SESSION_SERVER_UNAVAILABLE');
+  const claimError = new Error(serverConfirmedInvalid ? 'SESSION_INVALID' : 'SESSION_SERVER_UNAVAILABLE') as Error & { code?: string };
+  const causeCode = validationErrorCode;
+  if (causeCode === 'NETWORK_ERROR' || causeCode === 'API_TIMEOUT') claimError.code = causeCode;
+  throw claimError;
 };
 
 export const releaseEntitySession = async ({ role, entityId, sessionId, uid }: ClaimSessionParams): Promise<void> => {

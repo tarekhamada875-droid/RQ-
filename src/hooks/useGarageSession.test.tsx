@@ -108,6 +108,21 @@ describe('useGarageSession listener lifecycle', () => {
     hook.unmount();
   });
 
+  it('does not log out a garage when connection fails while the browser reports online', async () => {
+    vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(true);
+    const props = createProps();
+    sessionMocks.claimEntitySession.mockRejectedValue(Object.assign(new Error('SESSION_SERVER_UNAVAILABLE'), { code: 'NETWORK_ERROR' }));
+
+    const hook = renderHook(() => useGarageSession(props));
+
+    await waitFor(() => expect(hook.result.current.isSessionReady).toBe(true));
+    expect(props.setView).not.toHaveBeenCalledWith('login');
+    expect(sessionMocks.releaseEntitySession).not.toHaveBeenCalled();
+    expect(props.setGarage).not.toHaveBeenCalledWith(null);
+
+    hook.unmount();
+  });
+
   it.each([
     { role: 'garage', view: 'garage', garage: { id: 'garage-1' }, delegate: null },
     { role: 'delegate', view: 'delegate_dashboard', garage: null, delegate: { id: 'delegate-1' } },
@@ -129,6 +144,22 @@ describe('useGarageSession listener lifecycle', () => {
       'error'
     );
 
+    hook.unmount();
+  });
+
+  it('does not deliberately log out a garage while offline', async () => {
+    vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false);
+    const props = createProps();
+    const hook = renderHook(() => useGarageSession(props));
+    await waitFor(() => expect(hook.result.current.isSessionReady).toBe(true));
+
+    await act(async () => {
+      await hook.result.current.handleLogout();
+    });
+
+    expect(props.setView).not.toHaveBeenCalledWith('login');
+    expect(props.setGarage).not.toHaveBeenCalledWith(null);
+    expect(sessionMocks.releaseEntitySession).not.toHaveBeenCalled();
     hook.unmount();
   });
 

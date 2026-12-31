@@ -26,17 +26,18 @@ import { resolveWorkerSessionUserD1, WORKER_SESSION_DEFINITIONS } from './db/wri
 import type { D1Db } from './db/repos/rows';
 import type { ErrorLike } from './errors';
 import type { WorkerContext } from './cloudflareWorker';
+import { SESSION_IDLE_EXPIRY_MS } from '../shared/domain/sessionPolicy';
+
+export { SESSION_IDLE_EXPIRY_MS };
 
 export interface WorkerAuthMiddleware {
   (c: WorkerContext, next: () => Promise<void>, options?: { skipRoleResolution?: boolean }): Promise<Response | void>;
 }
 
 /**
- * The one idle window every Worker session lives inside (owner decision,
- * multi-device model 2026-11-29): a session is valid only while
- * now − lastActive is within this bound.
+ * Admin and delegate idle window. Garage sessions use the offline policy in
+ * shared/domain/sessionPolicy.ts and do not expire from inactivity.
  */
-export const SESSION_IDLE_EXPIRY_MS = 24 * 60 * 60 * 1000;
 
 function workerSessionDefinition(role: string | undefined) {
   return role ? WORKER_SESSION_DEFINITIONS[role] : undefined;

@@ -27,6 +27,7 @@ interface GarageDashboardHeaderAndDrawerProps {
   expiringSubscribersCount: number;
   onNavigateOverlay: (overlay: string) => void;
   onLogout: () => void;
+  isOnline?: boolean;
 }
 
 export const GarageDashboardHeaderAndDrawer = memo(({
@@ -37,6 +38,7 @@ export const GarageDashboardHeaderAndDrawer = memo(({
   expiringSubscribersCount,
   onNavigateOverlay,
   onLogout,
+  isOnline = true,
 }: GarageDashboardHeaderAndDrawerProps) => {
   return (
     <>
@@ -194,18 +196,20 @@ export const GarageDashboardHeaderAndDrawer = memo(({
                 </div>
               </div>
 
-              <div className="p-3.5 border-t border-slate-100 dark:border-slate-800/60 bg-slate-50/40 dark:bg-slate-900/40">
-                <button
-                  onClick={() => {
-                    setIsMenuOpen(false);
-                    onLogout();
-                  }}
-                  className="w-full flex items-center justify-center gap-2.5 py-2.5 bg-red-600 text-white rounded-xl font-black text-sm outline-none"
-                >
-                  <LogOut className="w-5 h-5" />
-                  <span>تسجيل الخروج</span>
-                </button>
-              </div>
+              {isOnline && (
+                <div className="p-3.5 border-t border-slate-100 dark:border-slate-800/60 bg-slate-50/40 dark:bg-slate-900/40">
+                  <button
+                    onClick={() => {
+                      setIsMenuOpen(false);
+                      onLogout();
+                    }}
+                    className="w-full flex items-center justify-center gap-2.5 py-2.5 bg-red-600 text-white rounded-xl font-black text-sm outline-none"
+                  >
+                    <LogOut className="w-5 h-5" />
+                    <span>تسجيل الخروج</span>
+                  </button>
+                </div>
+              )}
             </div>
         </React.Fragment>
       )}
