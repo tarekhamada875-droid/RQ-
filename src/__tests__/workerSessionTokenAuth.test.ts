@@ -3,6 +3,8 @@ import { PinRateLimiterDurableObject, type PinRateLimiterNamespace } from '../..
 import { installD1BackendEnv, type D1BackendTestState, installWorkerTestSessionHeaders } from '../../server/workerTestD1';
 import { createTestD1 } from '../../server/db/testD1';
 import { saveEntityPinD1 } from '../../server/db/writePort/pinRepo';
+import { insertGarage } from '../../server/db/repos/garages';
+import { upsertSession, upsertSessionIndex } from '../../server/db/repos/sessions';
 import { hashSessionId } from '../../server/auth/sessionMarkers';
 import { SESSION_TOKEN_TTL_MS, mintSessionToken } from '../../server/sessionTokens';
 
@@ -126,6 +128,30 @@ describe('Worker-issued session tokens (Phase 1 PR 1)', () => {
     const response = await requestWithToken(expired!);
     expect(response.status).toBe(401);
     expect((await response.json()).error).toBe('INVALID_TOKEN');
+  });
+
+  it('accepts an expired garage token through its active D1 session', async () => {
+    const db = d1State.db!;
+    const now = Date.now();
+    const sessionId = 'garage-expired-token';
+    await insertGarage(db, { id: 'garage-expired', name: 'Garage Expired', status: 'active', createdAt: now, updatedAt: now });
+    await upsertSession(db, {
+      role: 'garage', uid: 'garage-uid', sessionId, entityId: 'garage-expired', garageId: 'garage-expired',
+      isActive: true, lastActive: now, createdAt: now, updatedAt: now,
+    });
+    await upsertSessionIndex(db, {
+      id: hashSessionId(`garage-uid:${sessionId}`), uid: 'garage-uid', sessionHash: hashSessionId(sessionId),
+      role: 'garage', entityCollection: 'garages', entityId: 'garage-expired', garageId: 'garage-expired',
+      isActive: true, lastActive: now, updatedAt: now,
+    });
+    const token = await mintSessionToken(
+      { uid: 'garage-uid', role: 'garage', garageId: 'garage-expired', deviceId: sessionId },
+      TOKEN_SECRET,
+      -1000,
+    );
+
+    const response = await requestWithToken(token!, '/api/system-config', { 'x-session-id': sessionId });
+    expect(response.status).toBe(200);
   });
 
   it('rejects a token whose session row has been revoked', async () => {

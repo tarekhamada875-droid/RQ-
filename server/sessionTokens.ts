@@ -11,10 +11,14 @@
  * The token is a credential, not the authorization record: the device session
  * doc remains the single source of truth (device-doc authority, 2026-11-13).
  * Verification therefore always continues into the existing session
- * resolution — revocation (isActive=false) and the 24h idle window are
- * enforced by the session doc exactly as before. iat/exp are Unix SECONDS to
- * match the PR-F auth-cache convention.
+ * resolution — revocation (isActive=false) and role-specific idle rules are
+ * enforced by the session doc. iat/exp are Unix SECONDS to match the PR-F
+ * auth-cache convention.
  */
+import { SESSION_TOKEN_TTL_MS, isGarageSessionRole } from '../shared/domain/sessionPolicy';
+
+export { SESSION_TOKEN_TTL_MS };
+
 export type SessionTokenRole = 'admin' | 'delegate' | 'garage' | 'worker' | 'viewer';
 
 export interface SessionTokenClaims {
@@ -33,15 +37,11 @@ export interface SessionTokenClaims {
 }
 
 /**
- * The one idle window every Worker session lives inside is 24h
- * (SESSION_IDLE_EXPIRY_MS), refreshed by heartbeats. The token expiry is only
- * a backstop on top of the session doc, so it is deliberately much longer
- * than the idle window: a device in continuous use keeps its session alive
- * indefinitely, and forcing a fresh PIN login once a month is the accepted
- * trade for stateless expiry. A revoked session dies immediately via the
- * session-doc check regardless of token validity.
+ * Admin and delegate tokens keep the 30-day backstop. Garage tokens are
+ * validated against the active D1 device session instead of token age, so a
+ * garage can remain signed in through a long offline period. Numeric exp
+ * values remain in existing tokens for compatibility.
  */
-export const SESSION_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 const MIN_SECRET_LENGTH = 32;
 const ENCODER = new TextEncoder();
@@ -153,6 +153,6 @@ export async function verifySessionToken(
   ) {
     return null;
   }
-  if (claims.exp * 1000 <= nowMs) return null;
+  if (!isGarageSessionRole(claims.role) && claims.exp * 1000 <= nowMs) return null;
   return claims as SessionTokenClaims;
 }

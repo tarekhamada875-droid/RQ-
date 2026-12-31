@@ -275,11 +275,11 @@ describe('Worker session lifecycle routes', () => {
     expect(Number((await db.prepare("SELECT isActive FROM sessions WHERE uid = 'garage-uid-garage-a' AND sessionId = 'root-marker'").first() as any)?.isActive)).toBe(0);
   });
 
-  it('expires an inactive garage device session and deactivates only the device doc', async () => {
+  it('keeps an inactive garage device session valid after the old idle window', async () => {
     const db = await armD1();
     await insertGarage(db, { id: 'garage-a', name: 'Garage A', status: 'active', createdAt: Date.now(), updatedAt: Date.now() });
-    const expired = Date.now() - 25 * 60 * 60 * 1000;
-    await seedD1Session(db, { uid: 'garage-uid-garage-a', sessionId: 'device-a', role: 'garage', entityId: 'garage-a', lastActive: expired });
+    const stale = Date.now() - 25 * 60 * 60 * 1000;
+    await seedD1Session(db, { uid: 'garage-uid-garage-a', sessionId: 'device-a', role: 'garage', entityId: 'garage-a', lastActive: stale });
     const entityBefore = JSON.stringify(await db.prepare("SELECT * FROM garages WHERE id = 'garage-a'").first());
 
     const response = await request('/api/auth/validate-or-refresh-session', {
@@ -289,8 +289,8 @@ describe('Worker session lifecycle routes', () => {
     });
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({ success: false, valid: false, error: 'SESSION_EXPIRED' });
-    expect(Number((await db.prepare("SELECT isActive FROM sessions WHERE uid = 'garage-uid-garage-a' AND sessionId = 'device-a'").first() as any)?.isActive)).toBe(0);
+    expect(await response.json()).toMatchObject({ success: true, valid: true });
+    expect(Number((await db.prepare("SELECT isActive FROM sessions WHERE uid = 'garage-uid-garage-a' AND sessionId = 'device-a'").first() as any)?.isActive)).toBe(1);
     expect(JSON.stringify(await db.prepare("SELECT * FROM garages WHERE id = 'garage-a'").first())).toBe(entityBefore);
   });
 

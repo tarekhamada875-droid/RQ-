@@ -7,9 +7,10 @@
  * a `role` column: PK (role, uid, sessionId). session_index remains the
  * resolution index the auth middleware reads.
  *
- * Expiry is enforced by data, not by scans: queries filter on
+ * Expiry is enforced by data, not by scans: non-garage queries filter on
  * lastActive + SESSION_IDLE_EXPIRY_MS, and the nightly cron deletes dead
- * rows via deactivateExpiredSessions/deleteExpiredSessionIndex.
+ * rows via deactivateExpiredSessions/deleteExpiredSessionIndex. Garage
+ * sessions are preserved for the owner-approved offline policy.
  */
 import { decodeBool, decodeEpochMs, decodeJson, decodeString, encodeBool, firstRow, runStmt, type D1Db, type Row } from './rows';
 
@@ -206,11 +207,17 @@ export async function upsertSessionIndex(db: D1Db, index: {
   ).run();
 }
 
-/** Nightly cron: flip sessions idle past the window to inactive. */
-export async function deactivateExpiredSessions(db: D1Db, idleExpiryMs: number, now = Date.now()): Promise<number> {
+/** Nightly cron: flip non-garage sessions idle past the window to inactive. */
+export async function deactivateExpiredSessions(
+  db: D1Db,
+  idleExpiryMs: number,
+  now = Date.now(),
+  options: { preserveGarage?: boolean } = {},
+): Promise<number> {
+  const garageGuard = options.preserveGarage ? " AND role != 'garage'" : '';
   return runStmt(
     db,
-    'UPDATE sessions SET isActive = 0, updatedAt = ? WHERE isActive = 1 AND lastActive IS NOT NULL AND lastActive <= ?',
+    `UPDATE sessions SET isActive = 0, updatedAt = ? WHERE isActive = 1 AND lastActive IS NOT NULL AND lastActive <= ?${garageGuard}`,
     now, now - idleExpiryMs
   );
 }
@@ -218,8 +225,9 @@ export async function deactivateExpiredSessions(db: D1Db, idleExpiryMs: number, 
 /**
  * Retention period for deactivated session_index rows before hard deletion.
  * This is cleanup retention (how long to keep tombstone rows for debugging),
- * NOT session lifetime. Session lifetime is SESSION_IDLE_EXPIRY_MS (24h idle
- * expiry enforced by the auth middleware). These are different concepts:
+ * NOT session lifetime. Admin and delegate session lifetime is the 24h idle
+ * rule enforced by the auth middleware; garage sessions are exempt from
+ * inactivity expiry. These are different concepts:
  * a session deactivated by explicit revoke/logout is kept in session_index
  * for this retention window so the deactivate → delete lifecycle is
  * observable, then hard-deleted to bound table growth.

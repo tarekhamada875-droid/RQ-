@@ -43,6 +43,7 @@ export function useLogoutFlow({
   // Logout handler
   const handleLogout = useCallback(async (isRemoteKicked: boolean = false) => {
     if (logoutInProgressRef.current) return;
+    if (!isRemoteKicked && view === 'garage' && typeof navigator !== 'undefined' && !navigator.onLine) return;
     logoutInProgressRef.current = true;
     setIsLoggingOut(true);
     if (!isRemoteKicked) {
@@ -126,6 +127,7 @@ export function useLogoutFlow({
   }, [view, garage, delegate, sessionId, setGarage, setDelegate, setView]);
 
   const handleInitiateLogout = () => {
+    if (view === 'garage' && typeof navigator !== 'undefined' && !navigator.onLine) return;
     setShowLogoutConfirm(true);
   };
 

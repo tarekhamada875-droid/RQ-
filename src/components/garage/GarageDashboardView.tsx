@@ -33,6 +33,7 @@ interface GarageDashboardViewProps {
   garage: Garage;
   closeKeyboard: () => void;
   onLogout: () => void;
+  isOnline?: boolean;
   showToast: (message: string, type?: ToastType) => void;
   showSubscribers: boolean;
   setShowSubscribers: (show: boolean) => void;
@@ -43,6 +44,7 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
     garage,
     closeKeyboard,
     onLogout,
+    isOnline = true,
     showToast,
     showSubscribers,
     setShowSubscribers,
@@ -156,6 +158,7 @@ export const GarageDashboardView = memo((props: GarageDashboardViewProps) => {
         expiringSubscribersCount={expiringSubscribersCount}
         onNavigateOverlay={handleNavigateOverlay}
         onLogout={onLogout}
+        isOnline={isOnline}
       />
 
       <main

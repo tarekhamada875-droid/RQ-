@@ -239,8 +239,8 @@ describe('Worker role and garage-scope authorization matrix', () => {
     expect(await response.json()).toMatchObject({ success: false, error: 'SESSION_REVOKED' });
   });
 
-  it('rejects a PIN session whose last active time is beyond the 24-hour limit', async () => {
-    const sessionId = 'garage-session-expired';
+  it('accepts a garage PIN session whose last active time is beyond the 24-hour limit', async () => {
+    const sessionId = 'garage-session-offline';
     await seedD1Session({
       uid: 'worker-uid', sessionId, role: 'garage', entityId: 'garage-a', garageId: 'garage-a',
       lastActive: Date.now() - 25 * 60 * 60 * 1000
@@ -249,8 +249,7 @@ describe('Worker role and garage-scope authorization matrix', () => {
     const response = await call('/api/garages/garage-a', 'valid-worker-token', {
       headers: { 'x-session-id': sessionId }
     });
-    expect(response.status).toBe(401);
-    expect(await response.json()).toMatchObject({ success: false, error: 'SESSION_EXPIRED' });
+    expect(response.status).toBe(200);
   });
 
   it('accepts a fresh active per-device PIN session even when the entity marker never listed it', async () => {

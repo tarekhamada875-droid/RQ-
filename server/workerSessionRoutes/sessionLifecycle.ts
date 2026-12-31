@@ -17,8 +17,8 @@ import {
   workerSessionDefinition,
   isValidSessionId,
   canInvalidateAllSessions,
-  SESSION_IDLE_EXPIRY_MS,
 } from '../sessionInfrastructure';
+import { sessionIdleExpiryMsForRole } from '../../shared/domain/sessionPolicy';
 
 
 export function registerSessionLifecycleRoutes(workerApp: WorkerApp): void {
@@ -54,7 +54,8 @@ export function registerSessionLifecycleRoutes(workerApp: WorkerApp): void {
       const lastActive = typeof sessionData.lastActive === 'number'
         ? sessionData.lastActive
         : new Date(sessionData.lastActive || 0).getTime();
-      if (!lastActive || Date.now() - lastActive > SESSION_IDLE_EXPIRY_MS) {
+      const idleExpiryMs = sessionIdleExpiryMsForRole(role);
+      if (!lastActive || (idleExpiryMs !== null && Date.now() - lastActive > idleExpiryMs)) {
         await revokeWorkerSessionD1(d1, role, effectiveUid, sessionId);
         return c.json({ success: false, valid: false, error: 'SESSION_EXPIRED' });
       }

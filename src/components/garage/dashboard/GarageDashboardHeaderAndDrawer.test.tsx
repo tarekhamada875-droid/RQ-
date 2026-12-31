@@ -39,6 +39,15 @@ describe('GarageDashboardHeaderAndDrawer icon actions', () => {
     expect(screen.queryByRole('button', { name: /شحن/ })).not.toBeInTheDocument();
   });
 
+  it('hides garage logout while offline and restores it online', () => {
+    const props = makeProps();
+    const { rerender } = render(<GarageDashboardHeaderAndDrawer {...props} isMenuOpen isOnline={false} />);
+    expect(screen.queryByRole('button', { name: 'تسجيل الخروج' })).not.toBeInTheDocument();
+
+    rerender(<GarageDashboardHeaderAndDrawer {...props} isMenuOpen isOnline />);
+    expect(screen.getByRole('button', { name: 'تسجيل الخروج' })).toBeInTheDocument();
+  });
+
   it('shows the packages action', () => {
     const props = makeProps();
     render(<GarageDashboardHeaderAndDrawer {...props} isMenuOpen />);

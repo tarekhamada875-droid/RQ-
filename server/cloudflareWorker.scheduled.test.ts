@@ -62,6 +62,21 @@ describe('nightly maintenance cron', () => {
     expect((await getSessionIndex(db, hashSessionId('live-uid:live-sess')))! .isActive).toBe(true);
   });
 
+  it('preserves stale garage sessions during nightly cleanup', async () => {
+    const db = createTestD1();
+    const now = Date.now();
+    const stale = now - 25 * 60 * 60 * 1000;
+    await upsertSession(db, { role: 'garage', uid: 'garage-offline', sessionId: 'garage-sess', entityId: 'g-1', isActive: true, lastActive: stale, updatedAt: stale });
+    await upsertSessionIndex(db, { id: hashSessionId('garage-offline:garage-sess'), uid: 'garage-offline', sessionHash: hashSessionId('garage-sess'), role: 'garage', entityCollection: 'garages', entityId: 'g-1', isActive: true, lastActive: stale, updatedAt: stale });
+
+    const waitUntil = vi.fn((promise: Promise<unknown>) => promise);
+    await scheduled({}, { DB: db }, { waitUntil }, new Date(Date.UTC(2026, 0, 15, 2, 2)));
+    await (waitUntil.mock.calls[0]?.[0] as Promise<unknown>);
+
+    expect((await getSession(db, 'garage', 'garage-offline', 'garage-sess'))!.isActive).toBe(true);
+    expect((await getSessionIndex(db, hashSessionId('garage-offline:garage-sess')))!.isActive).toBe(true);
+  });
+
   it('drains expired idempotency records and activity logs', async () => {
     const db = createTestD1();
     const now = Date.now();

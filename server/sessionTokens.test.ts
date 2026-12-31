@@ -9,11 +9,12 @@ import {
 const SECRET = 'unit-test-secret-that-is-long-enough-32ch';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-const claims = { uid: 'uid-1', role: 'garage' as const, garageId: 'garage-1', deviceId: 'device-1' };
+const claims = { uid: 'uid-1', role: 'admin' as const, garageId: null, deviceId: 'device-1' };
+const garageClaims = { uid: 'uid-1', role: 'garage' as const, garageId: 'garage-1', deviceId: 'device-1' };
 
 describe('Worker session tokens', () => {
   it('round-trips a minted token', async () => {
-    const token = await mintSessionToken(claims, SECRET, SESSION_TOKEN_TTL_MS, 1_700_000_000_000);
+    const token = await mintSessionToken(garageClaims, SECRET, SESSION_TOKEN_TTL_MS, 1_700_000_000_000);
     expect(token).toBeTruthy();
     expect(looksLikeSessionToken(token!)).toBe(true);
 
@@ -54,6 +55,11 @@ describe('Worker session tokens', () => {
     const token = await mintSessionToken(claims, SECRET, 1000, 1_700_000_000_000);
     expect(await verifySessionToken(token!, SECRET, 1_700_000_000_000)).not.toBeNull();
     expect(await verifySessionToken(token!, SECRET, 1_700_000_000_000 + 2000)).toBeNull();
+  });
+
+  it('does not expire a garage token by age while its D1 session remains authoritative', async () => {
+    const token = await mintSessionToken(garageClaims, SECRET, 1000, 1_700_000_000_000);
+    expect(await verifySessionToken(token!, SECRET, 1_700_000_000_000 + 2000)).toMatchObject({ role: 'garage' });
   });
 
   it('rejects malformed input', async () => {

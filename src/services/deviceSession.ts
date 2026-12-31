@@ -24,6 +24,7 @@ import { getCanonicalSessionId } from '../utils/sessionId';
 
 export { getCanonicalSessionId } from '../utils/sessionId';
 import type { ErrorLike } from '../utils/errors';
+import { isGarageSessionRole } from '../../shared/domain/sessionPolicy';
 
 export interface DeviceSessionUser {
   uid: string;
@@ -73,10 +74,26 @@ function writeStoredSession(session: StoredDeviceSession): void {
   }
 }
 
+function tokenRole(token: string): string | null {
+  const [encodedPayload] = token.split('.');
+  if (!encodedPayload) return null;
+  try {
+    const base64 = encodedPayload.replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
+    const binary = atob(padded);
+    const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
+    const parsed = JSON.parse(new TextDecoder().decode(bytes)) as { role?: unknown };
+    return typeof parsed.role === 'string' ? parsed.role : null;
+  } catch {
+    return null;
+  }
+}
+
 function usableStoredSession(): StoredDeviceSession | null {
   const session = readStoredSession();
-  if (session && session.expiresAt - EXPIRY_MARGIN_MS > Date.now()) return session;
-  return null;
+  if (!session) return null;
+  if (isGarageSessionRole(tokenRole(session.token))) return session;
+  return session.expiresAt - EXPIRY_MARGIN_MS > Date.now() ? session : null;
 }
 
 export function getDeviceSessionUser(): DeviceSessionUser | null {
