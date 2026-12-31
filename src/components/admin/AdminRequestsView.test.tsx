@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { AdminRequestsView } from './AdminRequestsView';
 import type { Garage } from '../../types';
+import { adminBillingService } from '../../services/adminBillingService';
 
 vi.mock('../../services/adminBillingService', () => ({
   adminBillingService: {
@@ -184,5 +185,61 @@ describe('AdminRequestsView fail-loud queue state (owner audit finding #2)', () 
 
     expect(screen.getByRole('alert')).toBeInTheDocument();
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+});
+
+describe('AdminRequestsView confirmation actions', () => {
+  it('confirms garage rejection before calling the reject handler', async () => {
+    const handleRejectGarage = vi.fn().mockResolvedValue(undefined);
+    render(
+      <AdminRequestsView
+        pendingGarages={[pendingGarage]}
+        {...baseQueueProps}
+        handleApproveGarage={vi.fn().mockResolvedValue(undefined)}
+        handleRejectGarage={handleRejectGarage}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'رفض' }));
+    expect(handleRejectGarage).not.toHaveBeenCalled();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'تأكيد الرفض' }));
+    await waitFor(() => expect(handleRejectGarage).toHaveBeenCalledWith(pendingGarage));
+  });
+
+  it('keeps the trimmed package rejection reason through the confirmation dialog', async () => {
+    const rejectPackageRequest = vi.mocked(adminBillingService.rejectPackageRequest);
+    rejectPackageRequest.mockClear();
+    const request = {
+      id: 'pkg-1',
+      garageId: 'g2',
+      garageName: 'جراج الرصيد',
+      delegateId: 'd1',
+      delegateName: 'مندوب الرصيد',
+      packageId: 'pkg_month',
+      packageName: 'شهر كامل',
+      days: 30,
+      priceEgp: 450,
+      status: 'pending',
+      createdAt: new Date('2026-10-24T08:00:00Z').getTime(),
+      reviewedAt: null,
+    } as any;
+    render(
+      <AdminRequestsView
+        pendingGarages={[]}
+        {...baseQueueProps}
+        packageRequests={[request]}
+        handleApproveGarage={vi.fn().mockResolvedValue(undefined)}
+        handleRejectGarage={vi.fn().mockResolvedValue(undefined)}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'رفض' }));
+    const input = screen.getByLabelText('سبب الرفض (اختياري)');
+    fireEvent.input(input, { target: { value: '  المبلغ غير مطابق  ' } });
+    fireEvent.blur(input);
+    fireEvent.click(screen.getByRole('button', { name: 'تأكيد الرفض' }));
+
+    await waitFor(() => expect(rejectPackageRequest).toHaveBeenCalledWith('pkg-1', 'المبلغ غير مطابق'));
   });
 });
