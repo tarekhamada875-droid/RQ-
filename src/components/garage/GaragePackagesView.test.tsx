@@ -101,17 +101,19 @@ describe('GaragePackagesView', () => {
     expect(container.querySelector('main')).toHaveClass('overflow-y-auto', 'overflow-x-hidden');
   });
 
-  it('shows one duration label and the price for named and custom packages', async () => {
+  it('shows only Arabic duration labels and prices for named and custom packages', async () => {
     vi.mocked(garageService.getPackages).mockResolvedValue([
-      { id: 'p1', name: 'اشتراك ١ يوم', days: 1, priceEgp: 20 },
+      { id: 'p1', name: 'اشتراك 10 أيام', days: 10, priceEgp: 200 },
       { id: 'p2', name: 'باقة مخصصة', days: 7, priceEgp: 100 },
     ]);
     renderView();
 
-    const named = await screen.findByText('اشتراك ١ يوم');
-    const namedCard = named.closest('[data-package-card]')!;
+    await waitFor(() => expect(card('p1')).toHaveTextContent('١٠ أيام'));
+    const namedCard = card('p1');
     const customCard = card('p2');
-    expect(namedCard.textContent?.match(/١ يوم/g) ?? []).toHaveLength(1);
+    expect(namedCard).not.toHaveTextContent('اشتراك');
+    expect(namedCard).not.toHaveTextContent('10');
+    expect(namedCard).toHaveTextContent(formatNumberAr(200));
     expect(customCard).toHaveTextContent('٧ أيام');
     expect(customCard).toHaveTextContent(formatNumberAr(100));
     expect(customCard).not.toHaveTextContent('باقة مخصصة');
@@ -155,6 +157,8 @@ describe('GaragePackagesView', () => {
     renderView();
     await screen.findByLabelText('تجديد الباقة');
     await waitFor(() => expect(card('p3')).toHaveAttribute('aria-pressed', 'true'));
+    const receipt = screen.getByLabelText('تجديد الباقة');
+    expect(receipt).toHaveTextContent('باقتك');
 
     const payLabel = screen.getByText('ادفع');
     expect(payLabel.parentElement).toContainElement(priceSlot());
@@ -164,6 +168,8 @@ describe('GaragePackagesView', () => {
     expect(card('p1')).toHaveAttribute('aria-pressed', 'true');
     expect(card('p3')).toHaveAttribute('aria-pressed', 'false');
     await waitFor(() => expect(priceSlot()).toHaveTextContent(formatNumberAr(20)));
+    expect(receipt).toHaveTextContent('الباقة');
+    expect(receipt).not.toHaveTextContent('باقتك');
     expect(document.querySelectorAll('[data-rq-flight="renewal-coin"]')).toHaveLength(0);
   });
 

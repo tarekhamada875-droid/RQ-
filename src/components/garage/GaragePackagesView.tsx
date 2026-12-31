@@ -45,11 +45,8 @@ const TABS: { id: PackagesTab; label: string }[] = [
   { id: 'history', label: 'السجل' },
 ];
 
-const packageLabel = (option: GaragePackageOption) => {
-  const days = formatNumberAr(option.days);
-  if (option.name.includes(days) || option.name.includes(String(option.days))) return option.name;
-  return `${days} ${AR_DAY(option.days)}`;
-};
+const packageLabel = (option: GaragePackageOption) =>
+  `${formatNumberAr(option.days)} ${AR_DAY(option.days)}`;
 
 export const GaragePackagesView = memo(({ garage, onClose }: GaragePackagesViewProps) => {
   const [tab, setTab] = useState<PackagesTab>('prices');
@@ -307,6 +304,7 @@ export const GaragePackagesView = memo(({ garage, onClose }: GaragePackagesViewP
                       walletNumber={walletNumber}
                       adminPhone={adminPhone}
                       referrer={referrer}
+                      isCurrent={selectedOption.id === garage.packageId}
                       onReplay={replayFlight}
                     />
                   )}

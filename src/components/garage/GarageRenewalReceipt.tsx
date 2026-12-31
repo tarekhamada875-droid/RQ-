@@ -13,6 +13,7 @@ interface GarageRenewalReceiptProps {
   walletNumber: string;
   adminPhone: string;
   referrer: GarageReferrer | null;
+  isCurrent: boolean;
   onReplay: () => void;
 }
 
@@ -61,6 +62,7 @@ export const GarageRenewalReceipt = ({
   walletNumber,
   adminPhone,
   referrer,
+  isCurrent,
   onReplay,
 }: GarageRenewalReceiptProps) => {
   const contactPhone = referrer?.phone || adminPhone;
@@ -73,7 +75,7 @@ export const GarageRenewalReceipt = ({
       className="renewal-receipt arrive-in mt-4 rounded-[26px] border-[1.5px] border-[#dde3de] bg-white px-4 pb-4 pt-4 shadow-[0_10px_24px_-12px_rgba(13,23,34,0.12)]"
     >
       <div className="flex items-center justify-between gap-3">
-        <span className="text-sm font-extrabold text-[#0d1722]">{'باقتك'}</span>
+        <span className="text-sm font-extrabold text-[#0d1722]">{isCurrent ? 'باقتك' : 'الباقة'}</span>
         <button
           type="button"
           onClick={onReplay}
@@ -122,31 +124,29 @@ export const GarageRenewalReceipt = ({
       </div>
 
       {contactPhone ? (
-        <div className="mt-4 border-t border-[#e5ebe6] pt-3">
-          <div className="flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <p className="text-[11.5px] font-bold text-[#65717e]">{referrer ? 'مندوبك' : 'الإدارة'}</p>
-              <div className="mt-1">
-                <PhoneGroups value={contactPhone} />
-              </div>
+        <div className="mt-4 border-t border-[#e5ebe6] pt-3" data-renewal-contact>
+          <div>
+            <p className="text-[11.5px] font-bold text-[#65717e]">{referrer ? 'مندوبك' : 'الإدارة'}</p>
+            <div className="mt-1 max-w-full overflow-x-hidden">
+              <PhoneGroups value={contactPhone} />
             </div>
-            <div className="flex shrink-0 items-center gap-2">
-              <a
-                href={`tel:${dialablePhone}`}
-                className="tactile-press touch-manipulation inline-flex items-center gap-1.5 rounded-[13px] bg-[#0d1722] px-3 py-2.5 text-[12px] font-extrabold text-white"
-              >
-                <Phone className="h-3.5 w-3.5 text-[#74e38c]" />
-                <span>اتصال</span>
-              </a>
-              <a
-                href={`https://wa.me/${whatsappPhone}`}
-                target="_blank"
-                rel="noreferrer"
-                className="tactile-press touch-manipulation inline-flex items-center rounded-[13px] border border-[#74e38c] bg-[#f6f9f6] px-3 py-2.5 text-[12px] font-extrabold text-[#0d1722]"
-              >
-                <span>واتساب</span>
-              </a>
-            </div>
+          </div>
+          <div className="mt-3 flex items-center gap-2" data-renewal-contact-actions>
+            <a
+              href={`tel:${dialablePhone}`}
+              className="tactile-press touch-manipulation inline-flex flex-1 items-center justify-center gap-1.5 rounded-[13px] bg-[#0d1722] px-3 py-2.5 text-[12px] font-extrabold text-white"
+            >
+              <Phone className="h-3.5 w-3.5 text-[#74e38c]" />
+              <span>اتصال</span>
+            </a>
+            <a
+              href={`https://wa.me/${whatsappPhone}`}
+              target="_blank"
+              rel="noreferrer"
+              className="tactile-press touch-manipulation inline-flex flex-1 items-center justify-center rounded-[13px] border border-[#74e38c] bg-[#f6f9f6] px-3 py-2.5 text-[12px] font-extrabold text-[#0d1722]"
+            >
+              <span>واتساب</span>
+            </a>
           </div>
         </div>
       ) : (

@@ -13,6 +13,7 @@ describe('GarageRenewalReceipt', () => {
         walletNumber="01009876543"
         adminPhone="+20 (100) 123-4567"
         referrer={null}
+        isCurrent={true}
         onReplay={vi.fn()}
       />,
     );
@@ -28,6 +29,7 @@ describe('GarageRenewalReceipt', () => {
         walletNumber="01009876543"
         adminPhone="01055556666"
         referrer={null}
+        isCurrent={true}
         onReplay={vi.fn()}
       />,
     );
@@ -43,6 +45,7 @@ describe('GarageRenewalReceipt', () => {
         walletNumber="01009876543"
         adminPhone="01055556666"
         referrer={null}
+        isCurrent={true}
         onReplay={onReplay}
       />,
     );
@@ -55,5 +58,41 @@ describe('GarageRenewalReceipt', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'حركة السعر' }));
     expect(onReplay).toHaveBeenCalledTimes(1);
+  });
+
+  it('labels a selected non-current package without calling it your package', () => {
+    render(
+      <GarageRenewalReceipt
+        option={option}
+        walletNumber="01009876543"
+        adminPhone="01055556666"
+        referrer={null}
+        isCurrent={false}
+        onReplay={vi.fn()}
+      />,
+    );
+
+    const receipt = screen.getByLabelText('تجديد الباقة');
+    expect(receipt).toHaveTextContent('الباقة');
+    expect(receipt).not.toHaveTextContent('باقتك');
+  });
+
+  it('puts the contact actions below the phone number', () => {
+    render(
+      <GarageRenewalReceipt
+        option={option}
+        walletNumber="01009876543"
+        adminPhone="01055556666"
+        referrer={null}
+        isCurrent={true}
+        onReplay={vi.fn()}
+      />,
+    );
+
+    const contact = document.querySelector('[data-renewal-contact]');
+    const actions = contact?.querySelector('[data-renewal-contact-actions]');
+    expect(contact).toHaveTextContent('الإدارة');
+    expect(contact?.lastElementChild).toBe(actions);
+    expect(actions).toHaveClass('flex');
   });
 });
