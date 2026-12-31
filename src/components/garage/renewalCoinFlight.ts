@@ -1,7 +1,7 @@
 /* ── Renewal 5-coin flight (owner pick 2026-12-26, ported from the owner's
  * "renewal-steps 5 coins kalimba" prototype) ──────────────────────────────
  * Tapping a package card launches 5 pooled coins that hop from the card's
- * price to the renewal step-1 slot; every landing climbs the slot amount a
+ * price to the renewal payment price slot; every landing climbs the slot amount a
  * fifth of the way, and the final landing snaps the full price with a
  * squash-pop (`.renewal-price-pop` in index.css). Conventions inherited
  * from plateFlight/ghostFlight:
