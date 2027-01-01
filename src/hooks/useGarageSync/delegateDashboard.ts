@@ -86,11 +86,6 @@ export function useDelegateDashboard({
       if (dashboardRequestInFlight) return;
       dashboardRequestInFlight = true;
       try {
-        // BFF (Phase 6): the poll always carries its own delegate doc — the
-        // PR-D piggyback (includeDelegate=false + cached session-guard
-        // was removed. A deleted delegate answers 404 DELEGATE_NOT_FOUND
-        // here, which surfaces through the error path below within one
-        // poll while the tab is visible.
         const data = await delegateService.getDashboardData(delegateId);
         if (
           cancelled ||

@@ -28,7 +28,6 @@ const handleDelegateDashboard = withErrorHandler(async (c) => {
   }
 
   const delegateId = user.entityId;
-  // was deleted. D1 is the only backend.
   const d1 = c.env.DB;
   if (!d1) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
 
@@ -92,7 +91,6 @@ const handleSettleDelegateAccount = withAdmin(async (c) => {
     if (!idempotencyKey) return c.json({ success: false, error: 'IDEMPOTENCY_KEY_REQUIRED' }, 400);
     const requestFingerprint = createRequestFingerprint({ id });
 
-    // was deleted. D1 is the only backend.
     const d1 = c.env.DB;
     if (!d1) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
 

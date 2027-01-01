@@ -18,7 +18,6 @@ app.get('/api/garages/:id', requireWorkerAuth, withErrorHandler(async (c) => {
   if (!decideGarageScope(user, id)) {
     return c.json({ success: false, error: 'FORBIDDEN: Garage scope required' }, 403);
   }
-  // branch was deleted. D1 is the only backend.
   if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
   const result = await garageDetailDoor(c.env.DB, id);
   if (!result) return c.json({ success: false, error: 'GARAGE_NOT_FOUND' }, 404);

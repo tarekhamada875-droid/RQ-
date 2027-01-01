@@ -43,7 +43,6 @@ app.post('/api/delegates/create', requireWorkerAuth, withAdmin(async (c) => {
     const normPhone = phone ? normalizePhone(phone) : '';
     const normPin = validateNewPin(pin);
 
-    // branch was deleted. D1 is the only backend.
     if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
     const doorArgs = {
       name: normName.trim(),
@@ -112,7 +111,6 @@ app.post('/api/delegates/update', requireWorkerAuth, async (c) => {
     if (name) updates.name = String(name).trim();
     if (phone !== undefined) updates.phone = normalizePhone(phone);
 
-    // branch was deleted. D1 is the only backend.
     if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
     const outcome = await updateDelegateDoor(c.env.DB, {
       id: delegateId,
@@ -142,7 +140,6 @@ app.post('/api/delegates/delete', requireWorkerAuth, withErrorHandler(async (c) 
   const { id } = body;
   if (!id) return c.json({ success: false, error: 'INVALID_REQUEST' }, 400);
   const delegateId = validateId(id, 'id', true);
-  // branch was deleted. D1 is the only backend.
   if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
   const outcome = await deleteDelegateDoor(c.env.DB, delegateId);
   if (outcome.status === 'not-found') return c.json({ success: false, error: 'DELEGATE_NOT_FOUND' }, 404);

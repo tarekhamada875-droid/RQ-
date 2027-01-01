@@ -56,7 +56,6 @@ app.post('/api/garages/update', requireWorkerAuth, withErrorHandler(withAdmin(as
       }
     }
 
-    // branch was deleted. D1 is the only backend.
     const d1 = c.env.DB;
     if (!d1) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
 

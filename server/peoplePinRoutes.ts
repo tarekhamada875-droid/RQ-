@@ -54,7 +54,6 @@ export function registerPeoplePinRoutes(app: WorkerApp): void {
         return c.json({ success: false, error: 'FORBIDDEN: Insufficient permissions' }, 403);
       }
 
-      // branch was deleted. D1 is the only backend.
       const d1 = c.env.DB;
       if (!d1) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
       const pinCheckD1 = await checkPinAvailabilityAcrossAllD1(d1, normNewPin, entityId);
