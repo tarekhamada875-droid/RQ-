@@ -8,7 +8,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { GaragePackagesView } from './GaragePackagesView';
 import { garageService } from '../../services/garageService';
 import { soundManager } from '../../utils/sounds';
-import { sweepAllRenewalCoins } from './renewalCoinFlight';
+import { launchRenewalPriceTagFlight, sweepRenewalPriceTagFlight } from './renewalPriceFlight';
 import { formatNumberAr } from '../../utils/money';
 import type { Garage } from '../../types';
 
@@ -19,6 +19,10 @@ const mockConfig = vi.hoisted(() => ({
 vi.mock('../../hooks/useBodyScrollLock', () => ({ useBodyScrollLock: () => {} }));
 vi.mock('../../hooks/useSystemConfig', () => ({ useSystemConfig: () => mockConfig.current }));
 vi.mock('../../utils/sounds', () => ({ soundManager: { play: vi.fn(), resume: vi.fn() } }));
+vi.mock('./renewalPriceFlight', () => ({
+  launchRenewalPriceTagFlight: vi.fn(),
+  sweepRenewalPriceTagFlight: vi.fn(),
+}));
 vi.mock('../../services/garageService', () => ({
   garageService: {
     getPackages: vi.fn(),
@@ -28,8 +32,8 @@ vi.mock('../../services/garageService', () => ({
 }));
 
 const DAY_MS = 86_400_000;
-const animationProto = HTMLElement.prototype as unknown as { animate?: unknown };
-let originalAnimate: unknown;
+type FlightOptions = Parameters<typeof launchRenewalPriceTagFlight>[0];
+let latestFlight: FlightOptions | null = null;
 
 const garage = {
   id: 'g-1',
@@ -55,37 +59,37 @@ const card = (id: string) => document.querySelector<HTMLElement>(`[data-package-
 const priceSlot = () => document.querySelector<HTMLElement>('[data-renewal-price-slot]')!;
 
 beforeEach(() => {
-  originalAnimate = animationProto.animate;
-  delete animationProto.animate;
+  latestFlight = null;
   vi.clearAllMocks();
   mockConfig.current = null;
   vi.mocked(garageService.getPackages).mockResolvedValue(options);
   vi.mocked(garageService.getMyPackageSales).mockResolvedValue({ sales, hasMore: false, nextCursor: null });
   vi.mocked(garageService.getReferrer).mockResolvedValue(null);
+  vi.mocked(launchRenewalPriceTagFlight).mockImplementation((opts) => {
+    latestFlight = opts;
+    opts.onLand();
+    return { cancel: vi.fn() };
+  });
 });
 
 afterEach(() => {
-  sweepAllRenewalCoins();
-  vi.useRealTimers();
-  if (typeof originalAnimate === 'function') animationProto.animate = originalAnimate;
-  else delete animationProto.animate;
+  sweepRenewalPriceTagFlight();
 });
 
 describe('GaragePackagesView', () => {
-  it('opens on prices, keeps history as a tab, and does not repeat remaining days', async () => {
+  it('opens on the approved prices screen and keeps history as a tab', async () => {
     renderView();
 
     expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['الأسعار', 'السجل']);
     expect(screen.getByRole('tab', { name: 'الأسعار' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.queryByRole('tab', { name: 'باقتي' })).not.toBeInTheDocument();
     expect(screen.queryByText('يوم باقي')).not.toBeInTheDocument();
     expect(screen.queryByText(/وقت التجديد/)).not.toBeInTheDocument();
-
-    expect(await screen.findByText('١ يوم')).toBeInTheDocument();
-    expect(screen.getByText('✓ باقتك')).toBeInTheDocument();
+    expect(await screen.findByText('باقة ١ يوم')).toBeInTheDocument();
+    expect(screen.queryByText('✓ باقتك')).not.toBeInTheDocument();
+    expect(launchRenewalPriceTagFlight).not.toHaveBeenCalled();
   });
 
-  it.each([1, 2, 3, 4, 5])('renders %i packages in the dynamic grid', async (count) => {
+  it.each([1, 2, 3, 4, 5, 6])('renders %i packages in the horizontal tray', async (count) => {
     vi.mocked(garageService.getPackages).mockResolvedValue(
       Array.from({ length: count }, (_, index) => ({
         id: `p${index + 1}`,
@@ -97,22 +101,25 @@ describe('GaragePackagesView', () => {
     const { container } = renderView();
 
     await waitFor(() => expect(container.querySelectorAll('[data-package-card]')).toHaveLength(count));
-    expect(container.querySelector('[data-packages-grid]')).toHaveClass('packages');
-    expect(container.querySelector('main')).toHaveClass('overflow-y-auto', 'overflow-x-hidden');
+    expect(container.querySelector('[data-packages-grid]')).toHaveClass('package-tray');
+    expect(container.querySelector('[data-packages-grid]')).toHaveAttribute('data-count', String(count));
+    expect(container.querySelector('.packages-feed')).toBeInTheDocument();
   });
 
-  it('shows one duration label and the price for named and custom packages', async () => {
+  it('shows only Arabic duration labels and prices for named and custom packages', async () => {
     vi.mocked(garageService.getPackages).mockResolvedValue([
-      { id: 'p1', name: 'اشتراك ١ يوم', days: 1, priceEgp: 20 },
+      { id: 'p1', name: 'اشتراك 10 أيام', days: 10, priceEgp: 200 },
       { id: 'p2', name: 'باقة مخصصة', days: 7, priceEgp: 100 },
     ]);
     renderView();
 
-    const named = await screen.findByText('اشتراك ١ يوم');
-    const namedCard = named.closest('[data-package-card]')!;
+    const namedLabel = await screen.findByText('باقة ١٠ أيام');
+    const namedCard = namedLabel.closest('[data-package-card]')!;
     const customCard = card('p2');
-    expect(namedCard.textContent?.match(/١ يوم/g) ?? []).toHaveLength(1);
-    expect(customCard).toHaveTextContent('٧ أيام');
+    expect(namedCard).not.toHaveTextContent('اشتراك');
+    expect(namedCard).not.toHaveTextContent('10');
+    expect(namedCard).toHaveTextContent(formatNumberAr(200));
+    expect(customCard).toHaveTextContent('باقة ٧ أيام');
     expect(customCard).toHaveTextContent(formatNumberAr(100));
     expect(customCard).not.toHaveTextContent('باقة مخصصة');
   });
@@ -127,80 +134,67 @@ describe('GaragePackagesView', () => {
     expect(screen.getByText(`${formatNumberAr(450)} ج.م`)).toBeInTheDocument();
   });
 
-  it('shows the wallet, delegate call, and WhatsApp actions', async () => {
+  it('shows the wallet and the configured delegate call action', async () => {
     mockConfig.current = { paymentWalletNumber: '01009876543', supportPhone: '01055556666' };
     vi.mocked(garageService.getReferrer).mockResolvedValue({ name: 'المندوب أحمد', phone: '01011112222' });
     renderView();
 
     const receipt = await screen.findByLabelText('تجديد الباقة');
-    expect(receipt).toHaveTextContent('المحفظة');
-    expect(receipt).toHaveTextContent('مندوبك');
+    expect(receipt).toHaveTextContent('الخطوة ١');
+    expect(receipt).toHaveTextContent('الخطوة ٢');
+    expect(receipt).toHaveTextContent('اتصل بينا علشان نعرف رقم المحفظة اللى حولت منه مبلغ الباقة');
     expect(screen.getByRole('link', { name: 'اتصال' })).toHaveAttribute('href', 'tel:01011112222');
-    expect(screen.getByRole('link', { name: 'واتساب' })).toHaveAttribute('href', 'https://wa.me/201011112222');
-    expect(receipt.querySelectorAll('.renewal-arrow')).toHaveLength(2);
+    expect(screen.queryByRole('link', { name: 'واتساب' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'حركة السعر' })).not.toBeInTheDocument();
   });
 
   it('falls back to the admin contact', async () => {
     mockConfig.current = { paymentWalletNumber: '01009876543', supportPhone: '01055556666' };
     renderView();
 
-    const receipt = await screen.findByLabelText('تجديد الباقة');
-    expect(receipt).toHaveTextContent('الإدارة');
+    await screen.findByLabelText('تجديد الباقة');
     expect(screen.getByRole('link', { name: 'اتصال' })).toHaveAttribute('href', 'tel:01055556666');
-    expect(screen.getByRole('link', { name: 'واتساب' })).toHaveAttribute('href', 'https://wa.me/201055556666');
+    expect(screen.queryByRole('link', { name: 'واتساب' })).not.toBeInTheDocument();
   });
 
-  it('keeps ادفع beside the selected price and updates on selection', async () => {
+  it('keeps the selected price beside حوّل and plays kalimba on selection', async () => {
     mockConfig.current = { paymentWalletNumber: '01009876543', supportPhone: '01055556666' };
     renderView();
     await screen.findByLabelText('تجديد الباقة');
     await waitFor(() => expect(card('p3')).toHaveAttribute('aria-pressed', 'true'));
 
-    const payLabel = screen.getByText('ادفع');
-    expect(payLabel.parentElement).toContainElement(priceSlot());
-    expect(payLabel.parentElement).toHaveClass('flex', 'items-center', 'justify-between');
-
+    expect(screen.getByText('حوّل').parentElement).toContainElement(priceSlot());
     fireEvent.click(card('p1'));
+
+    await waitFor(() => expect(priceSlot()).toHaveTextContent(formatNumberAr(20)));
     expect(card('p1')).toHaveAttribute('aria-pressed', 'true');
     expect(card('p3')).toHaveAttribute('aria-pressed', 'false');
-    await waitFor(() => expect(priceSlot()).toHaveTextContent(formatNumberAr(20)));
-    expect(document.querySelectorAll('[data-rq-flight="renewal-coin"]')).toHaveLength(0);
-  });
-
-  it('replays the price animation from the replay button', async () => {
-    mockConfig.current = { paymentWalletNumber: '01009876543', supportPhone: '01055556666' };
-    renderView();
-    await screen.findByLabelText('تجديد الباقة');
-    await waitFor(() => expect(card('p3')).toHaveAttribute('aria-pressed', 'true'));
-
-    fireEvent.click(screen.getByRole('button', { name: 'حركة السعر' }));
     expect(soundManager.play).toHaveBeenCalledWith('kalimba');
-    expect(priceSlot()).toHaveTextContent(formatNumberAr(450));
+    expect(launchRenewalPriceTagFlight).toHaveBeenCalledTimes(1);
+    expect(card('p2')).toHaveTextContent(formatNumberAr(100));
+    expect(card('p3')).toHaveTextContent(formatNumberAr(450));
   });
 
-  it('flies five coins while other package prices stay visible', async () => {
+  it('flies one price tag and updates the receipt only when it lands', async () => {
     mockConfig.current = { paymentWalletNumber: '01009876543', supportPhone: '01055556666' };
+    vi.mocked(launchRenewalPriceTagFlight).mockImplementation((opts) => {
+      latestFlight = opts;
+      return { cancel: vi.fn() };
+    });
     renderView();
     await screen.findByLabelText('تجديد الباقة');
     await waitFor(() => expect(card('p3')).toHaveAttribute('aria-pressed', 'true'));
 
-    const animateStub = vi.fn(() => ({ cancel: vi.fn(), onfinish: null, oncancel: null }));
-    animationProto.animate = animateStub;
-    vi.useFakeTimers();
     fireEvent.click(card('p1'));
 
-    expect(priceSlot()).toHaveTextContent(formatNumberAr(0));
-    expect(animateStub).toHaveBeenCalledTimes(5);
-    expect(document.querySelectorAll('[data-rq-flight="renewal-coin"]')).toHaveLength(5);
-    expect(card('p2')).toHaveClass('compare');
+    expect(priceSlot()).toHaveTextContent(formatNumberAr(450));
+    expect(latestFlight?.label).toBe(formatNumberAr(20));
     expect(card('p2')).toHaveTextContent(formatNumberAr(100));
     expect(card('p3')).toHaveTextContent(formatNumberAr(450));
 
-    await act(async () => {
-      vi.advanceTimersByTime(1_100);
-      await Promise.resolve();
+    act(() => {
+      latestFlight?.onLand();
     });
     expect(priceSlot()).toHaveTextContent(formatNumberAr(20));
-    expect(document.querySelectorAll('.package.compare')).toHaveLength(0);
   });
 });

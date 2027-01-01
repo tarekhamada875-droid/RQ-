@@ -1,59 +1,67 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
 import { GarageRenewalReceipt } from './GarageRenewalReceipt';
 import type { GaragePackageOption } from '../../services/garageService';
 
 const option: GaragePackageOption = { id: 'p1', name: 'Monthly', days: 30, priceEgp: 450 };
 
+const renderReceipt = (props: Partial<Parameters<typeof GarageRenewalReceipt>[0]> = {}) =>
+  render(
+    <GarageRenewalReceipt
+      option={option}
+      walletNumber="01009876543"
+      adminPhone="01055556666"
+      referrer={null}
+      {...props}
+    />,
+  );
+
 describe('GarageRenewalReceipt', () => {
-  it('preserves the international plus sign in the dialable phone number', () => {
-    render(
-      <GarageRenewalReceipt
-        option={option}
-        walletNumber="01009876543"
-        adminPhone="+20 (100) 123-4567"
-        referrer={null}
-        onReplay={vi.fn()}
-      />,
-    );
+  it('shows the two approved steps and keeps the price beside حوّل', () => {
+    renderReceipt();
+
+    expect(screen.getByText('الخطوة ١')).toBeInTheDocument();
+    expect(screen.getByText('الخطوة ٢')).toBeInTheDocument();
+    const paymentRow = document.querySelector('[data-renewal-payment-row]');
+    expect(paymentRow).toHaveTextContent('حوّل');
+    expect(paymentRow).toHaveTextContent('٤٥٠');
+    expect(paymentRow).toHaveTextContent('جنيه');
+    expect(document.querySelector('[data-renewal-price-slot]')).toHaveTextContent('٤٥٠');
+  });
+
+  it('uses the configured wallet and keeps the phone number on its own row', () => {
+    renderReceipt({ walletNumber: '01009876543' });
+
+    const wallet = document.querySelector('[data-renewal-wallet]');
+    expect(wallet).toHaveAttribute('dir', 'ltr');
+    expect(wallet).toHaveTextContent('٠١٠');
+    expect(wallet?.parentElement).toHaveClass('renewal-step-one');
+  });
+
+  it('preserves the international plus sign in the call link and omits WhatsApp', () => {
+    renderReceipt({ adminPhone: '+20 (100) 123-4567' });
 
     expect(screen.getByRole('link', { name: 'اتصال' })).toHaveAttribute('href', 'tel:+201001234567');
-    expect(screen.getByRole('link', { name: 'واتساب' })).toHaveAttribute('href', 'https://wa.me/201001234567');
+    expect(screen.queryByRole('link', { name: 'واتساب' })).not.toBeInTheDocument();
+    expect(screen.getByText('اتصل بينا علشان نعرف رقم المحفظة اللى حولت منه مبلغ الباقة')).toBeInTheDocument();
   });
 
-  it('converts an Egyptian local number for WhatsApp', () => {
-    render(
-      <GarageRenewalReceipt
-        option={option}
-        walletNumber="01009876543"
-        adminPhone="01055556666"
-        referrer={null}
-        onReplay={vi.fn()}
-      />,
-    );
+  it('uses the referrer contact before the admin contact', () => {
+    renderReceipt({ referrer: { name: 'المندوب أحمد', phone: '01011112222' } });
 
-    expect(screen.getByRole('link', { name: 'واتساب' })).toHaveAttribute('href', 'https://wa.me/201055556666');
+    expect(screen.getByRole('link', { name: 'اتصال' })).toHaveAttribute('href', 'tel:01011112222');
   });
 
-  it('keeps ادفع and the price in one row and offers replay', () => {
-    const onReplay = vi.fn();
-    render(
-      <GarageRenewalReceipt
-        option={option}
-        walletNumber="01009876543"
-        adminPhone="01055556666"
-        referrer={null}
-        onReplay={onReplay}
-      />,
-    );
+  it('shows a short fallback when no contact is configured', () => {
+    renderReceipt({ adminPhone: '' });
 
-    const payLabel = screen.getByText('ادفع');
-    const price = document.querySelector('[data-renewal-price-slot]');
-    expect(payLabel.parentElement).toContainElement(price as HTMLElement);
-    expect(payLabel.parentElement).toHaveClass('flex', 'items-center', 'justify-between');
-    expect(price).toHaveTextContent('٤٥٠');
+    expect(screen.getByText('لا يوجد رقم')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'اتصال' })).not.toBeInTheDocument();
+  });
 
-    fireEvent.click(screen.getByRole('button', { name: 'حركة السعر' }));
-    expect(onReplay).toHaveBeenCalledTimes(1);
+  it('uses the displayed price while a flight is in progress', () => {
+    renderReceipt({ displayedPrice: 200 });
+
+    expect(document.querySelector('[data-renewal-price-slot]')).toHaveTextContent('٢٠٠');
   });
 });
