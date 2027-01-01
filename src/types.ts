@@ -88,34 +88,6 @@ export interface Delegate {
   lastSettledAt?: TimestampValue;
 }
 
-export interface ActivityLog {
-  id: string;
-  garageId: string;
-  staffId: string | null;
-  staffName: string;
-  actionType: 'check_in' | 'check_out' | 'delete_refund' | 'commission_earned' | 'garage_delete' | 'create' | 'package_sold';
-  plateNumber: string;
-  timestamp: TimestampValue;
-  amount?: number;
-  commission?: number;
-  packageId?: string;
-  garageName?: string;
-  operatorId?: string;
-  operatorName?: string;
-  details?: {
-    packageName?: string;
-    durationDays?: number;
-    carsCount?: number;
-    revenueAmount?: number;
-    originalRevenueAmount?: number;
-    discountAmount?: number;
-    requestId?: string;
-    commission?: number;
-    referrerId?: string;
-    rechargedBy?: string;
-  };
-}
-
 export interface Subscriber {
   id: string;
   plateNumber: string;

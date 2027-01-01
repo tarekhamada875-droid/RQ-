@@ -18,11 +18,6 @@ export type GarageDeletionClaim =
       readonly processedRecords: number;
     };
 
-export interface GarageDeletionRateLimit {
-  readonly actorKey: string;
-  readonly collection: string;
-}
-
 export function garageDocumentToDeletionState(document: LegacyGarageDeletionRecord | null): GarageDeletionGarageState {
   return {
     exists: document !== null,
