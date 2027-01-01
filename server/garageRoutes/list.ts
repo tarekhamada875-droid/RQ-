@@ -23,7 +23,6 @@ app.get('/api/garages', requireWorkerAuth, withErrorHandler(async (c) => {
     return c.json({ success: false, error: 'FORBIDDEN' }, 403);
   }
 
-  // branches were deleted. D1 is the only backend.
   if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
   const d1 = c.env.DB;
 

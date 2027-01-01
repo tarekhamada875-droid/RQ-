@@ -169,7 +169,6 @@ app.post('/api/garages/create', requireWorkerAuth, enforceWorkerFinancialRateLim
       cairoNextDayStartMsD1 = bounds.end.getTime();
     }
 
-    // branch was deleted. D1 is the only backend.
     const outcome = await createGarageDoor(d1, {
       name,
       phone: rawPhone ? normalizePhone(rawPhone) : '',

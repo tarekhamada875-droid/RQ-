@@ -26,7 +26,6 @@ export async function startGarageDeletionRoute(context: WorkerContext) {
     const body = await context.req.json().catch(() => ({}));
     const garageId = validateId(body?.garageId, 'garageId', true);
 
-    // branch was deleted. D1 is the only backend.
     if (!context.env.DB) return context.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
     const claim = await claimGarageDeletionDoor(context.env.DB, {
       garageId,
@@ -93,7 +92,6 @@ export async function advanceGarageDeletionRoute(context: WorkerContext) {
   }
 
   try {
-    // branch was deleted. D1 is the only backend.
     if (!context.env.DB) return context.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
     const step = await processGarageDeletionStepDoor(context.env.DB, garageId, jobToken, {
       uid: user?.uid,
@@ -124,7 +122,6 @@ export async function advanceGarageDeletionRoute(context: WorkerContext) {
 export async function readGarageDeletionStatusRoute(context: WorkerContext) {
   try {
     const garageId = validateId(context.req.query('garageId'), 'garageId', true);
-    // branch was deleted. D1 is the only backend.
     if (!context.env.DB) return context.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
     const row = await firstRow(context.env.DB, 'SELECT * FROM garage_deletion_jobs WHERE id = ?', garageId);
     if (!row) {

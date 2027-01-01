@@ -1,7 +1,5 @@
 // System-config edge cache (perf, owner-approved plan 2026-11-21).
 //
-// buildConfigBody was deleted. D1 is the only backend.
-//
 // OWNER-APPROVED DESIGN (chat 2026-11-21):
 //   1. Cache the response for 30 days per cache key.
 //   2. The cache key embeds a VERSION number stored in the Durable Object

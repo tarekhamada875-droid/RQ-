@@ -33,7 +33,6 @@ const PENDING_PACKAGE_REQUESTS_CAP = 50;
 
 export function registerAdminPendingQueues(app: WorkerApp): void {
   app.get('/api/admin/pending-queues', requireWorkerAuth, withErrorHandler(withAdmin(async (c) => {
-    // was deleted. D1 is the only backend.
     if (!c.env.DB) return c.json({ success: false, error: 'D1_NOT_CONFIGURED' }, 500);
     const garagesResult = await c.env.DB.prepare(
       'SELECT id, name, status, createdAt FROM garages WHERE status = ? ORDER BY createdAt DESC LIMIT ?'
