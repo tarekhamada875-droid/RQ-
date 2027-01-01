@@ -16,6 +16,7 @@ import {
 import { AR_DAY, safeDate } from '../../utils/dates';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 import { useSystemConfig } from '../../hooks/useSystemConfig';
+import { useOnlineStatus } from '../../hooks/useOnlineStatus';
 import { formatNumberAr } from '../../utils/money';
 import { normalizePhone } from '../../utils/plates';
 import { GarageRenewalReceipt } from './GarageRenewalReceipt';
@@ -57,6 +58,10 @@ export const GaragePackagesView = memo(({ garage, onClose }: GaragePackagesViewP
   const [optionsState, setOptionsState] = useState<LoadState>('loading');
   const [sales, setSales] = useState<GaragePackageSale[]>([]);
   const [salesState, setSalesState] = useState<LoadState>('loading');
+  const [salesHasMore, setSalesHasMore] = useState(false);
+  const [salesNextCursor, setSalesNextCursor] = useState<string | null>(null);
+  const [salesLoadingMore, setSalesLoadingMore] = useState(false);
+  const [salesLoadMoreError, setSalesLoadMoreError] = useState<'offline' | 'error' | null>(null);
   const [referrer, setReferrer] = useState<GarageReferrer | null>(null);
   const [selectedPackageId, setSelectedPackageId] = useState<string | null>(null);
   const [selectionPulse, setSelectionPulse] = useState(0);
@@ -66,7 +71,9 @@ export const GaragePackagesView = memo(({ garage, onClose }: GaragePackagesViewP
   const displayedOptionIdRef = useRef<string | null>(null);
   const flyingOptionIdRef = useRef<string | null>(null);
   const flightIdRef = useRef(0);
+  const salesLoadingMoreRef = useRef(false);
   const systemConfig = useSystemConfig();
+  const { isOnline } = useOnlineStatus();
 
   useBodyScrollLock();
 
@@ -143,14 +150,46 @@ export const GaragePackagesView = memo(({ garage, onClose }: GaragePackagesViewP
 
   const loadSales = useCallback(() => {
     setSalesState('loading');
+    setSalesLoadMoreError(null);
+    salesLoadingMoreRef.current = false;
+    setSalesLoadingMore(false);
     garageService
       .getMyPackageSales()
       .then((page) => {
         setSales(page.sales);
+        setSalesHasMore(page.hasMore);
+        setSalesNextCursor(page.nextCursor);
         setSalesState('ready');
       })
       .catch(() => setSalesState('error'));
   }, []);
+
+  const loadMoreSales = useCallback(() => {
+    if (!salesNextCursor || salesLoadingMoreRef.current) return;
+    if (!isOnline) {
+      setSalesLoadMoreError('offline');
+      return;
+    }
+    salesLoadingMoreRef.current = true;
+    setSalesLoadingMore(true);
+    setSalesLoadMoreError(null);
+    garageService
+      .getMyPackageSales(salesNextCursor)
+      .then((page) => {
+        setSales((current) => [...current, ...page.sales]);
+        setSalesHasMore(page.hasMore);
+        setSalesNextCursor(page.nextCursor);
+      })
+      .catch(() => setSalesLoadMoreError(isOnline ? 'error' : 'offline'))
+      .finally(() => {
+        salesLoadingMoreRef.current = false;
+        setSalesLoadingMore(false);
+      });
+  }, [isOnline, salesNextCursor]);
+
+  useEffect(() => {
+    if (isOnline) setSalesLoadMoreError(null);
+  }, [isOnline]);
 
   useEffect(() => {
     loadOptions();
@@ -187,7 +226,9 @@ export const GaragePackagesView = memo(({ garage, onClose }: GaragePackagesViewP
     if (state === 'error') {
       return (
         <div className="rounded-2xl border border-rose-200 bg-rose-50 px-5 py-8 text-center">
-          <p className="font-bold text-rose-700">{'مش قادرين نحمّل البيانات دلوقتي.'}</p>
+          <p className="font-bold text-rose-700">
+            {isOnline ? 'مش قادرين نحمّل البيانات دلوقتي.' : 'انت أوفلاين. وصّل الإنترنت وحاول تاني.'}
+          </p>
           <button
             type="button"
             onClick={onRetry}
@@ -285,32 +326,64 @@ export const GaragePackagesView = memo(({ garage, onClose }: GaragePackagesViewP
                 {'مرات الشحن السابقة'}
               </div>
               {renderState(salesState, sales.length === 0, 'لسه مفيش باقة مفعّلة للجراج ده.', loadSales) ?? (
-                <ul className="arrive-group space-y-3">
-                  {sales.map((sale, index) => (
-                    <li
-                      key={sale.id}
-                      className={`flex items-center justify-between gap-3 rounded-xl border p-3 ${
-                        index === 0
-                          ? 'border-emerald-200 bg-emerald-50'
-                          : 'border-slate-200 bg-slate-50'
-                      }`}
-                    >
-                      <div className="min-w-0">
-                        <div className="text-sm font-black text-slate-900">{formatDate(sale.createdAt)}</div>
-                        <div className="mt-0.5 text-xs text-slate-500">
-                          {`${sale.packageName || 'باقة'} · ${formatNumberAr(sale.days)} يوم`}
-                        </div>
-                      </div>
-                      <span
-                        className={`shrink-0 text-base font-black tabular-nums ${
-                          index === 0 ? 'text-emerald-600' : 'text-slate-600'
+                <>
+                  <ul className="arrive-group space-y-3">
+                    {sales.map((sale, index) => (
+                      <li
+                        key={sale.id}
+                        className={`flex items-center justify-between gap-3 rounded-xl border p-3 ${
+                          index === 0
+                            ? 'border-emerald-200 bg-emerald-50'
+                            : 'border-slate-200 bg-slate-50'
                         }`}
                       >
-                        {`${formatNumberAr(sale.priceEgp)} ج.م`}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
+                        <div className="min-w-0">
+                          <div className="text-sm font-black text-slate-900">{formatDate(sale.createdAt)}</div>
+                          <div className="mt-0.5 text-xs text-slate-500">
+                            {`${sale.packageName || 'باقة'} · ${formatNumberAr(sale.days)} يوم`}
+                          </div>
+                        </div>
+                        <span
+                          className={`shrink-0 text-base font-black tabular-nums ${
+                            index === 0 ? 'text-emerald-600' : 'text-slate-600'
+                          }`}
+                        >
+                          {`${formatNumberAr(sale.priceEgp)} ج.م`}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                  {salesHasMore && salesNextCursor && (
+                    <div className="mt-4" data-history-pagination>
+                      {salesLoadMoreError ? (
+                        <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-center" role="alert">
+                          <p className="text-xs font-bold text-rose-700">
+                            {!isOnline || salesLoadMoreError === 'offline'
+                              ? 'انت أوفلاين. وصّل الإنترنت وحاول تاني.'
+                              : 'تعذر تحميل باقي السجل. حاول تاني.'}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={loadMoreSales}
+                            className="mt-2 min-h-10 px-4 rounded-lg bg-[#0d1722] text-[#74e38c] text-xs font-black"
+                          >
+                            {'إعادة المحاولة'}
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={loadMoreSales}
+                          disabled={salesLoadingMore}
+                          data-history-load-more
+                          className="w-full min-h-11 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-black text-slate-700 disabled:opacity-60"
+                        >
+                          {salesLoadingMore ? 'جاري التحميل...' : 'حمّل المزيد'}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </>
               )}
             </div>
           </main>
