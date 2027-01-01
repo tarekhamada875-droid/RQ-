@@ -15,8 +15,10 @@ import type { Garage } from '../../types';
 const mockConfig = vi.hoisted(() => ({
   current: null as null | { paymentWalletNumber?: string; supportPhone?: string },
 }));
+const mockOnline = vi.hoisted(() => ({ current: true }));
 
 vi.mock('../../hooks/useBodyScrollLock', () => ({ useBodyScrollLock: () => {} }));
+vi.mock('../../hooks/useOnlineStatus', () => ({ useOnlineStatus: () => ({ isOnline: mockOnline.current }) }));
 vi.mock('../../hooks/useSystemConfig', () => ({ useSystemConfig: () => mockConfig.current }));
 vi.mock('../../utils/sounds', () => ({ soundManager: { play: vi.fn(), resume: vi.fn() } }));
 vi.mock('./renewalPriceFlight', () => ({
@@ -62,6 +64,7 @@ beforeEach(() => {
   latestFlight = null;
   vi.clearAllMocks();
   mockConfig.current = null;
+  mockOnline.current = true;
   vi.mocked(garageService.getPackages).mockResolvedValue(options);
   vi.mocked(garageService.getMyPackageSales).mockResolvedValue({ sales, hasMore: false, nextCursor: null });
   vi.mocked(garageService.getReferrer).mockResolvedValue(null);
@@ -196,5 +199,45 @@ describe('GaragePackagesView', () => {
       latestFlight?.onLand();
     });
     expect(priceSlot()).toHaveTextContent(formatNumberAr(20));
+  });
+
+  it('loads older history pages with the cursor and keeps existing rows', async () => {
+    const olderSale = {
+      id: 's3',
+      garageId: 'g-1',
+      packageName: 'باقة قديمة',
+      days: 1,
+      priceEgp: 20,
+      createdAt: Date.now() - 65 * DAY_MS,
+    };
+    vi.mocked(garageService.getMyPackageSales)
+      .mockResolvedValueOnce({ sales, hasMore: true, nextCursor: '2000.s2' })
+      .mockResolvedValueOnce({ sales: [olderSale], hasMore: false, nextCursor: null });
+    renderView();
+    fireEvent.click(screen.getByRole('tab', { name: 'السجل' }));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'حمّل المزيد' }));
+
+    expect(await screen.findByText(/باقة قديمة ·/)).toBeInTheDocument();
+    expect(screen.getByText(/باقة شهرية ·/)).toBeInTheDocument();
+    expect(garageService.getMyPackageSales).toHaveBeenNthCalledWith(2, '2000.s2');
+    expect(screen.queryByRole('button', { name: 'حمّل المزيد' })).not.toBeInTheDocument();
+  });
+
+  it('shows an offline retry message without requesting another page', async () => {
+    mockOnline.current = false;
+    vi.mocked(garageService.getMyPackageSales).mockResolvedValue({
+      sales,
+      hasMore: true,
+      nextCursor: '2000.s2',
+    });
+    renderView();
+    fireEvent.click(screen.getByRole('tab', { name: 'السجل' }));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'حمّل المزيد' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('انت أوفلاين. وصّل الإنترنت وحاول تاني.');
+    expect(garageService.getMyPackageSales).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(/باقة شهرية ·/)).toBeInTheDocument();
   });
 });

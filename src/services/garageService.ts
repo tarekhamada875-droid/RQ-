@@ -41,7 +41,7 @@ export const garageService = {
   // The garage's own package purchase history ("تاريخ الباقات" page). The
   // server derives the garage from the session — a garage can never read
   // another garage's sales.
-  getMyPackageSales: async (before?: number | null): Promise<{ sales: GaragePackageSale[]; hasMore: boolean; nextCursor: string | null }> => {
+  getMyPackageSales: async (before?: string | number | null): Promise<{ sales: GaragePackageSale[]; hasMore: boolean; nextCursor: string | null }> => {
     const params = new URLSearchParams({ limit: '50' });
     if (before) params.set('before', String(before));
     const response = await apiFetch<{ success: boolean; sales: GaragePackageSale[]; hasMore: boolean; nextCursor: string | null }>(`/api/garages/package-sales?${params.toString()}`);
