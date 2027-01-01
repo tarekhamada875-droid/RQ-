@@ -69,8 +69,6 @@ function isAllowedWorkerOrigin(origin: string | undefined): boolean {
 }
 
 // 1. Per-request middleware: CORS origin config only.
-// that lived here was deleted. No route touches adminDb, so the lazy init
-// committed to D1.
 workerApp.use('*', async (c, next) => {
   if (c.env) {
     configuredAllowedOrigins = c.env.ALLOWED_ORIGINS || '';
@@ -252,9 +250,6 @@ export { workerApp };
 // Nightly maintenance cron (wrangler.deploy.toml [triggers]). The former
 // keep-warm self-ping was removed on 2026-12-03; the cron itself stays —
 // the D1 session-expiry sweep and TTL cleanup depend on it.
-//
-// that lived here was deleted. The project is committed to D1; if D1 is not
-// (runGrowthCleanupOncePerDay) is dead code — growthCleanup.ts and its
 export async function scheduled(_event: unknown, env: { CLEANUP_DELETE_BUDGET_PER_RUN?: string; DB?: D1Db }, ctx: { waitUntil: (p: Promise<unknown>) => void }, now: Date = new Date()) {
   if (!isGrowthCleanupWindow(now)) return;
 
