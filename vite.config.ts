@@ -130,8 +130,9 @@ export default defineConfig(() => {
       setupFiles: './src/test/setup.ts',
       include: ['src/**/*.{test,spec}.{ts,tsx}', 'server/**/*.{test,spec}.{ts,tsx}', 'shared/**/*.{test,spec}.{ts,tsx}'],
       exclude: ['**/node_modules/**', '**/dist/**'],
-      // Keep CI memory use predictable on GitHub-hosted runners.
-      maxWorkers: 2,
+      // GitHub-hosted runners have 4 vCPU; use them in CI while keeping
+      // local runs lighter.
+      maxWorkers: process.env.CI ? 4 : 2,
     },
     css: {
       postcss: {
