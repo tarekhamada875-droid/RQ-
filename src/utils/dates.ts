@@ -112,14 +112,3 @@ export const parseDateKey = (dateKey: unknown): Date => {
   }
   return safeDate(dateKey);
 };
-
-/**
- * Format a Date into a `YYYY-MM-DD` date key (local time).
- * Co-located with `parseDateKey` so the key format has exactly one definition.
- */
-export const formatDateKey = (date: Date): string => {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-};

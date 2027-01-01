@@ -13,10 +13,6 @@ import { safeDateMillis } from '../../workerReadHelpers';
 import { normalizeArabicNameKey } from '../../garageIdentity';
 import { encodePageCursor } from '../../pagination';
 
-export type DoorResult =
-  | { ok: true; payload: Row }
-  | { ok: false; error: string; status: number };
-
 /** GET /api/garages/:id — full doc passthrough; null maps to GARAGE_NOT_FOUND. */
 export async function garageDetailDoor(
   db: D1Db,

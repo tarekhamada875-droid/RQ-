@@ -156,11 +156,3 @@ export function buildSummary(worker, frontend) {
 export function writeGithubOutput(githubOutputPath, healthy, summary) {
   appendFileSync(githubOutputPath, `healthy=${healthy ? 'true' : 'false'}\nsummary=${summary}\n`);
 }
-
-export const UPTIME_WATCH_DEFAULTS = {
-  workerUrl: DEFAULT_WORKER_URL,
-  frontendUrl: DEFAULT_FRONTEND_URL,
-  attempts: DEFAULT_ATTEMPTS,
-  retryDelayMs: DEFAULT_RETRY_DELAY_MS,
-  timeoutMs: DEFAULT_TIMEOUT_MS,
-};
