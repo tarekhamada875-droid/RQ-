@@ -1,9 +1,10 @@
 /**
  * Subscription packages — the single source of truth for the package model
  * (owner decision 2026-12-19): garages buy TIME, not credits. A package is
- * {name, days, priceEgp, availableToDelegates}; the
- * admin defines the catalog in the panel, and activating a package for a
- * garage extends `garages.packageEndsAt`.
+ * {name, days, priceEgp, availableToDelegates}; the flag only controls the
+ * current delegate package-request catalog, not commission. The admin defines
+ * the catalog in the panel, and activating a package for a garage extends
+ * `garages.packageEndsAt`.
  *
  * Money rule: only the SERVER writes package state. The garage's phone
  * learns one immutable fact — the expiry date — and enforces it offline by

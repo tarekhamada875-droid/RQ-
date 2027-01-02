@@ -42,9 +42,10 @@ const emptyDraft = (): PackageDefLike => ({
 });
 
 // The admin's package catalog: the whole billing surface of the app.
-// Garages buy TIME here — a package adds days to a garage's expiry, and
-// delegates sell exactly the packages marked availableToDelegates. The
-// catalog is saved as a whole (one POST carries every package).
+// Garages buy TIME here — a package adds days to a garage's expiry. The
+// availableToDelegates flag controls the current delegate request catalog;
+// it does not control commission. The catalog is saved as a whole (one POST
+// carries every package).
 export const AdminPackagesView: React.FC<AdminPackagesViewProps> = ({ onBack, showToast }) => {
   const [packages, setPackages] = useState<PackageDefLike[]>([]);
   const [isLoading, setIsLoading] = useState(true);
