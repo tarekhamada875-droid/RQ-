@@ -42,6 +42,12 @@ const PhoneGroups = ({ value }: { value: string }) => {
   );
 };
 
+/**
+ * Current renewal receipt: shows the selected package price and wallet, then
+ * offers a call to the referring delegate or admin support phone. It does not
+ * create a payment request; package state changes only through the server's
+ * admin approval path.
+ */
 export const GarageRenewalReceipt = ({
   option,
   displayedPrice,

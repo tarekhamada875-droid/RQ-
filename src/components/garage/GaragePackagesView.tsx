@@ -194,6 +194,9 @@ export const GaragePackagesView = memo(({ garage, onClose }: GaragePackagesViewP
   useEffect(() => {
     loadOptions();
     loadSales();
+    // View-only contact lookup for the current renewal receipt. The garage is
+    // derived from the session; no delegate or payment identity is trusted
+    // from the browser.
     garageService
       .getReferrer()
       .then((referrer) => setReferrer(referrer))

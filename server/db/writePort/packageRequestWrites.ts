@@ -1,3 +1,9 @@
+/**
+ * Current delegate package-request store. The delegate comes from the
+ * authenticated session and the garage must be created by that delegate.
+ * Approval activates the package through packageActivation; the fixed
+ * delegate bonus is calculated separately by rewardWrites.ts.
+ */
 import { firstRow, type D1Db, type Row } from '../repos/rows';
 import { activatePackageDoor, delegateNameOf, listPackagesD1, type ActivatePackageOutcome } from './packageActivation';
 

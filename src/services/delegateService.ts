@@ -166,6 +166,9 @@ export const delegateService = {
     }
   },
 
+  // Current delegate-originated package-request flow. Commission is calculated
+  // separately by rewardWrites.ts from garages.createdByDelegateId; these
+  // methods do not calculate or award commission.
   // ── Package requests (delegate → admin) ──────────────────────────────
   createPackageRequest: async (garageId: string, packageId: string): Promise<{ id: string }> => {
     const res = await apiFetch<{ success: boolean; id: string }>('/api/delegates/package-requests', {
