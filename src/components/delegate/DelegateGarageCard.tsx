@@ -1,17 +1,17 @@
-import { Building2, Clock, Package, XCircle } from 'lucide-react';
+import { Building2 } from 'lucide-react';
 import { Garage } from '../../types';
-import type { DelegatePackageRequest } from '../../services/delegateService';
 
 interface DelegateGarageCardProps {
   garage: Garage;
-  latestRequest?: DelegatePackageRequest;
-  onRequestPackage: (garage: Garage) => void;
 }
 
-export const DelegateGarageCard = ({ garage: g, latestRequest, onRequestPackage }: DelegateGarageCardProps) => {
+/**
+ * Onboarding status card (owner decision 2027-01): a delegate only creates
+ * garages. Package renewals go straight from the garage owner to the admin —
+ * no request button, no request badges, no delegate attribution here.
+ */
+export const DelegateGarageCard = ({ garage: g }: DelegateGarageCardProps) => {
   const isPendingCreation = g.status === 'pending';
-  const hasPendingPackageRequest = latestRequest?.status === 'pending';
-  const hasRejectedPackageRequest = latestRequest?.status === 'rejected';
 
   return (
     <div
@@ -35,40 +35,9 @@ export const DelegateGarageCard = ({ garage: g, latestRequest, onRequestPackage 
           قيد مراجعة الإنشاء
         </span>
       ) : (
-        <>
-          <span className="self-start text-[11px] font-bold px-2.5 py-1 rounded-lg bg-[#16A34A]/15 text-[#12813C] dark:text-[#4ADE80]">
-            نشط
-          </span>
-
-          {hasPendingPackageRequest && (
-            <div className="flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1.5 rounded-lg bg-yellow-100 dark:bg-yellow-950/40 text-yellow-700 dark:text-yellow-400">
-              <Clock className="w-3 h-3" />
-              طلب باقة قيد المراجعة ({latestRequest?.packageName})
-            </div>
-          )}
-          {hasRejectedPackageRequest && (
-            <div className="flex flex-col gap-1 text-[11px] font-bold px-2.5 py-1.5 rounded-lg bg-rose-100 dark:bg-rose-950/40 text-rose-700 dark:text-rose-400">
-              <span className="flex items-center gap-1.5">
-                <XCircle className="w-3 h-3 shrink-0" />
-                تم رفض طلب الباقة ({latestRequest?.packageName})
-              </span>
-              {latestRequest?.rejectionReason && (
-                <span className="font-bold">السبب: {latestRequest.rejectionReason}</span>
-              )}
-            </div>
-          )}
-
-          {!hasPendingPackageRequest && (
-            <button
-              type="button"
-              onClick={() => onRequestPackage(g)}
-              className="self-start inline-flex items-center gap-1.5 text-xs font-black px-3 py-2 rounded-xl bg-slate-900 dark:bg-[#16A34A] text-[#4ADE80] dark:text-slate-950 cursor-pointer"
-            >
-              <Package className="w-3.5 h-3.5" />
-              طلب باقة
-            </button>
-          )}
-        </>
+        <span className="self-start text-[11px] font-bold px-2.5 py-1 rounded-lg bg-[#16A34A]/15 text-[#12813C] dark:text-[#4ADE80]">
+          نشط
+        </span>
       )}
     </div>
   );

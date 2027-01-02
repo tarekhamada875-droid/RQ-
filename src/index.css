@@ -970,128 +970,13 @@ input[type="number"]::-webkit-outer-spin-button {
   overflow-x: hidden;
   padding: var(--pkg-pad);
 }
-.renewal-steps {
+.renewal-request {
   width: 100%;
   display: flex;
   flex-direction: column;
   gap: var(--pkg-gap);
 }
-.renewal-step {
-  flex: 0 0 auto;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  gap: clamp(4px, 1.8vh, 12px);
-  background: #ffffff;
-  border-radius: clamp(14px, 4vmin, 24px);
-  padding: clamp(8px, 2.8vh, 18px) clamp(8px, 3vmin, 14px);
-  box-shadow: 0 4px 18px rgba(15, 23, 42, 0.06);
-  overflow: hidden;
-}
-.renewal-step-one {
-  border: 2.5px solid #0f172a;
-  border-radius: clamp(9px, 3vmin, 14px);
-  box-shadow: 5px 5px 0 #0f172a;
-  color: #0f172a;
-  margin-inline-end: clamp(3px, 1vmin, 5px);
-  margin-bottom: clamp(3px, 1vh, 5px);
-}
-.renewal-step-head {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: clamp(2px, 1vh, 4px);
-  font-size: clamp(12.5px, 3.4vmin, 15px);
-  font-weight: bold;
-  line-height: 1.5;
-}
-.renewal-step-badge {
-  height: clamp(18px, 4.5vh, 24px);
-  padding: 0 clamp(6px, 2vmin, 10px);
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 999px;
-  color: #ffffff;
-  font-size: clamp(9px, 2.8vmin, 12px);
-  font-weight: bold;
-  white-space: nowrap;
-}
-.renewal-step-badge-dark {
-  background: #0f172a;
-  border-radius: clamp(4px, 1.5vmin, 6px);
-}
-.renewal-step-badge-green {
-  background: #047857;
-}
-.renewal-price-row {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: clamp(4px, 1.8vh, 8px);
-  margin-top: clamp(1px, .5vh, 2px);
-}
-.renewal-price-verb {
-  display: inline-block;
-  font-size: clamp(10px, 3vmin, 13px);
-  font-weight: 800;
-  color: #334155;
-}
-.renewal-price-value {
-  display: inline-block;
-  font-size: clamp(24px, 7vh, 36px);
-  font-weight: 900;
-  line-height: 1.1;
-  color: #0f172a;
-  transform-origin: center center;
-}
-.renewal-price-currency {
-  display: inline-block;
-  background: #0f172a;
-  color: #f8fafc;
-  padding: clamp(2px, .8vh, 3px) clamp(6px, 2vmin, 10px);
-  border-radius: clamp(4px, 1.5vmin, 6px);
-  font-size: clamp(10px, 3vmin, 13px);
-  font-weight: 800;
-}
-.renewal-wallet {
-  display: block;
-  width: 100%;
-  padding: clamp(6px, 2vh, 14px);
-  border-radius: clamp(7px, 2.5vmin, 10px);
-  background: #0f172a;
-  color: #f8fafc;
-  text-align: center;
-  font-size: clamp(14px, 4.5vh, 21px);
-  font-weight: bold;
-  letter-spacing: 0.6px;
-}
-.renewal-phone-groups {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-weight: 800;
-  unicode-bidi: isolate;
-}
-.renewal-phone-group {
-  display: inline-flex;
-  align-items: center;
-}
-.renewal-phone-separator {
-  margin: 0 clamp(3px, 1vmin, 6px);
-  color: #93a198;
-}
-.renewal-down-arrow {
-  flex: 0 0 auto;
-  color: #c2410c;
-  text-align: center;
-  font-size: clamp(13px, 3.5vh, 18px);
-  font-weight: bold;
-  line-height: 1;
-}
-.renewal-contact-message {
+.renewal-instructions {
   width: 100%;
   margin: 0;
   padding: clamp(5px, 2vh, 13px);
@@ -1103,14 +988,54 @@ input[type="number"]::-webkit-outer-spin-button {
   font-weight: bold;
   line-height: 1.6;
 }
-.renewal-actions {
+.renewal-phone-field {
   width: 100%;
   display: flex;
-  gap: clamp(4px, 1.8vh, 8px);
+  flex-direction: column;
+  align-items: stretch;
+  gap: clamp(2px, 1vh, 5px);
 }
-.renewal-call-action {
-  flex: 1;
-  min-height: clamp(30px, 7.5vh, 44px);
+.renewal-phone-label {
+  color: #334155;
+  font-size: clamp(10px, 3vh, 12.5px);
+  font-weight: bold;
+}
+.renewal-phone-input {
+  width: 100%;
+  min-height: clamp(34px, 7.5vh, 44px);
+  padding: clamp(5px, 1.8vh, 8px) clamp(8px, 2.5vmin, 12px);
+  border: 2px solid #cbd5e1;
+  border-radius: clamp(8px, 2.5vmin, 12px);
+  background: #ffffff;
+  color: #0f172a;
+  text-align: center;
+  font-size: clamp(13px, 4vh, 17px);
+  font-weight: bold;
+  letter-spacing: 0.5px;
+  outline: none;
+}
+.renewal-phone-input:focus {
+  border-color: #16a34a;
+}
+.renewal-phone-input:disabled {
+  opacity: 0.6;
+}
+.renewal-error {
+  width: 100%;
+  margin: 0;
+  padding: clamp(5px, 1.8vh, 10px);
+  border-radius: clamp(8px, 2.5vmin, 11px);
+  background: #fef2f2;
+  border: 1.5px solid #fecaca;
+  color: #b91c1c;
+  text-align: center;
+  font-size: clamp(10px, 3vh, 12.5px);
+  font-weight: bold;
+  line-height: 1.5;
+}
+.renewal-send-action {
+  width: 100%;
+  min-height: clamp(34px, 8vh, 48px);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1119,23 +1044,69 @@ input[type="number"]::-webkit-outer-spin-button {
   border-radius: clamp(8px, 2.5vmin, 12px);
   background: #0d1722;
   color: #ffffff;
-  text-decoration: none;
-  font-size: clamp(12px, 3.3vmin, 13.5px);
+  font-size: clamp(12px, 3.3vh, 14px);
   font-weight: bold;
   box-shadow: 0 3px 8px rgba(15, 23, 42, 0.12);
+  border: none;
+  cursor: pointer;
 }
-.renewal-call-icon {
+.renewal-send-action:disabled {
+  opacity: 0.6;
+}
+.renewal-send-icon {
   width: clamp(12px, 3.5vmin, 15px);
   height: clamp(12px, 3.5vmin, 15px);
   color: #74e38c;
 }
-.renewal-no-contact {
+.renewal-hint {
+  width: 100%;
   margin: 0;
   color: #64748b;
-  font-size: clamp(10px, 3vmin, 12px);
+  text-align: center;
+  font-size: clamp(9px, 2.8vh, 11px);
   font-weight: bold;
+  line-height: 1.5;
 }
-.renewal-call-action:active,
+.renewal-request-sent {
+  align-items: stretch;
+}
+.renewal-sent-card {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(4px, 1.8vh, 10px);
+  padding: clamp(10px, 3.5vh, 22px) clamp(8px, 3vmin, 14px);
+}
+.renewal-sent-icon {
+  width: clamp(30px, 8vh, 44px);
+  height: clamp(30px, 8vh, 44px);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: #16a34a;
+  color: #ffffff;
+}
+.renewal-sent-title {
+  margin: 0;
+  color: #0f172a;
+  font-size: clamp(13px, 4vh, 17px);
+  font-weight: 900;
+}
+.renewal-sent-message {
+  width: 100%;
+  margin: 0;
+  padding: clamp(5px, 2vh, 13px);
+  border-radius: clamp(8px, 2.5vmin, 11px);
+  background: #f0fdf4;
+  color: #064e3b;
+  text-align: center;
+  font-size: clamp(10px, 3.2vh, 13px);
+  font-weight: bold;
+  line-height: 1.6;
+}
+.renewal-send-action:active,
 .packages-tab:active,
 .packages-back:active {
   transform: scale(0.96);
@@ -1155,11 +1126,11 @@ input[type="number"]::-webkit-outer-spin-button {
     font-size: clamp(13px, 4vh, 17px);
     padding: clamp(5px, 1.5vh, 8px);
   }
-  .renewal-contact-message {
+  .renewal-instructions {
     font-size: clamp(10px, 3vh, 12px);
     padding: clamp(5px, 1.5vh, 8px);
   }
-  .renewal-call-action { min-height: clamp(28px, 6.5vh, 36px); }
+  .renewal-send-action { min-height: clamp(28px, 6.5vh, 36px); }
 }
 @media (max-height: 480px) {
   .packages-phone {
@@ -1172,12 +1143,11 @@ input[type="number"]::-webkit-outer-spin-button {
   .package-tray { height: 38px; }
   .packages-feed { padding-top: 6px; padding-bottom: 6px; }
   .renewal-step { padding: 6px 8px; gap: 4px; }
-  .renewal-step-badge { height: 17px; font-size: 9px; }
   .renewal-price-value { font-size: 23px; }
   .renewal-wallet { font-size: 14px; padding: 5px; }
-  .renewal-contact-message { font-size: 10px; padding: 5px; line-height: 1.4; }
-  .renewal-call-action { min-height: 28px; padding: 4px 6px; }
-  .renewal-down-arrow { font-size: 12px; }
+  .renewal-instructions { font-size: 10px; padding: 5px; line-height: 1.4; }
+  .renewal-send-action { min-height: 28px; padding: 4px 6px; }
+  .renewal-phone-input { min-height: 30px; font-size: 12px; }
 }
 
 /* Dialogs: spring overshoot via a single cubic-bezier (the slight scale

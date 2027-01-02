@@ -1,6 +1,6 @@
 import React, { Suspense } from 'react';
 import { Garage, Delegate } from '../../types';
-import type { DelegatePackageRequest } from '../../services/delegateService';
+import type { GaragePaymentRequest } from '../../types';
 import { useAdmin } from '../../hooks/adminContext';
 import { parentTabOf , type AdminTab } from './adminTabs';
 import { DelayedFallback } from '../layout/LoadingFallbacks';
@@ -51,7 +51,7 @@ interface AdminNavigationAndViewsProps {
       NOT derived from the paginated UI list (Phase 1 fix, owner audit #1). */
   pendingGarages: Garage[];
   /** Server-authoritative pending package requests (same endpoint). */
-  packageRequests: DelegatePackageRequest[];
+  garagePaymentRequests: GaragePaymentRequest[];
   queuesLoading: boolean;
   queuesError: boolean;
   queuesTruncated: boolean;
@@ -78,7 +78,7 @@ export const AdminNavigationAndViews: React.FC<AdminNavigationAndViewsProps> = (
   setActiveTab,
   delegates,
   pendingGarages,
-  packageRequests,
+  garagePaymentRequests,
   queuesLoading,
   queuesError,
   queuesTruncated,
@@ -137,13 +137,13 @@ export const AdminNavigationAndViews: React.FC<AdminNavigationAndViewsProps> = (
             >
               <Zap className={`w-4 h-4 ${activeTab === 'requests' ? 'text-current' : 'text-rose-500'}`} />
               <span>{'الطلبات والمراجعات'}</span>
-              {pendingGarages.length + packageRequests.length > 0 && (
+              {pendingGarages.length + garagePaymentRequests.length > 0 && (
                 <span className={`px-2 py-0.5 rounded-full text-[10px] font-black shrink-0 ${
                   activeTab === 'requests'
                     ? 'bg-[#4ADE80] text-slate-900 dark:bg-slate-950 dark:text-[#4ADE80]'
                     : 'bg-rose-500 text-white'
                 }`}>
-                  {pendingGarages.length + packageRequests.length}
+                  {pendingGarages.length + garagePaymentRequests.length}
                 </span>
               )}
             </button>
@@ -298,7 +298,7 @@ export const AdminNavigationAndViews: React.FC<AdminNavigationAndViewsProps> = (
       ) : activeTab === 'requests' ? (
         <AdminRequestsView
           pendingGarages={pendingGarages}
-          packageRequests={packageRequests}
+          garagePaymentRequests={garagePaymentRequests}
           queuesLoading={queuesLoading}
           queuesError={queuesError}
           queuesTruncated={queuesTruncated}

@@ -30,7 +30,6 @@ const pkg = (id: string, name: string, days: number, priceEgp: number): PackageD
   name,
   days,
   priceEgp,
-  availableToDelegates: true,
 });
 
 const daily = pkg('p1', 'باقة يومية', 1, 20);

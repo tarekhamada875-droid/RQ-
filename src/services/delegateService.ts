@@ -11,35 +11,6 @@ interface DelegateDashboardData {
 
 type DelegateDashboardSection = 'createdGarages' | 'referredGarages';
 
-export interface DelegatePackageSale {
-  id: string;
-  garageId: string;
-  garageName: string;
-  packageName: string;
-  days: number;
-  priceEgp: number;
-  createdAt: number;
-}
-
-export interface DelegatePackageRequest {
-  id: string;
-  garageId: string;
-  garageName: string;
-  delegateId: string;
-  delegateName: string;
-  packageId: string;
-  packageName: string;
-  /** Days the package adds to the garage's expiry when approved. */
-  days: number;
-  /** EGP the delegate collects from the garage for the package. */
-  priceEgp: number;
-  status: 'pending' | 'approved' | 'rejected';
-  /** Optional note the admin typed when rejecting (audit 2026-12-14). */
-  rejectionReason?: string | null;
-  createdAt: number;
-  reviewedAt: number | null;
-}
-
 export interface DelegateDashboardPage {
   // Perf audit F1: the Worker used to send the same page twice (`garages` + `items`);
   // it now sends the named key only.
@@ -165,35 +136,4 @@ export const delegateService = {
       throw error;
     }
   },
-
-  // Current delegate-originated package-request flow. Commission is calculated
-  // separately by rewardWrites.ts from garages.createdByDelegateId; these
-  // methods do not calculate or award commission.
-  // ── Package requests (delegate → admin) ──────────────────────────────
-  createPackageRequest: async (garageId: string, packageId: string): Promise<{ id: string }> => {
-    const res = await apiFetch<{ success: boolean; id: string }>('/api/delegates/package-requests', {
-      method: 'POST',
-      body: { garageId, packageId },
-    });
-    return { id: res.id };
-  },
-
-  listMyPackageRequests: async (): Promise<DelegatePackageRequest[]> => {
-    const res = await apiFetch<{ success: boolean; requests: DelegatePackageRequest[] }>('/api/delegates/package-requests');
-    return res.requests || [];
-  },
-
-  // The delegate's own sales record: every package they sold. The server
-  // derives the delegate from the session.
-  listMyPackageSales: async (): Promise<DelegatePackageSale[]> => {
-    const res = await apiFetch<{ success: boolean; sales: DelegatePackageSale[] }>('/api/delegates/package-sales');
-    return res.sales || [];
-  },
-
-  listPackages: async (): Promise<Array<{ id: string; name: string; days: number; priceEgp: number; availableToDelegates: boolean }>> => {
-    const res = await apiFetch<{ success: boolean; packages: Array<{ id: string; name: string; days: number; priceEgp: number; availableToDelegates: boolean }> }>('/api/packages');
-    return res.packages || [];
-  },
-
 };
-

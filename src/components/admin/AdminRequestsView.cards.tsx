@@ -1,7 +1,6 @@
 import React from 'react';
-import { Check, X, Building2, Loader2, Package } from 'lucide-react';
-import { Garage } from '../../types';
-import type { DelegatePackageRequest } from '../../services/delegateService';
+import { Check, X, Building2, Loader2, Package, Phone } from 'lucide-react';
+import { Garage, GaragePaymentRequest } from '../../types';
 import { formatNumberEn } from '../../utils/money';
 
 interface GarageRequestCardProps {
@@ -76,8 +75,8 @@ export const GarageRequestCard: React.FC<GarageRequestCardProps> = ({
   </div>
 );
 
-interface PackageRequestCardProps {
-  request: DelegatePackageRequest;
+interface GaragePaymentRequestCardProps {
+  request: GaragePaymentRequest;
   isProcessing: boolean;
   isApproving: boolean;
   isRejecting: boolean;
@@ -85,7 +84,12 @@ interface PackageRequestCardProps {
   onReject: () => void;
 }
 
-export const PackageRequestCard: React.FC<PackageRequestCardProps> = ({
+/**
+ * One garage renewal payment request (owner decision 2027-01). Shows the
+ * garage name, package, price, and the sender phone the owner says they
+ * transferred from — there is no delegate on a garage request.
+ */
+export const GaragePaymentRequestCard: React.FC<GaragePaymentRequestCardProps> = ({
   request,
   isProcessing,
   isApproving,
@@ -106,8 +110,8 @@ export const PackageRequestCard: React.FC<PackageRequestCardProps> = ({
             {request.garageName || request.garageId}
           </h3>
           <p className="mt-0.5 flex items-center gap-1 text-xs font-bold text-slate-400">
-            <span>المندوب:</span>
-            <span className="font-black text-slate-900 dark:text-white">{request.delegateName || request.delegateId}</span>
+            <Phone className="h-3 w-3 shrink-0" aria-hidden="true" />
+            <span className="font-mono font-black text-slate-900 dark:text-white" dir="ltr">{request.senderPhone || '—'}</span>
           </p>
         </div>
       </div>
@@ -117,7 +121,8 @@ export const PackageRequestCard: React.FC<PackageRequestCardProps> = ({
     </div>
 
     {/* Show the deal BEFORE the click — approval extends the
-        garage's expiry. */}
+        garage's expiry. The request alone does not prove payment;
+        the admin verifies the actual transfer first. */}
     <div className="rounded-xl bg-slate-50 px-3 py-2 text-center text-[11px] font-black text-slate-700 dark:bg-slate-800/50 dark:text-slate-200">
       الموافقة ستضيف{' '}
       <span className="font-mono">{formatNumberEn(request.days)}</span> يوم{' '}

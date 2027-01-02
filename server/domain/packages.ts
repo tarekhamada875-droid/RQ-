@@ -1,10 +1,9 @@
 /**
  * Subscription packages — the single source of truth for the package model
  * (owner decision 2026-12-19): garages buy TIME, not credits. A package is
- * {name, days, priceEgp, availableToDelegates}; the flag only controls the
- * current delegate package-request catalog, not commission. The admin defines
- * the catalog in the panel, and activating a package for a garage extends
- * `garages.packageEndsAt`.
+ * {name, days, priceEgp}; the admin manages the whole catalog (owner decision
+ * 2027-01 removed the delegate availability flag with the delegate renewal
+ * flow). Activating a package for a garage extends `garages.packageEndsAt`.
  *
  * Money rule: only the SERVER writes package state. The garage's phone
  * learns one immutable fact — the expiry date — and enforces it offline by
@@ -21,7 +20,6 @@ export interface PackageDef {
   name: string;
   days: number;
   priceEgp: number;
-  availableToDelegates: boolean;
   golden?: boolean;
 }
 
@@ -50,8 +48,7 @@ export const TRIAL_PACKAGE: PackageDef = {
   id: 'trial_2d',
   name: 'تجربة مجانية',
   days: 2,
-  priceEgp: 0,
-  availableToDelegates: false
+  priceEgp: 0
 };
 
 function toValidDate(value: unknown): Date | null {
@@ -114,12 +111,15 @@ export function parsePackageCatalog(
     if (!id) id = `pkg_${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`;
     if (seenIds.has(id)) throw Object.assign(new Error('DUPLICATE_PACKAGE_ID'), { code: 'DUPLICATE_PACKAGE_ID', index });
     seenIds.add(id);
+    // `availableToDelegates` (the retired delegate-request availability flag,
+    // owner decision 2027-01) is deliberately NOT read here: old stored
+    // catalogs may still carry it and must keep loading, but the parser
+    // never outputs it again so the field cannot leak into new code paths.
     return {
       id,
       name,
       days,
       priceEgp: Math.round(priceEgp * 100) / 100,
-      availableToDelegates: item.availableToDelegates !== false,
       // Only include `golden` when set, so existing stored catalogs (which
       // have no such field) round-trip byte-for-byte unchanged.
       ...(item.golden === true ? { golden: true } : {})

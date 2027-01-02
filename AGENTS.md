@@ -30,6 +30,7 @@ The following are removed entirely (server endpoints, client code) and must not 
 - **Package-based delegate commission** — removed; delegates earn only the fixed 50 EGP per 400 EGP spent by a delegate-created garage.
 - **Server-side vehicle check-in/out** — visits are notebook-local; those routes and per-visit server writes no longer exist.
 - **Server-side monthly-subscriber management and delta sync** — subscriber plates and records are notebook-local; subscriber API routes, client API services, and server synchronization no longer exist.
+- **The delegate renewal flow** (superseded 2027-01 by direct garage → admin requests): delegate package requests (`POST/GET /api/delegates/package-requests`), delegate package-sales (`GET /api/delegates/package-sales`), the garage referrer contact (`GET /api/garages/referrer`), `availableToDelegates`, the delegate/admin call fallback, and `PackageRequestModal`/`MySalesList`. Garages send renewal requests straight to the admin via `POST /api/garages/package-requests`; delegates only onboard garages and earn the fixed spending bonus from `garages.createdByDelegateId`.
 - **Server garage dashboard/report routes** (`dashboard-summary`, `reports/today-stats`, `reports/monthly-revenue`) — they served frozen `daily_stats` aggregates; the notebook feeds garage reports.
 - **The live dashboard layer** (Durable Object rooms, WebSocket tickets), announcements, the invite feature, entry-type correction, checkout price override, and old recharge/wallet workflows.
 

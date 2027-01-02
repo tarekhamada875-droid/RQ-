@@ -7,7 +7,10 @@
  * `garages.packageEndsAt` (stacking on remaining days) and records the sale.
  * Delegates earn no per-sale commission (owner decision 2026-12-17) — their
  * only earning is the per-garage spending bonus, paid into the SAME unsettled
- * accumulator the existing settlement flow already pays out.
+ * accumulator the existing settlement flow already pays out. Since the
+ * direct-garage-request change (owner decision 2027-01) new sales carry no
+ * delegate attribution at all: the bonus is derived from
+ * `garages.createdByDelegateId` by rewardWrites.ts, never from the browser.
  */
 import { firstRow, type D1Db, type D1PreparedStatement, type Row } from '../repos/rows';
 import { atomicClaimStatement, idempotencyRecordId, peekIdempotencyClaim } from '../repos/idempotency';
@@ -33,30 +36,9 @@ export async function savePackageCatalogD1(db: D1Db, packages: PackageDef[]): Pr
     .bind('global', JSON.stringify(packages), now).run();
 }
 
-export async function delegateNameOf(db: D1Db, delegateId: string): Promise<string> {
-  const row = await firstRow(db, 'SELECT name FROM delegates WHERE id = ?', delegateId);
-  return typeof row?.name === 'string' ? row.name : '';
-}
-
-/**
- * Audit F6: the admin activate-package route accepts a client-supplied
- * `delegateId`. A valid-format but non-existent id used to be recorded as the
- * sale's delegate anyway — the audit trail attributed the sale to a delegate
- * who does not exist. We now resolve the delegate up front and treat a
- * non-existent id as "no delegate" (delegateId null on the sale row).
- */
-async function resolveDelegate(db: D1Db, delegateId: string | null | undefined): Promise<{ id: string; name: string } | null> {
-  const trimmed = delegateId?.trim();
-  if (!trimmed) return null;
-  const name = await delegateNameOf(db, trimmed);
-  if (!name) return null;
-  return { id: trimmed, name };
-}
-
 interface ActivateArgs {
   garageId: string;
   packageId: string;
-  delegateId?: string | null;
   actorUid: string | null;
   actorRole?: string;
   idempotencyKey?: string | null;
@@ -82,11 +64,9 @@ export type ActivatePackageOutcome =
  * moved the base underneath us. The stacking math stays in TS so the Cairo
  * end-of-day rounding in `packageExpiryFrom` is unchanged.
  *
- * Audit F6 (delegate attribution): a client-supplied `delegateId` that is
- * valid-format but non-existent used to be recorded on the sale row + activity
- * log + domain event even though no such delegate exists. We resolve the
- * delegate first; a non-existent id is treated as "no delegate" (null
- * delegateId on the sale row).
+ * Delegate attribution (owner decision 2027-01): new sale rows are written
+ * with delegateId NULL — no browser-supplied delegate identity is trusted.
+ * Historical sale rows keep their stored attribution untouched.
  */
 const ACTIVATE_CAS_MAX_ATTEMPTS = 4;
 const ACTIVATE_CAS_BUSY_ERROR = 'PACKAGE_ACTIVATE_BUSY';
@@ -107,7 +87,6 @@ export async function activatePackageDoor(db: D1Db, args: ActivateArgs): Promise
     if (existing?.status === 'reuse-error') return existing;
   }
 
-  const delegate = await resolveDelegate(db, args.delegateId);
   let lastError: string | null = null;
   for (let attempt = 0; attempt < ACTIVATE_CAS_MAX_ATTEMPTS; attempt++) {
     const attemptNow = Date.now();
@@ -131,8 +110,6 @@ export async function activatePackageDoor(db: D1Db, args: ActivateArgs): Promise
       : attemptNow;
     const newEndsAt = packageExpiryFrom(baseForStacking, pkg.days);
     const daysRemaining = packageDaysRemaining(newEndsAt, attemptNow);
-    const delegateId = delegate?.id ?? null;
-    const delegateName = delegate?.name ?? '';
     const saleId = crypto.randomUUID().replace(/-/g, '').slice(0, 20);
     const resultData: Row = {
       success: true,
@@ -161,10 +138,12 @@ export async function activatePackageDoor(db: D1Db, args: ActivateArgs): Promise
     ).bind(...casParams));
 
     const saleStatementIndex = statements.length;
+    // delegateId stays NULL on new sales — no browser-supplied attribution
+    // (historical rows keep their stored value; the column itself remains).
     statements.push(db.prepare(
       `INSERT INTO package_sales (id, garageId, delegateId, packageId, packageName, days, priceEgp, createdAt)
-       SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE changes() = 1`
-    ).bind(saleId, args.garageId, delegateId, pkg.id, pkg.name, pkg.days, pkg.priceEgp, attemptNow));
+       SELECT ?, ?, NULL, ?, ?, ?, ?, ? WHERE changes() = 1`
+    ).bind(saleId, args.garageId, pkg.id, pkg.name, pkg.days, pkg.priceEgp, attemptNow));
     const saleGuard = { sql: 'EXISTS (SELECT 1 FROM package_sales WHERE id = ?)', params: [saleId] };
     statements.push(insertActivityLogStmt(db, {
       id: `log_${saleId}`,
@@ -178,9 +157,7 @@ export async function activatePackageDoor(db: D1Db, args: ActivateArgs): Promise
         packageId: pkg.id,
         days: pkg.days,
         amount: pkg.priceEgp,
-        packageEndsAt: newEndsAt,
-        delegateId,
-        delegateName
+        packageEndsAt: newEndsAt
       }
     }, saleGuard));
     statements.push(...await buildRewardStatements(
@@ -200,8 +177,7 @@ export async function activatePackageDoor(db: D1Db, args: ActivateArgs): Promise
         packageName: pkg.name,
         days: pkg.days,
         priceEgp: pkg.priceEgp,
-        packageEndsAt: newEndsAt,
-        delegateId
+        packageEndsAt: newEndsAt
       }
     }, saleGuard);
     statements.push(eventStatement);

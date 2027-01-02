@@ -18,9 +18,9 @@ let db: TestD1;
 beforeEach(async () => {
   db = createTestD1();
   await savePackageCatalogD1(db, [
-    { id: 'pkg_30', name: 'شهر كامل', days: 30, priceEgp: 450, availableToDelegates: true },
-    { id: 'pkg_7', name: 'أسبوع', days: 7, priceEgp: 120, availableToDelegates: true },
-    { id: 'pkg_free', name: 'باقة مجانية', days: 30, priceEgp: 0, availableToDelegates: true },
+    { id: 'pkg_30', name: 'شهر كامل', days: 30, priceEgp: 450 },
+    { id: 'pkg_7', name: 'أسبوع', days: 7, priceEgp: 120 },
+    { id: 'pkg_free', name: 'باقة مجانية', days: 30, priceEgp: 0 },
   ]);
 });
 

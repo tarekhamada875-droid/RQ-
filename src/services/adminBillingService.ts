@@ -1,12 +1,11 @@
 import { apiCall } from '../api/apiCall';
-import type { DelegatePackageRequest } from './delegateService';
-import type { Garage } from '../types';
+import type { Garage, GaragePaymentRequest } from '../types';
 
 export interface PendingQueuesSnapshot {
   pendingGarages: Garage[];
   garagesHasMore: boolean;
-  packageRequests: DelegatePackageRequest[];
-  packageRequestsHasMore: boolean;
+  garagePaymentRequests: GaragePaymentRequest[];
+  garagePaymentRequestsHasMore: boolean;
 }
 
 export interface PackageDefLike {
@@ -14,7 +13,6 @@ export interface PackageDefLike {
   name: string;
   days: number;
   priceEgp: number;
-  availableToDelegates: boolean;
   golden?: boolean;
 }
 
@@ -57,7 +55,7 @@ export const adminBillingService = {
     return res.sales ?? [];
   },
 
-  // ── Package requests (delegate → admin) ──────────────────────────────
+  // ── Garage payment requests (garage → admin, owner decision 2027-01) ──
   getPendingQueues: async (): Promise<PendingQueuesSnapshot> => {
     // Server-authoritative pending queues: one call feeds the admin
     // Requests view AND the tab badge. The Worker queries both collections
@@ -67,18 +65,18 @@ export const adminBillingService = {
     const res = await apiCall<{
       pendingGarages: Garage[];
       garagesHasMore: boolean;
-      packageRequests: DelegatePackageRequest[];
-      packageRequestsHasMore: boolean;
+      garagePaymentRequests: GaragePaymentRequest[];
+      garagePaymentRequestsHasMore: boolean;
     }>('/api/admin/pending-queues');
     return {
       pendingGarages: res.pendingGarages || [],
       garagesHasMore: res.garagesHasMore === true,
-      packageRequests: res.packageRequests || [],
-      packageRequestsHasMore: res.packageRequestsHasMore === true,
+      garagePaymentRequests: res.garagePaymentRequests || [],
+      garagePaymentRequestsHasMore: res.garagePaymentRequestsHasMore === true,
     };
   },
 
-  approvePackageRequest: async (requestId: string, idempotencyKey: string): Promise<unknown> => {
+  approveGaragePaymentRequest: async (requestId: string, idempotencyKey: string): Promise<unknown> => {
     return apiCall(`/api/admin/package-requests/${encodeURIComponent(requestId)}/approve`, {
       method: 'POST',
       body: {},
@@ -86,7 +84,7 @@ export const adminBillingService = {
     });
   },
 
-  rejectPackageRequest: async (requestId: string, rejectionReason?: string): Promise<void> => {
+  rejectGaragePaymentRequest: async (requestId: string, rejectionReason?: string): Promise<void> => {
     await apiCall(`/api/admin/package-requests/${encodeURIComponent(requestId)}/reject`, {
       method: 'POST',
       body: rejectionReason ? { reason: rejectionReason } : {},

@@ -4,6 +4,7 @@ export type PackageSaleEntry = {
   id: string;
   garageId: string;
   garageName: string;
+  /** Historical attribution only — new sales are written with NULL (owner decision 2027-01). */
   delegateId: string | null;
   packageName: string;
   days: number;
@@ -124,38 +125,6 @@ export async function listGaragePackageSalesD1(
   // (the garage already knows its own name); preserve that contract.
   return {
     sales: page.map((row) => ({ ...mapper(row), garageName: garageId })),
-    hasMore,
-    nextCursor: hasMore && last ? encodePackageSalesCursor(Number(last.createdAt), String(last.id)) : null
-  };
-}
-
-
-/** One delegate's own sales history (the delegate-side sales record). */
-export async function listDelegatePackageSalesD1(
-  db: D1Db,
-  delegateId: string,
-  limit = 20,
-  cursor: { createdAt: number; id: string } | null = null
-): Promise<{ sales: Array<PackageSaleEntry & { garageName: string }>; hasMore: boolean; nextCursor: string | null }> {
-  const cc = compositeCursorClause('s', cursor);
-  // See listGaragePackageSalesD1: the OR-group stays parenthesized so it
-  // cannot escape the delegate scope on later pages.
-  const wherePrefix = cc.where ? ` AND (${cc.where.replace(/^\s*WHERE\s*/, '')})` : '';
-  const result = await db.prepare(
-    `SELECT s.*, g.name AS garageName FROM package_sales s
-     LEFT JOIN garages g ON g.id = s.garageId
-     WHERE s.delegateId = ?${wherePrefix}
-     ORDER BY s.createdAt DESC, s.id DESC LIMIT ?`
-  ).bind(delegateId, ...cc.params, limit + 1).all();
-  const rows = ((result.results || []) as Row[]);
-  const hasMore = rows.length > limit;
-  const page = rows.slice(0, limit);
-  const last = page.at(-1);
-  return {
-    sales: page.map((row) => {
-      const m = saleRowMapper(null)(row);
-      return { ...m, delegateId };
-    }),
     hasMore,
     nextCursor: hasMore && last ? encodePackageSalesCursor(Number(last.createdAt), String(last.id)) : null
   };

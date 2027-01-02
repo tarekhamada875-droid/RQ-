@@ -9,7 +9,7 @@ import { adminSystemConfigService } from '../../services/adminSystemConfigServic
 import { useSystemConfig } from '../../hooks/useSystemConfig';
 import { useToast } from '../../hooks/toast';
 import { normalizePhone } from '../../utils/plates';
-import { PAYMENT_WALLET_NUMBER_MAX_LENGTH, SUPPORT_PHONE_MAX_LENGTH } from '../../../shared/domain/limits';
+import { PAYMENT_WALLET_NUMBER_MAX_LENGTH } from '../../../shared/domain/limits';
 import { ApiError } from '../../api/apiClient';
 import { classifyApiFailure, getApiFailureReference } from '../../utils/apiFailure';
 
@@ -28,7 +28,6 @@ const getSaveErrorMessage = (error: unknown): string => {
   }
   if (error instanceof ApiError) {
     if (error.code === 'INVALID_PAYMENT_WALLET_NUMBER') return 'رقم المحفظة غير صالح.';
-    if (error.code === 'INVALID_SUPPORT_PHONE') return 'رقم هاتف الأدمن غير صالح.';
     if (error.message.includes('FORBIDDEN') || error.message.includes('UNAUTHORIZED') || error.message.includes('SESSION_')) {
       return 'انتهت الجلسة، يرجى تسجيل الدخول مجدداً.';
     }
@@ -36,11 +35,17 @@ const getSaveErrorMessage = (error: unknown): string => {
   return 'تعذر حفظ الإعدادات — حاول مرة أخرى.';
 };
 
+/**
+ * The admin's wallet-number settings (owner decision 2027-01 simplified this
+ * screen): the payment wallet is the only contact number the renewal flow
+ * needs — a garage owner transfers to it and sends the payment request
+ * straight to the admin panel. The old support-phone field is gone from the
+ * client; the stored system-config column stays untouched on the server.
+ */
 export const AdminNumbersSettingsView = ({ onCancel }: AdminNumbersSettingsViewProps) => {
   const config = useSystemConfig();
   const { showToast } = useToast();
   const [wallet, setWallet] = useState('');
-  const [phone, setPhone] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -49,7 +54,6 @@ export const AdminNumbersSettingsView = ({ onCancel }: AdminNumbersSettingsViewP
   useEffect(() => {
     if (!dirtyRef.current) {
       setWallet(config?.paymentWalletNumber ?? '');
-      setPhone(config?.supportPhone ?? '');
     }
   }, [config]);
 
@@ -60,25 +64,13 @@ export const AdminNumbersSettingsView = ({ onCancel }: AdminNumbersSettingsViewP
     setSuccess('');
   };
 
-  const updatePhone = (value: string) => {
-    dirtyRef.current = true;
-    setPhone(normalizePhone(value));
-    setError('');
-    setSuccess('');
-  };
-
   const save = async (event: FormEvent) => {
     event.preventDefault();
     if (isSaving) return;
 
     const cleanWallet = normalizePhone(wallet);
-    const cleanPhone = normalizePhone(phone);
     if (cleanWallet.length > PAYMENT_WALLET_NUMBER_MAX_LENGTH) {
       setError('رقم المحفظة طويل جداً.');
-      return;
-    }
-    if (cleanPhone.length > SUPPORT_PHONE_MAX_LENGTH) {
-      setError('رقم هاتف الأدمن طويل جداً.');
       return;
     }
 
@@ -88,12 +80,10 @@ export const AdminNumbersSettingsView = ({ onCancel }: AdminNumbersSettingsViewP
     try {
       await adminSystemConfigService.updateSystemConfig({
         paymentWalletNumber: cleanWallet,
-        supportPhone: cleanPhone,
       });
       dirtyRef.current = false;
       setWallet(cleanWallet);
-      setPhone(cleanPhone);
-      const message = 'تم حفظ الأرقام بنجاح.';
+      const message = 'تم حفظ رقم المحفظة بنجاح.';
       setSuccess(message);
       showToast(message, 'success');
     } catch (saveError) {
@@ -121,9 +111,9 @@ export const AdminNumbersSettingsView = ({ onCancel }: AdminNumbersSettingsViewP
           <ChevronRight className="w-5 h-5 text-[#4ADE80] dark:text-slate-950 stroke-[3]" />
         </button>
         <div>
-          <h2 className="text-xl font-black text-slate-900 dark:text-white">{'أرقام المحفظة والأدمن'}</h2>
+          <h2 className="text-xl font-black text-slate-900 dark:text-white">{'رقم محفظة التحصيل'}</h2>
           <p className="text-xs text-slate-500 dark:text-slate-400 font-bold mt-1">
-            {'هذان الرقمان يظهران للجراجات في صفحة الباقات ضمن تعليمات التجديد.'}
+            {'الرقم اللي بيحوّل له صاحب الجراج مبلغ الباقة، وبيظهر له في صفحة الباقات.'}
           </p>
         </div>
       </div>
@@ -144,21 +134,6 @@ export const AdminNumbersSettingsView = ({ onCancel }: AdminNumbersSettingsViewP
             autoComplete="off"
           />
         </label>
-        <label className="block">
-          <span className="text-xs font-black text-slate-600 dark:text-slate-300">{'رقم هاتف الأدمن'}</span>
-          <input
-            type="text"
-            inputMode="tel"
-            dir="ltr"
-            value={phone}
-            onChange={(event) => updatePhone(event.target.value)}
-            placeholder="01xxxxxxxxx"
-            maxLength={SUPPORT_PHONE_MAX_LENGTH}
-            className={`${inputClass} text-left`}
-            aria-label="رقم هاتف الأدمن"
-            autoComplete="off"
-          />
-        </label>
         {error && <p role="alert" className="text-sm font-bold text-rose-600 dark:text-rose-400">{error}</p>}
         {success && <p role="status" className="text-sm font-bold text-emerald-600 dark:text-emerald-400">{success}</p>}
         <button
@@ -166,7 +141,7 @@ export const AdminNumbersSettingsView = ({ onCancel }: AdminNumbersSettingsViewP
           disabled={isSaving}
           className="w-full min-h-11 rounded-xl bg-slate-900 dark:bg-[#4ADE80] text-white dark:text-slate-950 font-black text-sm outline-none disabled:opacity-60"
         >
-          {isSaving ? 'جاري الحفظ...' : 'حفظ الأرقام'}
+          {isSaving ? 'جاري الحفظ...' : 'حفظ رقم المحفظة'}
         </button>
       </form>
     </div>

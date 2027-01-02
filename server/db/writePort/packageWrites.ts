@@ -5,17 +5,15 @@ export {
 } from './packageActivation';
 export type { ActivatePackageOutcome } from './packageActivation';
 export {
-  approvePackageRequestDoor,
-  createPackageRequestDoor,
-  listDelegatePackageRequestsD1,
-  queryAdminPackageRequestsD1,
-  rejectPackageRequestDoor,
+  approveGaragePaymentRequestDoor,
+  createGaragePaymentRequestDoor,
+  queryAdminGaragePaymentRequestsD1,
+  rejectGaragePaymentRequestDoor,
 } from './packageRequestWrites';
-export type { PackageRequestListEntry } from './packageRequestWrites';
+export type { GaragePaymentRequest } from './packageRequestWrites';
 export {
   decodePackageSalesCursor,
   encodePackageSalesCursor,
-  listDelegatePackageSalesD1,
   listGaragePackageSalesD1,
   listPackageSalesD1,
   totalPackageRevenueD1,

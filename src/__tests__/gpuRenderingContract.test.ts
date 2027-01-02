@@ -235,8 +235,8 @@ describe('GPU-only rendering contract (owner perf plan 2026-12-01)', () => {
     expect(builder).toContain('transform:');
     expect(builder).toContain('opacity:');
     expect(builder).not.toMatch(/\b(top|left|right|bottom|width|height|margin|padding|box-shadow|background)\s*:/);
-    const receipt = readFileSync(join(root, 'src/components/garage/GarageRenewalReceipt.tsx'), 'utf8');
-    expect(receipt).not.toContain('renewal-arrow-track');
+    const paymentRequest = readFileSync(join(root, 'src/components/garage/GaragePaymentRequestForm.tsx'), 'utf8');
+    expect(paymentRequest).not.toContain('renewal-arrow-track');
   });
 
   it('keeps the counter static and staggers IO-gated lists (owner rule: only the plate moves)', () => {

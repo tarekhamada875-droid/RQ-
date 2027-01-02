@@ -11,7 +11,6 @@ import {
   garageService,
   type GaragePackageOption,
   type GaragePackageSale,
-  type GarageReferrer,
 } from '../../services/garageService';
 import { AR_DAY, safeDate } from '../../utils/dates';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
@@ -19,7 +18,7 @@ import { useSystemConfig } from '../../hooks/useSystemConfig';
 import { useOnlineStatus } from '../../hooks/useOnlineStatus';
 import { formatNumberAr } from '../../utils/money';
 import { normalizePhone } from '../../utils/plates';
-import { GarageRenewalReceipt } from './GarageRenewalReceipt';
+import { GaragePaymentRequestForm } from './GaragePaymentRequestForm';
 import type { Garage } from '../../types';
 
 interface GaragePackagesViewProps {
@@ -62,7 +61,6 @@ export const GaragePackagesView = memo(({ garage, onClose }: GaragePackagesViewP
   const [salesNextCursor, setSalesNextCursor] = useState<string | null>(null);
   const [salesLoadingMore, setSalesLoadingMore] = useState(false);
   const [salesLoadMoreError, setSalesLoadMoreError] = useState<'offline' | 'error' | null>(null);
-  const [referrer, setReferrer] = useState<GarageReferrer | null>(null);
   const [selectedPackageId, setSelectedPackageId] = useState<string | null>(null);
   const [selectionPulse, setSelectionPulse] = useState(0);
   const [displayedPrice, setDisplayedPrice] = useState<number | null>(null);
@@ -79,7 +77,6 @@ export const GaragePackagesView = memo(({ garage, onClose }: GaragePackagesViewP
 
   const selectedOption = options.find((option) => option.id === selectedPackageId) ?? options[0] ?? null;
   const walletNumber = normalizePhone(systemConfig?.paymentWalletNumber ?? '');
-  const adminPhone = normalizePhone(systemConfig?.supportPhone ?? '');
 
   const playFlight = useCallback((sourceEl: HTMLElement, option: GaragePackageOption) => {
     const slot = rootRef.current?.querySelector<HTMLElement>('[data-renewal-price-slot]');
@@ -194,13 +191,6 @@ export const GaragePackagesView = memo(({ garage, onClose }: GaragePackagesViewP
   useEffect(() => {
     loadOptions();
     loadSales();
-    // View-only contact lookup for the current renewal receipt. The garage is
-    // derived from the session; no delegate or payment identity is trusted
-    // from the browser.
-    garageService
-      .getReferrer()
-      .then((referrer) => setReferrer(referrer))
-      .catch(() => setReferrer(null));
   }, [loadOptions, loadSales]);
 
   useEffect(() => {
@@ -311,12 +301,11 @@ export const GaragePackagesView = memo(({ garage, onClose }: GaragePackagesViewP
             <main className="packages-feed">
               {renderState(optionsState, options.length === 0, 'لا توجد باقات في الكتالوج حالياً.', loadOptions) ?? (
                 selectedOption ? (
-                  <GarageRenewalReceipt
+                  <GaragePaymentRequestForm
+                    key={selectedOption.id}
                     option={selectedOption}
                     displayedPrice={displayedPrice ?? selectedOption.priceEgp}
                     walletNumber={walletNumber}
-                    adminPhone={adminPhone}
-                    referrer={referrer}
                   />
                 ) : null
               )}

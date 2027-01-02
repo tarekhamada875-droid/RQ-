@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { AdminRequestsView } from './AdminRequestsView';
-import type { Garage } from '../../types';
+import type { Garage, GaragePaymentRequest } from '../../types';
 import { adminBillingService } from '../../services/adminBillingService';
 
 vi.mock('../../services/adminBillingService', () => ({
@@ -9,11 +9,11 @@ vi.mock('../../services/adminBillingService', () => ({
     getPendingQueues: vi.fn().mockResolvedValue({
       pendingGarages: [],
       garagesHasMore: false,
-      packageRequests: [],
-      packageRequestsHasMore: false,
+      garagePaymentRequests: [],
+      garagePaymentRequestsHasMore: false,
     }),
-    approvePackageRequest: vi.fn().mockResolvedValue(undefined),
-    rejectPackageRequest: vi.fn().mockResolvedValue(undefined),
+    approveGaragePaymentRequest: vi.fn().mockResolvedValue(undefined),
+    rejectGaragePaymentRequest: vi.fn().mockResolvedValue(undefined),
   },
 }));
 
@@ -28,9 +28,23 @@ const pendingGarage: Garage = {
   status: 'pending',
 };
 
+const paymentRequest: GaragePaymentRequest = {
+  id: 'pkg-1',
+  garageId: 'g2',
+  garageName: 'جراج الرصيد',
+  packageId: 'pkg_month',
+  packageName: 'شهر كامل',
+  days: 30,
+  priceEgp: 450,
+  senderPhone: '01012345678',
+  status: 'pending',
+  createdAt: new Date('2026-10-24T08:00:00Z').getTime(),
+  reviewedAt: null,
+  rejectionReason: null,
+};
 
 const baseQueueProps = {
-  packageRequests: [] as any[],
+  garagePaymentRequests: [] as GaragePaymentRequest[],
   queuesLoading: false,
   queuesError: false,
   queuesTruncated: false,
@@ -78,28 +92,12 @@ describe('AdminRequestsView Arabic-only interface', () => {
 });
 
 describe('AdminRequestsView unified queue', () => {
-  it('merges garage and credit requests into one queue, newest first', async () => {
+  it('merges garage and payment requests into one queue, newest first', async () => {
     const { container } = render(
       <AdminRequestsView
         pendingGarages={[pendingGarage]}
         {...baseQueueProps}
-        packageRequests={[
-          {
-            id: 'pkg-1',
-            garageId: 'g2',
-            garageName: 'جراج الرصيد',
-            delegateId: 'd1',
-            delegateName: 'مندوب الرصيد',
-            packageId: 'pkg_month',
-            packageName: 'شهر كامل',
-            days: 30,
-            priceEgp: 450,
-            status: 'pending',
-            // Newer than the garage request (2026-10-23T08:00:00Z)
-            createdAt: new Date('2026-10-24T08:00:00Z').getTime(),
-            reviewedAt: null,
-          },
-        ] as any}
+        garagePaymentRequests={[paymentRequest]}
         handleApproveGarage={vi.fn().mockResolvedValue(undefined)}
         handleRejectGarage={vi.fn().mockResolvedValue(undefined)}
       />,
@@ -109,16 +107,35 @@ describe('AdminRequestsView unified queue', () => {
     expect(await screen.findByText('موافقة وتفعيل الباقة')).toBeInTheDocument();
     expect(screen.getByText('تأكيد وتفعيل الجراج')).toBeInTheDocument();
 
-    // Newest (credit request) appears before the older garage request.
-    const creditCard = screen.getByText('جراج الرصيد').closest('h3')!.parentElement!;
+    // Newest (payment request) appears before the older garage request.
+    const paymentCard = screen.getByText('جراج الرصيد').closest('h3')!.parentElement!;
     const garageCard = screen.getByText('جراج الاختبار').closest('h3')!.parentElement!;
     expect(
-      garageCard.compareDocumentPosition(creditCard) & Node.DOCUMENT_POSITION_PRECEDING,
+      garageCard.compareDocumentPosition(paymentCard) & Node.DOCUMENT_POSITION_PRECEDING,
     ).toBeTruthy();
 
     // One queue, one header — no per-section empty states.
     expect(screen.queryByText('لا توجد طلبات معلقة')).not.toBeInTheDocument();
-    expect(container.textContent).toContain('طلبات الباقات');
+    expect(container.textContent).toContain('طلبات تفعيل الباقات');
+  });
+
+  it('shows the garage name, package, price, and sender phone — no delegate name', async () => {
+    render(
+      <AdminRequestsView
+        pendingGarages={[]}
+        {...baseQueueProps}
+        garagePaymentRequests={[paymentRequest]}
+        handleApproveGarage={vi.fn().mockResolvedValue(undefined)}
+        handleRejectGarage={vi.fn().mockResolvedValue(undefined)}
+      />,
+    );
+
+    expect(await screen.findByText('جراج الرصيد')).toBeInTheDocument();
+    expect(screen.getByText('شهر كامل')).toBeInTheDocument();
+    expect(screen.getByText('01012345678')).toBeInTheDocument();
+    // The delegate identity is gone from garage payment requests entirely.
+    expect(screen.queryByText(/المندوب/)).not.toBeInTheDocument();
+    expect(screen.queryByText('مندوب الرصيد')).not.toBeInTheDocument();
   });
 
   it('shows a single empty state when nothing is pending', async () => {
@@ -207,28 +224,14 @@ describe('AdminRequestsView confirmation actions', () => {
     await waitFor(() => expect(handleRejectGarage).toHaveBeenCalledWith(pendingGarage));
   });
 
-  it('keeps the trimmed package rejection reason through the confirmation dialog', async () => {
-    const rejectPackageRequest = vi.mocked(adminBillingService.rejectPackageRequest);
-    rejectPackageRequest.mockClear();
-    const request = {
-      id: 'pkg-1',
-      garageId: 'g2',
-      garageName: 'جراج الرصيد',
-      delegateId: 'd1',
-      delegateName: 'مندوب الرصيد',
-      packageId: 'pkg_month',
-      packageName: 'شهر كامل',
-      days: 30,
-      priceEgp: 450,
-      status: 'pending',
-      createdAt: new Date('2026-10-24T08:00:00Z').getTime(),
-      reviewedAt: null,
-    } as any;
+  it('keeps the trimmed payment-request rejection reason through the confirmation dialog', async () => {
+    const rejectGaragePaymentRequest = vi.mocked(adminBillingService.rejectGaragePaymentRequest);
+    rejectGaragePaymentRequest.mockClear();
     render(
       <AdminRequestsView
         pendingGarages={[]}
         {...baseQueueProps}
-        packageRequests={[request]}
+        garagePaymentRequests={[paymentRequest]}
         handleApproveGarage={vi.fn().mockResolvedValue(undefined)}
         handleRejectGarage={vi.fn().mockResolvedValue(undefined)}
       />,
@@ -240,6 +243,27 @@ describe('AdminRequestsView confirmation actions', () => {
     fireEvent.blur(input);
     fireEvent.click(screen.getByRole('button', { name: 'تأكيد الرفض' }));
 
-    await waitFor(() => expect(rejectPackageRequest).toHaveBeenCalledWith('pkg-1', 'المبلغ غير مطابق'));
+    await waitFor(() => expect(rejectGaragePaymentRequest).toHaveBeenCalledWith('pkg-1', 'المبلغ غير مطابق'));
+  });
+
+  it('approves a payment request through the confirm dialog with the idempotency key', async () => {
+    const approveGaragePaymentRequest = vi.mocked(adminBillingService.approveGaragePaymentRequest);
+    approveGaragePaymentRequest.mockClear();
+    render(
+      <AdminRequestsView
+        pendingGarages={[]}
+        {...baseQueueProps}
+        garagePaymentRequests={[paymentRequest]}
+        handleApproveGarage={vi.fn().mockResolvedValue(undefined)}
+        handleRejectGarage={vi.fn().mockResolvedValue(undefined)}
+      />,
+    );
+
+    // First click opens the confirm dialog (the dialog's confirm button
+    // carries the same Arabic label — the last match is the dialog's).
+    fireEvent.click((screen.getAllByRole('button', { name: 'موافقة وتفعيل الباقة' }).at(-1))!);
+    fireEvent.click((screen.getAllByRole('button', { name: 'موافقة وتفعيل الباقة' }).at(-1))!);
+
+    await waitFor(() => expect(approveGaragePaymentRequest).toHaveBeenCalledWith('pkg-1', 'apr_pkg-1'));
   });
 });

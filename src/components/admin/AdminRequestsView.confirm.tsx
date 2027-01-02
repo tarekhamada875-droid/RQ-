@@ -1,14 +1,14 @@
 import React from 'react';
 import { Garage } from '../../types';
-import type { DelegatePackageRequest } from '../../services/delegateService';
+import type { GaragePaymentRequest } from '../../types';
 import { formatNumberEn } from '../../utils/money';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { FastInput } from '../ui/FastInput';
 
 export type ConfirmTarget =
   | { kind: 'garage-reject'; garage: Garage }
-  | { kind: 'package-approve'; request: DelegatePackageRequest }
-  | { kind: 'package-reject'; request: DelegatePackageRequest };
+  | { kind: 'package-approve'; request: GaragePaymentRequest }
+  | { kind: 'package-reject'; request: GaragePaymentRequest };
 
 interface AdminRequestsConfirmDialogProps {
   confirmTarget: ConfirmTarget | null;
@@ -16,7 +16,7 @@ interface AdminRequestsConfirmDialogProps {
   onCancel: () => void;
   onConfirmGarage: (garage: Garage, action: 'approve' | 'reject') => void | Promise<void>;
   onConfirmPackage: (
-    request: DelegatePackageRequest,
+    request: GaragePaymentRequest,
     action: 'approve' | 'reject',
   ) => void | Promise<void>;
   onRejectReasonChange: (reason: string) => void;

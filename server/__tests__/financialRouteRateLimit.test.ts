@@ -29,7 +29,7 @@ async function post(path: string, token: string, body: Record<string, unknown>) 
 const cases = [
   { name: 'catalog save', path: '/api/admin/packages', token: 'valid-admin-token', actorUid: 'admin-uid', body: { packages: [] } },
   { name: 'package activation', path: '/api/admin/activate-package', token: 'valid-admin-token', actorUid: 'admin-uid', body: {} },
-  { name: 'package request creation', path: '/api/delegates/package-requests', token: 'valid-delegate-token', actorUid: 'delegate-uid', body: {} },
+  { name: 'garage payment request creation', path: '/api/garages/package-requests', token: 'valid-garage-token-g1', actorUid: 'garage-uid-g1', body: {} },
   { name: 'package request approval', path: '/api/admin/package-requests/request-1/approve', token: 'valid-admin-token', actorUid: 'admin-uid', body: {} },
   { name: 'package request rejection', path: '/api/admin/package-requests/request-1/reject', token: 'valid-admin-token', actorUid: 'admin-uid', body: {} },
   { name: 'settlement alias', path: '/api/delegate/withdraw-commission', token: 'valid-admin-token', actorUid: 'admin-uid', body: { id: 'delegate-1' } },

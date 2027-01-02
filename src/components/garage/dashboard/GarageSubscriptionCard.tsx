@@ -23,9 +23,10 @@ interface GarageSubscriptionCardProps {
 // check-outs always work.
 //
 // When the package is expired or about to expire, the card also shows the
-// owner's payment wallet number (from system config) so the garage owner
-// knows where to send the renewal money. The admin sets the wallet number
-// via POST /api/admin/update-system-config.
+// owner's payment wallet number (from system config) and points the owner
+// to the packages page, where the payment-request form sends the renewal
+// straight to the admin (owner decision 2027-01). The admin sets the wallet
+// number via POST /api/admin/update-system-config.
 const LOW_DAYS_WARNING_THRESHOLD = 5;
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
@@ -88,13 +89,13 @@ export const GarageSubscriptionCard = memo(({ garage, notebookHasProfile, notebo
             dir="ltr"
           >
             <Wallet className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" aria-hidden="true" />
-            <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 shrink-0" dir="rtl">للتجديد:</span>
+            <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 shrink-0" dir="rtl">للتجديد حوّل على:</span>
             <span className="text-sm font-black font-mono tabular-nums text-slate-900 dark:text-white truncate" dir="ltr">{walletNumber}</span>
           </div>
         )}
         <span className="sr-only">
-          {isExpired ? 'انتهت الباقة' : `متبقي ${formatNumberAr(daysRemaining)} يوم حتى نهاية الباقة`}
-          {showWallet ? ` — للتجديد أرسل المبلغ على المحفظة ${walletNumber}` : ''}
+          {isExpired ? 'انتهت الباقة — جدد من صفحة الباقات' : `متبقي ${formatNumberAr(daysRemaining)} يوم حتى نهاية الباقة`}
+          {showWallet ? ` — للتجديد حوّل على المحفظة ${walletNumber} وابعت طلب التفعيل من صفحة الباقات` : ''}
         </span>
       </div>
     </div>

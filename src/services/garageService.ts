@@ -21,9 +21,9 @@ export interface GaragePackageOption {
   golden?: boolean;
 }
 
-export interface GarageReferrer {
-  name: string;
-  phone: string;
+export interface GaragePaymentRequestResult {
+  success: boolean;
+  id: string;
 }
 
 type GaragePageCursor = string;
@@ -49,19 +49,24 @@ export const garageService = {
   },
 
   // The package catalog — readable by any signed-in role, including garages
-  // (view-only for garage owners; charging stays admin/delegate only).
+  // (view-only for garage owners; package activation stays admin-only).
   getPackages: async (): Promise<GaragePackageOption[]> => {
     const response = await apiFetch<{ success: boolean; packages?: GaragePackageOption[] }>('/api/packages');
     return response.packages ?? [];
   },
 
-  // The garage's referring delegate contact (view-only renewal instructions).
-  // The server derives the garage from the session — a garage can only ever
-  // read its own referrer; `null` means the garage has no delegate and the
-  // client falls back to the admin contact from system config.
-  getReferrer: async (): Promise<GarageReferrer | null> => {
-    const response = await apiFetch<{ success: boolean; delegate?: GarageReferrer | null }>('/api/garages/referrer');
-    return response.delegate ?? null;
+  // Direct renewal request (owner decision 2027-01): the garage owner sends
+  // a payment request straight to the admin — package, wallet number, and
+  // the phone number they transferred from. The server derives the garage
+  // from the session; the request alone never proves payment. The caller
+  // keeps ONE idempotency key per submission (stable across retries) so a
+  // retry after a network failure cannot create a second request.
+  createGaragePaymentRequest: async (packageId: string, senderPhone: string, idempotencyKey: string): Promise<GaragePaymentRequestResult> => {
+    const response = await apiFetch<GaragePaymentRequestResult>('/api/garages/package-requests', {
+      method: 'POST',
+      body: { packageId, senderPhone, idempotencyKey },
+    });
+    return { success: response.success === true, id: response.id ?? '' };
   },
 
   getAdminGaragesPage: async (pageSize = 50, lastDocRef: GaragePageCursor | null = null): Promise<GaragePage> => {
