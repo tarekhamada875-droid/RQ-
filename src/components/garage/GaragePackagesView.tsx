@@ -302,6 +302,7 @@ export const GaragePackagesView = memo(({ garage, onClose }: GaragePackagesViewP
               {renderState(optionsState, options.length === 0, 'لا توجد باقات في الكتالوج حالياً.', loadOptions) ?? (
                 selectedOption ? (
                   <GaragePaymentRequestForm
+                    key={selectedOption.id}
                     option={selectedOption}
                     displayedPrice={displayedPrice ?? selectedOption.priceEgp}
                     walletNumber={walletNumber}

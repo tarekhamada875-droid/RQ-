@@ -37,9 +37,21 @@ export const GaragePaymentRequestForm = ({
   const [submitting, setSubmitting] = useState(false);
   const [sentRequestId, setSentRequestId] = useState<string | null>(null);
   const mountedRef = useRef(true);
+  // One idempotency key per form mount, generated lazily on the first
+  // submit: every retry of the same submission reuses the SAME key so the
+  // server can never create two requests for one owner intent — even when
+  // the first response is lost after the server already committed. (The
+  // packages page keys this form by package id, so a new package selection
+  // starts a fresh form with a fresh key scope.)
+  const idempotencyKeyRef = useRef<string | null>(null);
 
-  useEffect(() => () => {
-    mountedRef.current = false;
+  useEffect(() => {
+    // StrictMode (dev) replays effects as setup → cleanup → setup: reset
+    // the flag on every setup so the replay never wedges the form.
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
   }, []);
 
   const updatePhone = (value: string) => {
@@ -59,13 +71,13 @@ export const GaragePaymentRequestForm = ({
     setError(null);
     setSubmitting(true);
     try {
-      // One key per submission attempt: a retry after a network failure
-      // reuses the SAME key, so the server can never create two requests
-      // for one owner tap.
+      if (!idempotencyKeyRef.current) {
+        idempotencyKeyRef.current = `garage_pkg_req_${option.id}_${Date.now()}`;
+      }
       const result = await garageService.createGaragePaymentRequest(
         option.id,
         digits,
-        `garage_pkg_req_${option.id}_${Date.now()}`,
+        idempotencyKeyRef.current,
       );
       if (!mountedRef.current) return;
       setSentRequestId(result.id || 'sent');
@@ -98,7 +110,7 @@ export const GaragePaymentRequestForm = ({
           </span>
           <p className="renewal-sent-title">{'تم إرسال طلب التفعيل للإدارة'}</p>
           <p className="renewal-sent-message">
-            {'الإدارة هتراجع التحويل وتفعّل الباقة. لو في مشكلة هتوصلك رسالة برفض الطلب وسببه.'}
+            {'الإدارة هتراجع التحويل، وبعد التأكيد هتلاقي الباقة مفعّلة في الجراج.'}
           </p>
         </div>
       </section>

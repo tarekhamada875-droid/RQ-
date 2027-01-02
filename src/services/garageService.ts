@@ -58,9 +58,9 @@ export const garageService = {
   // Direct renewal request (owner decision 2027-01): the garage owner sends
   // a payment request straight to the admin — package, wallet number, and
   // the phone number they transferred from. The server derives the garage
-  // from the session; the request alone never proves payment. Idempotency
-  // key is generated client-side per submission attempt so a retry after a
-  // network failure cannot create a second request.
+  // from the session; the request alone never proves payment. The caller
+  // keeps ONE idempotency key per submission (stable across retries) so a
+  // retry after a network failure cannot create a second request.
   createGaragePaymentRequest: async (packageId: string, senderPhone: string, idempotencyKey: string): Promise<GaragePaymentRequestResult> => {
     const response = await apiFetch<GaragePaymentRequestResult>('/api/garages/package-requests', {
       method: 'POST',

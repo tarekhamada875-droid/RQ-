@@ -6,7 +6,7 @@ RQ is an Arabic-only garage-management PWA. Production architecture is Cloudflar
 
 **Garages buy TIME, not credits.** Billing is a subscription-package model:
 
-- The admin defines the catalog in `system_config.packages`: `{ name, days, priceEgp, availableToDelegates }` (limits in `server/domain/packages.ts`: max 20 packages, days 1–3650, price ≤ 1,000,000 EGP).
+- The admin defines the catalog in `system_config.packages`: `{ name, days, priceEgp }` (limits in `server/domain/packages.ts`: max 20 packages, days 1–3650, price ≤ 1,000,000 EGP). Old stored catalogs may still carry the retired `availableToDelegates` flag; the parser ignores it on load.
 - Activating a package for a garage **extends `garages.packageEndsAt`** (`activatePackageDoor`, optimistic CAS retry — concurrent activations stack days, never overwrite).
 - Expiry lands at the **Cairo midnight that ends the last covered day** (`packageExpiryFrom`) — never a mid-day cutoff. The Cairo business-day key has exactly one implementation, `shared/domain/cairoDate.ts` (the former server/frontend duplicates and their parity test were deleted 2026-12); every side — server doors, offline engine, dashboards — imports that one clock.
 - Garage sessions are offline-first: inactivity and the numeric login-token date do not log a garage out, even during a long offline period. The garage Logout control is hidden while offline and deliberate garage logout requires a connection; explicit server revocation still applies. Admin and delegate sessions keep their existing online expiry rules.

@@ -240,4 +240,25 @@ describe('GaragePackagesView', () => {
     expect(garageService.getMyPackageSales).toHaveBeenCalledTimes(1);
     expect(screen.getByText(/باقة شهرية ·/)).toBeInTheDocument();
   });
+
+  it('starts a fresh request form when the owner switches packages after sending one', async () => {
+    mockConfig.current = { paymentWalletNumber: '01009876543' };
+    renderView();
+    await screen.findByLabelText('طلب تفعيل الباقة');
+    await waitFor(() => expect(card('p3')).toHaveAttribute('aria-pressed', 'true'));
+
+    fireEvent.change(screen.getByLabelText('رقم الموبايل اللي حولت منه'), { target: { value: '01012345678' } });
+    fireEvent.click(screen.getByRole('button', { name: 'إرسال الطلب للإدارة' }));
+    expect(await screen.findByLabelText('تم إرسال طلب التفعيل')).toBeInTheDocument();
+
+    // Switching packages must NOT keep the old confirmation: the new
+    // selection needs its own form, its own sender-phone input, and its own
+    // request — the sent request belongs to the package it was sent for.
+    fireEvent.click(card('p1'));
+
+    expect(await screen.findByLabelText('طلب تفعيل الباقة')).toBeInTheDocument();
+    expect(screen.queryByLabelText('تم إرسال طلب التفعيل')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('رقم الموبايل اللي حولت منه')).toHaveValue('');
+    expect(priceSlot()).toHaveTextContent(formatNumberAr(20));
+  });
 });
