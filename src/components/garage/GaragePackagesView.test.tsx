@@ -13,7 +13,7 @@ import { formatNumberAr } from '../../utils/money';
 import type { Garage } from '../../types';
 
 const mockConfig = vi.hoisted(() => ({
-  current: null as null | { paymentWalletNumber?: string; supportPhone?: string },
+  current: null as null | { paymentWalletNumber?: string },
 }));
 const mockOnline = vi.hoisted(() => ({ current: true }));
 
@@ -29,7 +29,7 @@ vi.mock('../../services/garageService', () => ({
   garageService: {
     getPackages: vi.fn(),
     getMyPackageSales: vi.fn(),
-    getReferrer: vi.fn(),
+    createGaragePaymentRequest: vi.fn(),
   },
 }));
 
@@ -67,7 +67,7 @@ beforeEach(() => {
   mockOnline.current = true;
   vi.mocked(garageService.getPackages).mockResolvedValue(options);
   vi.mocked(garageService.getMyPackageSales).mockResolvedValue({ sales, hasMore: false, nextCursor: null });
-  vi.mocked(garageService.getReferrer).mockResolvedValue(null);
+  vi.mocked(garageService.createGaragePaymentRequest).mockResolvedValue({ success: true, id: 'req-1' });
   vi.mocked(launchRenewalPriceTagFlight).mockImplementation((opts) => {
     latestFlight = opts;
     opts.onLand();
@@ -137,33 +137,33 @@ describe('GaragePackagesView', () => {
     expect(screen.getByText(`${formatNumberAr(450)} ج.م`)).toBeInTheDocument();
   });
 
-  it('shows the wallet and the configured delegate call action', async () => {
-    mockConfig.current = { paymentWalletNumber: '01009876543', supportPhone: '01055556666' };
-    vi.mocked(garageService.getReferrer).mockResolvedValue({ name: 'المندوب أحمد', phone: '01011112222' });
+  it('renders the direct payment-request form with wallet and sender phone — no call actions', async () => {
+    mockConfig.current = { paymentWalletNumber: '01009876543' };
     renderView();
 
-    const receipt = await screen.findByLabelText('تجديد الباقة');
-    expect(receipt).toHaveTextContent('الخطوة ١');
-    expect(receipt).toHaveTextContent('الخطوة ٢');
-    expect(receipt).toHaveTextContent('اتصل بينا علشان نعرف رقم المحفظة اللى حولت منه مبلغ الباقة');
-    expect(screen.getByRole('link', { name: 'اتصال' })).toHaveAttribute('href', 'tel:01011112222');
+    const form = await screen.findByLabelText('طلب تفعيل الباقة');
+    expect(form).toHaveTextContent('حوّل');
+    expect(form).toHaveTextContent('01009876543');
+    expect(screen.getByLabelText('رقم الموبايل اللي حولت منه')).toBeInTheDocument();
+    // The old step UI and delegate/admin call actions are gone.
+    expect(form).not.toHaveTextContent('الخطوة ١');
+    expect(form).not.toHaveTextContent('الخطوة ٢');
+    expect(screen.queryByRole('link', { name: 'اتصال' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'واتساب' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'حركة السعر' })).not.toBeInTheDocument();
   });
 
-  it('falls back to the admin contact', async () => {
-    mockConfig.current = { paymentWalletNumber: '01009876543', supportPhone: '01055556666' };
+  it('never fetches a referrer or any delegate contact', async () => {
+    mockConfig.current = { paymentWalletNumber: '01009876543' };
     renderView();
-
-    await screen.findByLabelText('تجديد الباقة');
-    expect(screen.getByRole('link', { name: 'اتصال' })).toHaveAttribute('href', 'tel:01055556666');
-    expect(screen.queryByRole('link', { name: 'واتساب' })).not.toBeInTheDocument();
+    await screen.findByLabelText('طلب تفعيل الباقة');
+    // The referrer/contact API no longer exists on the service at all.
+    expect('getReferrer' in garageService).toBe(false);
   });
 
   it('keeps the selected price beside حوّل and plays kalimba on selection', async () => {
-    mockConfig.current = { paymentWalletNumber: '01009876543', supportPhone: '01055556666' };
+    mockConfig.current = { paymentWalletNumber: '01009876543' };
     renderView();
-    await screen.findByLabelText('تجديد الباقة');
+    await screen.findByLabelText('طلب تفعيل الباقة');
     await waitFor(() => expect(card('p3')).toHaveAttribute('aria-pressed', 'true'));
 
     expect(screen.getByText('حوّل').parentElement).toContainElement(priceSlot());
@@ -179,13 +179,13 @@ describe('GaragePackagesView', () => {
   });
 
   it('flies one price tag and updates the receipt only when it lands', async () => {
-    mockConfig.current = { paymentWalletNumber: '01009876543', supportPhone: '01055556666' };
+    mockConfig.current = { paymentWalletNumber: '01009876543' };
     vi.mocked(launchRenewalPriceTagFlight).mockImplementation((opts) => {
       latestFlight = opts;
       return { cancel: vi.fn() };
     });
     renderView();
-    await screen.findByLabelText('تجديد الباقة');
+    await screen.findByLabelText('طلب تفعيل الباقة');
     await waitFor(() => expect(card('p3')).toHaveAttribute('aria-pressed', 'true'));
 
     fireEvent.click(card('p1'));

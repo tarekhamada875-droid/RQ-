@@ -13,14 +13,17 @@ vi.mock('../../hooks/toast', () => ({
 vi.mock('../ui/FitText', () => ({ FitText: ({ children }: { children: React.ReactNode }) => <span>{children}</span> }));
 vi.mock('../modals/TermsAndConditionsModal', () => ({ TermsAndConditionsModal: () => null }));
 
-// Deterministic credit-request badge fetch (fail-loud regression, owner audit
-// finding #2): the dashboard must never read a failed fetch as "no requests".
-const listMyPackageRequestsMock = vi.fn().mockResolvedValue([]);
+// Delegates are onboarding-only (owner decision 2027-01): the dashboard must
+// never call any package-request or package-sales API. Every method the old
+// flow used is a spy here — if the dashboard calls ANY of them, a test fails.
+const delegateServiceSpies = {
+  createPackageRequest: vi.fn(),
+  listMyPackageRequests: vi.fn(),
+  listMyPackageSales: vi.fn(),
+  listPackages: vi.fn(),
+};
 vi.mock('../../services/delegateService', () => ({
-  delegateService: {
-    listMyPackageRequests: (...args: unknown[]) => listMyPackageRequestsMock(...args),
-    listMyPackageSales: () => Promise.resolve([]),
-  },
+  delegateService: delegateServiceSpies,
 }));
 
 // Default mock for the delegate dashboard context
@@ -38,7 +41,10 @@ vi.mock('../../hooks/delegateDashboardContext', () => ({
   useDelegateDashboard: () => delegateDashboardMock,
 }));
 
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
 
 function renderDelegateDashboard(
   createGarageResult = true,
@@ -187,26 +193,30 @@ describe('DelegateDashboardView garage application access', () => {
   });
 });
 
-
-describe('DelegateDashboardView fail-loud credit-request badges (owner audit finding #2)', () => {
-  it('shows an explicit retry strip when the credit-request fetch fails — never a silent all-clear', async () => {
-    listMyPackageRequestsMock.mockClear();
-    listMyPackageRequestsMock.mockRejectedValueOnce(new Error('NETWORK'));
+describe('DelegateDashboardView is onboarding-only (owner decision 2027-01)', () => {
+  it('never fetches package requests or package sales — no delegate renewal surface', async () => {
     renderDelegateDashboard();
 
-    expect(await screen.findByRole('alert')).toBeInTheDocument();
-    const retry = screen.getByRole('button', { name: 'إعادة المحاولة' });
-    listMyPackageRequestsMock.mockResolvedValueOnce([]);
-    fireEvent.click(retry);
-    await waitFor(() => expect(listMyPackageRequestsMock).toHaveBeenCalledTimes(2));
+    // Give any (forbidden) effect a chance to fire.
+    await waitFor(() => expect(screen.getByRole('button', { name: 'افتح جراج جديد' })).toBeInTheDocument());
+    expect(delegateServiceSpies.createPackageRequest).not.toHaveBeenCalled();
+    expect(delegateServiceSpies.listMyPackageRequests).not.toHaveBeenCalled();
+    expect(delegateServiceSpies.listMyPackageSales).not.toHaveBeenCalled();
+    expect(delegateServiceSpies.listPackages).not.toHaveBeenCalled();
   });
 
-  it('keeps the garage cards usable while showing the badge error strip', async () => {
-    listMyPackageRequestsMock.mockRejectedValueOnce(new Error('NETWORK'));
-    renderDelegateDashboard(true);
+  it('renders no package-request button, badge, or sales list on garage cards', () => {
+    renderDelegateDashboard();
 
-    expect(await screen.findByRole('alert')).toBeInTheDocument();
-    // The delegate's main job stays reachable despite the badge-fetch failure.
-    expect(screen.getByRole('button', { name: 'افتح جراج جديد' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'طلب باقة' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/طلب باقة قيد المراجعة/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/تم رفض طلب الباقة/)).not.toBeInTheDocument();
+    expect(screen.queryByText('سجل مبيعاتك')).not.toBeInTheDocument();
+  });
+
+  it('renders no package-request error strip (that polling no longer exists)', () => {
+    renderDelegateDashboard();
+
+    expect(screen.queryByText(/تعذّر تحميل حالة طلبات الباقات/)).not.toBeInTheDocument();
   });
 });

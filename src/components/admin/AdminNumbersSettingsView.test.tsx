@@ -4,13 +4,13 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { AdminNumbersSettingsView } from './AdminNumbersSettingsView';
 import { adminSystemConfigService } from '../../services/adminSystemConfigService';
 import { ApiError } from '../../api/apiClient';
 
 const mockConfig = vi.hoisted(() => ({
-  current: null as null | { paymentWalletNumber?: string; supportPhone?: string },
+  current: null as null | { paymentWalletNumber?: string },
 }));
 const showToast = vi.hoisted(() => vi.fn());
 
@@ -30,22 +30,23 @@ vi.mock('../../services/adminSystemConfigService', () => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mockConfig.current = { paymentWalletNumber: '01009876543', supportPhone: '01055556666' };
+  mockConfig.current = { paymentWalletNumber: '01009876543' };
   vi.mocked(adminSystemConfigService.updateSystemConfig).mockResolvedValue(undefined);
 });
 
-describe('AdminNumbersSettingsView', () => {
-  it('prefills both numbers and returns to settings', () => {
+describe('AdminNumbersSettingsView (wallet-only, owner decision 2027-01)', () => {
+  it('prefills the wallet number and returns to settings', () => {
     const onCancel = vi.fn();
     render(<AdminNumbersSettingsView onCancel={onCancel} />);
 
     expect(screen.getByLabelText('رقم المحفظة')).toHaveValue('01009876543');
-    expect(screen.getByLabelText('رقم هاتف الأدمن')).toHaveValue('01055556666');
+    // The old support-phone field is gone from the client entirely.
+    expect(screen.queryByLabelText('رقم هاتف الأدمن')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'الرجوع' }));
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
 
-  it('shows success only after the server confirms the save', async () => {
+  it('saves only the wallet number and shows success after the server confirms', async () => {
     let resolveSave!: () => void;
     vi.mocked(adminSystemConfigService.updateSystemConfig).mockImplementation(
       () => new Promise<void>((resolve) => { resolveSave = resolve; }),
@@ -53,31 +54,29 @@ describe('AdminNumbersSettingsView', () => {
     render(<AdminNumbersSettingsView onCancel={vi.fn()} />);
 
     fireEvent.change(screen.getByLabelText('رقم المحفظة'), { target: { value: ' 01011112222 ' } });
-    fireEvent.change(screen.getByLabelText('رقم هاتف الأدمن'), { target: { value: ' 01033334444 ' } });
-    fireEvent.click(screen.getByRole('button', { name: 'حفظ الأرقام' }));
+    fireEvent.click(screen.getByRole('button', { name: 'حفظ رقم المحفظة' }));
 
     expect(adminSystemConfigService.updateSystemConfig).toHaveBeenCalledWith({
       paymentWalletNumber: '01011112222',
-      supportPhone: '01033334444',
     });
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
 
     await act(async () => { resolveSave(); });
-    expect(await screen.findByRole('status')).toHaveTextContent('تم حفظ الأرقام بنجاح.');
-    expect(showToast).toHaveBeenCalledWith('تم حفظ الأرقام بنجاح.', 'success');
+    expect(await screen.findByRole('status')).toHaveTextContent('تم حفظ رقم المحفظة بنجاح.');
+    expect(showToast).toHaveBeenCalledWith('تم حفظ رقم المحفظة بنجاح.', 'success');
   });
 
-  it('shows a specific validation error without showing success', async () => {
+  it('shows a specific wallet validation error without showing success', async () => {
     vi.mocked(adminSystemConfigService.updateSystemConfig).mockRejectedValue(
-      new ApiError('Invalid supportPhone', { code: 'INVALID_SUPPORT_PHONE', status: 400 }),
+      new ApiError('Invalid wallet', { code: 'INVALID_PAYMENT_WALLET_NUMBER', status: 400 }),
     );
     render(<AdminNumbersSettingsView onCancel={vi.fn()} />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'حفظ الأرقام' }));
+    fireEvent.click(screen.getByRole('button', { name: 'حفظ رقم المحفظة' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('رقم هاتف الأدمن غير صالح.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('رقم المحفظة غير صالح.');
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
-    expect(showToast).toHaveBeenCalledWith('رقم هاتف الأدمن غير صالح.', 'error');
+    expect(showToast).toHaveBeenCalledWith('رقم المحفظة غير صالح.', 'error');
   });
 
   it('shows a network error with retry instructions', async () => {
@@ -86,7 +85,7 @@ describe('AdminNumbersSettingsView', () => {
     );
     render(<AdminNumbersSettingsView onCancel={vi.fn()} />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'حفظ الأرقام' }));
+    fireEvent.click(screen.getByRole('button', { name: 'حفظ رقم المحفظة' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('تعذر الاتصال بالخادم. تحقق من اتصالك بالإنترنت.');
   });
@@ -97,10 +96,8 @@ describe('AdminNumbersSettingsView', () => {
     );
     render(<AdminNumbersSettingsView onCancel={vi.fn()} />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'حفظ الأرقام' }));
+    fireEvent.click(screen.getByRole('button', { name: 'حفظ رقم المحفظة' }));
 
-    await waitFor(() => {
-      expect(screen.getByRole('alert')).toHaveTextContent('رقم التتبع: corr-test-123');
-    });
+    expect(await screen.findByRole('alert')).toHaveTextContent('رقم التتبع: corr-test-123');
   });
 });

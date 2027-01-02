@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import type { Garage } from '../types';
-import type { DelegatePackageRequest } from '../services/delegateService';
+import type { GaragePaymentRequest } from '../types';
 import { adminBillingService } from '../services/adminBillingService';
 import type { PendingQueuesSnapshot } from '../services/adminBillingService';
 
@@ -29,9 +29,9 @@ import type { PendingQueuesSnapshot } from '../services/adminBillingService';
  */
 export function useAdminPendingQueues() {
   const [pendingGarages, setPendingGarages] = useState<Garage[]>([]);
-  const [packageRequests, setPackageRequests] = useState<DelegatePackageRequest[]>([]);
+  const [garagePaymentRequests, setGaragePaymentRequests] = useState<GaragePaymentRequest[]>([]);
   const [garagesHasMore, setGaragesHasMore] = useState(false);
-  const [packageRequestsHasMore, setPackageRequestsHasMore] = useState(false);
+  const [garagePaymentRequestsHasMore, setGaragePaymentRequestsHasMore] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(false);
 
@@ -47,9 +47,9 @@ export function useAdminPendingQueues() {
       const snapshot: PendingQueuesSnapshot = await adminBillingService.getPendingQueues();
       if (!mountedRef.current) return;
       setPendingGarages(snapshot.pendingGarages);
-      setPackageRequests(snapshot.packageRequests);
+      setGaragePaymentRequests(snapshot.garagePaymentRequests);
       setGaragesHasMore(snapshot.garagesHasMore);
-      setPackageRequestsHasMore(snapshot.packageRequestsHasMore);
+      setGaragePaymentRequestsHasMore(snapshot.garagePaymentRequestsHasMore);
       setError(false);
     } catch (err) {
       if (!mountedRef.current) return;
@@ -92,9 +92,9 @@ export function useAdminPendingQueues() {
 
   return {
     pendingGarages,
-    packageRequests,
+    garagePaymentRequests,
     garagesHasMore,
-    packageRequestsHasMore,
+    garagePaymentRequestsHasMore,
     isLoading,
     error,
     refresh,

@@ -124,7 +124,6 @@ for (const requiredDoc of ['README.md', 'CONTRIBUTING.md', 'AGENTS.md', 'docs/PR
 const SOURCE_FILE_LINE_CAP = 500;
 const TEST_FILE_LINE_CAP = 500;
 const grandfatheredLines: Record<string, number> = {
-  'server/db/writePort/packageWrites.ts': 682,
   'src/components/garage/RegistrationCard.tsx': 590,
   'src/components/garage/RegistrationCard.test.tsx': 1085,
   'src/hooks/useGarageSync.test.tsx': 714,

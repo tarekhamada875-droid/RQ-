@@ -25,7 +25,6 @@ describe('retired package commission fields', () => {
       name: 'شهر كامل',
       days: 30,
       priceEgp: 450,
-      availableToDelegates: true,
       [field]: 100
     }])).toThrowError('INVALID_PACKAGE_COMMISSION');
   });
@@ -38,23 +37,47 @@ describe('stored package catalog compatibility', () => {
       name: 'شهر كامل',
       days: 30,
       priceEgp: 450,
-      availableToDelegates: true,
       [field]: 100
     }]))).toEqual([{
       id: 'pkg_30',
       name: 'شهر كامل',
       days: 30,
-      priceEgp: 450,
-      availableToDelegates: true
+      priceEgp: 450
     }]);
+  });
+
+  it('ignores the retired delegate availability flag when reading old catalogs', () => {
+    // Owner decision 2027-01 removed `availableToDelegates` with the delegate
+    // renewal flow. Old stored catalogs may still carry it and must keep
+    // loading, but the parser never outputs it again.
+    expect(parsePackageCatalogJson(JSON.stringify([{
+      id: 'pkg_30',
+      name: 'شهر كامل',
+      days: 30,
+      priceEgp: 450,
+      availableToDelegates: true,
+    }]))).toEqual([{
+      id: 'pkg_30',
+      name: 'شهر كامل',
+      days: 30,
+      priceEgp: 450
+    }]);
+  });
+
+  it('never emits the retired flag on a fresh save', () => {
+    const parsed = parsePackageCatalog([
+      { id: 'pkg_30', name: 'شهر كامل', days: 30, priceEgp: 450, availableToDelegates: false },
+    ]);
+    expect(parsed).toEqual([{ id: 'pkg_30', name: 'شهر كامل', days: 30, priceEgp: 450 }]);
+    expect('availableToDelegates' in parsed[0]).toBe(false);
   });
 });
 
 describe('package catalog persistence', () => {
   it('returns the saved catalog on reload', async () => {
     const catalog = [
-      { id: 'pkg_30', name: 'شهر كامل', days: 30, priceEgp: 450, availableToDelegates: true },
-      { id: 'pkg_7', name: 'أسبوع', days: 7, priceEgp: 120, availableToDelegates: false },
+      { id: 'pkg_30', name: 'شهر كامل', days: 30, priceEgp: 450 },
+      { id: 'pkg_7', name: 'أسبوع', days: 7, priceEgp: 120 },
     ];
     await savePackageCatalogD1(db, catalog);
     expect(await listPackagesD1(db)).toEqual(catalog);
@@ -62,11 +85,11 @@ describe('package catalog persistence', () => {
 
   it('replaces the whole catalog on a second save', async () => {
     await savePackageCatalogD1(db, [
-      { id: 'pkg_30', name: 'شهر كامل', days: 30, priceEgp: 450, availableToDelegates: true },
+      { id: 'pkg_30', name: 'شهر كامل', days: 30, priceEgp: 450 },
     ]);
     await savePackageCatalogD1(db, [
-      { id: 'pkg_30', name: 'شهر كامل — معدّل', days: 30, priceEgp: 500, availableToDelegates: true },
-      { id: 'pkg_90', name: '٣ شهور', days: 90, priceEgp: 1200, availableToDelegates: true },
+      { id: 'pkg_30', name: 'شهر كامل — معدّل', days: 30, priceEgp: 500 },
+      { id: 'pkg_90', name: '٣ شهور', days: 90, priceEgp: 1200 },
     ]);
     const loaded = await listPackagesD1(db);
     expect(loaded.length).toBe(2);

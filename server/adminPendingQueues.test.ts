@@ -59,8 +59,8 @@ describe('GET /api/admin/pending-queues', () => {
     expect(res.data.pendingGarages).toHaveLength(1);
     expect(res.data.pendingGarages[0]).toMatchObject({ id: 'garage-61', status: 'pending' });
     expect(res.data.garagesHasMore).toBe(false);
-    expect(res.data.packageRequests).toEqual([]);
-    expect(res.data.packageRequestsHasMore).toBe(false);
+    expect(res.data.garagePaymentRequests).toEqual([]);
+    expect(res.data.garagePaymentRequestsHasMore).toBe(false);
   });
 
   it('flags garagesHasMore when the pending garage queue exceeds its cap instead of silently truncating', async () => {

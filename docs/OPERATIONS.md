@@ -19,6 +19,10 @@ Example at 100 garages × 100 cars/day: the 250,000 monthly visits cost the serv
 
 Monitor: route latency, D1 reads/writes, transaction retries, authentication and authorization failures, rate limits, and missing operation traces. Set Cloudflare request limits and D1 usage alerts before public launch.
 
+## Renewal request storage (2027-01)
+
+Garage renewal requests live in `garage_package_requests` (migration 0016): id, garage, package, price, sender phone, status, and review fields. The legacy delegate `package_requests` table and its historical rows are intentionally left in place — nothing reads or writes them anymore, and no destructive migration has been approved. `package_sales` remains the source for garage history and admin income; new sale rows carry no delegate attribution.
+
 ## Backup and recovery
 
 Before destructive data work, export the exact affected collections and verify that the export is readable. Destructive operations must be bounded, resumable, authorized, and followed by a count/residue check. Test restoration before treating backups as production-ready.

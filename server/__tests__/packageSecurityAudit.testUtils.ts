@@ -5,13 +5,12 @@ import { insertDelegate } from '../db/repos/delegates';
 import { firstRow } from '../db/repos/rows';
 import {
   activatePackageDoor,
-  approvePackageRequestDoor,
-  createPackageRequestDoor,
+  approveGaragePaymentRequestDoor,
+  createGaragePaymentRequestDoor,
   decodePackageSalesCursor,
-  listDelegatePackageSalesD1,
   listGaragePackageSalesD1,
   listPackageSalesD1,
-  rejectPackageRequestDoor,
+  rejectGaragePaymentRequestDoor,
   savePackageCatalogD1,
 } from '../db/writePort/packageWrites';
 
@@ -31,7 +30,7 @@ beforeEach(async () => {
   await insertGarage(db, { id: 'g1', name: 'Garage One', status: 'approved', createdByDelegateId: 'd1', createdAt: 1, updatedAt: 1 });
   await insertDelegate(db, { id: 'd1', name: 'Delegate One', status: 'active', updatedAt: 1 });
   await savePackageCatalogD1(db, [
-    { id: 'pkg_30', name: 'شهر كامل', days: 30, priceEgp: 450, availableToDelegates: true },
+    { id: 'pkg_30', name: 'شهر كامل', days: 30, priceEgp: 450 },
   ]);
 });
 
@@ -45,17 +44,17 @@ export async function saleCount(): Promise<number> {
   return Number(row?.n ?? 0);
 }
 
-export async function pendingRequestCount(delegateId = 'd1', garageId = 'g1', packageId = 'pkg_30'): Promise<number> {
+export async function pendingRequestCount(garageId = 'g1', packageId = 'pkg_30'): Promise<number> {
   const row = await firstRow(
     db,
-    "SELECT COUNT(*) AS n FROM package_requests WHERE delegateId = ? AND garageId = ? AND packageId = ? AND status = 'pending'",
-    delegateId, garageId, packageId
+    "SELECT COUNT(*) AS n FROM garage_package_requests WHERE garageId = ? AND packageId = ? AND status = 'pending'",
+    garageId, packageId
   );
   return Number(row?.n ?? 0);
 }
 
 export async function requestStatus(id: string): Promise<string> {
-  const row = await firstRow(db, 'SELECT status FROM package_requests WHERE id = ?', id);
+  const row = await firstRow(db, 'SELECT status FROM garage_package_requests WHERE id = ?', id);
   return String(row?.status ?? '');
 }
 
@@ -120,6 +119,22 @@ export function createGetHarness(role: string, uid: string, entityId?: string) {
         json: (data: any, status?: number) => ({ data, status: status || 200 }),
       });
     },
+    async post(path: string, body: Record<string, unknown> = {}, headers: Record<string, string> = {}, roleOverride?: { role: string; uid: string; entityId?: string }) {
+      const handler = routes.get(path);
+      if (!handler) throw new Error(`no route: ${path}`);
+      const session = roleOverride ?? { role, uid, entityId: entityId ?? uid };
+      return handler({
+        env: { DB: db },
+        get: (key: string) => (key === 'user' ? { ...session, garageId: session.role === 'garage' ? session.entityId : null } : undefined),
+        req: {
+          json: async () => body,
+          header: (name: string) => headers[name.toLowerCase()],
+          param: () => undefined,
+          query: () => undefined,
+        },
+        json: (data: any, status?: number) => ({ data, status: status || 200 }),
+      });
+    },
   };
 }
 
@@ -155,15 +170,14 @@ export function createPostHarness() {
 
 export {
   activatePackageDoor,
-  approvePackageRequestDoor,
-  createPackageRequestDoor,
+  approveGaragePaymentRequestDoor,
+  createGaragePaymentRequestDoor,
   decodePackageSalesCursor,
   firstRow,
   insertDelegate,
   insertGarage,
-  listDelegatePackageSalesD1,
   listGaragePackageSalesD1,
   listPackageSalesD1,
-  rejectPackageRequestDoor,
+  rejectGaragePaymentRequestDoor,
   savePackageCatalogD1,
 };

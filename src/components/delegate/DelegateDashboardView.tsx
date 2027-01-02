@@ -1,4 +1,4 @@
-import React, { useState, memo, useMemo, useRef, useEffect, useCallback, Suspense } from 'react';
+import React, { Suspense, useState, memo, useMemo, useRef, useEffect } from 'react';
 import { useBackHandler } from '../../hooks/backHandler';
 import {
   Building2,
@@ -17,13 +17,8 @@ const TermsAndConditionsModal = lazyWithRetry(() => import('../modals/TermsAndCo
 import { DelegateDashboardOverlays } from './DelegateDashboardOverlays';
 import { DelegateHeader } from './DelegateHeader';
 import { CommissionHero } from './CommissionHero';
-import { MySalesList } from './MySalesList';
 import { DelegateGarageCard } from './DelegateGarageCard';
-import { PackageRequestModal } from './PackageRequestModal';
-import { delegateService, type DelegatePackageRequest, type DelegatePackageSale } from '../../services/delegateService';
 import { useDelegateDashboard } from '../../hooks/delegateDashboardContext';
-import { useToast } from '../../hooks/toast';
-import { useAsyncAction } from '../../hooks/useAsyncAction';
 
 interface DelegateDashboardViewProps {
   delegate: Delegate;
@@ -33,6 +28,14 @@ interface DelegateDashboardViewProps {
   isLoading: boolean;
 }
 
+/**
+ * Delegates onboard garages — nothing else (owner decision 2027-01). Renewal
+ * requests go straight from the garage owner to the admin; delegates never
+ * create package requests, never see package sales, and never receive
+ * renewal contact details. Commission comes from
+ * `garages.createdByDelegateId` via rewardWrites.ts and lands in the same
+ * settlement flow — no delegate-side sales surface exists anymore.
+ */
 export const DelegateDashboardView = memo(({
   delegate,
   allGarages,
@@ -41,94 +44,17 @@ export const DelegateDashboardView = memo(({
   isLoading,
 }: DelegateDashboardViewProps) => {
   const { delegatePagination, delegateListsLoading, delegateListsError, delegateDashboardLoading, delegateDashboardError, onRetryDelegateDashboard, onLoadMoreDelegateGarages } = useDelegateDashboard();
-  const { showToast } = useToast();
   const [showAddGarage, setShowAddGarage] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showTermsModal, setShowTermsModal] = useState(false);
   const { theme, toggleTheme } = useTheme();
 
-  // Package requests — fetched on mount so the delegate sees pending/rejected
-  // badges on their garage cards.
-  const [packageRequests, setPackageRequests] = useState<DelegatePackageRequest[]>([]);
-  // Fail-loud (owner audit finding #2, 2026-12-05): a failed badge fetch must
-  // never silently read as "no requests pending" — the delegate would trust a
-  // wrong badge and the admin would never hear about the payment. The view
-  // renders an explicit retry strip instead of a false all-clear.
-  const [packageRequestsError, setPackageRequestsError] = useState(false);
-  // The delegate's own sales record (fetched on mount, fail-quiet: an empty
-  // history is a normal state, the section simply stays hidden).
-  const [mySales, setMySales] = useState<DelegatePackageSale[]>([]);
-  useEffect(() => {
-    let cancelled = false;
-    delegateService.listMyPackageSales()
-      .then((sales) => { if (!cancelled) setMySales(sales); })
-      .catch(() => { /* section stays hidden — the commission totals stay authoritative */ });
-    return () => { cancelled = true; };
-  }, []);
-  const [showPackageRequestModal, setShowPackageRequestModal] = useState(false);
-  const [packageRequestGarage, setPackageRequestGarage] = useState<Garage | null>(null);
-  const [availablePackages, setAvailablePackages] = useState<Array<{ id: string; name: string; days: number; priceEgp: number }>>([]);
-  const [selectedPackageId, setSelectedPackageId] = useState('');
-  const [packageRequestError, setPackageRequestError] = useState<string | null>(null);
-  const { isLoading: submittingPackageRequest, run: runPackageRequestSubmit } = useAsyncAction();
-
   // ── Back-handler registrations ──────────────────────────────────────
-  useBackHandler(() => { setShowPackageRequestModal(false); setPackageRequestGarage(null); return true; }, showPackageRequestModal);
   useBackHandler(() => { setShowAddGarage(false); return true; }, showAddGarage);
   useBackHandler(() => { setShowTermsModal(false); return true; }, showTermsModal);
   useBackHandler(() => { setShowSettings(false); return true; }, showSettings);
 
-  const refreshPackageRequests = useCallback(async () => {
-    try {
-      const requests = await delegateService.listMyPackageRequests();
-      setPackageRequests(requests);
-      setPackageRequestsError(false);
-    } catch {
-      // Fail loud — stale badges are worse than visible ones. The poll and
-      // the retry strip recover; a transient failure must not toast.
-      console.warn('[DelegateDashboard] package-requests fetch failed');
-      setPackageRequestsError(true);
-    }
-  }, []);
-
-  // Initial fetch + 30-second polling (only when the page is visible).
-  // This keeps package request badges fresh without requiring a manual refresh.
-  useEffect(() => {
-    void refreshPackageRequests();
-
-    let intervalId: ReturnType<typeof setInterval> | null = null;
-
-    const startPolling = () => {
-      if (intervalId) return;
-      intervalId = setInterval(() => void refreshPackageRequests(), 300_000); // 5 min — was 30s
-    };
-    const stopPolling = () => {
-      if (intervalId) {
-        clearInterval(intervalId);
-        intervalId = null;
-      }
-    };
-    const handleVisibility = () => {
-      if (document.visibilityState === 'visible') {
-        void refreshPackageRequests();
-        startPolling();
-      } else {
-        stopPolling();
-      }
-    };
-
-    if (document.visibilityState === 'visible') {
-      startPolling();
-    }
-    document.addEventListener('visibilitychange', handleVisibility);
-
-    return () => {
-      stopPolling();
-      document.removeEventListener('visibilitychange', handleVisibility);
-    };
-  }, [refreshPackageRequests]);
-
-  useBodyScrollLock(Boolean(showAddGarage || showPackageRequestModal));
+  useBodyScrollLock(Boolean(showAddGarage));
 
   const settingsRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -165,46 +91,6 @@ export const DelegateDashboardView = memo(({
     setShowAddGarage(true);
   };
 
-  const handleOpenPackageRequest = async (garage: Garage) => {
-    setPackageRequestGarage(garage);
-    setSelectedPackageId('');
-    setPackageRequestError(null);
-    setShowPackageRequestModal(true);
-    try {
-      const all = await delegateService.listPackages();
-      setAvailablePackages(all.filter((p) => p.availableToDelegates));
-    } catch {
-      setAvailablePackages([]);
-    }
-  };
-
-  const handleSubmitPackageRequest = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!packageRequestGarage || submittingPackageRequest) return;
-    // A request sells a WHOLE package — no free-form amount anymore. The
-    // delegate picks the package the garage paid for; the price comes from
-    // the catalog, and the delegate bonus is calculated from garage spending.
-    const pkg = availablePackages.find((p) => p.id === selectedPackageId);
-    if (!pkg) {
-      setPackageRequestError('اختر الباقة اللي الجراج دفع فيها');
-      return;
-    }
-    setPackageRequestError(null);
-    await runPackageRequestSubmit(async () => {
-      await delegateService.createPackageRequest(packageRequestGarage.id, pkg.id);
-      await refreshPackageRequests();
-      setShowPackageRequestModal(false);
-      setPackageRequestGarage(null);
-    }, (err: unknown) => {
-      const msg = (err as { message?: string })?.message || '';
-      if (msg.includes('PENDING_REQUEST_EXISTS')) {
-        showToast('في طلب باقة لسه تحت المراجعة للجراج ده', 'error');
-      } else {
-        showToast('مش قادرين نبعت طلب الباقة دلوقتي. جرّب تاني.', 'error');
-      }
-    });
-  };
-
   return (
     <div className={`h-screen h-[100dvh] w-full bg-slate-50 dark:bg-slate-950 flex flex-col overflow-x-hidden ${showAddGarage ? 'overflow-hidden' : 'overflow-y-auto'}`} dir="rtl">
       <DelegateHeader
@@ -229,8 +115,6 @@ export const DelegateDashboardView = memo(({
 
       <main className="max-w-4xl mx-auto p-4 sm:p-6 w-full flex-1 flex flex-col gap-5 sm:gap-6 arrive-group">
         <CommissionHero commissionValue={commissionValue} unsettledCommission={unsettledCommission} />
-
-        <MySalesList mySales={mySales} />
 
         {/* CREATE GARAGE — big obvious button, the delegate's main job */}
         <button
@@ -269,29 +153,9 @@ export const DelegateDashboardView = memo(({
             </div>
           )}
 
-          {packageRequestsError && !delegateDashboardError && (
-            <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#BBF7D0] bg-[#F0FDF4] px-4 py-3 dark:border-[#0B3D20]/60 dark:bg-[#052E16]/30">
-              <p className="text-xs font-black text-[#14532D] dark:text-[#86EFAC]">
-                {'تعذّر تحميل حالة طلبات الباقات — قد تكون اللوائح المعروضة قديمة.'}
-              </p>
-              <button
-                type="button"
-                onClick={() => void refreshPackageRequests()}
-                className="cursor-pointer rounded-lg bg-[#12813C] px-3 py-1.5 text-xs font-black text-white"
-              >
-                {'إعادة المحاولة'}
-              </button>
-            </div>
-          )}
-
-          {/* Garage cards — tappable to request a package (active garages only) */}
+          {/* Garage cards — onboarding status only; renewals go garage → admin */}
           {myGarages.map(g => (
-            <DelegateGarageCard
-              key={g.id}
-              garage={g}
-              latestRequest={packageRequests.find(r => r.garageId === g.id)}
-              onRequestPackage={(garage) => void handleOpenPackageRequest(garage)}
-            />
+            <DelegateGarageCard key={g.id} garage={g} />
           ))}
 
           {/* Empty state — onboarding for a new delegate */}
@@ -335,19 +199,6 @@ export const DelegateDashboardView = memo(({
           onClose={() => setShowTermsModal(false)}
         />
         </Suspense>
-      )}
-
-      {showPackageRequestModal && packageRequestGarage && (
-        <PackageRequestModal
-          garage={packageRequestGarage}
-          availablePackages={availablePackages}
-          selectedPackageId={selectedPackageId}
-          error={packageRequestError}
-          submitting={submittingPackageRequest}
-          onSelectPackage={setSelectedPackageId}
-          onClose={() => setShowPackageRequestModal(false)}
-          onSubmit={handleSubmitPackageRequest}
-        />
       )}
     </div>
   );

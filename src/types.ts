@@ -120,10 +120,32 @@ export interface Vehicle {
 
 export interface SystemConfig {
   id?: string;
-  supportPhone?: string;
   adminColor?: string; // Persisted admin accent/shimmer color
   paymentWalletNumber?: string; // Wallet number shown to garage owners for manual transfers
   /** The admin-defined package catalog (id, name, days, price). */
-  packages?: Array<{ id: string; name: string; days: number; priceEgp: number; availableToDelegates: boolean }>;
+  packages?: Array<{ id: string; name: string; days: number; priceEgp: number }>;
   updatedAt?: TimestampValue;
+}
+
+/**
+ * One renewal request a garage owner sent straight to the admin (owner
+ * decision 2027-01). One shape everywhere — pending queue, admin card, and
+ * confirm dialog all render from this type. There is deliberately no
+ * delegate field: the request carries no delegate identity, and commission
+ * is derived from `garages.createdByDelegateId` on the server alone.
+ */
+export interface GaragePaymentRequest {
+  id: string;
+  garageId: string;
+  garageName: string;
+  packageId: string;
+  packageName: string;
+  days: number;
+  priceEgp: number;
+  /** The phone number the owner says they transferred from. */
+  senderPhone: string;
+  status: string;
+  createdAt: number;
+  reviewedAt: number | null;
+  rejectionReason: string | null;
 }

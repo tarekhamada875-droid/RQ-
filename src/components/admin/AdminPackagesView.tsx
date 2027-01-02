@@ -38,14 +38,13 @@ const emptyDraft = (): PackageDefLike => ({
   name: '',
   days: 30,
   priceEgp: 450,
-  availableToDelegates: true,
 });
 
 // The admin's package catalog: the whole billing surface of the app.
 // Garages buy TIME here — a package adds days to a garage's expiry. The
-// availableToDelegates flag controls the current delegate request catalog;
-// it does not control commission. The catalog is saved as a whole (one POST
-// carries every package).
+// catalog is admin-managed only (owner decision 2027-01 removed the delegate
+// availability flag with the delegate renewal flow). The catalog is saved as
+// a whole (one POST carries every package).
 export const AdminPackagesView: React.FC<AdminPackagesViewProps> = ({ onBack, showToast }) => {
   const [packages, setPackages] = useState<PackageDefLike[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -157,15 +156,6 @@ export const AdminPackagesView: React.FC<AdminPackagesViewProps> = ({ onBack, sh
                 className="w-full min-h-11 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-transparent text-sm font-bold"
               />
             </label>
-            <label className="flex items-center gap-2 mt-6">
-              <input
-                type="checkbox"
-                checked={draft.availableToDelegates}
-                onChange={(e) => setDraft({ ...draft, availableToDelegates: e.target.checked })}
-                className="w-5 h-5 accent-slate-900 dark:accent-white"
-              />
-              <span className="text-xs font-black text-slate-600 dark:text-slate-300">متاحة للمندوبين</span>
-            </label>
           </div>
           <div className="flex gap-2">
             <button
@@ -208,7 +198,6 @@ export const AdminPackagesView: React.FC<AdminPackagesViewProps> = ({ onBack, sh
                 <p className="font-black text-sm text-slate-900 dark:text-white truncate">{p.name}</p>
                 <p className="text-xs font-bold text-slate-400">
                   {`${formatNumberEn(p.days)} يوم — ${formatNumberEn(p.priceEgp)} ج.م`}
-                  {!p.availableToDelegates ? ' — غير متاحة للمندوبين' : ''}
                 </p>
               </div>
               <button

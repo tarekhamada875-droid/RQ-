@@ -1,18 +1,17 @@
 import React, { useState, useCallback, useMemo } from 'react';
 import { ClipboardList, Loader2 } from 'lucide-react';
-import { Garage } from '../../types';
+import { Garage, GaragePaymentRequest } from '../../types';
 import { safeDate } from '../../utils/dates';
 import { adminBillingService } from '../../services/adminBillingService';
-import type { DelegatePackageRequest } from '../../services/delegateService';
-import { GarageRequestCard, PackageRequestCard } from './AdminRequestsView.cards';
+import { GarageRequestCard, GaragePaymentRequestCard } from './AdminRequestsView.cards';
 import { AdminRequestsConfirmDialog } from './AdminRequestsView.confirm';
 import type { ConfirmTarget } from './AdminRequestsView.confirm';
 
 interface AdminRequestsViewProps {
   /** Server-authoritative pending garages (Worker /api/admin/pending-queues). */
   pendingGarages: Garage[];
-  /** Server-authoritative pending package requests (same endpoint). */
-  packageRequests: DelegatePackageRequest[];
+  /** Server-authoritative pending garage payment requests (same endpoint). */
+  garagePaymentRequests: GaragePaymentRequest[];
   queuesLoading: boolean;
   /** Fail-loud (owner audit finding #2): a failed fetch must never read as
       "nothing pending" — the view shows an explicit error + retry. */
@@ -27,19 +26,16 @@ interface AdminRequestsViewProps {
 
 /**
  * One merged, newest-first queue of everything waiting on the admin:
- * garage registration requests + delegate package requests.
- *
- * Previously each section had its own header card + its own empty state,
- * so an all-clear page repeated "nothing pending" four times. Now one slim
- * header carries both live counters inline, and a single queue/empty state
- * follows. Card identities stay distinct (icon, tag text, and the approve
- * button's promise: تفعيل الجراج vs تفعيل الباقة) — Signal keeps color for
- * urgency only, not for category decoration.
+ * garage registration requests + garage renewal payment requests (sent
+ * straight by the garage owner — no delegate middleman, owner decision
+ * 2027-01). One slim header carries both live counters inline, and a single
+ * queue/empty state follows. Card identities stay distinct (icon, tag text,
+ * and the approve button's promise: تفعيل الجراج vs تفعيل الباقة).
  */
 
 type QueueItem =
   | { kind: 'garage'; key: string; timestamp: number; garage: Garage }
-  | { kind: "package"; key: string; timestamp: number; request: DelegatePackageRequest };
+  | { kind: "package"; key: string; timestamp: number; request: GaragePaymentRequest };
 
 const garageTimestamp = (g: Garage): number => {
   if (!g?.createdAt) return 0;
@@ -49,7 +45,7 @@ const garageTimestamp = (g: Garage): number => {
 
 export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
   pendingGarages,
-  packageRequests,
+  garagePaymentRequests,
   queuesLoading,
   queuesError,
   queuesTruncated,
@@ -61,17 +57,17 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
   const [processingGarageAction, setProcessingGarageAction] = useState<'approve' | 'reject' | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
-  // Package request action state — the LIST itself is owned by the
+  // Garage payment request action state — the LIST itself is owned by the
   // useAdminPendingQueues hook (server-authoritative, fail-loud) and arrives
   // via props; this view only tracks in-flight actions + action errors.
-  const [processingPackageRequestId, setProcessingPackageRequestId] = useState<string | null>(null);
-  const [processingPackageRequestAction, setProcessingPackageRequestAction] = useState<'approve' | 'reject' | null>(null);
-  const [packageRequestError, setPackageRequestError] = useState<string | null>(null);
+  const [processingRequestId, setProcessingRequestId] = useState<string | null>(null);
+  const [processingRequestAction, setProcessingRequestAction] = useState<'approve' | 'reject' | null>(null);
+  const [requestError, setRequestError] = useState<string | null>(null);
 
   // One-tap irreversible actions get the shared confirm dialog first (audit
   // 2026-12-14): rejecting a garage discards the delegate's work, approving
-  // package adds time, rejecting package discards the request (with an
-  // optional reason the delegate will read). Approval of a garage stays
+  // a payment request adds time, rejecting one discards the request (with an
+  // optional reason the garage owner will read). Approval of a garage stays
   // one-tap — it is the queue's primary action and fully reversible later
   // via the garage's service lock.
   const [confirmTarget, setConfirmTarget] = useState<ConfirmTarget | null>(null);
@@ -93,7 +89,7 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
         timestamp: garageTimestamp(garage),
         garage,
       })),
-      ...packageRequests.map((request) => ({
+      ...garagePaymentRequests.map((request) => ({
         kind: "package" as const,
         key: `package-${request.id}`,
         timestamp: request.createdAt || 0,
@@ -101,7 +97,7 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
       })),
     ];
     return items.sort((a, b) => b.timestamp - a.timestamp);
-  }, [pendingGarages, packageRequests]);
+  }, [pendingGarages, garagePaymentRequests]);
 
   const processGarage = async (garage: Garage, action: 'approve' | 'reject') => {
     if (processingGarageId) return;
@@ -122,30 +118,30 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
     }
   };
 
-  const processPackageRequest = async (
-    request: DelegatePackageRequest,
+  const processGaragePaymentRequest = async (
+    request: GaragePaymentRequest,
     action: 'approve' | 'reject',
     rejectionReason?: string,
   ) => {
-    if (processingPackageRequestId) return;
-    setProcessingPackageRequestId(request.id);
-    setProcessingPackageRequestAction(action);
-    setPackageRequestError(null);
+    if (processingRequestId) return;
+    setProcessingRequestId(request.id);
+    setProcessingRequestAction(action);
+    setRequestError(null);
     try {
       if (action === 'approve') {
-        await adminBillingService.approvePackageRequest(request.id, `apr_${request.id}`);
+        await adminBillingService.approveGaragePaymentRequest(request.id, `apr_${request.id}`);
       } else {
-        await adminBillingService.rejectPackageRequest(request.id, rejectionReason);
+        await adminBillingService.rejectGaragePaymentRequest(request.id, rejectionReason);
       }
       handleRetryQueues();
     } catch (error) {
-      console.error(`Failed to ${action} package request:`, error);
-      setPackageRequestError(action === 'approve'
-        ? 'تعذر الموافقة على طلب الباقة. يرجى المحاولة مرة أخرى.'
-        : 'تعذر رفض طلب الباقة. يرجى المحاولة مرة أخرى.');
+      console.error(`Failed to ${action} garage payment request:`, error);
+      setRequestError(action === 'approve'
+        ? 'تعذر الموافقة على طلب التفعيل. يرجى المحاولة مرة أخرى.'
+        : 'تعذر رفض طلب التفعيل. يرجى المحاولة مرة أخرى.');
     } finally {
-      setProcessingPackageRequestId(null);
-      setProcessingPackageRequestAction(null);
+      setProcessingRequestId(null);
+      setProcessingRequestAction(null);
     }
   };
 
@@ -159,11 +155,11 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
     await processGarage(garage, action);
   };
 
-  const runConfirmedPackage = async (request: DelegatePackageRequest, action: 'approve' | 'reject') => {
+  const runConfirmedPackage = async (request: GaragePaymentRequest, action: 'approve' | 'reject') => {
     const reason = action === 'reject' ? rejectReason.trim() : undefined;
     setConfirmTarget(null);
     setRejectReason('');
-    await processPackageRequest(request, action, reason);
+    await processGaragePaymentRequest(request, action, reason);
   };
 
   return (
@@ -183,8 +179,8 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
             <span className="font-mono">{pendingGarages.length}</span>
           </span>
           <span className="flex items-center gap-1.5 rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-black text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-            <span>طلبات الباقات</span>
-            <span className="font-mono">{packageRequests.length}</span>
+            <span>طلبات تفعيل الباقات</span>
+            <span className="font-mono">{garagePaymentRequests.length}</span>
           </span>
         </div>
       </div>
@@ -214,9 +210,9 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
           {actionError}
         </div>
       )}
-      {packageRequestError && (
+      {requestError && (
         <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-bold text-red-700 dark:border-red-900/40 dark:bg-red-950/30 dark:text-red-300">
-          {packageRequestError}
+          {requestError}
         </div>
       )}
 
@@ -245,12 +241,12 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({
                 onReject={() => openConfirm({ kind: 'garage-reject', garage: item.garage })}
               />
             ) : (
-              <PackageRequestCard
+              <GaragePaymentRequestCard
                 key={item.key}
                 request={item.request}
-                isProcessing={processingPackageRequestId === item.request.id}
-                isApproving={processingPackageRequestId === item.request.id && processingPackageRequestAction === 'approve'}
-                isRejecting={processingPackageRequestId === item.request.id && processingPackageRequestAction === 'reject'}
+                isProcessing={processingRequestId === item.request.id}
+                isApproving={processingRequestId === item.request.id && processingRequestAction === 'approve'}
+                isRejecting={processingRequestId === item.request.id && processingRequestAction === 'reject'}
                 onApprove={() => openConfirm({ kind: 'package-approve', request: item.request })}
                 onReject={() => openConfirm({ kind: 'package-reject', request: item.request })}
               />

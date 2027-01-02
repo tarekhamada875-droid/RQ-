@@ -9,28 +9,27 @@
  *   F2  — concurrent approves produce exactly ONE sale
  *   F3  — concurrent approve + reject produce exactly ONE final state
  *   F4  — concurrent activations stack days (no lost-update on packageEndsAt)
- *   F5  — concurrent package requests produce exactly ONE pending row
- *   F6  — a bogus delegate id records no commission
+ *   F5  — concurrent garage payment requests produce exactly ONE pending row
+ *   F6  — no browser-supplied delegate attribution on new sales
  *   F7  — approve whose activation fails reverts the request to pending
  *   F8  — COALESCE commission accumulator (NULL + N = NULL was erasing payouts)
  *   F9  — composite cursor: same-millisecond rows are not skipped at page bounds
- *   F10 — malformed delegateId / idempotencyKey → 400, not an uncaught 500
+ *   F10 — malformed senderPhone / idempotencyKey → 400, not an uncaught 500
  */
 import { describe, expect, it } from 'vitest';
 import {
   ACTOR,
   DAY_MS,
   activatePackageDoor,
-  approvePackageRequestDoor,
+  approveGaragePaymentRequestDoor,
   createApproveHarness,
-  createPackageRequestDoor,
+  createGaragePaymentRequestDoor,
   db,
   firstRow,
   garageEndsAt,
-  insertDelegate,
   insertGarage,
   pendingRequestCount,
-  rejectPackageRequestDoor,
+  rejectGaragePaymentRequestDoor,
   requestStatus,
   saleCount,
   savePackageCatalogD1,
@@ -40,7 +39,7 @@ import {
 
 describe('F1: POST /api/admin/package-requests/:id/approve requires idempotency key', () => {
   it('rejects with 400 when the idempotency-key header is missing', async () => {
-    const created = await createPackageRequestDoor(db, { delegateId: 'd1', garageId: 'g1', packageId: 'pkg_30' });
+    const created = await createGaragePaymentRequestDoor(db, { garageId: 'g1', packageId: 'pkg_30', senderPhone: '01012345678', actorUid: 'g1' });
     expect(created.ok).toBe(true);
     const harness = createApproveHarness();
     const res = await harness.postApprove((created as { id: string }).id, {});
@@ -52,7 +51,7 @@ describe('F1: POST /api/admin/package-requests/:id/approve requires idempotency 
   });
 
   it('rejects with 400 when the idempotency key is malformed (too short)', async () => {
-    const created = await createPackageRequestDoor(db, { delegateId: 'd1', garageId: 'g1', packageId: 'pkg_30' });
+    const created = await createGaragePaymentRequestDoor(db, { garageId: 'g1', packageId: 'pkg_30', senderPhone: '01012345678', actorUid: 'g1' });
     const harness = createApproveHarness();
     const res = await harness.postApprove((created as { id: string }).id, { 'idempotency-key': 'short' });
     expect(res.status).toBe(400);
@@ -62,14 +61,14 @@ describe('F1: POST /api/admin/package-requests/:id/approve requires idempotency 
 
 // ─── F2: concurrent approves produce exactly one sale ───────────────────
 
-describe('F2: approvePackageRequestDoor — concurrent approves are serialized', () => {
+describe('F2: approveGaragePaymentRequestDoor — concurrent approves are serialized', () => {
   it('two concurrent approves with different keys produce exactly ONE sale', async () => {
-    const created = await createPackageRequestDoor(db, { delegateId: 'd1', garageId: 'g1', packageId: 'pkg_30' });
+    const created = await createGaragePaymentRequestDoor(db, { garageId: 'g1', packageId: 'pkg_30', senderPhone: '01012345678', actorUid: 'g1' });
     const requestId = (created as { id: string }).id;
 
     const [a, b] = await Promise.all([
-      approvePackageRequestDoor(db, { requestId, actorUid: 'admin-a', idempotencyKey: 'key-a-1234567890' }),
-      approvePackageRequestDoor(db, { requestId, actorUid: 'admin-b', idempotencyKey: 'key-b-1234567890' }),
+      approveGaragePaymentRequestDoor(db, { requestId, actorUid: 'admin-a', idempotencyKey: 'key-a-1234567890' }),
+      approveGaragePaymentRequestDoor(db, { requestId, actorUid: 'admin-b', idempotencyKey: 'key-b-1234567890' }),
     ]);
 
     const statuses = [a.status, b.status].sort();
@@ -80,12 +79,12 @@ describe('F2: approvePackageRequestDoor — concurrent approves are serialized',
   });
 
   it('replaying the SAME idempotency key does not create a second sale', async () => {
-    const created = await createPackageRequestDoor(db, { delegateId: 'd1', garageId: 'g1', packageId: 'pkg_30' });
+    const created = await createGaragePaymentRequestDoor(db, { garageId: 'g1', packageId: 'pkg_30', senderPhone: '01012345678', actorUid: 'g1' });
     const requestId = (created as { id: string }).id;
     const key = 'replay-key-1234567890';
 
-    const first = await approvePackageRequestDoor(db, { requestId, actorUid: 'admin-1', idempotencyKey: key });
-    const second = await approvePackageRequestDoor(db, { requestId, actorUid: 'admin-1', idempotencyKey: key });
+    const first = await approveGaragePaymentRequestDoor(db, { requestId, actorUid: 'admin-1', idempotencyKey: key });
+    const second = await approveGaragePaymentRequestDoor(db, { requestId, actorUid: 'admin-1', idempotencyKey: key });
 
     expect(first.status).toBe('ok');
     // Second call sees status already 'approved' → request-not-pending.
@@ -98,12 +97,12 @@ describe('F2: approvePackageRequestDoor — concurrent approves are serialized',
 
 describe('F3: concurrent approve vs reject — exactly one finalizes', () => {
   it('approve and reject racing on the same request cannot both win', async () => {
-    const created = await createPackageRequestDoor(db, { delegateId: 'd1', garageId: 'g1', packageId: 'pkg_30' });
+    const created = await createGaragePaymentRequestDoor(db, { garageId: 'g1', packageId: 'pkg_30', senderPhone: '01012345678', actorUid: 'g1' });
     const requestId = (created as { id: string }).id;
 
     const [approveOutcome, rejectOutcome] = await Promise.all([
-      approvePackageRequestDoor(db, { requestId, actorUid: 'admin-1', idempotencyKey: 'approve-race-key' }),
-      rejectPackageRequestDoor(db, { requestId, actorUid: 'admin-1', reason: 'no' }),
+      approveGaragePaymentRequestDoor(db, { requestId, actorUid: 'admin-1', idempotencyKey: 'approve-race-key' }),
+      rejectGaragePaymentRequestDoor(db, { requestId, actorUid: 'admin-1', reason: 'no' }),
     ]);
 
     // The request must end in exactly one terminal state.
@@ -146,15 +145,22 @@ describe('F4: activatePackageDoor — concurrent activations stack days', () => 
     const minStacked = before + 59 * DAY_MS;
     expect(ends).toBeGreaterThanOrEqual(minStacked);
   });
+
+  it('records NO delegate attribution on new sale rows', async () => {
+    const outcome = await activatePackageDoor(db, { ...ACTOR, garageId: 'g1', packageId: 'pkg_30', idempotencyKey: 'no-attr-123456789' });
+    expect(outcome.status).toBe('ok');
+    const row = await firstRow(db, 'SELECT delegateId FROM package_sales WHERE garageId = ?', 'g1');
+    expect(row?.delegateId).toBeNull();
+  });
 });
 
-// ─── F5: concurrent createPackageRequest ────────────────────────────────
+// ─── F5: concurrent createGaragePaymentRequestDoor ──────────────────────
 
-describe('F5: createPackageRequestDoor — concurrent duplicate requests', () => {
+describe('F5: createGaragePaymentRequestDoor — concurrent duplicate requests', () => {
   it('two concurrent identical requests produce exactly ONE pending row', async () => {
     const [a, b] = await Promise.all([
-      createPackageRequestDoor(db, { delegateId: 'd1', garageId: 'g1', packageId: 'pkg_30' }),
-      createPackageRequestDoor(db, { delegateId: 'd1', garageId: 'g1', packageId: 'pkg_30' }),
+      createGaragePaymentRequestDoor(db, { garageId: 'g1', packageId: 'pkg_30', senderPhone: '01012345678', actorUid: 'g1' }),
+      createGaragePaymentRequestDoor(db, { garageId: 'g1', packageId: 'pkg_30', senderPhone: '01012345678', actorUid: 'g1' }),
     ]);
 
     const outcomes = [a, b].map((o) => o.ok).sort();
@@ -163,44 +169,78 @@ describe('F5: createPackageRequestDoor — concurrent duplicate requests', () =>
   });
 });
 
-describe('package request ownership and pending uniqueness', () => {
-  it('rejects a request for a garage created by another delegate', async () => {
-    await insertDelegate(db, { id: 'd2', name: 'Delegate Two', status: 'active', updatedAt: 1 });
-    await insertGarage(db, { id: 'g2', name: 'Garage Two', status: 'approved', createdByDelegateId: 'd2', createdAt: 1, updatedAt: 1 });
-
-    const outcome = await createPackageRequestDoor(db, { delegateId: 'd1', garageId: 'g2', packageId: 'pkg_30' });
-
+describe('garage payment request intake and pending uniqueness', () => {
+  it('rejects a request for an unknown garage', async () => {
+    const outcome = await createGaragePaymentRequestDoor(db, { garageId: 'ghost', packageId: 'pkg_30', senderPhone: '01012345678', actorUid: 'ghost' });
     expect(outcome).toEqual({ ok: false, error: 'GARAGE_NOT_FOUND' });
-    expect(await firstRow(db, 'SELECT id FROM package_requests WHERE garageId = ?', 'g2')).toBeNull();
+  });
+
+  it('rejects a request for a garage that is not approved yet', async () => {
+    await insertGarage(db, { id: 'g-pending', name: 'Pending Garage', status: 'pending', createdAt: 1, updatedAt: 1 });
+    const outcome = await createGaragePaymentRequestDoor(db, { garageId: 'g-pending', packageId: 'pkg_30', senderPhone: '01012345678', actorUid: 'g-pending' });
+    expect(outcome).toEqual({ ok: false, error: 'GARAGE_NOT_APPROVED' });
+    expect(await firstRow(db, 'SELECT id FROM garage_package_requests WHERE garageId = ?', 'g-pending')).toBeNull();
+  });
+
+  it('rejects a request for a package outside the catalog', async () => {
+    const outcome = await createGaragePaymentRequestDoor(db, { garageId: 'g1', packageId: 'pkg_ghost', senderPhone: '01012345678', actorUid: 'g1' });
+    expect(outcome).toEqual({ ok: false, error: 'PACKAGE_NOT_FOUND' });
   });
 
   it('serializes concurrent pending requests for one garage across packages', async () => {
     await savePackageCatalogD1(db, [
-      { id: 'pkg_30', name: 'شهر كامل', days: 30, priceEgp: 450, availableToDelegates: true },
-      { id: 'pkg_7', name: 'أسبوع', days: 7, priceEgp: 120, availableToDelegates: true },
+      { id: 'pkg_30', name: 'شهر كامل', days: 30, priceEgp: 450 },
+      { id: 'pkg_7', name: 'أسبوع', days: 7, priceEgp: 120 },
     ]);
 
     const outcomes = await Promise.all([
-      createPackageRequestDoor(db, { delegateId: 'd1', garageId: 'g1', packageId: 'pkg_30' }),
-      createPackageRequestDoor(db, { delegateId: 'd1', garageId: 'g1', packageId: 'pkg_7' }),
+      createGaragePaymentRequestDoor(db, { garageId: 'g1', packageId: 'pkg_30', senderPhone: '01012345678', actorUid: 'g1' }),
+      createGaragePaymentRequestDoor(db, { garageId: 'g1', packageId: 'pkg_7', senderPhone: '01012345678', actorUid: 'g1' }),
     ]);
 
     expect(outcomes.filter((outcome) => outcome.ok)).toHaveLength(1);
     expect(outcomes.find((outcome) => !outcome.ok)).toEqual({ ok: false, error: 'REQUEST_ALREADY_PENDING' });
-    const row = await firstRow(db, "SELECT COUNT(*) AS n FROM package_requests WHERE garageId = ? AND status = 'pending'", 'g1');
+    const row = await firstRow(db, "SELECT COUNT(*) AS n FROM garage_package_requests WHERE garageId = ? AND status = 'pending'", 'g1');
     expect(Number(row?.n ?? 0)).toBe(1);
   });
 
-  it('honors a pending request left by another delegate for the same garage', async () => {
-    await insertDelegate(db, { id: 'd2', name: 'Delegate Two', status: 'active', updatedAt: 1 });
-    await db.prepare(
-      `INSERT INTO package_requests
-        (id, delegateId, delegateName, garageId, garageName, packageId, packageName, days, priceEgp, status, createdAt)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)`
-    ).bind('legacy-pending', 'd2', 'Delegate Two', 'g1', 'Garage One', 'pkg_30', 'شهر كامل', 30, 450, 1).run();
+  it('returns the same request id when a retried intent replays its idempotency key', async () => {
+    const key = 'retry-key-1234567890';
+    const first = await createGaragePaymentRequestDoor(db, {
+      garageId: 'g1', packageId: 'pkg_30', senderPhone: '01012345678', idempotencyKey: key, actorUid: 'g1',
+      requestFingerprint: 'fp-1',
+    });
+    expect(first.ok).toBe(true);
 
-    const outcome = await createPackageRequestDoor(db, { delegateId: 'd1', garageId: 'g1', packageId: 'pkg_30' });
+    // Same key + same fingerprint (a client retry after a lost response).
+    const retry = await createGaragePaymentRequestDoor(db, {
+      garageId: 'g1', packageId: 'pkg_30', senderPhone: '01012345678', idempotencyKey: key, actorUid: 'g1',
+      requestFingerprint: 'fp-1',
+    });
+    expect(retry.ok).toBe(true);
+    expect((retry as { id: string }).id).toBe((first as { id: string }).id);
+    expect(await pendingRequestCount()).toBe(1);
+  });
 
-    expect(outcome).toEqual({ ok: false, error: 'REQUEST_ALREADY_PENDING' });
+  it('rejects a reused key whose fingerprint differs (different payload)', async () => {
+    const key = 'reuse-key-1234567890';
+    const first = await createGaragePaymentRequestDoor(db, {
+      garageId: 'g1', packageId: 'pkg_30', senderPhone: '01012345678', idempotencyKey: key, actorUid: 'g1',
+      requestFingerprint: 'fp-1',
+    });
+    expect(first.ok).toBe(true);
+
+    const second = await createGaragePaymentRequestDoor(db, {
+      garageId: 'g1', packageId: 'pkg_30', senderPhone: '01098765432', idempotencyKey: key, actorUid: 'g1',
+      requestFingerprint: 'fp-2',
+    });
+    expect(second).toEqual({ ok: false, error: 'IDEMPOTENCY_KEY_REUSE' });
+  });
+
+  it('stores the sender phone on the request row', async () => {
+    const created = await createGaragePaymentRequestDoor(db, { garageId: 'g1', packageId: 'pkg_30', senderPhone: '01012345678', actorUid: 'g1' });
+    expect(created.ok).toBe(true);
+    const row = await firstRow(db, 'SELECT senderPhone FROM garage_package_requests WHERE id = ?', (created as { id: string }).id);
+    expect(String(row?.senderPhone ?? '')).toBe('01012345678');
   });
 });
